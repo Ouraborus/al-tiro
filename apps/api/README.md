@@ -10,6 +10,21 @@ src/
 test/integration/ HTTP-level tests through the composition root
 ```
 
+## Ports
+
+| Port | Adapters | Contract suite |
+|---|---|---|
+| `PaymentGateway` — create CoDi Payment Requests, authenticate webhooks, query status | `FakePaymentGateway` (in-memory, signed webhooks, scriptable); `PeyCodiGateway` (#8) | `test/contracts/payment-gateway.contract.ts` |
+| `PaymentGatewayResolver` — the gateway for a store's own pey account | `StaticPaymentGatewayResolver` | unit tests |
+| `Clock` | `SystemClock`; `FixedClock` in tests | — |
+
+The `PaymentGateway` contract (see the doc comment in
+`src/application/ports/payment-gateway.ts`): adapters validate input (amount > 0, concept 1–40
+characters, expiry 60–3600 s, 10-digit phone for push) and answer `invalid-request`;
+`createRequest` is idempotent per `idempotencyKey`; webhooks are authenticated before parsing and
+carry a stable `eventId` for de-duplication; provider failures are returned as
+`provider-unavailable` / `timeout`, never thrown.
+
 ## Run
 
 ```bash
