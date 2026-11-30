@@ -7,6 +7,14 @@ export type SessionError = 'session-not-active';
 /** Default time a shopper has between entering the store and paying. */
 export const DEFAULT_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 
+export interface ShoppingSessionSnapshot {
+  readonly id: SessionId;
+  readonly storeId: StoreId;
+  readonly startedAt: Date;
+  readonly expiresAt: Date;
+  readonly status: SessionStatus;
+}
+
 /** A shopper's visit to one store, started by scanning the store's entry QR. */
 export class ShoppingSession {
   private constructor(
@@ -26,6 +34,21 @@ export class ShoppingSession {
       new Date(props.now.getTime() + ttl),
       'active',
     );
+  }
+
+  /** Rebuilds a session from persistence. Trusts the snapshot (written by `toSnapshot`). */
+  static restore(s: ShoppingSessionSnapshot): ShoppingSession {
+    return new ShoppingSession(s.id, s.storeId, s.startedAt, s.expiresAt, s.status);
+  }
+
+  toSnapshot(): ShoppingSessionSnapshot {
+    return {
+      id: this.id,
+      storeId: this.storeId,
+      startedAt: this.startedAt,
+      expiresAt: this.expiresAt,
+      status: this.status,
+    };
   }
 
   isActiveAt(now: Date): boolean {

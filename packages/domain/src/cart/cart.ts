@@ -42,6 +42,17 @@ export type CartError =
   | 'line-not-found'
   | 'empty-cart';
 
+export interface CartSnapshot {
+  readonly id: CartId;
+  readonly storeId: StoreId;
+  readonly sessionId: SessionId;
+  readonly rules: CartRules;
+  readonly lines: readonly CartLine[];
+  readonly status: CartStatus;
+  /** Last weighed-line sequence used, so line keys are never reused. */
+  readonly weighedSequence: number;
+}
+
 export interface OpenCartProps {
   readonly id: CartId;
   readonly storeId: StoreId;
@@ -73,6 +84,23 @@ export class Cart {
       throw new Error(`Invalid quick-lane limit ${rules.maxItems}`);
     }
     return new Cart(id, storeId, sessionId, rules, [], 'open', 0);
+  }
+
+  /** Rebuilds a cart from persistence. Trusts the snapshot (written by `toSnapshot`). */
+  static restore(s: CartSnapshot): Cart {
+    return new Cart(s.id, s.storeId, s.sessionId, s.rules, s.lines, s.status, s.weighedSequence);
+  }
+
+  toSnapshot(): CartSnapshot {
+    return {
+      id: this.id,
+      storeId: this.storeId,
+      sessionId: this.sessionId,
+      rules: this.rules,
+      lines: this.lines,
+      status: this.status,
+      weighedSequence: this.weighedSequence,
+    };
   }
 
   /** Units of unit-priced lines plus one per weighed line. */

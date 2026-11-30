@@ -1,0 +1,20 @@
+export type { CatalogRepository, CatalogSaveError } from './catalog-repository.js';
+export type { SessionRepository } from './session-repository.js';
+export type { CartRepository } from './cart-repository.js';
+export type { CheckoutRepository } from './checkout-repository.js';
+export type { ReceiptRepository } from './receipt-repository.js';
+
+import type { CartRepository } from './cart-repository.js';
+import type { CatalogRepository } from './catalog-repository.js';
+import type { CheckoutRepository } from './checkout-repository.js';
+import type { ReceiptRepository } from './receipt-repository.js';
+import type { SessionRepository } from './session-repository.js';
+
+/** Every repository, as wired by the composition root. */
+export interface Repositories {
+  readonly catalog: CatalogRepository;
+  readonly sessions: SessionRepository;
+  readonly carts: CartRepository;
+  readonly checkouts: CheckoutRepository;
+  readonly receipts: ReceiptRepository;
+}

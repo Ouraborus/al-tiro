@@ -1,4 +1,4 @@
-import type { Receipt, ReceiptId } from '@al-tiro/domain';
+import type { CheckoutId, Receipt, ReceiptId } from '@al-tiro/domain';
 import type { ReceiptRepository } from '../../../application/ports/repositories/receipt-repository.js';
 
 export class InMemoryReceiptRepository implements ReceiptRepository {
@@ -6,6 +6,13 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
 
   async findById(id: ReceiptId): Promise<Receipt | null> {
     return this.receipts.get(id) ?? null;
+  }
+
+  async findByCheckoutId(id: CheckoutId): Promise<Receipt | null> {
+    for (const receipt of this.receipts.values()) {
+      if (receipt.checkoutId === id) return receipt;
+    }
+    return null;
   }
 
   async save(receipt: Receipt): Promise<void> {
