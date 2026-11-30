@@ -1,0 +1,90 @@
+/*
+ * App shell layout and screen-to-screen motion. Tokens only (DESIGN.md).
+ */
+
+.app-view {
+  min-block-size: 100dvh;
+}
+
+/* Toasts stay put while screens slide underneath them. */
+at-toast-region {
+  view-transition-name: toasts;
+}
+
+/* ---------- Shell messages (home, not found, load failed) ---------- */
+.shell-message {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100dvh;
+}
+
+.shell-message__body {
+  align-content: center;
+  padding-block-end: calc(var(--safe-bottom) + var(--space-16));
+}
+
+.shell-message__body h1 {
+  font-size: var(--text-title-2);
+  outline: none;
+}
+
+/* ---------- Screen transitions (modern-web-guidance: directional-navigation-transitions) ----
+ * The router sets data-nav-direction on <html> for the length of a transition: forward slides
+ * the new screen in from the end, backward from the start. Short and eased, never linear.
+ */
+::view-transition-group(root) {
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--ease-spring);
+}
+
+@keyframes at-screen-out-start {
+  to {
+    transform: translateX(-24%);
+    opacity: 0;
+  }
+}
+
+@keyframes at-screen-in-end {
+  from {
+    transform: translateX(32%);
+    opacity: 0;
+  }
+}
+
+@keyframes at-screen-out-end {
+  to {
+    transform: translateX(24%);
+    opacity: 0;
+  }
+}
+
+@keyframes at-screen-in-start {
+  from {
+    transform: translateX(-32%);
+    opacity: 0;
+  }
+}
+
+html[data-nav-direction='forward']::view-transition-old(root) {
+  animation: var(--duration-base) var(--ease-in) both at-screen-out-start;
+}
+
+html[data-nav-direction='forward']::view-transition-new(root) {
+  animation: var(--duration-slow) var(--ease-out) both at-screen-in-end;
+}
+
+html[data-nav-direction='backward']::view-transition-old(root) {
+  animation: var(--duration-base) var(--ease-in) both at-screen-out-end;
+}
+
+html[data-nav-direction='backward']::view-transition-new(root) {
+  animation: var(--duration-slow) var(--ease-out) both at-screen-in-start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

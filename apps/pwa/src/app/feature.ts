@@ -1,0 +1,55 @@
+import type { Strings } from '../i18n/es-MX';
+import type { AppServices } from './composition-root';
+import type { RouteParams } from './route-pattern';
+
+export interface NavigateOptions {
+  /** Replace the current history entry instead of adding one (e.g. after a redirect). */
+  readonly replace?: boolean;
+}
+
+/** What the shell hands to a screen when it mounts it. */
+export interface ViewContext {
+  readonly params: RouteParams;
+  readonly query: URLSearchParams;
+  readonly strings: Strings;
+  readonly services: AppServices;
+  navigate(path: string, options?: NavigateOptions): Promise<void>;
+}
+
+/**
+ * A screen's element. The shell sets `context` before inserting it into the document, so the
+ * view can read it in `connectedCallback`. The view should render one `<h1>`: the shell moves
+ * focus to it after navigating, which also announces the new screen to screen readers.
+ */
+export interface FeatureView extends HTMLElement {
+  context: ViewContext | null;
+}
+
+/**
+ * The contract every screen fulfils: `features/<name>/index.ts` exports one of these and
+ * `app/features.ts` lists it. Nothing else in the shell changes to add a screen.
+ */
+export interface FeatureDefinition {
+  /** Stable identifier, also used as `data-feature` on the mounted view. */
+  readonly id: string;
+  /** Address, e.g. `/s/:storeCode`. */
+  readonly path: string;
+  /**
+   * Position in the shopper journey (entry 10, scanner 20, cart 30…). Moving to a higher order
+   * slides forward, to a lower order slides back.
+   */
+  readonly order: number;
+  /** Document title for the screen (the shell appends the app name). */
+  readonly title: (strings: Strings) => string;
+  /**
+   * Loads the screen's code on first visit (its own chunk) and returns the custom element tag
+   * to mount. Use `defineView` inside it.
+   */
+  readonly load: () => Promise<string>;
+}
+
+/** Registers a view element once (safe to call on every load). Returns its tag. */
+export function defineView(tag: string, view: CustomElementConstructor): string {
+  if (!customElements.get(tag)) customElements.define(tag, view);
+  return tag;
+}

@@ -1,0 +1,58 @@
+import { BARCODES, aUnitProduct } from '@al-tiro/testing';
+import { describe, expect, it } from 'vitest';
+import { InMemoryShopperApi } from './in-memory-shopper-api';
+
+const milk = aUnitProduct();
+const start = new Date('2026-12-01T12:00:00Z');
+
+const apiAt = (now: () => Date = () => start) =>
+  new InMemoryShopperApi(
+    { id: 'store-demo', name: 'Súper Al Tiro Demo', entryCode: 'demo', products: [milk] },
+    now,
+  );
+
+describe('InMemoryShopperApi', () => {
+  it('runs a visit on the real domain cart', async () => {
+    const api = apiAt();
+    const session = await api.startSession('demo');
+    if (!session.ok) throw new Error(session.error);
+    expect(session.value.store.name).toBe('Súper Al Tiro Demo');
+
+    const id = session.value.sessionId;
+    expect(await api.scanItem(id, BARCODES.ean13)).toMatchObject({ ok: true, value: { itemCount: 1 } });
+    expect(await api.updateQuantity(id, 'p-leche', 3)).toMatchObject({
+      ok: true,
+      value: { totalCentavos: 7_950 },
+    });
+    expect(await api.getCart(id)).toMatchObject({ ok: true, value: { itemCount: 3 } });
+    expect(await api.removeItem(id, 'p-leche')).toMatchObject({ ok: true, value: { itemCount: 0 } });
+  });
+
+  it('answers with the same error codes as the real API', async () => {
+    const api = apiAt();
+    expect(await api.startSession('nope')).toMatchObject({
+      ok: false,
+      error: 'store-not-found',
+      status: 404,
+    });
+    const session = await api.startSession('demo');
+    if (!session.ok) throw new Error(session.error);
+    const id = session.value.sessionId;
+    expect(await api.scanItem(id, '123')).toMatchObject({ ok: false, error: 'invalid-barcode' });
+    expect(await api.scanItem(id, BARCODES.ean8)).toMatchObject({ ok: false, error: 'product-not-found' });
+    expect(await api.removeItem(id, 'missing')).toMatchObject({ ok: false, error: 'line-not-found' });
+    expect(await api.getCart('unknown')).toMatchObject({ ok: false, error: 'session-not-found' });
+  });
+
+  it('expires sessions after 90 minutes for changes, but still shows the cart', async () => {
+    let now = start;
+    const api = apiAt(() => now);
+    const session = await api.startSession('demo');
+    if (!session.ok) throw new Error(session.error);
+    now = new Date(start.getTime() + 91 * 60_000);
+    expect(await api.scanItem(session.value.sessionId, BARCODES.ean13)).toMatchObject({
+      error: 'session-expired',
+    });
+    expect(await api.getCart(session.value.sessionId)).toMatchObject({ ok: true });
+  });
+});

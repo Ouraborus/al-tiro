@@ -69,6 +69,7 @@ second screen. Real stores load their own inventory. See [`docs/demo/`](docs/dem
 | `npm run typecheck` | Type-checks sources and tests |
 | `npm test` | All Vitest projects: unit, pwa, integration, architecture |
 | `npm run test:integration` | API flows through the composition root with fake adapters |
+| `npm run test:e2e` | Playwright on the built app at 360×780 (run `npm run build` first; `npx playwright install chromium` once) |
 | `npm run test:architecture` | Proves the import boundaries are enforced |
 | `npm run lint` / `npm run format:check` | ESLint (with architecture rules) / Prettier |
 

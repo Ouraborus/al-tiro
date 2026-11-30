@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from 'vitest';
+import { HttpShopperApi, fillPath } from './http-shopper-api';
+
+const cart = { id: 'cart-1', status: 'open', lines: [], itemCount: 0, totalCentavos: 0 };
+const session = {
+  sessionId: 'abcdefghijklmnopqrstuv',
+  expiresAt: '2026-12-01T00:00:00.000Z',
+  store: { id: 'store-demo', name: 'Súper Al Tiro Demo' },
+  cart,
+};
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const apiWith = (respond: (url: string, init: RequestInit) => Response | Promise<Response>) => {
+  const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+    Promise.resolve(respond(String(input), init ?? {})),
+  );
+  return { api: new HttpShopperApi({ baseUrl: 'https://api.test', fetch }), fetch };
+};
+
+describe('HttpShopperApi', () => {
+  it('builds requests from the shared ENDPOINTS registry and validates the response', async () => {
+    const { api, fetch } = apiWith(() => json(201, session));
+    const result = await api.startSession('demo');
+    expect(result).toEqual({ ok: true, value: session, status: 201 });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('https://api.test/v1/sessions');
+    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify({ storeCode: 'demo' }) });
+  });
+
+  it('fills and encodes path parameters for every cart call', async () => {
+    const { api, fetch } = apiWith(() => json(200, cart));
+    await api.getCart('s 1');
+    await api.scanItem('s1', '4006381333931');
+    await api.updateQuantity('s1', 'p-leche', 3);
+    await api.removeItem('s1', 'p-jitomate#1');
+    expect(fetch.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`)).toEqual([
+      'GET https://api.test/v1/sessions/s%201/cart',
+      'POST https://api.test/v1/sessions/s1/cart/items',
+      'PATCH https://api.test/v1/sessions/s1/cart/items/p-leche',
+      'DELETE https://api.test/v1/sessions/s1/cart/items/p-jitomate%231',
+    ]);
+  });
+
+  it('returns the API error code as a value', async () => {
+    const { api } = apiWith(() => json(404, { error: { code: 'product-not-found', message: 'x' } }));
+    expect(await api.scanItem('s1', '4006381333931')).toEqual({
+      ok: false,
+      error: 'product-not-found',
+      status: 404,
+    });
+  });
+
+  it('reports network failures as network-unavailable, never by throwing', async () => {
+    const { api } = apiWith(() => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await api.getCart('s1')).toEqual({ ok: false, error: 'network-unavailable', status: 0 });
+  });
+
+  it('rejects responses that break the contract', async () => {
+    const { api } = apiWith(() => json(200, { ...cart, totalCentavos: -1 }));
+    expect(await api.getCart('s1')).toMatchObject({ ok: false, error: 'invalid-response' });
+    const html = apiWith(() => new Response('<html>', { status: 502 }));
+    expect(await html.api.getCart('s1')).toEqual({ ok: false, error: 'invalid-response', status: 502 });
+  });
+
+  it('refuses to build a path with a missing parameter', () => {
+    expect(() => fillPath('/v1/sessions/{sessionId}/cart', {})).toThrow(/sessionId/);
+  });
+});

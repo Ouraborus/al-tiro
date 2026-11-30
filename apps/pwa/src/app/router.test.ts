@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { esMX } from '../i18n/es-MX';
+import { defineElements } from '../ui';
+import type { FeatureDefinition } from './feature';
+import { Router } from './router';
+import { probeFeature, testServices } from './test-support';
+
+defineElements();
+
+const setup = (
+  features: readonly FeatureDefinition[] = [
+    probeFeature('entry', '/s/:storeCode', 10),
+    probeFeature('cart', '/carrito', 30),
+  ],
+) => {
+  const outlet = document.createElement('div');
+  document.body.replaceChildren(outlet);
+  const router = new Router({ features, outlet, strings: esMX, services: testServices().services });
+  return { router, outlet };
+};
+
+describe('Router', () => {
+  beforeEach(() => history.replaceState(null, '', '/'));
+  afterEach(() => {
+    delete (document as { startViewTransition?: unknown }).startViewTransition;
+    delete document.documentElement.dataset['navDirection'];
+  });
+
+  it('shows the home message at / and a not-found message elsewhere', async () => {
+    const { router, outlet } = setup();
+    await router.start();
+    expect(outlet.querySelector('[data-shell-message="home"] h1')?.textContent).toBe(esMX.shell.home.title);
+    expect(document.title).toBe('Al Tiro');
+
+    await router.navigate('/nada');
+    expect(outlet.querySelector('[data-shell-message="not-found"] h1')?.textContent).toBe(
+      esMX.shell.notFound.title,
+    );
+    expect(document.title).toBe(`${esMX.shell.notFound.title} · Al Tiro`);
+    router.stop();
+  });
+
+  it('mounts a feature with its params, context and title, and focuses its heading', async () => {
+    const { router, outlet } = setup();
+    await router.start();
+    await router.navigate('/s/demo?from=qr');
+    const view = outlet.querySelector('[data-feature="entry"]') as HTMLElement & {
+      context: { query: URLSearchParams };
+    };
+    expect(view.querySelector('h1')?.textContent).toBe('probe {"storeCode":"demo"}');
+    expect(view.context.query.get('from')).toBe('qr');
+    expect(document.title).toBe('entry · Al Tiro');
+    expect(document.activeElement).toBe(view.querySelector('h1'));
+    expect(location.pathname).toBe('/s/demo');
+    router.stop();
+  });
+
+  it('handles same-origin link clicks and leaves the rest to the browser', async () => {
+    const { router, outlet } = setup();
+    await router.start();
+    const links = document.createElement('nav');
+    links.innerHTML = `<a id="in" href="/carrito"><span>Ver carrito</span></a><a id="out" href="https://example.com/">x</a><a id="new" href="/carrito" target="_blank">x</a>`;
+    document.body.append(links);
+
+    const click = (id: string, init: MouseEventInit = {}) => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+      const link = links.querySelector(`#${id}`);
+      (link?.firstElementChild ?? link)?.dispatchEvent(event);
+      return event;
+    };
+
+    expect(click('in').defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(outlet.querySelector('[data-feature="cart"]')).not.toBeNull());
+    expect(click('out').defaultPrevented).toBe(false);
+    expect(click('new').defaultPrevented).toBe(false);
+    expect(click('in', { metaKey: true }).defaultPrevented).toBe(false);
+    router.stop();
+  });
+
+  it('goes back through history and keeps the index for the direction', async () => {
+    const { router, outlet } = setup();
+    await router.start();
+    await router.navigate('/s/demo');
+    await router.navigate('/carrito');
+    history.back();
+    await vi.waitFor(() => expect(outlet.querySelector('[data-feature="entry"]')).not.toBeNull());
+    expect(history.state).toEqual({ index: 1 });
+    await router.navigate('/carrito', { replace: true });
+    expect(history.state).toEqual({ index: 1 });
+    router.stop();
+  });
+
+  it('slides forward and back along the journey inside a view transition', async () => {
+    const directions: (string | undefined)[] = [];
+    (document as { startViewTransition?: unknown }).startViewTransition = (update: () => void) => {
+      directions.push(document.documentElement.dataset['navDirection']);
+      update();
+      return { updateCallbackDone: Promise.resolve(), finished: Promise.resolve() };
+    };
+    const { router } = setup();
+    await router.start(); // first paint: no transition
+    await router.navigate('/carrito');
+    await router.navigate('/s/demo');
+    expect(directions).toEqual(['forward', 'backward']);
+    await Promise.resolve();
+    expect(document.documentElement.dataset['navDirection']).toBeUndefined();
+    router.stop();
+  });
+
+  it('loads a screen once, and offers a retry when its code cannot be downloaded', async () => {
+    let attempts = 0;
+    const broken: FeatureDefinition = {
+      id: 'broken',
+      path: '/roto',
+      order: 20,
+      title: () => 'roto',
+      load: () => {
+        attempts += 1;
+        return Promise.reject(new Error('offline'));
+      },
+    };
+    const entry = probeFeature('entry2', '/s/:storeCode', 10, 'probe-entry-two');
+    const load = vi.spyOn(entry, 'load');
+    const { router, outlet } = setup([broken, entry]);
+    await router.start();
+    await router.navigate('/roto');
+    expect(outlet.querySelector('[data-shell-message="load-failed"] button')?.textContent).toBe(
+      esMX.shell.loadFailed.action,
+    );
+    await router.navigate('/roto');
+    expect(attempts).toBe(2); // a failed load is retried on the next visit
+    await router.navigate('/s/a');
+    await router.navigate('/s/b');
+    expect(load).toHaveBeenCalledTimes(1);
+    router.stop();
+  });
+
+  it('lets the latest navigation win while a screen is loading', async () => {
+    let release: (tag: string) => void = () => undefined;
+    const slow: FeatureDefinition = {
+      ...probeFeature('slow', '/lento', 20, 'probe-slow'),
+      load: () => new Promise<string>((resolve) => (release = resolve)),
+    };
+    const { router, outlet } = setup([slow, probeFeature('fast', '/rapido', 30, 'probe-fast')]);
+    await router.start();
+    const first = router.navigate('/lento');
+    await router.navigate('/rapido');
+    release('probe-fast');
+    await first;
+    expect(outlet.querySelector('[data-feature]')?.getAttribute('data-feature')).toBe('fast');
+    router.stop();
+  });
+
+  it('refuses duplicate feature ids', () => {
+    expect(() => setup([probeFeature('a', '/a', 1), probeFeature('a', '/b', 2, 'probe-a2')])).toThrow(
+      /Duplicate/,
+    );
+  });
+});

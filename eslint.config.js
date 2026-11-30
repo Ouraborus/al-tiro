@@ -28,6 +28,7 @@ const elements = [
   { type: 'pwa-dev', pattern: 'apps/pwa/dev' },
 
   { type: 'architecture-test', pattern: 'tests' },
+  { type: 'e2e', pattern: 'e2e' },
 ];
 
 /** Shorthand: allow `from` to import any of `to` element types. */
@@ -85,6 +86,8 @@ const policies = [
   allow('pwa-dev', ['pwa-dev', 'pwa-ui']),
 
   allow('architecture-test', ['architecture-test']),
+  // E2E specs drive the built app through a browser; they import nothing from the source.
+  allow('e2e', ['e2e']),
 ];
 
 export default defineConfig([
@@ -103,7 +106,12 @@ export default defineConfig([
       'import/resolver': {
         typescript: {
           conditionNames: ['source', 'types', 'import', 'node', 'default'],
-          project: ['tsconfig.tests.json', 'apps/*/tsconfig.json', 'packages/*/tsconfig.json'],
+          project: [
+            'tsconfig.tests.json',
+            'e2e/tsconfig.json',
+            'apps/*/tsconfig.json',
+            'packages/*/tsconfig.json',
+          ],
           noWarnOnMultipleProjects: true,
         },
       },

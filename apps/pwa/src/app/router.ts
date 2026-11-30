@@ -1,0 +1,225 @@
+import type { Strings } from '../i18n/es-MX';
+import type { AppServices } from './composition-root';
+import type { FeatureDefinition, FeatureView, NavigateOptions, ViewContext } from './feature';
+import { compileRoute, type RouteParams, type RoutePattern } from './route-pattern';
+import { createShellMessage, type ShellMessageKind } from './shell-message';
+
+export type NavigationDirection = 'forward' | 'backward' | 'none';
+
+export interface RouterOptions {
+  readonly features: readonly FeatureDefinition[];
+  /** Where screens are mounted. */
+  readonly outlet: HTMLElement;
+  readonly strings: Strings;
+  readonly services: AppServices;
+  readonly win?: Window;
+}
+
+type Resolution =
+  | { readonly kind: 'feature'; readonly feature: FeatureDefinition; readonly params: RouteParams }
+  | { readonly kind: 'message'; readonly message: ShellMessageKind };
+
+interface HistoryState {
+  readonly index: number;
+}
+
+interface ViewTransitionLike {
+  readonly updateCallbackDone: Promise<void>;
+  readonly finished: Promise<void>;
+}
+
+type StartViewTransition = (update: () => void) => ViewTransitionLike;
+
+/**
+ * Client-side router for the PWA.
+ *
+ * - Real URLs with the History API, so links can be shared, reloaded and opened in a new tab,
+ *   and the OS back gesture works.
+ * - Same-origin `<a href>` clicks are handled here; screens write plain links.
+ * - Each screen's code is loaded on first visit (`FeatureDefinition.load`).
+ * - Screens swap inside a view transition that slides forward or back along the journey
+ *   (modern-web-guidance "directional-navigation-transitions"); without View Transitions
+ *   support, or with reduced motion, the swap is instant.
+ * - After every navigation focus moves to the new screen's `<h1>` and the document title
+ *   changes, so screen readers announce where the shopper is.
+ */
+export class Router {
+  private readonly routes: readonly { feature: FeatureDefinition; pattern: RoutePattern }[];
+  private readonly win: Window;
+  private readonly loads = new Map<string, Promise<string>>();
+  private index = 0;
+  private currentOrder = 0;
+  private generation = 0;
+  private stopListening: (() => void) | null = null;
+
+  constructor(private readonly options: RouterOptions) {
+    this.win = options.win ?? window;
+    const seen = new Set<string>();
+    this.routes = options.features.map((feature) => {
+      if (seen.has(feature.id)) throw new Error(`Duplicate feature id "${feature.id}"`);
+      seen.add(feature.id);
+      return { feature, pattern: compileRoute(feature.path) };
+    });
+  }
+
+  /** Renders the current URL and starts listening to links and history. */
+  start(): Promise<void> {
+    const onPopState = (event: PopStateEvent) => {
+      const index = (event.state as HistoryState | null)?.index ?? 0;
+      const direction: NavigationDirection = index < this.index ? 'backward' : 'forward';
+      this.index = index;
+      void this.render(direction);
+    };
+    const onClick = (event: MouseEvent) => this.onLinkClick(event);
+    this.win.addEventListener('popstate', onPopState);
+    this.win.document.addEventListener('click', onClick);
+    this.stopListening = () => {
+      this.win.removeEventListener('popstate', onPopState);
+      this.win.document.removeEventListener('click', onClick);
+    };
+
+    const state = this.win.history.state as HistoryState | null;
+    this.index = state?.index ?? 0;
+    this.win.history.replaceState({ index: this.index } satisfies HistoryState, '');
+    return this.render('none');
+  }
+
+  stop(): void {
+    this.stopListening?.();
+    this.stopListening = null;
+  }
+
+  /** Goes to `path` (same origin). Resolves when the new screen is in the document. */
+  navigate(path: string, options: NavigateOptions = {}): Promise<void> {
+    const url = new URL(path, this.win.location.href);
+    if (url.origin !== this.win.location.origin) {
+      this.win.location.assign(url.href);
+      return Promise.resolve();
+    }
+    const target = `${url.pathname}${url.search}${url.hash}`;
+    if (options.replace) {
+      this.win.history.replaceState({ index: this.index } satisfies HistoryState, '', target);
+    } else {
+      this.index += 1;
+      this.win.history.pushState({ index: this.index } satisfies HistoryState, '', target);
+    }
+    return this.render(null);
+  }
+
+  /** Which screen (or shell message) a path shows. Exposed for tests and diagnostics. */
+  resolve(pathname: string): Resolution {
+    for (const { feature, pattern } of this.routes) {
+      const params = pattern.match(pathname);
+      if (params) return { kind: 'feature', feature, params };
+    }
+    return { kind: 'message', message: pathname === '/' ? 'home' : 'not-found' };
+  }
+
+  private onLinkClick(event: MouseEvent): void {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element | null)?.closest?.('a[href]');
+    if (!(link instanceof HTMLAnchorElement)) return;
+    if (link.target && link.target !== '_self') return;
+    if (link.hasAttribute('download') || link.dataset['router'] === 'off') return;
+    const url = new URL(link.href, this.win.location.href);
+    if (url.origin !== this.win.location.origin) return;
+    event.preventDefault();
+    void this.navigate(`${url.pathname}${url.search}${url.hash}`);
+  }
+
+  /** `direction` null: derive it from the journey order of the destination. */
+  private async render(direction: NavigationDirection | null): Promise<void> {
+    const generation = ++this.generation;
+    const { pathname, search } = this.win.location;
+    const resolution = this.resolve(pathname);
+
+    let view: HTMLElement;
+    let title: string;
+    let order: number;
+    if (resolution.kind === 'feature') {
+      const { feature, params } = resolution;
+      order = feature.order;
+      title = `${feature.title(this.options.strings)} · ${this.options.strings.app.name}`;
+      try {
+        const tag = await this.load(feature);
+        view = this.createView(tag, feature, params, new URLSearchParams(search));
+      } catch {
+        this.loads.delete(feature.id);
+        view = createShellMessage('load-failed', this.options.strings, () => this.win.location.reload());
+        title = this.options.strings.shell.loadFailed.title;
+      }
+    } else {
+      order = 0;
+      view = createShellMessage(resolution.message, this.options.strings);
+      title =
+        resolution.message === 'home'
+          ? this.options.strings.app.name
+          : `${this.options.strings.shell.notFound.title} · ${this.options.strings.app.name}`;
+    }
+
+    // A newer navigation started while this screen's code was loading: let it win.
+    if (generation !== this.generation) return;
+
+    const resolvedDirection = direction ?? (order >= this.currentOrder ? 'forward' : 'backward');
+    this.currentOrder = order;
+    await this.swap(view, resolvedDirection);
+    this.win.document.title = title;
+    focusHeading(view);
+  }
+
+  private load(feature: FeatureDefinition): Promise<string> {
+    let pending = this.loads.get(feature.id);
+    if (!pending) {
+      pending = feature.load();
+      this.loads.set(feature.id, pending);
+    }
+    return pending;
+  }
+
+  private createView(tag: string, feature: FeatureDefinition, params: RouteParams, query: URLSearchParams) {
+    const view = this.win.document.createElement(tag) as FeatureView;
+    const context: ViewContext = {
+      params,
+      query,
+      strings: this.options.strings,
+      services: this.options.services,
+      navigate: (path, options) => this.navigate(path, options),
+    };
+    view.context = context;
+    view.dataset['feature'] = feature.id;
+    return view;
+  }
+
+  private async swap(view: HTMLElement, direction: NavigationDirection): Promise<void> {
+    const { outlet } = this.options;
+    const update = () => {
+      outlet.replaceChildren(view);
+      this.win.scrollTo?.(0, 0);
+    };
+
+    const doc = this.win.document as Document & { startViewTransition?: StartViewTransition };
+    if (direction === 'none' || typeof doc.startViewTransition !== 'function') {
+      update();
+      return;
+    }
+
+    // The direction is exposed as an attribute (not view-transition types) so the CSS works in
+    // every browser that supports view transitions at all.
+    const root = doc.documentElement;
+    root.dataset['navDirection'] = direction;
+    const transition = doc.startViewTransition(update);
+    void transition.finished.finally(() => {
+      if (root.dataset['navDirection'] === direction) delete root.dataset['navDirection'];
+    });
+    await transition.updateCallbackDone.catch(update);
+  }
+}
+
+/** Moves focus to the screen's main heading without scrolling, so it is announced. */
+function focusHeading(view: HTMLElement): void {
+  const heading = view.querySelector<HTMLElement>('[data-autofocus], h1');
+  if (!heading) return;
+  if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+  heading.focus({ preventScroll: true });
+}

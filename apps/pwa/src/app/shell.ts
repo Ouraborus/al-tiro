@@ -1,0 +1,77 @@
+import type { Strings } from '../i18n/es-MX';
+import type { AtToastRegion } from '../ui';
+import type { AppServices } from './composition-root';
+import type { FeatureDefinition } from './feature';
+import { Router } from './router';
+
+export interface ShellOptions {
+  /** The `<main>` element the app renders into. */
+  readonly root: HTMLElement;
+  readonly strings: Strings;
+  readonly services: AppServices;
+  readonly features: readonly FeatureDefinition[];
+  readonly win?: Window;
+}
+
+export interface Shell {
+  readonly router: Router;
+  readonly toasts: AtToastRegion;
+  /** Resolves once the first screen is in the document. */
+  readonly ready: Promise<void>;
+  stop(): void;
+}
+
+/**
+ * The frame every screen plugs into. It owns what no single screen should: routing, the toast
+ * region, connectivity feedback and sending scans that were made offline.
+ */
+export function startShell({ root, strings, services, features, win = window }: ShellOptions): Shell {
+  const doc = win.document;
+  const outlet = doc.createElement('div');
+  outlet.className = 'app-view';
+  root.replaceChildren(outlet);
+
+  let toasts = doc.querySelector<AtToastRegion>('at-toast-region');
+  if (!toasts) {
+    toasts = doc.createElement('at-toast-region') as AtToastRegion;
+    doc.body.append(toasts);
+  }
+  const region = toasts;
+
+  const setConnectivity = (online: boolean) => {
+    doc.documentElement.dataset['connectivity'] = online ? 'online' : 'offline';
+  };
+  setConnectivity(services.connectivity.online);
+
+  const stopConnectivity = services.connectivity.subscribe((online) => {
+    setConnectivity(online);
+    services.bus.emit('connectivity-changed', { online });
+    region.show(online ? strings.shell.connectivity.online : strings.shell.connectivity.offline, {
+      tone: online ? 'success' : 'info',
+      durationMs: online ? 3_000 : 6_000,
+    });
+  });
+
+  const stopScans = services.scans.start((report) => {
+    if (report.cart) {
+      services.session.saveCart(report.cart);
+      services.bus.emit('cart-changed', { cart: report.cart });
+    }
+    for (const rejected of report.rejected) services.bus.emit('scan-rejected', rejected);
+    if (report.synced > 0) region.show(strings.shell.scanQueue.synced(report.synced), { tone: 'success' });
+  });
+
+  const router = new Router({ features, outlet, strings, services, win });
+  const ready = router.start();
+
+  return {
+    router,
+    toasts: region,
+    ready,
+    stop() {
+      router.stop();
+      stopConnectivity();
+      stopScans();
+    },
+  };
+}
