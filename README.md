@@ -1,5 +1,7 @@
 # Al Tiro
 
+[![CI](https://github.com/Ouraborus/al-tiro/actions/workflows/ci.yml/badge.svg)](https://github.com/Ouraborus/al-tiro/actions/workflows/ci.yml)
+
 > Escanea, paga y sal. Al tiro.
 
 **Al Tiro** turns the shopper's phone into the store's till. Any merchant that
