@@ -1,9 +1,10 @@
 node_modules/
+dist/
+coverage/
+*.tsbuildinfo
 .env
 .env.*
 !.env.example
-dist/
-build/
 .DS_Store
 *.log
-coverage/
+.vite/

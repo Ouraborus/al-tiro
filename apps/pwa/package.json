@@ -1,0 +1,16 @@
+{
+  "name": "@al-tiro/pwa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Al Tiro mobile-first PWA for shoppers and store staff.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@al-tiro/contracts": "*",
+    "@al-tiro/domain": "*"
+  }
+}

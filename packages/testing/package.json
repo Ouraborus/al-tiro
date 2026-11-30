@@ -1,0 +1,21 @@
+{
+  "name": "@al-tiro/testing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Test builders, fixtures and port contract suites shared across the monorepo.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@al-tiro/contracts": "*",
+    "@al-tiro/domain": "*"
+  }
+}

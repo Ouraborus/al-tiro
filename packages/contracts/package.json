@@ -1,0 +1,17 @@
+{
+  "name": "@al-tiro/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared HTTP contracts (schemas and types) used by the API and the PWA.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}

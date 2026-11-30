@@ -1,14 +1,40 @@
 # Declaración de componentes previos y de terceros
 
-Requerida por las reglas del Hackatón México 2026 (entregable 5).
+Required by the Hackatón México 2026 rules (deliverable 5).
 
-## Trabajo previo
-Ninguno. Todo el código de este repositorio se creó a partir del 30 de noviembre de 2026.
+## Prior work
 
-## Componentes de terceros
-| Componente | Uso | Licencia |
+None. All code in this repository was created from November 30, 2026 onwards.
+
+## Third-party components
+
+### Runtime
+
+| Component | Use | Licence |
 |---|---|---|
-| API de pey | Generación de Mensajes de Cobro CoDi y webhooks | Términos de pey |
-| Express | Servidor HTTP del backend | MIT |
+| pey API | CoDi Payment Requests and webhooks | pey terms of service |
+| Express | API HTTP server | MIT |
 
-_Actualizar esta tabla cada vez que se agregue una dependencia._
+### Development tooling
+
+| Component | Use | Licence |
+|---|---|---|
+| TypeScript | Language and type checking | Apache-2.0 |
+| Vite | PWA dev server and bundler | MIT |
+| Vitest, @vitest/coverage-v8 | Test runner and coverage | MIT |
+| happy-dom | DOM environment for PWA unit tests | MIT |
+| ESLint, @eslint/js, typescript-eslint, globals | Linting | MIT |
+| eslint-plugin-boundaries | Architecture boundary enforcement | MIT |
+| eslint-import-resolver-typescript | Import resolution for linting | ISC |
+| Prettier, eslint-config-prettier | Formatting | MIT |
+| tsx | Running TypeScript in development | MIT |
+| concurrently | Running API and PWA together in development | MIT |
+| @types/node, @types/express | Type definitions | MIT |
+
+### Guidance and design resources
+
+| Resource | Use | Licence |
+|---|---|---|
+| GoogleChrome/modern-web-guidance | Web platform best practices for the PWA | Apache-2.0 |
+
+_Update these tables in the same PR that adds a dependency._

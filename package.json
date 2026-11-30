@@ -1,0 +1,49 @@
+{
+  "name": "al-tiro",
+  "private": true,
+  "type": "module",
+  "description": "Self-checkout for discount supermarkets with CoDi payments through the pey API.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,pwa -c blue,green \"npm:dev:api\" \"npm:dev:pwa\"",
+    "dev:api": "npm run dev --workspace @al-tiro/api",
+    "dev:pwa": "npm run dev --workspace @al-tiro/pwa",
+    "build": "tsc --build && npm run build --workspace @al-tiro/pwa",
+    "typecheck": "tsc --build && tsc --project tsconfig.tests.json && tsc --project apps/pwa",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit --project pwa",
+    "test:integration": "vitest run --project integration",
+    "test:architecture": "vitest run --project architecture",
+    "test:e2e": "node scripts/pending.mjs \"E2E suite (Playwright) arrives with the app shell in issue #13\"",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "clean": "tsc --build --clean"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "^5.1.2",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-boundaries": "^7.4.5",
+    "globals": "^17.14.0",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

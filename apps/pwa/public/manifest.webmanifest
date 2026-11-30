@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "Al Tiro",
+  "short_name": "Al Tiro",
+  "description": "Escanea tus productos, paga con CoDi y sal sin hacer fila.",
+  "lang": "es-MX",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait"
+}

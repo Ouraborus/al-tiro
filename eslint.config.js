@@ -1,0 +1,140 @@
+// @ts-check
+import js from '@eslint/js';
+import boundaries from 'eslint-plugin-boundaries';
+import prettier from 'eslint-config-prettier';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+/**
+ * Architecture map (docs/ARCHITECTURE.md). Every source file belongs to exactly one element type.
+ * Import rules between element types are enforced by `boundaries/dependencies` below.
+ */
+const elements = [
+  { type: 'domain', pattern: 'packages/domain' },
+  { type: 'contracts', pattern: 'packages/contracts' },
+  { type: 'testing', pattern: 'packages/testing' },
+
+  { type: 'api-application', pattern: 'apps/api/src/application' },
+  { type: 'api-adapter', pattern: 'apps/api/src/adapters/*', capture: ['adapter'] },
+  { type: 'api-main', pattern: 'apps/api/src/main' },
+  { type: 'api-test', pattern: 'apps/api/test' },
+
+  { type: 'pwa-app', pattern: 'apps/pwa/src/app' },
+  { type: 'pwa-feature', pattern: 'apps/pwa/src/features/*', capture: ['feature'] },
+  { type: 'pwa-ui', pattern: 'apps/pwa/src/ui' },
+  { type: 'pwa-services', pattern: 'apps/pwa/src/services' },
+  { type: 'pwa-i18n', pattern: 'apps/pwa/src/i18n' },
+
+  { type: 'architecture-test', pattern: 'tests' },
+];
+
+/** Shorthand: allow `from` to import any of `to` element types. */
+const allow = (from, to, message) => ({
+  from: { element: { type: from } },
+  allow: { to: { element: { types: to } } },
+  ...(message ? { message } : {}),
+});
+
+const policies = [
+  // Core packages
+  allow('domain', ['domain']),
+  allow('contracts', ['contracts']),
+  allow('testing', ['testing', 'domain', 'contracts', 'api-application']),
+
+  // API — hexagonal: application never sees adapters; adapters never see each other's internals
+  allow('api-application', ['api-application', 'domain', 'contracts']),
+  {
+    from: { element: { type: 'api-adapter' } },
+    allow: {
+      to: [
+        { element: { type: 'api-adapter', captured: { adapter: '{{ from.element.captured.adapter }}' } } },
+        { element: { types: ['api-application', 'domain', 'contracts'] } },
+      ],
+    },
+  },
+  allow('api-main', ['api-main', 'api-adapter', 'api-application', 'domain', 'contracts']),
+  allow('api-test', [
+    'api-test',
+    'api-main',
+    'api-adapter',
+    'api-application',
+    'domain',
+    'contracts',
+    'testing',
+  ]),
+
+  // PWA — a feature only imports itself plus shared layers, never another feature
+  {
+    from: { element: { type: 'pwa-feature' } },
+    allow: {
+      to: [
+        { element: { type: 'pwa-feature', captured: { feature: '{{ from.element.captured.feature }}' } } },
+        { element: { types: ['pwa-app', 'pwa-ui', 'pwa-services', 'pwa-i18n', 'domain', 'contracts'] } },
+      ],
+    },
+  },
+  allow('pwa-app', ['pwa-app', 'pwa-feature', 'pwa-ui', 'pwa-services', 'pwa-i18n', 'domain', 'contracts']),
+  allow('pwa-ui', ['pwa-ui']),
+  allow('pwa-services', ['pwa-services', 'domain', 'contracts']),
+  allow('pwa-i18n', ['pwa-i18n']),
+
+  allow('architecture-test', ['architecture-test']),
+];
+
+export default defineConfig([
+  globalIgnores(['**/dist/**', '**/coverage/**', '**/node_modules/**', 'tests/architecture/fixtures/**']),
+
+  js.configs.recommended,
+  ...tseslint.configs.strict,
+  ...tseslint.configs.stylistic,
+
+  {
+    files: ['**/*.ts'],
+    plugins: { boundaries },
+    settings: {
+      'boundaries/elements': elements,
+      'import/resolver': {
+        typescript: {
+          conditionNames: ['source', 'types', 'import', 'node', 'default'],
+          project: ['tsconfig.tests.json', 'apps/*/tsconfig.json', 'packages/*/tsconfig.json'],
+          noWarnOnMultipleProjects: true,
+        },
+      },
+    },
+    rules: {
+      'boundaries/dependencies': [2, { default: 'disallow', policies }],
+      'boundaries/no-unknown-files': 2,
+      '@typescript-eslint/consistent-type-imports': 'error',
+    },
+  },
+
+  // The domain is pure: no third-party or Node.js imports, only relative ones.
+  {
+    files: ['packages/domain/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!\\.{1,2}/)',
+              message:
+                'packages/domain must stay dependency-free (AGENTS.md §2.1). Inject capabilities through ports.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // Config files and scripts sit outside the architecture map.
+  {
+    files: ['*.config.ts', '*.config.js', 'apps/*/vite.config.ts', 'scripts/**'],
+    languageOptions: { globals: globals.node },
+    rules: { 'boundaries/no-unknown-files': 0, 'boundaries/dependencies': 0 },
+  },
+
+  prettier,
+]);
