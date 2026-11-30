@@ -1,6 +1,11 @@
 # Execution plan
 
 Target: **everything applied and submitted by Dec 10, 23:59** (official submission closes Dec 12).
+
+Product scope: multi-tenant self-checkout platform for CoDi merchants (see
+`docs/BUSINESS_MODEL.md`). The shopper journey stays the core of the demo; merchant
+onboarding, metrics and MCP are added after it works end to end and are the first to
+be trimmed if time runs short.
 Work the milestones in order. Inside a milestone, follow the order of the table.
 
 ## Principles
@@ -8,7 +13,7 @@ Work the milestones in order. Inside a milestone, follow the order of the table.
 1. **Vertical foundations first, screens second.** Domain, contracts, payment port and the fake adapter exist before any screen, so every screen can run end to end with fake payments from day one.
 2. **Design system before screens.** `DESIGN.md` + tokens + primitives (issue #4) are done before the first screen. Screens compose primitives; they never invent styles.
 3. **One screen = one issue = one feature folder = one PR.** A screen issue only touches `apps/pwa/src/features/<feature>/` (plus its line in the router). Shared UI or contract changes become their own small issue and PR, merged first.
-4. **Build screens in journey order**, each one finished (all states, copy, a11y, tests, screenshots) before starting the next: entry → scanner → cart → checkout → exit pass → staff.
+4. **Build screens in journey order**, each one finished (all states, copy, a11y, tests, screenshots) before starting the next: entry → scanner → cart → checkout → receipt → staff.
 5. **Fake first, real second.** Screens are built against `FakePaymentGateway`; switching to pey is a composition-root change, never a screen change.
 6. **Protect the critical path:** pey validation (#1) is started on day 0 because it can take ~5 business days.
 7. **Every UI issue runs the design skills and modern-web-guidance before writing code** (see `AGENTS.md` §4).
@@ -45,6 +50,7 @@ Repo, architecture, CI, design system, pey onboarding.
 | 2 | #2 | Restructure the repo into a TypeScript monorepo (apps/ and packages/) |
 | 3 | #3 | CI pipeline: lint, typecheck, unit, integration and E2E on every PR |
 | 4 | #4 | Design direction, DESIGN.md and design tokens for the mobile PWA |
+| 5 | #31 | Ask legal@pey.mx to confirm the merchant-platform model and subscription pricing |
 
 ## M1 · Payments core (Dec 1 – Dec 2)
 
@@ -52,14 +58,15 @@ Domain, ports/adapters, pey CoDi integration, webhook, integration tests.
 
 | Order | Issue | Title |
 |---|---|---|
-| 1 | #5 | Domain model: Money, Barcode, Product, Cart, ShoppingSession, Checkout, ExitPass |
+| 1 | #5 | Domain model: Money, Barcode, Product, Cart, ShoppingSession, Checkout, Receipt |
 | 2 | #6 | Shared API contracts with runtime validation + OpenAPI document |
 | 3 | #7 | PaymentGateway port, FakePaymentGateway adapter and shared contract tests |
-| 4 | #8 | PeyCodiGateway adapter: create CoDi Payment Requests and verify webhooks |
-| 5 | #9 | Persistence ports with in-memory and SQLite adapters |
-| 6 | #10 | Checkout use cases, HTTP API, idempotent pey webhook and realtime events (SSE) |
-| 7 | #11 | Integration test suite with swappable adapters (fake / sandbox) |
-| 8 | #12 | Demo store and catalog seed (fictional store, discount-supermarket assortment) |
+| 4 | #32 | Verifiable digital receipt: signed QR tokens and verification use case |
+| 5 | #8 | PeyCodiGateway adapter: create CoDi Payment Requests and verify webhooks |
+| 6 | #9 | Persistence ports with in-memory and SQLite adapters |
+| 7 | #10 | Checkout use cases, HTTP API, idempotent pey webhook and realtime events (SSE) |
+| 8 | #11 | Integration test suite with swappable adapters (fake / sandbox) |
+| 9 | #12 | Demo store and catalog seed (fictional store as a regular tenant) |
 
 ## M2 · Shopper flow (Dec 3 – Dec 5)
 
@@ -72,27 +79,30 @@ Mobile PWA screens for the shopper, one screen per issue.
 | 3 | #15 | Screen 2 — Scanner: scan products with the camera |
 | 4 | #16 | Screen 3 — Cart: review items, quantities and total |
 | 5 | #17 | Screen 4 — Checkout: request the CoDi payment and wait for confirmation |
-| 6 | #18 | Screen 5 — Exit pass: show the verifiable pass after payment |
+| 6 | #18 | Screen 5 — Digital receipt: verifiable QR after payment |
 
 ## M3 · Staff flow (Dec 6 – Dec 7)
 
-Staff tools: weighed produce, exit pass verification, risk-based audit.
+Staff tools and merchant onboarding: weighed produce, receipt verification, risk-based checks, store registration.
 
 | Order | Issue | Title |
 |---|---|---|
 | 1 | #19 | Staff mode: sign-in and staff shell |
 | 2 | #20 | Screen 6 (staff) — Add weighed produce to a shopper's cart |
-| 3 | #21 | Screen 7 (staff) — Verify exit pass with risk-based random audit |
+| 3 | #21 | Screen 7 (staff) — Verify the digital receipt QR with risk-based random check |
+| 4 | #33 | Merchant onboarding: register a store, connect its own pey account, get the entry QR |
 
 ## M4 · Production & proof (Dec 8)
 
-Deploy, real-money test, impact evidence.
+Deploy, real-money test, impact evidence, merchant value (metrics, MCP).
 
 | Order | Issue | Title |
 |---|---|---|
 | 1 | #22 | Deploy production: public demo URL, HTTPS, secrets and monitoring |
 | 2 | #23 | Real-money end-to-end test in pey production |
 | 3 | #24 | Impact case study and savings / lost-sales calculator |
+| 4 | #35 | Merchant metrics: sales, average ticket, peak hours and checks |
+| 5 | #34 | Merchant MCP server: catalog/inventory sync and sales metrics for AI assistants |
 
 ## M5 · Submission (Dec 9 – Dec 10)
 
@@ -105,12 +115,25 @@ Copy, audits, submission package, video. Apply before Dec 10, 23:59.
 | 3 | #27 | Reviewer legibility audit: README, evaluation map and evidence |
 | 4 | #28 | Submission package: description, test instructions, declaration, team list |
 | 5 | #29 | Demo video (≤ 3 min) showing a complete real CoDi charge |
+| 6 | #36 | Business model and sustainability: finalize doc and pitch section |
 
 ## Dependency highlights
 
 - #1 (pey validation) → #8 (pey adapter) → #23 (real-money test) → #29 (video)
 - #4 (design system) → #13 (app shell) → screens #14 → #15 → #16 → #17 → #18
 - #5 (domain) → #7 (payment port + fake) → #10 (checkout API) → #17 (checkout screen)
+- #5 + #7 → #32 (signed receipt) → #18 (receipt screen) → #21 (staff verification)
+- #10 + #19 → #33 (merchant onboarding) → #35 (metrics), #34 (MCP)
+- #31 (legal answer) → #36 (business model)
+
+## If time runs short (cut order)
+
+1. #34 MCP server → describe in docs and video instead
+2. #35 metrics dashboard → keep the read model, drop the screen
+3. #33 onboarding screen → seed a second store instead
+
+Never cut: real CoDi charge in production (#8, #23), receipt verification (#32, #21),
+submission deliverables (#28, #29).
 
 ## Daily routine
 

@@ -6,9 +6,11 @@ conflicts with the hackathon constraints, the constraints win.
 
 ## 0. Product in one line
 
-Al Tiro is a **mobile-first PWA** that lets shoppers at discount supermarkets
-scan their own products, pay with **CoDi through the pey API**, and leave with a
-verifiable exit pass instead of queuing at the till.
+Al Tiro is a **multi-tenant self-checkout platform** for any merchant that accepts
+CoDi. Its mobile-first PWA lets shoppers scan their own products, pay with **CoDi
+through the pey API** into the merchant's own account, and leave with a signed
+digital receipt that staff verify in one scan. Merchants get metrics and an MCP
+server to connect inventory and AI assistants. See `docs/BUSINESS_MODEL.md`.
 
 The primary device is a **low-to-mid-range Android or iPhone, held in one hand,
 inside a store, on a mediocre connection**. Every decision is judged against
@@ -44,9 +46,12 @@ dependency can be swapped and tested in isolation. See `docs/ARCHITECTURE.md`.
    produce the same result.
 9. **Contracts are shared, not duplicated.** Request/response schemas live in
    `packages/contracts` and are validated at runtime on both sides.
-10. **Scalability by design:** stateless API processes, multi-store from day one
-    (`storeId` on every aggregate), no in-process state that breaks with a second
-    instance.
+10. **Scalability by design:** stateless API processes, multi-tenant from day one
+    (`storeId` on every aggregate, every query scoped by store), no in-process state
+    that breaks with a second instance.
+11. **Al Tiro never touches merchants' money.** Payment gateways are resolved per
+    store with the merchant's own pey account. No code path may route, hold or split
+    a sale through an Al Tiro account (hackathon rules §7.1, §7.3(c), §7.4).
 
 ## 3. Design patterns we expect
 
