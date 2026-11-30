@@ -16,6 +16,19 @@ export type ReceiptError = 'checkout-not-paid';
  */
 export type ReceiptVerdict = 'valid' | 'already-verified' | 'expired' | 'other-store';
 
+export interface ReceiptSnapshot {
+  readonly id: ReceiptId;
+  readonly storeId: StoreId;
+  readonly checkoutId: CheckoutId;
+  readonly lines: readonly CartLine[];
+  readonly total: Money;
+  readonly paymentReference: string | null;
+  readonly issuedAt: Date;
+  readonly expiresAt: Date;
+  readonly verificationCount: number;
+  readonly firstVerifiedAt: Date | null;
+}
+
 /**
  * Digital receipt ("comprobante de compra"): proof of a paid purchase that staff verify at the
  * exit. Issued only from a paid checkout.
@@ -33,6 +46,37 @@ export class Receipt {
     readonly verificationCount: number,
     readonly firstVerifiedAt: Date | null,
   ) {}
+
+  /** Rebuilds a receipt from persistence. Trusts the snapshot (written by `toSnapshot`). */
+  static restore(s: ReceiptSnapshot): Receipt {
+    return new Receipt(
+      s.id,
+      s.storeId,
+      s.checkoutId,
+      s.lines,
+      s.total,
+      s.paymentReference,
+      s.issuedAt,
+      s.expiresAt,
+      s.verificationCount,
+      s.firstVerifiedAt,
+    );
+  }
+
+  toSnapshot(): ReceiptSnapshot {
+    return {
+      id: this.id,
+      storeId: this.storeId,
+      checkoutId: this.checkoutId,
+      lines: this.lines,
+      total: this.total,
+      paymentReference: this.paymentReference,
+      issuedAt: this.issuedAt,
+      expiresAt: this.expiresAt,
+      verificationCount: this.verificationCount,
+      firstVerifiedAt: this.firstVerifiedAt,
+    };
+  }
 
   static issue(props: {
     id: ReceiptId;

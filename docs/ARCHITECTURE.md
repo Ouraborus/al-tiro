@@ -104,7 +104,7 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | Port | Real adapter | Fake adapter |
 |---|---|---|
 | `PaymentGateway` (create CoDi request, parse/verify webhook, get status) | `PeyCodiGateway` | `FakePaymentGateway` (scriptable outcomes) |
-| `CartRepository`, `CheckoutRepository`, `CatalogRepository`, `SessionRepository` | SQLite (→ Postgres when scaling) | in-memory |
+| `CatalogRepository`, `SessionRepository`, `CartRepository`, `CheckoutRepository`, `ReceiptRepository` | SQLite via `node:sqlite`, JSON snapshots ([ADR-0003](adr/0003-persistence-sqlite-snapshots.md)); Postgres when scaling | in-memory |
 | `Clock`, `IdGenerator`, `Random` | system | deterministic |
 | `RealtimePublisher` | Server-Sent Events | in-memory recorder |
 | `PaymentGatewayResolver` (store → gateway) | per-store pey account | always fake |

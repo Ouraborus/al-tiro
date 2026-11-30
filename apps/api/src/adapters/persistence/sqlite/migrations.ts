@@ -1,0 +1,58 @@
+/**
+ * Schema migrations, applied in order at startup. Never edit a released migration: add a new one.
+ * Aggregates are stored as JSON snapshots (`data`) plus the columns needed for lookups and
+ * uniqueness. Every table carries `store_id` (multi-tenancy, docs/ARCHITECTURE.md).
+ */
+export interface Migration {
+  readonly version: number;
+  readonly name: string;
+  readonly sql: string;
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: 'initial schema',
+    sql: `
+      CREATE TABLE products (
+        id         TEXT PRIMARY KEY,
+        store_id   TEXT NOT NULL,
+        name       TEXT NOT NULL,
+        barcode    TEXT,
+        item_code  TEXT,
+        data       TEXT NOT NULL
+      ) STRICT;
+      CREATE UNIQUE INDEX products_store_barcode ON products (store_id, barcode) WHERE barcode IS NOT NULL;
+      CREATE UNIQUE INDEX products_store_item_code ON products (store_id, item_code) WHERE item_code IS NOT NULL;
+
+      CREATE TABLE sessions (
+        id        TEXT PRIMARY KEY,
+        store_id  TEXT NOT NULL,
+        data      TEXT NOT NULL
+      ) STRICT;
+
+      CREATE TABLE carts (
+        id          TEXT PRIMARY KEY,
+        store_id    TEXT NOT NULL,
+        session_id  TEXT NOT NULL UNIQUE,
+        data        TEXT NOT NULL
+      ) STRICT;
+
+      CREATE TABLE checkouts (
+        id                  TEXT PRIMARY KEY,
+        store_id            TEXT NOT NULL,
+        payment_request_id  TEXT UNIQUE,
+        status              TEXT NOT NULL,
+        data                TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX checkouts_store_status ON checkouts (store_id, status);
+
+      CREATE TABLE receipts (
+        id           TEXT PRIMARY KEY,
+        store_id     TEXT NOT NULL,
+        checkout_id  TEXT NOT NULL UNIQUE,
+        data         TEXT NOT NULL
+      ) STRICT;
+    `,
+  },
+];

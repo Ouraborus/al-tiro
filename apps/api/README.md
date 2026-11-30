@@ -19,7 +19,7 @@ test/integration/ HTTP-level tests through the composition root
 | `PaymentGateway` — create CoDi Payment Requests, authenticate webhooks, query status | `FakePaymentGateway` (in-memory, signed webhooks, scriptable); `PeyCodiGateway` (#8) | `test/contracts/payment-gateway.contract.ts` |
 | `PaymentGatewayResolver` — the gateway for a store's own pey account | `StaticPaymentGatewayResolver` | unit tests |
 | `ReceiptSigner` — sign/verify receipt QR tokens with key ids | `Ed25519ReceiptSigner` (production); `HmacReceiptSigner` (dev/tests) | `test/contracts/receipt-signer.contract.ts` |
-| `ReceiptRepository`, `CheckoutRepository` | In-memory (SQLite in #9) | #9 |
+| Repositories — `CatalogRepository`, `SessionRepository`, `CartRepository`, `CheckoutRepository`, `ReceiptRepository` | In-memory; SQLite (`node:sqlite`, JSON snapshots, versioned migrations — ADR-0003) | `test/contracts/repositories.contract.ts` |
 | `EventPublisher` | `RecordingEventPublisher` (SSE in #10) | — |
 | `Clock` | `SystemClock`; `FixedClock` in tests | — |
 

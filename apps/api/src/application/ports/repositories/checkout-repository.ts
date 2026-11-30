@@ -1,7 +1,10 @@
-import type { Checkout, CheckoutId } from '@al-tiro/domain';
+import type { Checkout, CheckoutId, PaymentRequestId } from '@al-tiro/domain';
 
-/** Port: checkout persistence. SQLite adapter and contract suite arrive with #9. */
+/** Port: checkouts. */
 export interface CheckoutRepository {
   findById(id: CheckoutId): Promise<Checkout | null>;
+  /** Used by the payment webhook: the provider only knows its payment request id. */
+  findByPaymentRequestId(id: PaymentRequestId): Promise<Checkout | null>;
+  /** Inserts or replaces by id. */
   save(checkout: Checkout): Promise<void>;
 }

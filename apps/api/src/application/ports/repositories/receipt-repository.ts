@@ -1,7 +1,9 @@
-import type { Receipt, ReceiptId } from '@al-tiro/domain';
+import type { CheckoutId, Receipt, ReceiptId } from '@al-tiro/domain';
 
-/** Port: receipt persistence. SQLite adapter and contract suite arrive with #9. */
+/** Port: digital receipts. A checkout has at most one receipt. */
 export interface ReceiptRepository {
   findById(id: ReceiptId): Promise<Receipt | null>;
+  findByCheckoutId(id: CheckoutId): Promise<Receipt | null>;
+  /** Inserts or replaces by id. */
   save(receipt: Receipt): Promise<void>;
 }

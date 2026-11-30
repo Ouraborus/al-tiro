@@ -1,0 +1,207 @@
+import type { DatabaseSync } from 'node:sqlite';
+import {
+  Cart,
+  Checkout,
+  Receipt,
+  ShoppingSession,
+  err,
+  ok,
+  type Barcode,
+  type CartId,
+  type CartSnapshot,
+  type CheckoutId,
+  type CheckoutSnapshot,
+  type PaymentRequestId,
+  type Product,
+  type ProductId,
+  type ReceiptId,
+  type ReceiptSnapshot,
+  type Result,
+  type SessionId,
+  type ShoppingSessionSnapshot,
+  type StoreId,
+} from '@al-tiro/domain';
+import type {
+  CartRepository,
+  CatalogRepository,
+  CatalogSaveError,
+  CheckoutRepository,
+  ReceiptRepository,
+  Repositories,
+  SessionRepository,
+} from '../../../application/ports/repositories/index.js';
+import { decode, encode } from './json-codec.js';
+
+/** Decodes a `data` column and rebuilds the aggregate, or returns null when there is no row. */
+function one<Snapshot, T>(row: unknown, restore: (snapshot: Snapshot) => T): T | null {
+  if (row === undefined) return null;
+  return restore(decode<Snapshot>((row as { data: string }).data));
+}
+
+export class SqliteCatalogRepository implements CatalogRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async findById(id: ProductId): Promise<Product | null> {
+    return one(this.db.prepare('SELECT data FROM products WHERE id = ?').get(id), (p: Product) => p);
+  }
+
+  async findByBarcode(storeId: StoreId, barcode: Barcode): Promise<Product | null> {
+    const row = this.db
+      .prepare('SELECT data FROM products WHERE store_id = ? AND barcode = ?')
+      .get(storeId, barcode.value);
+    return one(row, (p: Product) => p);
+  }
+
+  async findByItemCode(storeId: StoreId, itemCode: string): Promise<Product | null> {
+    const row = this.db
+      .prepare('SELECT data FROM products WHERE store_id = ? AND item_code = ?')
+      .get(storeId, itemCode);
+    return one(row, (p: Product) => p);
+  }
+
+  async listByStore(storeId: StoreId): Promise<readonly Product[]> {
+    const rows = this.db.prepare('SELECT data FROM products WHERE store_id = ?').all(storeId) as {
+      data: string;
+    }[];
+    return rows.map((r) => decode<Product>(r.data)).sort((a, b) => a.name.localeCompare(b.name, 'es-MX'));
+  }
+
+  async save(product: Product): Promise<Result<void, CatalogSaveError>> {
+    const itemCode = product.pricing.kind === 'weighted' ? product.pricing.itemCode : null;
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO products (id, store_id, name, barcode, item_code, data) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET store_id = excluded.store_id, name = excluded.name,
+             barcode = excluded.barcode, item_code = excluded.item_code, data = excluded.data`,
+        )
+        .run(
+          product.id,
+          product.storeId,
+          product.name,
+          product.barcode?.value ?? null,
+          itemCode,
+          encode(product),
+        );
+      return ok(undefined);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('products.store_id, products.barcode')) return err('duplicate-barcode');
+      if (message.includes('products.store_id, products.item_code')) return err('duplicate-item-code');
+      throw error;
+    }
+  }
+}
+
+export class SqliteSessionRepository implements SessionRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async findById(id: SessionId): Promise<ShoppingSession | null> {
+    return one(
+      this.db.prepare('SELECT data FROM sessions WHERE id = ?').get(id),
+      (s: ShoppingSessionSnapshot) => ShoppingSession.restore(s),
+    );
+  }
+
+  async save(session: ShoppingSession): Promise<void> {
+    this.db
+      .prepare(
+        'INSERT INTO sessions (id, store_id, data) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data',
+      )
+      .run(session.id, session.storeId, encode(session.toSnapshot()));
+  }
+}
+
+export class SqliteCartRepository implements CartRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async findById(id: CartId): Promise<Cart | null> {
+    return one(this.db.prepare('SELECT data FROM carts WHERE id = ?').get(id), (s: CartSnapshot) =>
+      Cart.restore(s),
+    );
+  }
+
+  async findBySessionId(sessionId: SessionId): Promise<Cart | null> {
+    return one(
+      this.db.prepare('SELECT data FROM carts WHERE session_id = ?').get(sessionId),
+      (s: CartSnapshot) => Cart.restore(s),
+    );
+  }
+
+  async save(cart: Cart): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO carts (id, store_id, session_id, data) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET data = excluded.data`,
+      )
+      .run(cart.id, cart.storeId, cart.sessionId, encode(cart.toSnapshot()));
+  }
+}
+
+export class SqliteCheckoutRepository implements CheckoutRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async findById(id: CheckoutId): Promise<Checkout | null> {
+    return one(this.db.prepare('SELECT data FROM checkouts WHERE id = ?').get(id), (s: CheckoutSnapshot) =>
+      Checkout.restore(s),
+    );
+  }
+
+  async findByPaymentRequestId(id: PaymentRequestId): Promise<Checkout | null> {
+    const row = this.db.prepare('SELECT data FROM checkouts WHERE payment_request_id = ?').get(id);
+    return one(row, (s: CheckoutSnapshot) => Checkout.restore(s));
+  }
+
+  async save(checkout: Checkout): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO checkouts (id, store_id, payment_request_id, status, data) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
+           status = excluded.status, data = excluded.data`,
+      )
+      .run(
+        checkout.id,
+        checkout.storeId,
+        checkout.paymentRequest?.id ?? null,
+        checkout.status,
+        encode(checkout.toSnapshot()),
+      );
+  }
+}
+
+export class SqliteReceiptRepository implements ReceiptRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async findById(id: ReceiptId): Promise<Receipt | null> {
+    return one(this.db.prepare('SELECT data FROM receipts WHERE id = ?').get(id), (s: ReceiptSnapshot) =>
+      Receipt.restore(s),
+    );
+  }
+
+  async findByCheckoutId(id: CheckoutId): Promise<Receipt | null> {
+    return one(
+      this.db.prepare('SELECT data FROM receipts WHERE checkout_id = ?').get(id),
+      (s: ReceiptSnapshot) => Receipt.restore(s),
+    );
+  }
+
+  async save(receipt: Receipt): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO receipts (id, store_id, checkout_id, data) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET data = excluded.data`,
+      )
+      .run(receipt.id, receipt.storeId, receipt.checkoutId, encode(receipt.toSnapshot()));
+  }
+}
+
+/** All SQLite repositories over one database connection. */
+export function sqliteRepositories(db: DatabaseSync): Repositories {
+  return {
+    catalog: new SqliteCatalogRepository(db),
+    sessions: new SqliteSessionRepository(db),
+    carts: new SqliteCartRepository(db),
+    checkouts: new SqliteCheckoutRepository(db),
+    receipts: new SqliteReceiptRepository(db),
+  };
+}

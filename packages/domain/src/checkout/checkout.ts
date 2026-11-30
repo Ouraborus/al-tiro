@@ -43,7 +43,7 @@ export interface Transition {
   readonly event: DomainEvent | null;
 }
 
-interface CheckoutState {
+export interface CheckoutSnapshot {
   readonly id: CheckoutId;
   readonly storeId: StoreId;
   readonly sessionId: SessionId;
@@ -58,7 +58,16 @@ interface CheckoutState {
 }
 
 export class Checkout {
-  private constructor(private readonly state: CheckoutState) {}
+  private constructor(private readonly state: CheckoutSnapshot) {}
+
+  /** Rebuilds a checkout from persistence. Trusts the snapshot (written by `toSnapshot`). */
+  static restore(snapshot: CheckoutSnapshot): Checkout {
+    return new Checkout(snapshot);
+  }
+
+  toSnapshot(): CheckoutSnapshot {
+    return this.state;
+  }
 
   /** Snapshots a locked cart. The amount to charge can no longer change. */
   static open(props: { id: CheckoutId; cart: Cart; now: Date }): Result<Checkout, CheckoutError> {
@@ -182,7 +191,7 @@ export class Checkout {
     });
   }
 
-  private with(changes: Partial<CheckoutState>): Checkout {
+  private with(changes: Partial<CheckoutSnapshot>): Checkout {
     return new Checkout({ ...this.state, ...changes });
   }
 }

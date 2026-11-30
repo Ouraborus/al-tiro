@@ -1,0 +1,199 @@
+import {
+  Barcode,
+  Receipt,
+  ShoppingSession,
+  checkoutId,
+  paymentRequestId,
+  productId,
+  receiptId,
+  sessionId,
+  type Product,
+} from '@al-tiro/domain';
+import {
+  BARCODES,
+  DEMO_STORE,
+  OTHER_STORE,
+  PAYMENT_REQUEST,
+  aLockedCart,
+  aPaidCheckout,
+  aRequestedCheckout,
+  aUnitProduct,
+  aWeighedProduct,
+  anOpenCart,
+} from '@al-tiro/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Repositories } from '../../src/application/ports/repositories/index.js';
+
+const barcode = (raw: string): Barcode => {
+  const parsed = Barcode.parse(raw);
+  if (!parsed.ok) throw new Error(parsed.error);
+  return parsed.value;
+};
+
+const snapshotOf = (product: Product | null) =>
+  product && {
+    ...product,
+    barcode: product.barcode?.value ?? null,
+    pricing:
+      product.pricing.kind === 'unit'
+        ? { ...product.pricing, price: product.pricing.price.centavos }
+        : { ...product.pricing, pricePerKg: product.pricing.pricePerKg.centavos },
+  };
+
+/**
+ * Repository contract. Every persistence adapter (in-memory, SQLite, later Postgres) must pass
+ * it, so swapping storage is a composition-root change.
+ */
+export function describeRepositoriesContract(name: string, setup: () => Repositories): void {
+  describe(`Repositories contract: ${name}`, () => {
+    let repos: Repositories;
+
+    beforeEach(() => {
+      repos = setup();
+    });
+
+    describe('catalog', () => {
+      it('finds products by id, barcode and scale item code within a store', async () => {
+        const milk = aUnitProduct();
+        const tomato = aWeighedProduct();
+        await repos.catalog.save(milk);
+        await repos.catalog.save(tomato);
+
+        expect(snapshotOf(await repos.catalog.findById(milk.id))).toEqual(snapshotOf(milk));
+        expect(snapshotOf(await repos.catalog.findByBarcode(DEMO_STORE, barcode(BARCODES.ean13)))).toEqual(
+          snapshotOf(milk),
+        );
+        expect((await repos.catalog.findByItemCode(DEMO_STORE, '00042'))?.id).toBe(tomato.id);
+        expect(await repos.catalog.findById(productId('nope'))).toBeNull();
+      });
+
+      it('returns real value objects', async () => {
+        await repos.catalog.save(aUnitProduct());
+        const found = await repos.catalog.findByBarcode(DEMO_STORE, barcode(BARCODES.ean13));
+        expect(found?.barcode?.isVariableMeasure()).toBe(false);
+        expect(found?.pricing.kind === 'unit' && found.pricing.price.times(2).centavos).toBe(5_300);
+      });
+
+      it('isolates stores: the same barcode can exist in another store', async () => {
+        await repos.catalog.save(aUnitProduct());
+        const other = aUnitProduct({ id: 'p-other-leche', store: OTHER_STORE, priceCentavos: 2_900 });
+        expect(await repos.catalog.save(other)).toEqual({ ok: true, value: undefined });
+
+        const inOther = await repos.catalog.findByBarcode(OTHER_STORE, barcode(BARCODES.ean13));
+        expect(inOther?.id).toBe('p-other-leche');
+        expect(await repos.catalog.findByItemCode(OTHER_STORE, '00042')).toBeNull();
+      });
+
+      it('rejects a second product with the same barcode or item code in a store', async () => {
+        await repos.catalog.save(aUnitProduct());
+        await repos.catalog.save(aWeighedProduct());
+        expect(await repos.catalog.save(aUnitProduct({ id: 'p-dup' }))).toEqual({
+          ok: false,
+          error: 'duplicate-barcode',
+        });
+        expect(await repos.catalog.save(aWeighedProduct({ id: 'p-dup2' }))).toEqual({
+          ok: false,
+          error: 'duplicate-item-code',
+        });
+      });
+
+      it('updates a product saved again with the same id', async () => {
+        await repos.catalog.save(aUnitProduct());
+        await repos.catalog.save(aUnitProduct({ priceCentavos: 2_800 }));
+        const found = await repos.catalog.findById(aUnitProduct().id);
+        expect(found?.pricing.kind === 'unit' && found.pricing.price.centavos).toBe(2_800);
+      });
+
+      it('lists a store catalog sorted by name, without other stores', async () => {
+        await repos.catalog.save(aUnitProduct({ id: 'p-b', name: 'Tortillas 1 kg', barcode: BARCODES.ean8 }));
+        await repos.catalog.save(aUnitProduct({ id: 'p-a', name: 'Arroz 1 kg', barcode: BARCODES.upcA }));
+        await repos.catalog.save(aUnitProduct({ id: 'p-x', store: OTHER_STORE }));
+        const names = (await repos.catalog.listByStore(DEMO_STORE)).map((p) => p.name);
+        expect(names).toEqual(['Arroz 1 kg', 'Tortillas 1 kg']);
+      });
+    });
+
+    describe('sessions', () => {
+      it('saves, finds and updates a session', async () => {
+        const session = ShoppingSession.start({
+          id: sessionId('s-1'),
+          storeId: DEMO_STORE,
+          now: new Date('2026-12-01T12:00:00Z'),
+        });
+        await repos.sessions.save(session);
+        expect((await repos.sessions.findById(session.id))?.toSnapshot()).toEqual(session.toSnapshot());
+
+        const completed = session.complete();
+        if (!completed.ok) throw new Error('setup');
+        await repos.sessions.save(completed.value);
+        expect((await repos.sessions.findById(session.id))?.status).toBe('completed');
+        expect(await repos.sessions.findById(sessionId('nope'))).toBeNull();
+      });
+    });
+
+    describe('carts', () => {
+      it('round-trips a cart and finds it by session', async () => {
+        const withItems = anOpenCart().addWeighed(aWeighedProduct(), 745);
+        if (!withItems.ok) throw new Error('setup');
+        await repos.carts.save(withItems.value);
+
+        const byId = await repos.carts.findById(withItems.value.id);
+        expect(byId?.toSnapshot()).toEqual(withItems.value.toSnapshot());
+        expect(byId?.total.centavos).toBe(2_451);
+        expect((await repos.carts.findBySessionId(withItems.value.sessionId))?.id).toBe(withItems.value.id);
+      });
+
+      it('keeps the latest version of a cart', async () => {
+        await repos.carts.save(anOpenCart());
+        await repos.carts.save(aLockedCart());
+        expect((await repos.carts.findById(aLockedCart().id))?.status).toBe('locked');
+      });
+    });
+
+    describe('checkouts', () => {
+      it('finds a checkout by id and by payment request id, with its state machine intact', async () => {
+        const requested = aRequestedCheckout();
+        await repos.checkouts.save(requested);
+        const found = await repos.checkouts.findByPaymentRequestId(PAYMENT_REQUEST);
+        expect(found?.toSnapshot()).toEqual(requested.toSnapshot());
+
+        const paid = found?.confirmPayment(
+          {
+            paymentRequestId: PAYMENT_REQUEST,
+            amount: requested.amount,
+            reference: null,
+            paidAt: new Date(),
+          },
+          new Date(),
+        );
+        expect(paid?.ok).toBe(true);
+        expect(await repos.checkouts.findByPaymentRequestId(paymentRequestId('pr-unknown'))).toBeNull();
+        expect(await repos.checkouts.findById(checkoutId('co-unknown'))).toBeNull();
+      });
+
+      it('keeps the latest status', async () => {
+        await repos.checkouts.save(aRequestedCheckout());
+        await repos.checkouts.save(aPaidCheckout());
+        expect((await repos.checkouts.findById(aPaidCheckout().id))?.status).toBe('paid');
+      });
+    });
+
+    describe('receipts', () => {
+      it('finds a receipt by id and by checkout, and persists verification count', async () => {
+        const issued = Receipt.issue({ id: receiptId('r-1'), checkout: aPaidCheckout(), now: new Date() });
+        if (!issued.ok) throw new Error('setup');
+        const receipt = issued.value.receipt;
+        await repos.receipts.save(receipt);
+        expect((await repos.receipts.findByCheckoutId(receipt.checkoutId))?.toSnapshot()).toEqual(
+          receipt.toSnapshot(),
+        );
+
+        const scanned = receipt.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+        await repos.receipts.save(scanned);
+        expect((await repos.receipts.findById(receipt.id))?.verificationCount).toBe(1);
+        expect(await repos.receipts.findById(receiptId('nope'))).toBeNull();
+        expect(await repos.receipts.findByCheckoutId(checkoutId('nope'))).toBeNull();
+      });
+    });
+  });
+}
