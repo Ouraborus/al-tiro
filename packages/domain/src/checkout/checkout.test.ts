@@ -53,12 +53,20 @@ describe('payment lifecycle', () => {
   it('created → requested emits CheckoutRequested', () => {
     const created = value(Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now: t0 }));
     const { checkout, event } = value(
-      created.markRequested({ id: PAYMENT_REQUEST, expiresAt: at(300_000) }, t0),
+      created.markRequested(
+        { id: PAYMENT_REQUEST, expiresAt: at(300_000), channel: 'push', link: null, qrPayload: null },
+        t0,
+      ),
     );
     expect(checkout.status).toBe('requested');
     expect(checkout.paymentRequest?.id).toBe(PAYMENT_REQUEST);
     expect(event).toMatchObject({ type: 'CheckoutRequested', paymentRequestId: PAYMENT_REQUEST });
-    expect(checkout.markRequested({ id: PAYMENT_REQUEST, expiresAt: at(1) }, t0)).toEqual({
+    expect(
+      checkout.markRequested(
+        { id: PAYMENT_REQUEST, expiresAt: at(1), channel: 'push', link: null, qrPayload: null },
+        t0,
+      ),
+    ).toEqual({
       ok: false,
       error: 'invalid-transition',
     });

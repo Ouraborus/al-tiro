@@ -55,4 +55,16 @@ export const MIGRATIONS: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    version: 2,
+    name: 'checkouts by session and age',
+    sql: `
+      ALTER TABLE checkouts ADD COLUMN session_id TEXT;
+      ALTER TABLE checkouts ADD COLUMN created_at TEXT;
+      UPDATE checkouts SET
+        session_id = json_extract(data, '$.sessionId'),
+        created_at = json_extract(data, '$.createdAt."$date"');
+      CREATE INDEX checkouts_session_created ON checkouts (session_id, created_at);
+    `,
+  },
 ];

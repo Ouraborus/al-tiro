@@ -1,0 +1,157 @@
+import {
+  CreateCheckoutRequest,
+  ENDPOINTS,
+  ScanItemRequest,
+  StartSessionRequest,
+  UpdateQuantityRequest,
+} from '@al-tiro/contracts';
+import type { DomainEvent } from '@al-tiro/domain';
+import { Router } from 'express';
+import type { EventSubscriber } from '../../application/ports/event-subscriber.js';
+import type { CreateCheckout } from '../../application/use-cases/shopping/create-checkout.js';
+import type { ShopperCart } from '../../application/use-cases/shopping/shopper-cart.js';
+import type { StartSession } from '../../application/use-cases/shopping/start-session.js';
+import type { ShopperReceipt } from '../../application/use-cases/receipts/shopper-receipt.js';
+import { cartToDto, checkoutToDto, receiptToDto, sessionToDto } from './dto-mappers.js';
+import { body, route, sendError, sessionParam } from './http-support.js';
+
+export interface ShopperRoutesDependencies {
+  readonly startSession: StartSession;
+  readonly cart: ShopperCart;
+  readonly createCheckout: CreateCheckout;
+  readonly receipts: ShopperReceipt;
+  readonly events: EventSubscriber;
+  /** Heartbeat interval for Server-Sent Events, in milliseconds. */
+  readonly sseHeartbeatMs?: number;
+}
+
+export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
+  const router = Router();
+
+  router.post(route(ENDPOINTS.startSession), async (req, res) => {
+    const input = body(StartSessionRequest, req, res);
+    if (!input) return;
+    const result = await deps.startSession.execute(input.storeCode);
+    if (!result.ok) return sendError(res, result.error);
+    res.status(201).json(sessionToDto(result.value));
+  });
+
+  router.get(route(ENDPOINTS.getCart), async (req, res) => {
+    const id = sessionParam(req, res);
+    if (!id) return;
+    const result = await deps.cart.get(id);
+    if (!result.ok) return sendError(res, result.error);
+    res.json(cartToDto(result.value.cart));
+  });
+
+  router.post(route(ENDPOINTS.scanItem), async (req, res) => {
+    const id = sessionParam(req, res);
+    const input = id && body(ScanItemRequest, req, res);
+    if (!id || !input) return;
+    const result = await deps.cart.scan(id, input.barcode);
+    if (!result.ok) return sendError(res, result.error);
+    res.json(cartToDto(result.value));
+  });
+
+  router.patch(route(ENDPOINTS.updateQuantity), async (req, res) => {
+    const id = sessionParam(req, res);
+    const input = id && body(UpdateQuantityRequest, req, res);
+    if (!id || !input) return;
+    const result = await deps.cart.setQuantity(id, String(req.params['lineKey']), input.quantity);
+    if (!result.ok) return sendError(res, result.error);
+    res.json(cartToDto(result.value));
+  });
+
+  router.delete(route(ENDPOINTS.removeItem), async (req, res) => {
+    const id = sessionParam(req, res);
+    if (!id) return;
+    const result = await deps.cart.remove(id, String(req.params['lineKey']));
+    if (!result.ok) return sendError(res, result.error);
+    res.json(cartToDto(result.value));
+  });
+
+  router.post(route(ENDPOINTS.createCheckout), async (req, res) => {
+    const id = sessionParam(req, res);
+    const input = id && body(CreateCheckoutRequest, req, res);
+    if (!id || !input) return;
+    const result = await deps.createCheckout.execute(id, input.channel);
+    if (!result.ok) return sendError(res, result.error);
+    res.status(201).json(checkoutToDto(result.value, null));
+  });
+
+  router.get(route(ENDPOINTS.getCheckout), async (req, res) => {
+    const id = sessionParam(req, res);
+    if (!id) return;
+    const result = await deps.receipts.checkout(id);
+    if (!result.ok) return sendError(res, result.error);
+    res.json(checkoutToDto(result.value.checkout, result.value.receipt));
+  });
+
+  router.get(route(ENDPOINTS.getReceipt), async (req, res) => {
+    const id = sessionParam(req, res);
+    if (!id) return;
+    const result = await deps.receipts.receipt(id);
+    if (!result.ok) return sendError(res, result.error);
+    res.json(receiptToDto(result.value.receipt, result.value.checkout));
+  });
+
+  router.get(route(ENDPOINTS.getReceiptQr), async (req, res) => {
+    const id = sessionParam(req, res);
+    if (!id) return;
+    const result = await deps.receipts.qr(id);
+    if (!result.ok) return sendError(res, result.error);
+    res
+      .set('cache-control', 'no-store')
+      .json({ token: result.value.token, refreshAt: result.value.refreshAt.toISOString() });
+  });
+
+  /** Live checkout updates until the payment is settled (paid with receipt, expired or failed). */
+  router.get(route(ENDPOINTS.checkoutEvents), async (req, res) => {
+    const id = sessionParam(req, res);
+    if (!id) return;
+    const first = await deps.receipts.checkout(id);
+    if (!first.ok) return sendError(res, first.error);
+    const checkoutId = first.value.checkout.id;
+
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+
+    let closed = false;
+    const settled = (s: typeof first.value) =>
+      (s.checkout.status === 'paid' && s.receipt !== null) ||
+      s.checkout.status === 'expired' ||
+      s.checkout.status === 'failed';
+    const send = (s: typeof first.value) => {
+      res.write(
+        `event: checkout.updated\ndata: ${JSON.stringify({ type: 'checkout.updated', checkout: checkoutToDto(s.checkout, s.receipt) })}\n\n`,
+      );
+      if (settled(s)) close();
+    };
+    const relevant = (event: DomainEvent) => 'checkoutId' in event && event.checkoutId === checkoutId;
+
+    const unsubscribe = deps.events.subscribe((event) => {
+      if (closed || !relevant(event)) return;
+      void deps.receipts.checkout(id).then((current) => {
+        if (!closed && current.ok) send(current.value);
+      });
+    });
+    const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), deps.sseHeartbeatMs ?? 15_000);
+    heartbeat.unref();
+    function close(): void {
+      if (closed) return;
+      closed = true;
+      unsubscribe();
+      clearInterval(heartbeat);
+      res.end();
+    }
+    req.on('close', close);
+
+    send(first.value);
+  });
+
+  return router;
+}

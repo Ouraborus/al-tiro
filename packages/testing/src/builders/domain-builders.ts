@@ -88,7 +88,12 @@ export const PAYMENT_REQUEST = paymentRequestId('pr-1');
 export function aRequestedCheckout(now = new Date('2026-12-01T12:00:00.000Z')): Checkout {
   const created = unwrap(Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now }));
   const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
-  return unwrap(created.markRequested({ id: PAYMENT_REQUEST, expiresAt }, now)).checkout;
+  return unwrap(
+    created.markRequested(
+      { id: PAYMENT_REQUEST, expiresAt, channel: 'push', link: null, qrPayload: null },
+      now,
+    ),
+  ).checkout;
 }
 
 /** A checkout confirmed by the payment provider. */

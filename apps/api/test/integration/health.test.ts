@@ -1,7 +1,9 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { composeApp } from '../../src/main/composition-root.js';
+import { loadConfig } from '../../src/main/config.js';
 
 const fixedClock = { now: () => new Date('2026-12-01T12:00:00.000Z') };
 
@@ -10,7 +12,7 @@ describe('GET /health', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    const app = composeApp({ port: 0, adapters: 'fake' }, { clock: fixedClock });
+    const { app } = composeApp(loadConfig({}), { clock: fixedClock, logger: new MemoryLogger() });
     server = await new Promise<Server>((resolve) => {
       const s = app.listen(0, () => resolve(s));
     });
@@ -33,8 +35,10 @@ describe('GET /health', () => {
     });
   });
 
-  it('does not advertise the framework', async () => {
-    const res = await fetch(`${baseUrl}/health`);
+  it('does not advertise the framework and answers unknown routes with the error contract', async () => {
+    const res = await fetch(`${baseUrl}/nope`);
     expect(res.headers.get('x-powered-by')).toBeNull();
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: { code: 'not-found', message: 'No such endpoint' } });
   });
 });

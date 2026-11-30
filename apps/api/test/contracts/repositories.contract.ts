@@ -1,5 +1,6 @@
 import {
   Barcode,
+  Checkout,
   Receipt,
   ShoppingSession,
   checkoutId,
@@ -169,6 +170,36 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(paid?.ok).toBe(true);
         expect(await repos.checkouts.findByPaymentRequestId(paymentRequestId('pr-unknown'))).toBeNull();
         expect(await repos.checkouts.findById(checkoutId('co-unknown'))).toBeNull();
+      });
+
+      it('finds the latest checkout of a session and lists those waiting for the provider', async () => {
+        const older = aRequestedCheckout(new Date('2026-12-01T12:00:00.000Z'));
+        await repos.checkouts.save(older);
+        const failed = older.fail('rejected-by-bank', new Date('2026-12-01T12:01:00.000Z'));
+        if (!failed.ok) throw new Error('setup');
+        const newer = Checkout.restore({
+          ...aRequestedCheckout(new Date('2026-12-01T12:05:00.000Z')).toSnapshot(),
+          id: checkoutId('co-2'),
+          paymentRequest: null,
+          status: 'created',
+        });
+        await repos.checkouts.save(failed.value.checkout);
+        await repos.checkouts.save(newer);
+
+        expect((await repos.checkouts.findLatestBySessionId(older.sessionId))?.id).toBe('co-2');
+        expect(await repos.checkouts.findLatestBySessionId(sessionId('nope'))).toBeNull();
+        expect(await repos.checkouts.listRequested()).toEqual([]);
+
+        const third = aRequestedCheckout(new Date('2026-12-01T11:00:00.000Z'));
+        const base = aRequestedCheckout().toSnapshot();
+        const fourth = Checkout.restore({
+          ...base,
+          id: checkoutId('co-4'),
+          paymentRequest: base.paymentRequest && { ...base.paymentRequest, id: paymentRequestId('pr-4') },
+        });
+        await repos.checkouts.save(third);
+        await repos.checkouts.save(fourth);
+        expect((await repos.checkouts.listRequested()).map((c) => c.id)).toEqual(['co-1', 'co-4']);
       });
 
       it('keeps the latest status', async () => {

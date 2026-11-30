@@ -1,19 +1,142 @@
+import { createPublicKey } from 'node:crypto';
+import { storeId, type Clock, type IdGenerator } from '@al-tiro/domain';
 import type { Express } from 'express';
+import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenticator.js';
+import { Ed25519ReceiptSigner } from '../adapters/crypto/ed25519-receipt-signer.js';
+import { HmacReceiptSigner } from '../adapters/crypto/hmac-receipt-signer.js';
 import { createHttpApp } from '../adapters/http/create-http-app.js';
+import { devRoutes, type SimulatePayment } from '../adapters/http/dev-routes.js';
+import { shopperRoutes } from '../adapters/http/shopper-routes.js';
+import { staffRoutes } from '../adapters/http/staff-routes.js';
+import { webhookRoutes } from '../adapters/http/webhook-routes.js';
+import { JsonLogger } from '../adapters/logging/json-logger.js';
+import { FakePaymentGateway } from '../adapters/payments/fake-payment-gateway.js';
+import { StaticPaymentGatewayResolver } from '../adapters/payments/static-payment-gateway-resolver.js';
+import { inMemoryRepositories } from '../adapters/persistence/in-memory/in-memory-repositories.js';
+import { openSqliteDatabase } from '../adapters/persistence/sqlite/sqlite-database.js';
+import { sqliteRepositories } from '../adapters/persistence/sqlite/sqlite-repositories.js';
+import { InMemoryEventBus } from '../adapters/realtime/in-memory-event-bus.js';
+import { StaticStoreDirectory } from '../adapters/stores/static-store-directory.js';
+import { SecureIds } from '../adapters/system/secure-ids.js';
 import { SystemClock } from '../adapters/system/system-clock.js';
-import type { Clock } from '../application/ports/clock.js';
-import type { AppConfig } from './config.js';
+import type { Logger } from '../application/ports/logger.js';
+import type { ReceiptSigner } from '../application/ports/receipt-signer.js';
+import type { Repositories } from '../application/ports/repositories/index.js';
+import { PaymentSettlement } from '../application/services/payment-settlement.js';
+import { ReceiptQrService } from '../application/services/receipt-qr-service.js';
+import { HandlePaymentWebhook } from '../application/use-cases/payments/handle-payment-webhook.js';
+import { ReconcilePayments } from '../application/use-cases/payments/reconcile-payments.js';
+import { ShopperReceipt } from '../application/use-cases/receipts/shopper-receipt.js';
+import { CreateCheckout } from '../application/use-cases/shopping/create-checkout.js';
+import { ShopperCart } from '../application/use-cases/shopping/shopper-cart.js';
+import { StartSession } from '../application/use-cases/shopping/start-session.js';
+import { VerifyReceipt } from '../application/use-cases/verify-receipt/verify-receipt.js';
+import type { AppConfig, ReceiptSigningConfig } from './config.js';
+import { DEMO_STORE } from './demo-store.js';
 
 /** Optional overrides so tests can swap any adapter without touching the rest of the wiring. */
 export interface CompositionOverrides {
   readonly clock?: Clock;
+  readonly ids?: IdGenerator;
+  readonly logger?: Logger;
+  readonly repositories?: Repositories;
+  readonly sseHeartbeatMs?: number;
+}
+
+export interface ComposedApp {
+  readonly app: Express;
+  readonly repositories: Repositories;
+  /** Run periodically: settles checkouts whose webhook is late or lost. */
+  readonly reconcile: ReconcilePayments;
+  /** The simulated provider (fake mode): lets tests and demos act as the shopper's bank. */
+  readonly fakeGateway: FakePaymentGateway;
+  close(): void;
 }
 
 /**
  * The only place where adapters are chosen and wired (AGENTS.md §2.5).
- * Adapter selection by `config.adapters` grows here as ports are added (fake | sandbox | production).
+ * `fake`: everything runs locally; the demo store charges through the fake provider.
+ * `sandbox` / `production`: pey adapters (#8).
  */
-export function composeApp(config: AppConfig, overrides: CompositionOverrides = {}): Express {
+export function composeApp(config: AppConfig, overrides: CompositionOverrides = {}): ComposedApp {
+  if (config.adapters !== 'fake') {
+    throw new Error(
+      `ADAPTERS=${config.adapters} needs the pey adapter (issue #8). Use ADAPTERS=fake for now.`,
+    );
+  }
+
   const clock = overrides.clock ?? new SystemClock();
-  return createHttpApp({ clock, adapters: config.adapters });
+  const ids = overrides.ids ?? new SecureIds();
+  const logger = overrides.logger ?? new JsonLogger();
+  const database = overrides.repositories ? null : openDatabase(config.databasePath);
+  const repos = overrides.repositories ?? (database ? sqliteRepositories(database) : inMemoryRepositories());
+  const bus = new InMemoryEventBus();
+  const stores = new StaticStoreDirectory([DEMO_STORE]);
+
+  const fakeGateway = new FakePaymentGateway({ clock, ids, webhookSecret: config.fakeWebhookSecret });
+  const gateways = new StaticPaymentGatewayResolver([[DEMO_STORE.id, fakeGateway]]);
+
+  const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger });
+  const qr = new ReceiptQrService(receiptSigner(config.receiptSigning));
+  const handleWebhook = new HandlePaymentWebhook({ repos, gateways, settlement, logger });
+  const reconcile = new ReconcilePayments({ repos, gateways, settlement, clock, logger });
+
+  const simulatePayment: SimulatePayment = async (paymentRequestId, outcome) => {
+    const checkout = await repos.checkouts.findByPaymentRequestId(paymentRequestId);
+    if (!checkout) return null;
+    const webhook = fakeGateway.settle(paymentRequestId, { type: outcome });
+    return handleWebhook.execute(checkout.storeId, webhook);
+  };
+
+  const app = createHttpApp({
+    clock,
+    adapters: config.adapters,
+    logger,
+    allowedOrigins: config.allowedOrigins,
+    rawRouters: [webhookRoutes({ handleWebhook })],
+    routers: [
+      shopperRoutes({
+        startSession: new StartSession({ repos, stores, clock, secureIds: ids }),
+        cart: new ShopperCart({ repos, stores, clock }),
+        createCheckout: new CreateCheckout({ repos, stores, gateways, clock, ids, events: bus, logger }),
+        receipts: new ShopperReceipt({ repos, qr, clock }),
+        events: bus,
+        ...(overrides.sseHeartbeatMs ? { sseHeartbeatMs: overrides.sseHeartbeatMs } : {}),
+      }),
+      staffRoutes({
+        auth: new StaticStaffAuthenticator(
+          config.staffTokens.map((t) => ({ token: t.token, storeId: storeId(t.storeId) })),
+        ),
+        verifyReceipt: new VerifyReceipt({
+          qr,
+          receipts: repos.receipts,
+          checkouts: repos.checkouts,
+          clock,
+          events: bus,
+        }),
+      }),
+      devRoutes(simulatePayment),
+    ],
+  });
+
+  return { app, repositories: repos, reconcile, fakeGateway, close: () => database?.close() };
+}
+
+function openDatabase(path: string) {
+  return path === ':memory:' ? null : openSqliteDatabase(path);
+}
+
+function receiptSigner(config: ReceiptSigningConfig): ReceiptSigner {
+  if (config.kind === 'hmac')
+    return new HmacReceiptSigner(new Map([[config.keyId, config.secret]]), config.keyId);
+  const publicKeyPem = createPublicKey(config.privateKeyPem)
+    .export({ type: 'spki', format: 'pem' })
+    .toString();
+  return new Ed25519ReceiptSigner(
+    [
+      { keyId: config.keyId, privateKeyPem: config.privateKeyPem, publicKeyPem },
+      ...config.previousPublicKeys,
+    ],
+    config.keyId,
+  );
 }

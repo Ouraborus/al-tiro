@@ -152,16 +152,33 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
     return one(row, (s: CheckoutSnapshot) => Checkout.restore(s));
   }
 
+  async findLatestBySessionId(sessionId: SessionId): Promise<Checkout | null> {
+    const row = this.db
+      .prepare('SELECT data FROM checkouts WHERE session_id = ? ORDER BY created_at DESC LIMIT 1')
+      .get(sessionId);
+    return one(row, (s: CheckoutSnapshot) => Checkout.restore(s));
+  }
+
+  async listRequested(): Promise<readonly Checkout[]> {
+    const rows = this.db
+      .prepare("SELECT data FROM checkouts WHERE status = 'requested' ORDER BY created_at ASC")
+      .all() as { data: string }[];
+    return rows.map((r) => Checkout.restore(decode<CheckoutSnapshot>(r.data)));
+  }
+
   async save(checkout: Checkout): Promise<void> {
     this.db
       .prepare(
-        `INSERT INTO checkouts (id, store_id, payment_request_id, status, data) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO checkouts (id, store_id, session_id, created_at, payment_request_id, status, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
            status = excluded.status, data = excluded.data`,
       )
       .run(
         checkout.id,
         checkout.storeId,
+        checkout.sessionId,
+        checkout.createdAt.toISOString(),
         checkout.paymentRequest?.id ?? null,
         checkout.status,
         encode(checkout.toSnapshot()),

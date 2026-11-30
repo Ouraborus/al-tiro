@@ -118,17 +118,29 @@ suites for ports shared across apps live in `packages/testing`.
 
 ## Critical flow: pay and leave
 
-1. PWA `POST /checkouts` → use case validates cart, creates `Checkout`.
-2. `PaymentGateway.createRequest()` → pey issues the CoDi Payment Request
-   (push to the shopper's phone or link, per pey capabilities).
-3. PWA subscribes to `GET /checkouts/:id/events` (SSE).
-4. pey calls `POST /webhooks/pey` → signature verified → idempotent transition to
-   `paid` → signed `Receipt` issued → `PaymentConfirmed` published.
-5. PWA receives the event and shows the digital receipt (rotating QR).
-6. Staff scan the QR → `POST /receipts/verify` → see the verification flow below →
-   `AuditPolicy` decides "go" or "quick check".
+Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
 
-Fallback: if the webhook is delayed, a reconciliation job polls payment status.
+1. `POST /v1/sessions/{sessionId}/checkout` → `CreateCheckout` locks the cart, snapshots it
+   into a `Checkout` and asks the store's own gateway (`PaymentGatewayResolver`) for a CoDi
+   Payment Request (push to the shopper's banking app, link or QR). If the provider fails, the
+   checkout is marked failed and the cart unlocked.
+2. The PWA subscribes to `GET /v1/sessions/{sessionId}/checkout/events` (Server-Sent Events).
+3. The provider calls `POST /v1/webhooks/payments/{storeId}` (raw body). The store's gateway
+   authenticates it, then `PaymentSettlement` applies the outcome idempotently: `paid` →
+   signed `Receipt` issued once and session completed; `expired` / `failed` → cart unlocked
+   for a retry; anything inconsistent (e.g. a different amount) → logged as `needs-review`,
+   never applied.
+4. The event bus pushes the change to the open SSE stream; the PWA shows the digital receipt
+   and fetches its rotating QR from `GET /v1/sessions/{sessionId}/receipt/qr`.
+5. Staff scan it → `POST /v1/staff/receipts/verify` → verdict + items (see below) →
+   `AuditPolicy` decides "go" or "quick check" (#21).
+
+Fallback: `ReconcilePayments` runs every 15 s and asks the provider for the status of checkouts
+that have waited more than 20 s, applying the same `PaymentSettlement`.
+
+Development: with `ADAPTERS=fake`, `POST /v1/dev/payments/{paymentRequestId}/settle`
+(`{"outcome": "paid" | "expired" | "failed"}`) plays the shopper's bank by delivering a signed
+fake webhook. It is not part of the public contract and is never mounted with real adapters.
 
 ## Multi-tenancy and money flow
 
