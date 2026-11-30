@@ -1,0 +1,16 @@
+{
+  "name": "@al-tiro/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Al Tiro HTTP API: shopping sessions, checkout and CoDi payments through pey.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --conditions=source --env-file-if-exists=../../.env src/main/server.ts",
+    "start": "node --env-file-if-exists=../../.env dist/main/server.js"
+  },
+  "dependencies": {
+    "@al-tiro/contracts": "*",
+    "@al-tiro/domain": "*",
+    "express": "^5.3.0"
+  }
+}

@@ -28,14 +28,41 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 | [`docs/EXECUTION_PLAN.md`](docs/EXECUTION_PLAN.md) | Milestones, issue order, screen workflow |
 | [`docs/UX_WRITING.md`](docs/UX_WRITING.md) | Voice, rules and glossary for PWA copy (es-MX) |
 | [`docs/EVALUATION_MAP.md`](docs/EVALUATION_MAP.md) | Evidence for each evaluation criterion |
+| [`docs/adr/`](docs/adr/) | Architecture decision records |
 | [`DECLARACION.md`](DECLARACION.md) | Prior and third-party components |
 
 ## Setup
 
+Requires Node.js 22.12+.
+
 ```bash
-cp .env.example .env   # pey credentials go here — never commit them
+cp .env.example .env   # ADAPTERS=fake works without pey credentials
 npm install
-npm run dev
+npm run dev            # API on :3000, PWA on :5173
+```
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | API + PWA in watch mode |
+| `npm run build` | Builds packages, API and PWA |
+| `npm run typecheck` | Type-checks sources and tests |
+| `npm test` | All Vitest projects: unit, pwa, integration, architecture |
+| `npm run test:integration` | API flows through the composition root with fake adapters |
+| `npm run test:architecture` | Proves the import boundaries are enforced |
+| `npm run lint` / `npm run format:check` | ESLint (with architecture rules) / Prettier |
+
+## Repository layout
+
+```
+apps/api            HTTP API — hexagonal (application · adapters · main)
+apps/pwa            Mobile-first PWA — one folder per screen
+packages/domain     Pure business core, zero dependencies
+packages/contracts  Shared API schemas
+packages/testing    Builders and port contract suites
+tests/architecture  Executable architecture rules
+docs/               Architecture, ADRs, plan, constraints
 ```
 
 ## Notice

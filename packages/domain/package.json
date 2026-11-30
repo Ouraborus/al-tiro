@@ -1,0 +1,17 @@
+{
+  "name": "@al-tiro/domain",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure business core of Al Tiro: value objects, aggregates, policies and domain events. Zero dependencies.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}

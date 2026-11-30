@@ -1,6 +1,6 @@
 # Architecture
 
-Status: proposed (to be confirmed in ADR-0001 during issue #1).
+Status: accepted — see [ADR-0001](adr/0001-monorepo-and-hexagonal-architecture.md) and [ADR-0002](adr/0002-pwa-on-web-platform.md).
 
 ## Goals
 
@@ -25,10 +25,10 @@ al-tiro/
 │  │     │  ├─ payments/    pey-codi-gateway.ts, fake-payment-gateway.ts
 │  │     │  ├─ persistence/ sqlite/, in-memory/
 │  │     │  └─ realtime/    server-sent events
-│  │     └─ composition-root.ts
+│  │     └─ main/          config, composition root, server entry
 │  └─ pwa/                  Mobile-first PWA (TypeScript + Web Components)
 │     └─ src/
-│        ├─ app/            shell, router, event bus, composition root
+│        ├─ app/            entry (main.ts), shell, router, event bus, composition root
 │        ├─ ui/             design tokens + primitive components (shared)
 │        ├─ i18n/           es-MX.ts (all visible strings)
 │        ├─ services/       API client, scanner port + adapters, storage
@@ -43,8 +43,9 @@ al-tiro/
 │  ├─ domain/               pure business logic, zero dependencies
 │  ├─ contracts/            shared schemas (runtime-validated) + types
 │  └─ testing/              builders, fixtures, port contract test suites
+├─ tests/architecture/      executable import-boundary rules
 ├─ docs/                    architecture, ADRs, API, plan, constraints
-└─ e2e/                     Playwright tests (mobile viewport)
+└─ e2e/                     Playwright tests (mobile viewport, issue #13)
 ```
 
 ## Layers and dependency rule
@@ -76,6 +77,24 @@ Nothing inside `domain` or `application` imports an adapter.
 
 Domain events: `ItemScanned`, `CheckoutRequested`, `PaymentConfirmed`,
 `PaymentFailed`, `ExitPassIssued`, `ExitPassVerified`, `AuditRequested`.
+
+## Enforced boundaries
+
+`eslint.config.js` classifies every file into an element type and denies any import not listed
+below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` proves the rules bite.
+
+| From | May import |
+|---|---|
+| `packages/domain` | itself only — no third-party or Node.js modules |
+| `packages/contracts` | itself only |
+| `packages/testing` | domain, contracts, API application ports |
+| `apps/api/src/application` | itself, domain, contracts |
+| `apps/api/src/adapters/<name>` | the same adapter, application, domain, contracts |
+| `apps/api/src/main` | everything in the API (the composition root) |
+| `apps/pwa/src/features/<name>` | the same feature, app, ui, services, i18n, domain, contracts |
+| `apps/pwa/src/app` | features, ui, services, i18n, domain, contracts |
+| `apps/pwa/src/ui` | itself only (no copy, no features) |
+| `apps/pwa/src/services` | itself, domain, contracts |
 
 ## Ports
 
