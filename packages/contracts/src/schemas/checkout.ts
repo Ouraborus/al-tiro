@@ -1,0 +1,40 @@
+import * as z from 'zod/mini';
+import { Centavos, Id, Instant, MobilePhone } from './primitives.js';
+
+export const PaymentChannelDto = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('push'), phone: MobilePhone }),
+  z.object({ kind: z.literal('link') }),
+  z.object({ kind: z.literal('qr') }),
+]);
+export type PaymentChannelDto = z.infer<typeof PaymentChannelDto>;
+
+export const CreateCheckoutRequest = z.object({ channel: PaymentChannelDto });
+export type CreateCheckoutRequest = z.infer<typeof CreateCheckoutRequest>;
+
+export const CheckoutStatusDto = z.enum(['created', 'requested', 'paid', 'expired', 'failed']);
+export type CheckoutStatusDto = z.infer<typeof CheckoutStatusDto>;
+
+export const CheckoutDto = z.object({
+  id: Id,
+  status: CheckoutStatusDto,
+  totalCentavos: Centavos,
+  paymentRequest: z.nullable(
+    z.object({
+      channel: z.enum(['push', 'link', 'qr']),
+      expiresAt: Instant,
+      link: z.nullable(z.string()),
+      qrPayload: z.nullable(z.string()),
+    }),
+  ),
+  /** Present once the payment is confirmed and the digital receipt is issued. */
+  receiptId: z.nullable(Id),
+  failureReason: z.nullable(z.string()),
+});
+export type CheckoutDto = z.infer<typeof CheckoutDto>;
+
+/** Server-Sent Event payload on `GET /v1/checkouts/{checkoutId}/events`. */
+export const CheckoutEventDto = z.object({
+  type: z.literal('checkout.updated'),
+  checkout: CheckoutDto,
+});
+export type CheckoutEventDto = z.infer<typeof CheckoutEventDto>;

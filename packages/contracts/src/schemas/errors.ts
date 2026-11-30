@@ -1,0 +1,39 @@
+import * as z from 'zod/mini';
+
+/**
+ * Stable error codes. The PWA maps each one to a message in `es-MX.ts`; the `message` field is
+ * for developers and logs only, never shown to shoppers.
+ */
+export const ERROR_CODES = [
+  'validation-failed',
+  'not-found',
+  'store-not-found',
+  'session-not-found',
+  'session-expired',
+  'product-not-found',
+  'invalid-barcode',
+  'product-from-another-store',
+  'quick-lane-limit-exceeded',
+  'cart-locked',
+  'empty-cart',
+  'line-not-found',
+  'checkout-not-found',
+  'checkout-in-progress',
+  'store-not-connected',
+  'payment-provider-unavailable',
+  'payment-rejected',
+  'receipt-not-found',
+  'receipt-not-ready',
+  'invalid-webhook',
+  'unauthorized',
+  'internal-error',
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export const ErrorDto = z.object({
+  error: z.object({
+    code: z.enum(ERROR_CODES),
+    message: z.string(),
+  }),
+});
+export type ErrorDto = z.infer<typeof ErrorDto>;

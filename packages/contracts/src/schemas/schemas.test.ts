@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { CartDto, ScanItemRequest, UpdateQuantityRequest } from './cart.js';
+import { CheckoutDto, CreateCheckoutRequest } from './checkout.js';
+import { ErrorDto } from './errors.js';
+import { ReceiptQrDto, VerificationDto } from './receipt.js';
+import { SessionDto, StartSessionRequest } from './session.js';
+
+const cart = {
+  id: 'cart-1',
+  status: 'open',
+  lines: [
+    {
+      kind: 'unit',
+      key: 'p-leche',
+      productId: 'p-leche',
+      name: 'Leche',
+      unitPriceCentavos: 2650,
+      quantity: 2,
+      totalCentavos: 5300,
+    },
+    {
+      kind: 'weighed',
+      key: 'p-jitomate#1',
+      productId: 'p-jitomate',
+      name: 'Jitomate',
+      pricePerKgCentavos: 3290,
+      grams: 500,
+      totalCentavos: 1645,
+    },
+  ],
+  itemCount: 3,
+  maxItems: 10,
+  totalCentavos: 6945,
+};
+
+describe('request schemas', () => {
+  it('accepts valid requests', () => {
+    expect(StartSessionRequest.safeParse({ storeCode: 'store-demo' }).success).toBe(true);
+    expect(ScanItemRequest.safeParse({ barcode: '4006381333931' }).success).toBe(true);
+    expect(UpdateQuantityRequest.safeParse({ quantity: 0 }).success).toBe(true);
+    expect(CreateCheckoutRequest.safeParse({ channel: { kind: 'push', phone: '5512345678' } }).success).toBe(
+      true,
+    );
+    expect(CreateCheckoutRequest.safeParse({ channel: { kind: 'link' } }).success).toBe(true);
+  });
+
+  it.each([
+    [StartSessionRequest, { storeCode: '../etc' }],
+    [StartSessionRequest, {}],
+    [ScanItemRequest, { barcode: 'abc' }],
+    [ScanItemRequest, { barcode: '123' }],
+    [UpdateQuantityRequest, { quantity: -1 }],
+    [UpdateQuantityRequest, { quantity: 1.5 }],
+    [UpdateQuantityRequest, { quantity: 100 }],
+    [CreateCheckoutRequest, { channel: { kind: 'push', phone: '55 1234 5678' } }],
+    [CreateCheckoutRequest, { channel: { kind: 'card' } }],
+  ])('rejects invalid request %#', (schema, input) => {
+    expect(schema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('response schemas', () => {
+  it('validate representative payloads', () => {
+    expect(CartDto.safeParse(cart).success).toBe(true);
+    expect(
+      SessionDto.safeParse({
+        sessionId: 'session-abc',
+        expiresAt: '2026-12-01T14:00:00.000Z',
+        store: { id: 'store-demo', name: 'Súper Demo' },
+        cart,
+      }).success,
+    ).toBe(true);
+    expect(
+      CheckoutDto.safeParse({
+        id: 'co-1',
+        status: 'requested',
+        totalCentavos: 6945,
+        paymentRequest: {
+          channel: 'push',
+          expiresAt: '2026-12-01T12:05:00.000Z',
+          link: null,
+          qrPayload: null,
+        },
+        receiptId: null,
+        failureReason: null,
+      }).success,
+    ).toBe(true);
+    expect(ReceiptQrDto.safeParse({ token: 'AT1.a.b', refreshAt: '2026-12-01T12:05:15.000Z' }).success).toBe(
+      true,
+    );
+    expect(VerificationDto.safeParse({ verdict: 'forged', receipt: null }).success).toBe(true);
+    expect(ErrorDto.safeParse({ error: { code: 'cart-locked', message: 'Cart is locked' } }).success).toBe(
+      true,
+    );
+  });
+
+  it('rejects floats for money and unknown error codes', () => {
+    expect(CartDto.safeParse({ ...cart, totalCentavos: 69.45 }).success).toBe(false);
+    expect(ErrorDto.safeParse({ error: { code: 'oops', message: '' } }).success).toBe(false);
+  });
+});

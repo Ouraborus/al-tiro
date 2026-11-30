@@ -14,6 +14,7 @@ None. All code in this repository was created from November 30, 2026 onwards.
 |---|---|---|
 | pey API | CoDi Payment Requests and webhooks | pey terms of service |
 | Express | API HTTP server | MIT |
+| Zod (`zod/mini`) | Shared runtime validation of API contracts | MIT |
 | Node.js built-in `node:sqlite` (SQLite) | API persistence | MIT (Node.js) / public domain (SQLite) |
 
 ### Development tooling

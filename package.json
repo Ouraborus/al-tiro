@@ -25,7 +25,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "clean": "tsc --build --clean"
+    "clean": "tsc --build --clean",
+    "openapi": "tsx --conditions=source scripts/generate-openapi.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

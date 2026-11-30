@@ -1,0 +1,109 @@
+import * as z from 'zod/mini';
+import { ENDPOINTS, type Endpoint } from './endpoints.js';
+import { ErrorDto } from './schemas/errors.js';
+
+const STATUS_BY_ERROR: Partial<Record<string, number>> = {
+  'validation-failed': 400,
+  'invalid-barcode': 422,
+  unauthorized: 401,
+  'invalid-webhook': 401,
+  'store-not-found': 404,
+  'session-not-found': 404,
+  'product-not-found': 404,
+  'line-not-found': 404,
+  'checkout-not-found': 404,
+  'receipt-not-found': 404,
+  'session-expired': 410,
+  'receipt-not-ready': 409,
+  'checkout-in-progress': 409,
+  'cart-locked': 409,
+  'empty-cart': 409,
+  'quick-lane-limit-exceeded': 409,
+  'store-not-connected': 409,
+  'payment-rejected': 402,
+  'payment-provider-unavailable': 503,
+};
+
+/** HTTP status for an error code (shared by the API and the OpenAPI document). */
+export function statusForError(code: string): number {
+  return STATUS_BY_ERROR[code] ?? 500;
+}
+
+const schema = (type: z.ZodMiniType): Record<string, unknown> => {
+  const json = z.toJSONSchema(type, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
+  delete json['$schema'];
+  return json;
+};
+
+/** Builds the OpenAPI 3.1 document from `ENDPOINTS`. Deterministic output. */
+export function buildOpenApiDocument(): Record<string, unknown> {
+  const paths: Record<string, Record<string, unknown>> = {};
+  for (const [name, endpoint] of Object.entries(ENDPOINTS) as [string, Endpoint][]) {
+    const parameters = [...endpoint.path.matchAll(/\{(\w+)\}/g)].map(([, param]) => ({
+      name: param,
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    }));
+
+    const responses: Record<string, unknown> = {};
+    if (endpoint.response) {
+      responses['200'] = {
+        description: 'OK',
+        content: { 'application/json': { schema: schema(endpoint.response) } },
+      };
+    } else if (endpoint.stream) {
+      responses['200'] = {
+        description: 'Event stream; each `data:` line is a JSON object with this schema',
+        content: { 'text/event-stream': { schema: schema(endpoint.stream) } },
+      };
+    } else {
+      responses['204'] = { description: 'Accepted' };
+    }
+    const byStatus = new Map<number, string[]>();
+    for (const code of endpoint.errors) {
+      const status = statusForError(code);
+      byStatus.set(status, [...(byStatus.get(status) ?? []), code]);
+    }
+    for (const [status, codes] of [...byStatus].sort(([a], [b]) => a - b)) {
+      responses[String(status)] = {
+        description: `Error: ${codes.join(', ')}`,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+      };
+    }
+
+    const pathItem = (paths[endpoint.path] ??= {});
+    pathItem[endpoint.method.toLowerCase()] = {
+      operationId: name,
+      summary: endpoint.summary,
+      tags: [endpoint.audience],
+      ...(parameters.length ? { parameters } : {}),
+      ...(endpoint.request
+        ? {
+            requestBody: {
+              required: true,
+              content: { 'application/json': { schema: schema(endpoint.request) } },
+            },
+          }
+        : {}),
+      responses,
+    };
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Al Tiro API',
+      version: '0.1.0',
+      description:
+        'Self-checkout for CoDi merchants. Generated from packages/contracts — do not edit by hand (npm run openapi).',
+    },
+    tags: [
+      { name: 'shopper', description: 'Used by the shopper PWA; the session id is the credential' },
+      { name: 'staff', description: 'Used by store staff' },
+      { name: 'provider', description: 'Called by the payment provider' },
+    ],
+    paths,
+    components: { schemas: { Error: schema(ErrorDto) } },
+  };
+}

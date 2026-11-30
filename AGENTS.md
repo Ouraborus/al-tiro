@@ -123,7 +123,7 @@ Every visible string is written on purpose. See `docs/UX_WRITING.md`.
 
 - Each package and app has a `README.md` (purpose, how to run, how to test).
 - Architecture decisions are recorded as ADRs in `docs/adr/` (`NNNN-title.md`).
-- Public HTTP API is documented in OpenAPI (`docs/api/openapi.yaml`), generated
+- Public HTTP API is documented in OpenAPI (`docs/api/openapi.json`), generated
   from or checked against `packages/contracts`.
 - Every port documents its contract (inputs, outputs, errors, idempotency).
 - When behaviour changes, docs change in the same PR.
