@@ -1,0 +1,42 @@
+/**
+ * Al Tiro UI kit: tokens, base styles, icons and primitives. Import once from the app entry.
+ * `ui/` depends on nothing else in the app (no features, services or copy).
+ */
+import '@fontsource-variable/bricolage-grotesque/wght.css';
+import '@fontsource-variable/instrument-sans/wght.css';
+import './tokens.css';
+import './icons.css';
+import './base.css';
+import './components.css';
+import { AtBottomSheet } from './elements/bottom-sheet';
+import { AtPrice } from './elements/price';
+import { AtQuantityStepper } from './elements/quantity-stepper';
+import { AtToastRegion } from './elements/toast-region';
+
+export { formatMoney, splitMoney } from './format';
+export { logoMarkSvg } from './brand/logo-mark';
+export { AtBottomSheet, AtPrice, AtQuantityStepper, AtToastRegion };
+export type { ToastOptions, ToastTone } from './elements/toast-region';
+
+const ELEMENTS: Record<string, CustomElementConstructor> = {
+  'at-price': AtPrice,
+  'at-quantity-stepper': AtQuantityStepper,
+  'at-bottom-sheet': AtBottomSheet,
+  'at-toast-region': AtToastRegion,
+};
+
+/** Registers every custom element once (safe to call more than once). */
+export function defineElements(registry: CustomElementRegistry = customElements): void {
+  for (const [name, element] of Object.entries(ELEMENTS)) {
+    if (!registry.get(name)) registry.define(name, element);
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'at-price': AtPrice;
+    'at-quantity-stepper': AtQuantityStepper;
+    'at-bottom-sheet': AtBottomSheet;
+    'at-toast-region': AtToastRegion;
+  }
+}

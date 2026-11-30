@@ -28,10 +28,12 @@
     "clean": "tsc --build --clean",
     "openapi": "tsx --conditions=source scripts/generate-openapi.ts",
     "demo:catalog": "node scripts/import-open-food-facts.mjs",
-    "demo:barcodes": "node scripts/generate-barcode-sheet.mjs"
+    "demo:barcodes": "node scripts/generate-barcode-sheet.mjs",
+    "ui:icons": "node scripts/generate-icons.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@phosphor-icons/core": "^2.1.1",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",

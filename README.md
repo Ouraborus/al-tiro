@@ -34,6 +34,7 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 | Document | Purpose |
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | Working rules: architecture, design, testing, writing |
+| [`DESIGN.md`](DESIGN.md) | Design system: colour, type, layout, motion, components |
 | [`docs/HACKATHON_CONSTRAINTS.md`](docs/HACKATHON_CONSTRAINTS.md) | Official rules, deliverables and compliance checklist |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Hexagonal architecture, ports and adapters, flows |
 | [`docs/EXECUTION_PLAN.md`](docs/EXECUTION_PLAN.md) | Milestones, issue order, screen workflow |

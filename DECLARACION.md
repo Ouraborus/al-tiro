@@ -15,6 +15,9 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | pey API | CoDi Payment Requests and webhooks | pey terms of service |
 | Express | API HTTP server | MIT |
 | Zod (`zod/mini`) | Shared runtime validation of API contracts | MIT |
+| Bricolage Grotesque (`@fontsource-variable/bricolage-grotesque`) | Display typeface of the PWA | SIL OFL 1.1 |
+| Instrument Sans (`@fontsource-variable/instrument-sans`) | Text typeface of the PWA | SIL OFL 1.1 |
+| Phosphor Icons (`@phosphor-icons/core`) | Icon set, compiled into CSS tokens | MIT |
 | Node.js built-in `node:sqlite` (SQLite) | API persistence | MIT (Node.js) / public domain (SQLite) |
 
 ### Data

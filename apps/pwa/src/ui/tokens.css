@@ -1,0 +1,197 @@
+/*
+ * Al Tiro design tokens. The only source of colours, type, spacing, radii, elevation and
+ * motion for the PWA (DESIGN.md). Features never hard-code these values.
+ *
+ * Colours: raw light/dark values, then semantic tokens switched once on :root with
+ * prefers-color-scheme (modern-web-guidance "dark-mode": works everywhere color-scheme does).
+ * Every text/background pair is WCAG AA checked; ratios are listed in DESIGN.md.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* ---------- Raw palette: light ---------- */
+  --l-canvas: #f3f5f0; /* papel: green-tinted off-white */
+  --l-surface: #fcfdfb;
+  --l-sunken: #e8ece5;
+  --l-ink: #13201a;
+  --l-ink-muted: #4a5750;
+  --l-ink-subtle: #5f6b63;
+  --l-line: #d5dcd3;
+  --l-line-strong: #7f8b83;
+  --l-brand: #12784a; /* verde Al Tiro */
+  --l-brand-strong: #0c5a36;
+  --l-brand-soft: #dcf0e3;
+  --l-brand-text: #0f6b41;
+  --l-on-brand: #fcfdfb;
+  --l-accent: #f2a516; /* cempasúchil: waiting / attention */
+  --l-accent-soft: #fcefd2;
+  --l-accent-text: #7a4f00;
+  --l-danger: #bf3727; /* chile */
+  --l-danger-soft: #fbe3de;
+  --l-scrim: rgb(19 32 26 / 0.48);
+  --l-shadow-tint: 150 30% 12%;
+
+  /* ---------- Raw palette: dark ---------- */
+  --d-canvas: #0d1410;
+  --d-surface: #151e19;
+  --d-sunken: #0a100c;
+  --d-ink: #edf2ec;
+  --d-ink-muted: #b3beb6;
+  --d-ink-subtle: #93a098;
+  --d-line: #26332b;
+  --d-line-strong: #66746b;
+  --d-brand: #4bc98a;
+  --d-brand-strong: #7edbab;
+  --d-brand-soft: #183527;
+  --d-brand-text: #6fd9a1;
+  --d-on-brand: #0b1610;
+  --d-accent: #f5b53d;
+  --d-accent-soft: #3a2c0f;
+  --d-accent-text: #f5b53d;
+  --d-danger: #ff7b6b;
+  --d-danger-soft: #3b1814;
+  --d-scrim: rgb(0 0 0 / 0.62);
+  --d-shadow-tint: 150 40% 2%;
+
+  /* ---------- Semantic colours (light by default) ---------- */
+  --color-canvas: var(--l-canvas);
+  --color-surface: var(--l-surface);
+  --color-sunken: var(--l-sunken);
+  --color-ink: var(--l-ink);
+  --color-ink-muted: var(--l-ink-muted);
+  --color-ink-subtle: var(--l-ink-subtle);
+  --color-line: var(--l-line);
+  --color-line-strong: var(--l-line-strong);
+  --color-brand: var(--l-brand);
+  --color-brand-strong: var(--l-brand-strong);
+  --color-brand-soft: var(--l-brand-soft);
+  --color-brand-text: var(--l-brand-text);
+  --color-on-brand: var(--l-on-brand);
+  --color-accent: var(--l-accent);
+  --color-accent-soft: var(--l-accent-soft);
+  --color-accent-text: var(--l-accent-text);
+  --color-on-accent: #1a1406;
+  --color-danger: var(--l-danger);
+  --color-danger-soft: var(--l-danger-soft);
+  --color-scrim: var(--l-scrim);
+  --shadow-tint: var(--l-shadow-tint);
+  --color-focus: var(--l-brand);
+  /* Accents readable on the inverse surface (toasts use ink as background). */
+  --color-inverse-success: var(--d-brand);
+  --color-inverse-danger: var(--d-danger);
+
+  @media (prefers-color-scheme: dark) {
+    --color-inverse-success: var(--l-brand);
+    --color-inverse-danger: var(--l-danger);
+    --color-canvas: var(--d-canvas);
+    --color-surface: var(--d-surface);
+    --color-sunken: var(--d-sunken);
+    --color-ink: var(--d-ink);
+    --color-ink-muted: var(--d-ink-muted);
+    --color-ink-subtle: var(--d-ink-subtle);
+    --color-line: var(--d-line);
+    --color-line-strong: var(--d-line-strong);
+    --color-brand: var(--d-brand);
+    --color-brand-strong: var(--d-brand-strong);
+    --color-brand-soft: var(--d-brand-soft);
+    --color-brand-text: var(--d-brand-text);
+    --color-on-brand: var(--d-on-brand);
+    --color-accent: var(--d-accent);
+    --color-accent-soft: var(--d-accent-soft);
+    --color-accent-text: var(--d-accent-text);
+    --color-danger: var(--d-danger);
+    --color-danger-soft: var(--d-danger-soft);
+    --color-scrim: var(--d-scrim);
+    --shadow-tint: var(--d-shadow-tint);
+    --color-focus: var(--d-brand-strong);
+  }
+
+  /* Native controls (checkboxes, caret, scrollbars) follow the brand. */
+  accent-color: var(--color-brand);
+
+  /* ---------- Typography ---------- */
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-text: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* rem-based so the OS / browser text size is respected (never override the root size). */
+  --text-display: clamp(2.25rem, 1.7rem + 2.6vw, 3rem);
+  --text-title-1: 1.75rem;
+  --text-title-2: 1.375rem;
+  --text-title-3: 1.125rem;
+  --text-body: 1rem;
+  --text-small: 0.875rem;
+  --text-caption: 0.8125rem;
+
+  --leading-tight: 1.08;
+  --leading-snug: 1.25;
+  --leading-body: 1.5;
+
+  --weight-regular: 400;
+  --weight-medium: 520;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-display: 760;
+
+  --tracking-display: -0.025em;
+  --tracking-title: -0.015em;
+
+  /* ---------- Spacing (4 px base) ---------- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --page-gutter: var(--space-5);
+
+  /* ---------- Touch targets ---------- */
+  --tap-min: 2.75rem; /* 44 px: every interactive element */
+  --tap-primary: 3.5rem; /* 56 px: the main action of a screen */
+
+  /* ---------- Shape ----------
+   * Rule: anything you can press is a pill; surfaces are --radius-lg; bottom sheets use
+   * --radius-xl on their top corners; inputs use --radius-md. Nested surfaces subtract padding.
+   */
+  --radius-md: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
+  --radius-pill: 999px;
+
+  /* ---------- Elevation (tinted, never pure black) ---------- */
+  --shadow-1: 0 1px 2px hsl(var(--shadow-tint) / 0.06), 0 2px 10px hsl(var(--shadow-tint) / 0.05);
+  --shadow-2: 0 10px 30px -8px hsl(var(--shadow-tint) / 0.18), 0 2px 6px hsl(var(--shadow-tint) / 0.06);
+  --highlight-inset: inset 0 1px 0 rgb(255 255 255 / 0.55);
+
+  @media (prefers-color-scheme: dark) {
+    --highlight-inset: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  /* ---------- Motion ---------- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* arrivals */
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1); /* sheets, presses */
+  --ease-in: cubic-bezier(0.5, 0, 0.75, 0); /* departures */
+  --duration-fast: 140ms;
+  --duration-base: 240ms;
+  --duration-slow: 420ms;
+
+  /* ---------- Layers ---------- */
+  --layer-sticky: 10;
+  --layer-toast: 40;
+
+  /* ---------- Safe areas (notches, home indicator) ---------- */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 1ms;
+    --duration-base: 1ms;
+    --duration-slow: 1ms;
+  }
+}

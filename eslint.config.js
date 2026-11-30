@@ -25,6 +25,7 @@ const elements = [
   { type: 'pwa-ui', pattern: 'apps/pwa/src/ui' },
   { type: 'pwa-services', pattern: 'apps/pwa/src/services' },
   { type: 'pwa-i18n', pattern: 'apps/pwa/src/i18n' },
+  { type: 'pwa-dev', pattern: 'apps/pwa/dev' },
 
   { type: 'architecture-test', pattern: 'tests' },
 ];
@@ -81,6 +82,7 @@ const policies = [
   allow('pwa-ui', ['pwa-ui']),
   allow('pwa-services', ['pwa-services', 'domain', 'contracts']),
   allow('pwa-i18n', ['pwa-i18n']),
+  allow('pwa-dev', ['pwa-dev', 'pwa-ui']),
 
   allow('architecture-test', ['architecture-test']),
 ];
