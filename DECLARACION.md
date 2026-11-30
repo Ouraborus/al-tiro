@@ -19,6 +19,8 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | Instrument Sans (`@fontsource-variable/instrument-sans`) | Text typeface of the PWA | SIL OFL 1.1 |
 | Phosphor Icons (`@phosphor-icons/core`) | Icon set, compiled into CSS tokens | MIT |
 | Node.js built-in `node:sqlite` (SQLite) | API persistence | MIT (Node.js) / public domain (SQLite) |
+| barcode-detector | Barcode Detection API for browsers without a native one (iPhone, Firefox) | MIT |
+| zxing-wasm (ZXing C++ compiled to WebAssembly) | Barcode reading engine behind `barcode-detector`, self-hosted | MIT (zxing-wasm) / Apache-2.0 (ZXing C++) |
 
 ### Data
 
@@ -40,6 +42,8 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | Prettier, eslint-config-prettier | Formatting | MIT |
 | tsx | Running TypeScript in development | MIT |
 | concurrently | Running API and PWA together in development | MIT |
+| Playwright (`@playwright/test`) | End-to-end tests on a phone-sized Chromium | Apache-2.0 |
+| @resvg/resvg-js | Rendering the PWA icons from the logo SVG (`npm run pwa:icons`) | MPL-2.0 |
 | @types/node, @types/express | Type definitions | MIT |
 
 ### Guidance and design resources

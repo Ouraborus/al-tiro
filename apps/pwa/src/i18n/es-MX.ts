@@ -61,6 +61,95 @@ export const esMX = {
     },
   },
 
+  /** Screen 2: scanning products with the camera (`/escanear`). */
+  scanner: {
+    title: 'Escanear',
+    heading: 'Escanea tus productos',
+    hint: 'Apunta al código de barras',
+    starting: 'Encendiendo la cámara',
+    torch: 'Linterna',
+    produce: '¿Llevas fruta o verdura?',
+    added: {
+      undo: 'Deshacer',
+      /** Read by screen readers after each scan. */
+      announce: (name: string, price: string) => `${name}, ${price}. Agregado a tu carrito.`,
+      undone: (name: string) => `Quitamos ${name} de tu carrito`,
+    },
+    queued: {
+      title: 'Guardado sin conexión',
+      body: (pending: number) =>
+        pending === 1
+          ? 'Lo agregamos en cuanto vuelva la señal.'
+          : `${pending} productos se agregan en cuanto vuelva la señal.`,
+    },
+    manual: {
+      open: 'Escribir código',
+      title: 'Escribe el código',
+      label: 'Número del código de barras',
+      help: 'Son los números debajo de las barras: de 8 a 13 dígitos.',
+      submit: 'Agregar producto',
+      tooShort: 'Escribe de 8 a 13 dígitos, sin espacios.',
+      invalid: 'Ese número no es un código válido. Revísalo dígito por dígito.',
+    },
+    problems: {
+      notFound: {
+        title: 'No encontramos este producto',
+        body: 'Pide ayuda al personal de apoyo: ellos lo agregan a tu carrito.',
+        action: 'Seguir escaneando',
+      },
+      invalid: {
+        title: 'No pudimos leer el código',
+        body: 'Acerca un poco el producto o escribe el número a mano.',
+        action: 'Escribir código',
+      },
+      expired: {
+        title: 'Tu visita terminó',
+        body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
+        action: 'Volver a la entrada',
+      },
+      locked: {
+        title: 'Tu pago está en curso',
+        body: 'Termina o cancela el pago para seguir escaneando.',
+        action: 'Ir al pago',
+      },
+      unavailable: {
+        title: 'No pudimos agregar el producto',
+        body: 'Algo falló de nuestro lado. Escanéalo de nuevo en un momento.',
+        action: 'Seguir escaneando',
+      },
+    },
+    camera: {
+      denied: {
+        title: 'No tenemos acceso a la cámara',
+        body: 'Actívala en los ajustes del navegador o escribe el código de cada producto.',
+      },
+      unsupported: {
+        title: 'Tu teléfono no puede escanear aquí',
+        body: 'Escribe el número que aparece debajo de las barras de cada producto.',
+      },
+      unavailable: {
+        title: 'La cámara no respondió',
+        body: 'Puede que otra app la esté usando. Ciérrala e inténtalo de nuevo.',
+        retry: 'Intentar de nuevo',
+      },
+    },
+    produceSheet: {
+      title: '¿Llevas fruta o verdura?',
+      body: 'Se pesan en el área de empaque. El personal de apoyo les pone una etiqueta con el precio: escanéala como cualquier producto.',
+      action: 'Entendido',
+    },
+    noSession: {
+      title: 'Primero entra a la tienda',
+      body: 'Escanea el QR de la entrada para empezar a comprar.',
+      action: 'Ir al inicio',
+    },
+    dock: {
+      items: (count: number) =>
+        count === 0 ? 'Carrito vacío' : count === 1 ? '1 producto' : `${count} productos`,
+      cart: 'Ver carrito',
+    },
+  },
+
   /** App shell: routing fallbacks, connectivity, updates. */
   shell: {
     /** Read by screen readers when a screen is still loading its code. */

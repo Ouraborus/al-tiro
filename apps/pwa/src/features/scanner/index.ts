@@ -1,0 +1,13 @@
+import { defineView, type FeatureDefinition } from '../../app/feature';
+
+/** Screen 2 — scanning products with the camera (or typing their code). */
+export const scannerFeature: FeatureDefinition = {
+  id: 'scanner',
+  path: '/escanear',
+  order: 20,
+  title: (strings) => strings.scanner.title,
+  load: async () => {
+    const [{ ScannerView }] = await Promise.all([import('./scanner-view'), import('./scanner.css')]);
+    return defineView('at-scanner', ScannerView);
+  },
+};

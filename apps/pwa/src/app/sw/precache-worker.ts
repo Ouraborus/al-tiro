@@ -8,7 +8,8 @@
  * - Activate: delete caches of older versions and take control of open pages.
  * - Navigations: network first, so a deploy is picked up at once; offline (or no answer within
  *   a few seconds) falls back to the cached `index.html` and the client router takes over.
- * - Static files: cache first; anything not precached goes to the network.
+ * - Static files: cache first. Hashed build files that are not precached (the WebAssembly
+ *   barcode reader) are kept after their first download.
  * - API (`/v1/`) and health checks: never touched. Live data and payments must not come from a
  *   cache; the app keeps its own copy of the cart for offline viewing.
  * - A new version waits until every tab is closed (no `skipWaiting` by default), so a shopper in
@@ -23,6 +24,7 @@ export interface PrecacheManifest {
 export interface CacheLike {
   addAll(requests: string[]): Promise<void>;
   match(request: Request | string): Promise<Response | undefined>;
+  put(request: Request | string, response: Response): Promise<void>;
 }
 
 export interface CacheStorageLike {
@@ -97,7 +99,16 @@ export function createWorkerHandlers(scope: WorkerScopeLike, options: WorkerOpti
         return (await cached(fallback)) ?? Response.error();
       }
     }
-    return (await cached(new URL(request.url).pathname)) ?? scope.fetch(request);
+    const { pathname } = new URL(request.url);
+    const hit = await cached(pathname);
+    if (hit) return hit;
+    const response = await scope.fetch(request);
+    // File names under /assets/ carry a content hash: safe to keep for good.
+    if (response.ok && pathname.startsWith('/assets/')) {
+      const copy = response.clone();
+      void scope.caches.open(cacheName).then((cache) => cache.put(pathname, copy));
+    }
+    return response;
   };
 
   /** Whether this worker answers the request at all (otherwise the browser does as usual). */

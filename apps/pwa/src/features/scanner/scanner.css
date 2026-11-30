@@ -1,0 +1,380 @@
+/*
+ * Screen 2 — scanner. The camera is the screen; everything else floats on it. Tokens and
+ * primitives only (DESIGN.md). Text on the camera uses the band colours (AA on the dark shade).
+ */
+
+.scanner {
+  --scanner-shade: rgb(4 12 8 / 0.62);
+  --frame-inline: min(80vw, 21rem);
+
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  min-block-size: 100dvh;
+  color: var(--color-on-band);
+  background: #050a07;
+  color-scheme: dark;
+}
+
+/* ---------- Camera stage ---------- */
+.scanner__stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(120% 80% at 50% 40%, #13241a, #050a07);
+}
+
+.scanner__video {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.scanner__stage[data-camera='live'] .scanner__video {
+  opacity: 1;
+}
+
+/* Viewfinder: a clear window in a dimmed picture, with corner brackets like the logo. */
+.scanner__frame {
+  position: absolute;
+  inset-block-start: 40%;
+  inset-inline-start: 50%;
+  inline-size: var(--frame-inline);
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-xl);
+  translate: -50% -50%;
+  box-shadow: 0 0 0 100vmax var(--scanner-shade);
+  overflow: hidden;
+}
+
+.scanner__frame::before {
+  --corner: 2.75rem;
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 4px solid var(--color-on-band);
+  border-radius: inherit;
+  /* Keep only the four corners of the rounded border. */
+  mask: conic-gradient(at var(--corner) var(--corner), transparent 75%, #000 0) 0 0 /
+    calc(100% - var(--corner)) calc(100% - var(--corner));
+  transition: border-color var(--duration-base) var(--ease-out);
+}
+
+.scanner__stage[data-camera='live'] .scanner__frame::before {
+  border-color: var(--color-band-brand);
+}
+
+.scanner__stage:not([data-camera='live']) .scanner__frame {
+  visibility: hidden;
+}
+
+/* The reading line sweeps while the camera is live. */
+.scanner__laser {
+  position: absolute;
+  inset-inline: 12%;
+  inset-block-start: 50%;
+  block-size: 2px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, transparent, var(--color-band-brand), transparent);
+  box-shadow: 0 0 12px var(--color-band-brand);
+  opacity: 0;
+}
+
+.scanner__stage[data-camera='live'] .scanner__laser {
+  opacity: 0.9;
+  animation: scanner-sweep 2.4s var(--ease-spring) infinite alternate;
+}
+
+@keyframes scanner-sweep {
+  from {
+    transform: translateY(-2.5rem);
+  }
+  to {
+    transform: translateY(2.5rem);
+  }
+}
+
+/* No camera: say why and offer typing the code, centred on the dark stage. */
+.scanner__camera-message {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline: var(--page-gutter);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  max-inline-size: 24rem;
+  margin-inline: auto;
+  translate: 0 -55%;
+  text-align: center;
+}
+
+.scanner__camera-message[hidden] {
+  display: none;
+}
+
+.scanner__camera-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 4.5rem;
+  block-size: 4.5rem;
+  margin-block-end: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-on-band) 10%, transparent);
+  color: var(--color-band-brand);
+  --icon-size: 2rem;
+}
+
+.scanner__camera-title {
+  font-size: var(--text-title-2);
+  color: var(--color-on-band);
+}
+
+.scanner__camera-body {
+  margin: 0;
+  max-inline-size: 30ch;
+  color: var(--color-on-band-muted);
+}
+
+.scanner__camera-actions {
+  display: grid;
+  gap: var(--space-2);
+  inline-size: 100%;
+  margin-block-start: var(--space-3);
+}
+
+/* ---------- Top: store and torch ---------- */
+.scanner__top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: calc(var(--safe-top) + var(--space-3)) var(--page-gutter) 0;
+}
+
+.scanner__chip {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  backdrop-filter: blur(12px);
+}
+
+.scanner__torch {
+  flex: none;
+  color: var(--color-on-band);
+  background: color-mix(in srgb, var(--color-on-band) 12%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.scanner__torch[hidden] {
+  display: none;
+}
+
+.scanner__torch[aria-pressed='true'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.scanner__heading {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-5) var(--page-gutter) 0;
+  text-align: center;
+}
+
+.scanner__heading h1 {
+  font-size: var(--text-title-2);
+  color: var(--color-on-band);
+  outline: none;
+}
+
+.scanner__hint {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-on-band-muted);
+}
+
+/* ---------- Bottom: feedback, produce help, dock ---------- */
+.scanner__bottom {
+  position: fixed;
+  z-index: var(--layer-dock);
+  inset-inline: var(--space-3);
+  inset-block-end: calc(var(--safe-bottom) + var(--space-3));
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+.scanner__card {
+  inline-size: 100%;
+  padding: var(--nest);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-3);
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-spring);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.98);
+  }
+}
+
+.scanner__card[hidden] {
+  display: none;
+}
+
+.scanner__card .at-row__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.scanner__undo {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-4);
+  --icon-size: 1.1em;
+}
+
+.scanner__produce {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, #050a07 45%, transparent);
+  color: var(--color-on-band);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  backdrop-filter: blur(12px);
+  --icon-size: 1.15rem;
+}
+
+.scanner__produce .at-icon {
+  color: var(--color-accent);
+}
+
+/* The dock lives inside the fixed bottom area here. */
+.scanner__dock.at-dock {
+  position: relative;
+  inset: auto;
+  inline-size: 100%;
+  margin: 0;
+  color: var(--color-ink);
+}
+
+.scanner__manual-button {
+  display: grid;
+  place-items: center;
+  inline-size: 4rem;
+  block-size: 4rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  --icon-size: 1.6rem;
+  transition: transform var(--duration-fast) var(--ease-spring);
+}
+
+.scanner__manual-button:active {
+  transform: scale(0.95);
+}
+
+/* ---------- Sheets ---------- */
+.scanner at-bottom-sheet dialog {
+  color-scheme: light dark;
+}
+
+.scanner__sheet-text {
+  margin-block: var(--space-3) var(--space-6);
+}
+
+.scanner__manual {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.scanner__field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.scanner__label {
+  font-weight: var(--weight-semibold);
+}
+
+.scanner__input {
+  min-block-size: var(--tap-primary);
+  padding-inline: var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.scanner__input:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.scanner__input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.scanner__help,
+.scanner__field-error {
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+.scanner__help {
+  color: var(--color-ink-subtle);
+}
+
+.scanner__field-error {
+  color: var(--color-danger);
+  font-weight: var(--weight-medium);
+}
+
+.scanner__field-error:empty {
+  display: none;
+}
+
+/* ---------- No visit yet ---------- */
+.scanner--empty {
+  display: grid;
+  place-items: center;
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  color-scheme: light dark;
+}
+
+.scanner--empty h1 {
+  font-size: var(--text-title-2);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanner__stage[data-camera='live'] .scanner__laser {
+    animation: none;
+  }
+}
