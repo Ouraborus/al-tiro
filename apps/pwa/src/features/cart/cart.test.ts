@@ -1,0 +1,275 @@
+import type { CartDto } from '@al-tiro/contracts';
+import { BARCODES } from '@al-tiro/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
+import { compileRoute } from '../../app/route-pattern';
+import { testServices } from '../../app/test-support';
+import { esMX } from '../../i18n/es-MX';
+import { success, type ShopperApi } from '../../services/api/shopper-api';
+import { defineElements, type AtQuantityStepper } from '../../ui';
+import { cartFeature } from './index';
+import { formatWeight, payBlock, withoutLine, withQuantity } from './cart-state';
+import { CartView } from './cart-view';
+import { CartService } from './cart.service';
+
+defineElements();
+if (!customElements.get('at-cart')) customElements.define('at-cart', CartView);
+
+const copy = esMX.cart;
+
+const cartOf = (lines: CartDto['lines'], status: CartDto['status'] = 'open'): CartDto => ({
+  id: 'c',
+  status,
+  lines,
+  itemCount: lines.reduce((n, l) => n + (l.kind === 'unit' ? l.quantity : 1), 0),
+  totalCentavos: lines.reduce((n, l) => n + l.totalCentavos, 0),
+});
+const milkLine = {
+  kind: 'unit',
+  key: 'p-leche',
+  productId: 'p-leche',
+  name: 'Leche entera 1 L',
+  unitPriceCentavos: 2_650,
+  quantity: 2,
+  totalCentavos: 5_300,
+} as const;
+const tomatoLine = {
+  kind: 'weighed',
+  key: 'p-jitomate#1',
+  productId: 'p-jitomate',
+  name: 'Jitomate saladet',
+  pricePerKgCentavos: 3_290,
+  grams: 745,
+  totalCentavos: 2_451,
+} as const;
+
+/** Services with an open visit holding `quantity` milks. */
+const withVisit = async (quantity = 2, online = true) => {
+  const setup = testServices(true, 'granted');
+  const session = await setup.api.startSession('demo');
+  if (!session.ok) throw new Error(session.error);
+  setup.services.session.save(session.value, 'demo');
+  const id = session.value.sessionId;
+  for (let i = 0; i < quantity; i++) {
+    const cart = await setup.api.scanItem(id, BARCODES.ean13);
+    if (cart.ok) setup.services.session.saveCart(cart.value);
+  }
+  setup.connectivity.set(online);
+  return { ...setup, sessionId: id };
+};
+
+describe('cart state', () => {
+  it('recomputes lines, count and total in integer centavos', () => {
+    const cart = cartOf([milkLine, tomatoLine]);
+    expect(withQuantity(cart, 'p-leche', 3)).toMatchObject({
+      itemCount: 4,
+      totalCentavos: 3 * 2_650 + 2_451,
+    });
+    expect(withQuantity(cart, 'p-jitomate#1', 9)).toEqual(cart); // weighed lines have no quantity
+    expect(withoutLine(cart, 'p-jitomate#1')).toMatchObject({ itemCount: 2, totalCentavos: 5_300 });
+  });
+
+  it('only lets the shopper pay with the whole cart on the server and a connection', () => {
+    const cart = cartOf([milkLine]);
+    expect(payBlock(cart, true, 0)).toBeNull();
+    expect(payBlock(cartOf([]), true, 0)).toBe('empty');
+    expect(payBlock(cartOf([]), true, 1)).toBe('pending');
+    expect(payBlock(cart, false, 0)).toBe('offline');
+    expect(payBlock(cart, true, 2)).toBe('pending');
+    expect(payBlock(cartOf([milkLine], 'locked'), true, 0)).toBe('locked');
+  });
+
+  it('formats weights for people', () => {
+    expect(formatWeight(745)).toBe('745 g');
+    expect(formatWeight(1_250)).toBe('1.25 kg');
+  });
+});
+
+describe('cart service', () => {
+  it('refreshes from the server, or shows the saved copy without signal', async () => {
+    const online = await withVisit(2);
+    expect(await new CartService(online.services).refresh()).toMatchObject({
+      stale: false,
+      cart: { itemCount: 2 },
+    });
+    const offline = await withVisit(1, false);
+    expect(await new CartService(offline.services).refresh()).toMatchObject({
+      stale: true,
+      cart: { itemCount: 1 },
+    });
+    expect(await new CartService(testServices().services).refresh()).toEqual({ problem: 'expired' });
+  });
+
+  it('sends scans made without signal before reading the cart', async () => {
+    const setup = await withVisit(0, false);
+    await setup.services.scans.scan(setup.sessionId, BARCODES.ean13);
+    setup.connectivity.set(true);
+    expect(await new CartService(setup.services).refresh()).toMatchObject({ cart: { itemCount: 1 } });
+  });
+
+  it('changes quantities and removes lines, with clear problems', async () => {
+    const setup = await withVisit(2);
+    const service = new CartService(setup.services);
+    expect(await service.setQuantity('p-leche', 5)).toMatchObject({ ok: true, cart: { itemCount: 5 } });
+    expect(setup.services.session.load()?.cart.itemCount).toBe(5);
+    expect(await service.remove('nope')).toEqual({ ok: false, problem: 'unavailable' });
+    expect(await service.remove('p-leche')).toMatchObject({ ok: true, cart: { itemCount: 0 } });
+    setup.connectivity.set(false);
+    expect(await service.setQuantity('p-leche', 1)).toEqual({ ok: false, problem: 'offline' });
+  });
+});
+
+describe('cart screen', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const mount = (services: ReturnType<typeof testServices>['services']) => {
+    const navigate = vi.fn(() => Promise.resolve());
+    const view = document.createElement('at-cart') as CartView;
+    const context: ViewContext = {
+      params: {},
+      query: new URLSearchParams(),
+      strings: esMX,
+      services,
+      navigate,
+    };
+    view.context = context;
+    document.body.replaceChildren(view);
+    return { view, navigate };
+  };
+  const text = (view: HTMLElement, selector: string) => view.querySelector(selector)?.textContent;
+  const pay = (view: HTMLElement) => view.querySelector<HTMLButtonElement>('.cart__pay');
+
+  it('lists lines with their prices, the count and the total, and pays', async () => {
+    const setup = await withVisit(2);
+    const { view, navigate } = mount(setup.services);
+    expect(text(view, 'h1')).toBe(copy.heading);
+    expect(text(view, '.at-band__lede')).toBe(copy.items(2));
+    expect(text(view, '.cart-line .at-row__title')).toBe('Leche entera 1 L');
+    expect(text(view, '.cart-line .at-row__meta')).toBe(copy.unitPrice('$26.50'));
+    expect(view.querySelector('.cart__total at-price')?.getAttribute('centavos')).toBe('5300');
+    expect(text(view, '.cart__pay-label')).toBe(copy.pay('$53.00'));
+    expect(view.querySelector('.cart__produce')?.hasAttribute('hidden')).toBe(false);
+
+    pay(view)?.click();
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(PATHS.checkout));
+  });
+
+  it('updates the total at once and saves quantity taps together', async () => {
+    const setup = await withVisit(2);
+    const update = vi.spyOn(setup.api, 'updateQuantity');
+    const { view } = mount(setup.services);
+    const stepper = view.querySelector<AtQuantityStepper>('at-quantity-stepper');
+    const plus = stepper?.querySelectorAll('button')[1];
+    plus?.click();
+    plus?.click();
+    expect(text(view, '.at-band__lede')).toBe(copy.items(4));
+    expect(view.querySelector('.cart__total at-price')?.getAttribute('centavos')).toBe('10600');
+    await vi.waitFor(() =>
+      expect(text(view, '[role="status"]')).toBe(copy.quantityChanged('Leche entera 1 L', 4, '$106.00')),
+    );
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update).toHaveBeenCalledWith(setup.sessionId, 'p-leche', 4);
+    await vi.waitFor(() => expect(setup.services.session.load()?.cart.itemCount).toBe(4));
+  });
+
+  it('removes a line with undo, and saves the removal when the time is up', async () => {
+    const setup = await withVisit(2);
+    const remove = vi.spyOn(setup.api, 'removeItem');
+    const { view } = mount(setup.services);
+    view.querySelector<HTMLButtonElement>('.cart-line__remove')?.click();
+    expect(view.querySelectorAll('.cart-line')).toHaveLength(0);
+    expect(text(view, '.cart__undo-text')).toBe(copy.removed('Leche entera 1 L'));
+
+    view.querySelector<HTMLButtonElement>('.cart__undo-button')?.click();
+    expect(view.querySelectorAll('.cart-line')).toHaveLength(1);
+    expect(remove).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(text(view, '[role="status"]')).toBe(copy.restored('Leche entera 1 L')));
+
+    vi.useFakeTimers();
+    view.querySelector<HTMLButtonElement>('.cart-line__remove')?.click();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(remove).toHaveBeenCalledWith(setup.sessionId, 'p-leche');
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(view.querySelector<HTMLElement>('.cart__empty')?.hidden).toBe(false));
+    expect(view.querySelector<HTMLElement>('.cart__footer')?.hidden).toBe(true);
+  });
+
+  it('marks weighed produce and hides the produce reminder', async () => {
+    const setup = await withVisit(1);
+    const api: ShopperApi = Object.assign(Object.create(setup.api) as ShopperApi, {
+      getCart: async () => success(cartOf([milkLine, tomatoLine])),
+    });
+    const services = { ...setup.services, api };
+    const { view } = mount(services);
+    await vi.waitFor(() => expect(view.querySelectorAll('.cart-line')).toHaveLength(2));
+    expect(text(view, '.cart-line:nth-child(2) .at-row__meta')).toBe(copy.weighed('745 g', '$32.90'));
+    expect(text(view, '.cart-line:nth-child(2) .at-badge')).toBe(copy.weighedBadge);
+    expect(view.querySelector('.cart-line:nth-child(2) at-quantity-stepper')).toBeNull();
+    expect(view.querySelector<HTMLElement>('.cart__produce')?.hidden).toBe(true);
+  });
+
+  it('without signal: shows the saved cart, keeps it read-only and explains why paying waits', async () => {
+    const setup = await withVisit(1, false);
+    const { view, navigate } = mount(setup.services);
+    expect(text(view, '.cart__notice')).toBe(copy.savedCopy);
+    expect(pay(view)?.getAttribute('aria-disabled')).toBe('true');
+    expect(text(view, '.cart__pay-note')).toBe(copy.payNeedsConnection);
+    expect(pay(view)?.getAttribute('aria-describedby')).toBe('cart-pay-note');
+    pay(view)?.click();
+    expect(navigate).not.toHaveBeenCalled();
+
+    view.querySelector<HTMLButtonElement>('.cart-line__remove')?.click();
+    expect(view.querySelectorAll('.cart-line')).toHaveLength(1);
+    expect(text(view, '.cart__undo-text')).toBe(copy.errors.offline);
+
+    setup.connectivity.set(true);
+    setup.services.bus.emit('connectivity-changed', { online: true });
+    await vi.waitFor(() => expect(pay(view)?.hasAttribute('aria-disabled')).toBe(false));
+    expect(view.querySelector('.cart__notice')).toBeNull();
+  });
+
+  it('shows an empty cart with the way back to scanning', async () => {
+    const setup = await withVisit(0);
+    const { view } = mount(setup.services);
+    expect(view.querySelector<HTMLElement>('.cart__empty')?.hidden).toBe(false);
+    expect(view.querySelector('.cart__empty a')?.getAttribute('href')).toBe(PATHS.scanner);
+    expect(view.querySelector<HTMLElement>('.cart__footer')?.hidden).toBe(true);
+  });
+
+  it('asks to enter the store first when there is no visit', () => {
+    const { view } = mount(testServices().services);
+    expect(text(view, 'h1')).toBe(copy.noSession.title);
+  });
+
+  it('is registered at the address other screens link to', async () => {
+    expect(compileRoute(cartFeature.path).match(PATHS.cart)).toEqual({});
+    expect(cartFeature.title(esMX)).toBe(copy.title);
+    expect(await cartFeature.load()).toBe('at-cart');
+  });
+});
+
+describe('cart screen on the way out', () => {
+  it('saves a quantity tap that is still waiting when the page is hidden', async () => {
+    const setup = testServices(true, 'granted');
+    const session = await setup.api.startSession('demo');
+    if (!session.ok) throw new Error(session.error);
+    setup.services.session.save(session.value, 'demo');
+    const scanned = await setup.api.scanItem(session.value.sessionId, BARCODES.ean13);
+    if (scanned.ok) setup.services.session.saveCart(scanned.value);
+    const update = vi.spyOn(setup.api, 'updateQuantity');
+
+    const view = document.createElement('at-cart') as CartView;
+    view.context = {
+      params: {},
+      query: new URLSearchParams(),
+      strings: esMX,
+      services: setup.services,
+      navigate: vi.fn(),
+    };
+    document.body.replaceChildren(view);
+    view.querySelector('at-quantity-stepper')?.querySelectorAll('button')[1]?.click();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(update).toHaveBeenCalledWith(session.value.sessionId, 'p-leche', 2);
+  });
+});
