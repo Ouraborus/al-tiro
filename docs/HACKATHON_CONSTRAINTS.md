@@ -1,0 +1,168 @@
+# Hackathon constraints — Hackatón México 2026
+
+Source: https://hackatonmexico.com/reglas (read on 2026-11-30). If the official
+rules change, the official rules win; update this file.
+
+All times are Mexico City (UTC−6). Deadlines can only be extended, never moved
+earlier.
+
+## Key dates
+
+| Milestone | Date |
+|---|---|
+| Kick-off | Nov 14 |
+| Bounties published | by Nov 30 |
+| **Application (postulación) closes** | **Dec 10, 23:59** |
+| **Submission closes** | **Dec 12, 23:59** |
+| Results | Dec 14 |
+| Keep the demo online at least until | results (recommended: Jan 31, 2027) |
+
+Our internal target: everything submitted by **Dec 10**.
+
+## Eligibility and team
+
+- Individuals 18+ (15–17 need written guardian consent sent to legal@pey.mx).
+- One account per person, real name, verified email. ID, CURP or RFC may be
+  requested to verify eligibility or pay prizes.
+- Teams of 1–5 people. The Representative creates the project, is the only formal
+  contact and receives prizes. The member list freezes when applications close
+  and can only shrink.
+- All members are jointly responsible: one violation can disqualify the project.
+
+## Application (by Dec 10, 23:59)
+
+- Name, short description (what it is and **how it uses CoDi via the pey API**),
+  category if any, full member list.
+- A project that was not applied for cannot be submitted.
+- Sensitive topics must be declared in writing to legal@pey.mx.
+
+## Mandatory pey / CoDi integration
+
+- Functional integration of the pey API: generate **at least one CoDi Payment
+  Request** (QR, push notification or link) **and react to its result** (e.g.
+  webhooks).
+- Must work in the **production environment**. Simulated or decorative
+  integrations do not count.
+- The project name must not suggest it is an official pey or Banco de México
+  product (no "CoDi" or "pey" in our name).
+
+## Credentials and money
+
+- The production API is free during the hackathon.
+- Credentials belong to one adult team member, who is responsible for their use.
+- Collecting real money requires a legal entity or an individual with business
+  activity, their own CLABE and pey validation. **Approval before the deadline is
+  not guaranteed — request it immediately.** (Account registration with Banxico
+  can take up to ~5 business days.)
+
+## Security
+
+- Do not store data that must not be stored.
+- Protect credentials: **never in public repositories or client-side code.**
+- Report incidents within 24 hours.
+- Testing for vulnerabilities is forbidden without written authorization.
+
+## Prohibited business types and practices
+
+- Forbidden without official permits and written pey authorization: gambling,
+  remittances, credit or deposit-taking, **pharmacies**, financial entities,
+  vulnerable activities above legal thresholds.
+- Forbidden without exception: adult content, narcotics, weapons, pyramid
+  schemes, crypto-asset trading, selling personal data or official documents,
+  counterfeits.
+- Alcohol and tobacco only with licences. Donations only to authorized
+  recipients.
+- Forbidden: misleading the payer, unsolicited mass charges, phishing, charging
+  to accounts other than the credential holder's, reverse engineering, reselling
+  or competing with the API. Direct dispersal to third parties is allowed;
+  concentrating payments for other businesses is not.
+
+**Implication for Al Tiro:** the demo store is fictional and all charges go to
+the credential holder's own account. We present Tiendas 3B as the motivating
+case study, never as a partner, and never charge on their behalf. Demo catalog
+excludes alcohol, tobacco and pharmacy items.
+
+## Prior work, AI and third parties
+
+- Only work done between Nov 14 and the submission deadline is evaluated.
+  Researching ideas beforehand is fine.
+- Prior code or content is allowed if we have the right to use it and **declare
+  it** (what existed before vs what we built). Undeclared work is presumed new.
+- AI use is allowed with no obligation to declare it; the team is responsible for
+  the result.
+- Third-party libraries and services are allowed within their licences →
+  keep `DECLARACION.md` up to date.
+- A project may enter other contests if declared and the CoDi integration is new.
+
+## Required deliverables (submission portal)
+
+1. Name and description, **max 500 words**, explicitly explaining how the pey API
+   is used.
+2. **Public demo**: link accessible without invitation. If login is required,
+   include test credentials.
+3. **Demo video, max 3 minutes**, showing a complete CoDi charge from Payment
+   Request generation to the project's reaction.
+4. Repository or source files (optional). Public, or private with read access.
+5. Declaration of prior and third-party components (or a statement that there
+   are none).
+6. Test instructions, **max 1000 words**.
+7. Final member list, identical to the portal.
+
+- Languages: Spanish or English.
+- Optional materials (pitch, site, metrics) must be public links.
+- No late submissions. Content freezes at the deadline.
+
+## Evaluation
+
+| Criterion | Weight |
+|---|---|
+| Use of CoDi and the pey API | 30% |
+| Impact and relevance | 25% |
+| Technical execution | 15% |
+| Experience and design | 15% |
+| Originality | 15% |
+
+- Each criterion scored 1–10 and weighted. At least two judges per project.
+- Judges may request a live demo of up to 20 minutes.
+- Tie-breakers: CoDi score, then impact, then the jury chair.
+
+## Disqualification causes
+
+- Incomplete submission, or demo/video not working at the deadline.
+- Prohibited business types or API misuse.
+- Plagiarism, or submitting a different project from the one applied for.
+- Undeclared prior work. Duplicate submissions.
+- **False information, including unverifiable metrics or partnerships.**
+- Code of conduct violations.
+- Not answering an authorship verification request within 48 hours.
+- Sanctions can be applied even after results.
+
+## Intellectual property
+
+- The team keeps ownership. Organizers get a free, non-exclusive licence to
+  promote the hackathon (source code excluded).
+- Bounties require assigning the economic rights of the specific bounty
+  deliverable only.
+
+## Prizes
+
+- Over MXN 1M in total value (cash, AI credits, cloud credits). Details in the
+  separate "Documento de Premios".
+- Paperwork within 15 calendar days; cash via SPEI within 30 days, subject to
+  income tax withholding. Credits are non-transferable.
+
+## Compliance checklist (verify before submitting)
+
+- [ ] Applied in the portal before Dec 10, 23:59
+- [ ] Real CoDi charge generated in production and reacted to via webhook
+- [ ] Public demo URL works on mobile without invitation; test credentials listed
+- [ ] Video ≤ 3 min shows the full CoDi charge
+- [ ] Description ≤ 500 words, explains pey usage explicitly
+- [ ] Test instructions ≤ 1000 words
+- [ ] `DECLARACION.md` complete and linked
+- [ ] Judges have read access to the repo
+- [ ] No secrets in the repo or client bundle
+- [ ] No pey/Banxico/3B branding implying an official product or partnership
+- [ ] Every number in our materials is sourced or labelled as an assumption
+- [ ] Member list matches the portal
+- [ ] Demo stays online until at least Jan 31, 2027
