@@ -3,6 +3,8 @@ import type { ShopperApi } from '../services/api/shopper-api';
 import { BrowserCameraPermission, type CameraPermission } from '../services/camera-permission';
 import { BrowserConnectivity, type Connectivity } from '../services/connectivity';
 import { Preferences } from '../services/preferences';
+import type { BarcodeScanner } from '../services/scanner/barcode-scanner';
+import { CameraBarcodeScanner } from '../services/scanner/camera-barcode-scanner';
 import { ScanQueue } from '../services/scan-queue';
 import { ShopperSessionStore } from '../services/shopper-session-store';
 import { LocalStorageStore, type KeyValueStore } from '../services/storage/key-value-store';
@@ -21,6 +23,7 @@ export interface AppServices {
   readonly scans: ScanQueue;
   readonly connectivity: Connectivity;
   readonly camera: CameraPermission;
+  readonly scanner: BarcodeScanner;
   readonly preferences: Preferences;
   readonly bus: EventBus;
   readonly install: InstallController;
@@ -32,6 +35,7 @@ export interface AdapterOverrides {
   readonly store?: KeyValueStore;
   readonly connectivity?: Connectivity;
   readonly camera?: CameraPermission;
+  readonly scanner?: BarcodeScanner;
   readonly now?: () => Date;
 }
 
@@ -57,6 +61,7 @@ export function createAppServices(
     scans: new ScanQueue({ api, store, connectivity, now }),
     connectivity,
     camera: overrides.camera ?? new BrowserCameraPermission(win.navigator),
+    scanner: overrides.scanner ?? new CameraBarcodeScanner(win),
     preferences: new Preferences(store),
     bus,
     install: new InstallController(win, bus),

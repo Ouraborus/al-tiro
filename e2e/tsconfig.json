@@ -5,6 +5,9 @@
     "declaration": false,
     "declarationMap": false,
     "noEmit": true,
+    // Playwright compiles the specs itself and resolves extensionless imports.
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     // Specs run in Node but their page.evaluate callbacks run in the browser.
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"]

@@ -38,6 +38,11 @@ const ICONS = {
   bank: ['regular', 'bank'],
   shield: ['regular', 'shield-check'],
   basket: ['regular', 'basket'],
+  keyboard: ['regular', 'keyboard'],
+  'camera-off': ['regular', 'camera-slash'],
+  undo: ['bold', 'arrow-counter-clockwise'],
+  produce: ['regular', 'carrot'],
+  cloud: ['regular', 'cloud-arrow-up'],
 };
 
 const dataUri = (svg) =>

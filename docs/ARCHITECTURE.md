@@ -114,7 +114,7 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | PWA `KeyValueStore` (session, offline scan queue) | `localStorage` | in memory |
 | PWA `Connectivity` | `online` / `offline` events | manual switch |
 | PWA `CameraPermission` | Permissions API + `getUserMedia` | scripted answer |
-| PWA `BarcodeScanner` | `BarcodeDetector` API | library fallback / manual entry |
+| PWA `BarcodeScanner` | camera + native `BarcodeDetector`, or ZXing WebAssembly where there is none | scripted reads (`FakeBarcodeScanner`); typing the code is always available |
 
 Each port has a **contract test suite** that every adapter must pass. Suites for API ports
 live next to their consumers in `apps/api/test/contracts/` (e.g. `payment-gateway.contract.ts`);

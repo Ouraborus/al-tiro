@@ -1,0 +1,519 @@
+import type { CartDto, CartLineDto } from '@al-tiro/contracts';
+import type { FeatureView, ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
+import type { ScannerSession } from '../../services/scanner/barcode-scanner';
+import { formatMoney, type AtBottomSheet } from '../../ui';
+import { feedback } from './scanner-feedback';
+import type { CameraState, ScanProblem, ScanResult, UndoToken } from './scanner-state';
+import { ScannerService } from './scanner.service';
+
+type Copy = ViewContext['strings']['scanner'];
+
+/** How long the "added" card stays, with its undo button. */
+const CARD_MS = 6_000;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = '',
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function icon(name: string): HTMLElement {
+  const node = el('span', 'at-icon');
+  node.style.setProperty('--icon', `var(--icon-${name})`);
+  node.setAttribute('aria-hidden', 'true');
+  return node;
+}
+
+function iconButton(name: string, label: string, className: string): HTMLButtonElement {
+  const button = el('button', className);
+  button.type = 'button';
+  button.setAttribute('aria-label', label);
+  button.append(icon(name));
+  return button;
+}
+
+/**
+ * Screen 2 — scanner (`/escanear`). The camera fills the screen; a product read is added at
+ * once with a short card to undo it; the dock keeps the running total and the way to the cart.
+ * Typing the code is always one tap away, and the only way when there is no camera.
+ */
+export class ScannerView extends HTMLElement implements FeatureView {
+  context: ViewContext | null = null;
+  private service: ScannerService | null = null;
+  private camera: ScannerSession | null = null;
+  private cameraState: CameraState = 'starting';
+  private torchOn = false;
+  private cardTimer: ReturnType<typeof setTimeout> | undefined;
+  private cleanups: (() => void)[] = [];
+
+  // Parts updated in place (the video must never be re-created while scanning).
+  private video!: HTMLVideoElement;
+  private stage!: HTMLElement;
+  private cameraMessage!: HTMLElement;
+  private torchButton!: HTMLButtonElement;
+  private card!: HTMLElement;
+  private announcer!: HTMLElement;
+  private count!: HTMLElement;
+  private total!: HTMLElement;
+  private manualSheet!: AtBottomSheet;
+  private problemSheet!: AtBottomSheet;
+  private produceSheet!: AtBottomSheet;
+
+  connectedCallback(): void {
+    const context = this.context;
+    if (!context) return;
+    this.classList.add('scanner');
+    this.service = new ScannerService(context.services);
+    const copy = context.strings.scanner;
+
+    if (!this.service.session()) {
+      this.renderNoSession(copy);
+      return;
+    }
+
+    this.renderScreen(copy);
+    this.updateDock(this.service.cart());
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') this.stopCamera();
+      else if (!this.camera) void this.startCamera();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    this.cleanups.push(
+      () => document.removeEventListener('visibilitychange', onVisibility),
+      context.services.bus.on('cart-changed', ({ cart }) => this.updateDock(cart)),
+    );
+    void this.startCamera();
+  }
+
+  disconnectedCallback(): void {
+    this.stopCamera();
+    clearTimeout(this.cardTimer);
+    for (const cleanup of this.cleanups.splice(0)) cleanup();
+  }
+
+  // ---------------------------------------------------------------- camera
+
+  private async startCamera(): Promise<void> {
+    if (!this.context || this.camera) return;
+    this.setCameraState('starting');
+    const result = await this.context.services.scanner.start(
+      this.video,
+      (code) => void this.onCode(code, 'camera'),
+    );
+    if (!this.isConnected) {
+      if (result.ok) result.value.stop();
+      return;
+    }
+    if (!result.ok) {
+      this.setCameraState(result.error);
+      return;
+    }
+    this.camera = result.value;
+    this.torchButton.hidden = result.value.torch === null;
+    this.setCameraState('live');
+  }
+
+  private stopCamera(): void {
+    this.camera?.stop();
+    this.camera = null;
+    this.torchOn = false;
+    this.torchButton?.setAttribute('aria-pressed', 'false');
+  }
+
+  private setCameraState(state: CameraState): void {
+    this.cameraState = state;
+    this.stage.dataset['camera'] = state;
+    const copy = this.context?.strings.scanner;
+    if (!copy) return;
+    const message =
+      state === 'denied' || state === 'unsupported' || state === 'unavailable' ? copy.camera[state] : null;
+    this.cameraMessage.hidden = message === null;
+    if (!message) return;
+
+    const title = el('h2', 'scanner__camera-title', message.title);
+    const body = el('p', 'scanner__camera-body', message.body);
+    const actions = el('div', 'scanner__camera-actions');
+    const type = el('button', 'at-button at-button--primary at-button--block');
+    type.type = 'button';
+    type.append(icon('keyboard'), el('span', '', copy.manual.open));
+    type.addEventListener('click', () => this.openManual());
+    actions.append(type);
+    if (state === 'unavailable') {
+      const retry = el(
+        'button',
+        'at-button at-button--secondary at-button--block',
+        copy.camera.unavailable.retry,
+      );
+      retry.type = 'button';
+      retry.addEventListener('click', () => void this.startCamera());
+      actions.append(retry);
+    }
+    const badge = el('span', 'scanner__camera-icon');
+    badge.append(icon('camera-off'));
+    this.cameraMessage.replaceChildren(badge, title, body, actions);
+  }
+
+  private async toggleTorch(): Promise<void> {
+    const torch = this.camera?.torch;
+    if (!torch) return;
+    this.torchOn = await torch.set(!this.torchOn);
+    this.torchButton.setAttribute('aria-pressed', String(this.torchOn));
+  }
+
+  // ---------------------------------------------------------------- scanning
+
+  private async onCode(code: string, source: 'camera' | 'manual'): Promise<ScanResult> {
+    if (!this.service || !this.context) return { kind: 'ignored' };
+    // Nothing is read behind an open sheet.
+    if (source === 'camera' && this.querySelector('dialog[open]')) return { kind: 'ignored' };
+    const result = await this.service.add(code, source);
+    if (!this.isConnected) return result;
+    const copy = this.context.strings.scanner;
+
+    switch (result.kind) {
+      case 'added':
+        feedback('success');
+        this.showAdded(copy, result.line, result.undo);
+        this.updateDock(result.cart);
+        break;
+      case 'queued':
+        feedback('success');
+        this.showQueued(copy, result.pending);
+        break;
+      case 'problem':
+        // A typed code that is not valid is answered inside the form instead.
+        if (!(source === 'manual' && result.problem === 'invalid')) {
+          feedback('error');
+          this.showProblem(copy, result.problem);
+        }
+        break;
+      case 'ignored':
+        break;
+    }
+    return result;
+  }
+
+  private showAdded(copy: Copy, line: CartLineDto, undo: UndoToken): void {
+    const price = formatMoney(line.kind === 'unit' ? line.unitPriceCentavos : line.totalCentavos);
+    const undoButton = el('button', 'at-button at-button--ghost scanner__undo');
+    undoButton.type = 'button';
+    undoButton.append(icon('undo'), el('span', '', copy.added.undo));
+    undoButton.addEventListener('click', () => void this.undo(undo));
+    this.showCard(
+      line.kind === 'weighed' ? 'scales' : 'basket',
+      line.name,
+      line.kind === 'unit' && line.quantity > 1 ? `${price} · ×${line.quantity}` : price,
+      copy.added.announce(line.name, price),
+      undoButton,
+    );
+  }
+
+  private showQueued(copy: Copy, pending: number): void {
+    this.showCard(
+      'cloud',
+      copy.queued.title,
+      copy.queued.body(pending),
+      `${copy.queued.title}. ${copy.queued.body(pending)}`,
+    );
+  }
+
+  /** The card above the dock, with an optional action (undo). Its text is also announced. */
+  private showCard(
+    iconName: string,
+    title: string,
+    meta: string,
+    announcement: string,
+    action?: HTMLElement,
+  ): void {
+    clearTimeout(this.cardTimer);
+    const row = el('div', 'at-row scanner__card-row');
+    const lead = el('span', 'at-row__lead');
+    lead.append(icon(iconName));
+    const body = el('span', 'at-row__body');
+    body.append(el('span', 'at-row__title', title), el('span', 'at-row__meta', meta));
+    row.append(lead, body);
+    if (action) {
+      const trail = el('span', 'at-row__trail');
+      trail.append(action);
+      row.append(trail);
+    }
+    this.card.replaceChildren(row);
+    this.card.hidden = false;
+    this.announce(announcement);
+    this.card.dataset['state'] = 'shown';
+    this.cardTimer = setTimeout(() => this.hideCard(), CARD_MS);
+  }
+
+  /** One polite live region for the screen (modern-web-guidance "accessibility"). */
+  private announce(text: string): void {
+    this.announcer.textContent = '';
+    // A fresh text node after clearing makes screen readers repeat identical messages.
+    requestAnimationFrame(() => {
+      this.announcer.textContent = text;
+    });
+  }
+
+  private hideCard(): void {
+    clearTimeout(this.cardTimer);
+    this.card.hidden = true;
+    this.card.replaceChildren();
+    delete this.card.dataset['state'];
+  }
+
+  private async undo(token: UndoToken): Promise<void> {
+    const copy = this.context?.strings.scanner;
+    const cart = await this.service?.undo(token);
+    if (!copy || !cart || !this.isConnected) return;
+    this.updateDock(cart);
+    this.showCard('undo', copy.added.undone(token.name), '', copy.added.undone(token.name));
+  }
+
+  private showProblem(copy: Copy, problem: ScanProblem): void {
+    const text =
+      problem === 'not-found'
+        ? copy.problems.notFound
+        : problem === 'invalid'
+          ? copy.problems.invalid
+          : problem === 'expired'
+            ? copy.problems.expired
+            : problem === 'locked'
+              ? copy.problems.locked
+              : copy.problems.unavailable;
+    const dialog = this.problemSheet.querySelector('dialog') as HTMLDialogElement;
+    const title = el('h2', '', text.title);
+    title.id = 'scanner-problem-title';
+    const body = el('p', 'at-muted scanner__sheet-text', text.body);
+
+    let action: HTMLElement;
+    if (problem === 'expired') {
+      const link = el('a', 'at-button at-button--primary at-button--block', text.action);
+      const code = this.service?.entryCode();
+      link.href = code ? PATHS.storeEntry(code) : PATHS.home;
+      action = link;
+    } else if (problem === 'locked') {
+      const link = el('a', 'at-button at-button--primary at-button--block', text.action);
+      link.href = PATHS.checkout;
+      action = link;
+    } else if (problem === 'invalid') {
+      const button = el('button', 'at-button at-button--primary at-button--block', text.action);
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        this.problemSheet.close();
+        this.openManual();
+      });
+      action = button;
+    } else {
+      const form = el('form');
+      form.method = 'dialog';
+      const button = el('button', 'at-button at-button--primary at-button--block', text.action);
+      form.append(button);
+      action = form;
+    }
+    dialog.replaceChildren(title, body, action);
+    dialog.setAttribute('aria-labelledby', title.id);
+    this.problemSheet.show();
+  }
+
+  // ---------------------------------------------------------------- manual entry
+
+  private openManual(): void {
+    const input = this.manualSheet.querySelector('input');
+    const error = this.manualSheet.querySelector<HTMLElement>('.scanner__field-error');
+    if (input) {
+      input.value = '';
+      input.removeAttribute('aria-invalid');
+    }
+    if (error) error.textContent = '';
+    this.manualSheet.show();
+    input?.focus();
+  }
+
+  private manualForm(copy: Copy): HTMLFormElement {
+    const form = el('form', 'scanner__manual');
+    form.noValidate = true; // our own messages, announced, in Spanish
+    const title = el('h2', '', copy.manual.title);
+    title.id = 'scanner-manual-title';
+
+    const field = el('div', 'scanner__field');
+    const label = el('label', 'scanner__label', copy.manual.label);
+    label.htmlFor = 'scanner-manual-code';
+    const input = el('input', 'scanner__input');
+    Object.assign(input, {
+      id: 'scanner-manual-code',
+      name: 'code',
+      type: 'text',
+      inputMode: 'numeric',
+      autocomplete: 'off',
+      enterKeyHint: 'done',
+      required: true,
+      maxLength: 13,
+      pattern: '\\d{8,13}',
+      spellcheck: false,
+    });
+    const help = el('p', 'scanner__help', copy.manual.help);
+    help.id = 'scanner-manual-help';
+    const error = el('p', 'scanner__field-error');
+    error.id = 'scanner-manual-error';
+    error.setAttribute('aria-live', 'polite');
+    input.setAttribute('aria-describedby', `${help.id} ${error.id}`);
+    input.addEventListener('input', () => {
+      input.value = input.value.replace(/\D/g, '');
+      input.removeAttribute('aria-invalid');
+      error.textContent = '';
+    });
+    field.append(label, input, help, error);
+
+    const submit = el('button', 'at-button at-button--primary at-button--block', copy.manual.submit);
+    submit.type = 'submit';
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const code = input.value.trim();
+      if (!/^\d{8,13}$/.test(code)) {
+        input.setAttribute('aria-invalid', 'true');
+        error.textContent = copy.manual.tooShort;
+        input.focus();
+        return;
+      }
+      submit.setAttribute('aria-busy', 'true');
+      const result = await this.onCode(code, 'manual');
+      submit.removeAttribute('aria-busy');
+      if (result.kind === 'problem' && result.problem === 'invalid') {
+        input.setAttribute('aria-invalid', 'true');
+        error.textContent = copy.manual.invalid;
+        input.focus();
+        return;
+      }
+      if (result.kind === 'added' || result.kind === 'queued') this.manualSheet.close();
+      else if (result.kind === 'problem') this.manualSheet.close();
+    });
+
+    form.append(title, field, submit);
+    return form;
+  }
+
+  // ---------------------------------------------------------------- layout
+
+  private updateDock(cart: CartDto | null): void {
+    const copy = this.context?.strings.scanner;
+    if (!copy || !this.count) return;
+    const items = cart?.itemCount ?? 0;
+    this.count.textContent = copy.dock.items(items);
+    this.total.setAttribute('centavos', String(cart?.totalCentavos ?? 0));
+  }
+
+  private sheet(labelledBy: string, ...content: HTMLElement[]): AtBottomSheet {
+    const sheet = el('at-bottom-sheet') as AtBottomSheet;
+    const dialog = el('dialog');
+    dialog.setAttribute('aria-labelledby', labelledBy);
+    dialog.append(...content);
+    sheet.append(dialog);
+    return sheet;
+  }
+
+  private renderScreen(copy: Copy): void {
+    const session = this.service?.session();
+
+    // Camera stage: video, viewfinder and the no-camera message.
+    this.stage = el('div', 'scanner__stage');
+    this.video = el('video', 'scanner__video');
+    this.video.muted = true;
+    this.video.playsInline = true;
+    this.video.setAttribute('playsinline', '');
+    this.video.setAttribute('aria-hidden', 'true');
+    const frame = el('div', 'scanner__frame');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.append(el('span', 'scanner__laser'));
+    this.cameraMessage = el('div', 'scanner__camera-message');
+    this.cameraMessage.hidden = true;
+    this.stage.append(this.video, frame, this.cameraMessage);
+
+    // Top: store and torch.
+    const top = el('header', 'scanner__top');
+    const chip = el('span', 'at-chip scanner__chip');
+    chip.append(icon('store'), session?.store.name ?? '');
+    this.torchButton = iconButton('flashlight', copy.torch, 'at-icon-button scanner__torch');
+    this.torchButton.setAttribute('aria-pressed', 'false');
+    this.torchButton.hidden = true;
+    this.torchButton.addEventListener('click', () => void this.toggleTorch());
+    top.append(chip, this.torchButton);
+
+    const heading = el('div', 'scanner__heading');
+    const h1 = el('h1', '', copy.heading);
+    h1.tabIndex = -1;
+    heading.append(h1, el('p', 'scanner__hint', copy.hint));
+
+    // Bottom: feedback card, produce help and the dock.
+    const bottom = el('div', 'scanner__bottom');
+    this.card = el('div', 'at-surface scanner__card');
+    this.card.hidden = true;
+    this.announcer = el('p', 'at-visually-hidden');
+    this.announcer.setAttribute('role', 'status');
+    const produce = el('button', 'scanner__produce');
+    produce.type = 'button';
+    produce.append(icon('produce'), el('span', '', copy.produce));
+    produce.addEventListener('click', () => this.produceSheet.show());
+
+    const dock = el('nav', 'at-dock scanner__dock');
+    dock.setAttribute('aria-label', copy.dock.cart);
+    const manual = iconButton('keyboard', copy.manual.open, 'scanner__manual-button');
+    manual.addEventListener('click', () => this.openManual());
+    const summary = el('span', 'at-dock__summary');
+    this.count = el('span', 'at-dock__count');
+    this.total = el('at-price');
+    summary.append(this.count, this.total);
+    const cartLink = el('a', 'at-button at-button--ink');
+    cartLink.href = PATHS.cart;
+    cartLink.append(el('span', '', copy.dock.cart), icon('arrow-right'));
+    dock.append(manual, summary, cartLink);
+    bottom.append(this.announcer, this.card, produce, dock);
+
+    // Sheets.
+    this.manualSheet = this.sheet('scanner-manual-title', this.manualForm(copy));
+    this.problemSheet = this.sheet('scanner-problem-title');
+    const produceTitle = el('h2', '', copy.produceSheet.title);
+    produceTitle.id = 'scanner-produce-title';
+    const produceForm = el('form');
+    produceForm.method = 'dialog';
+    produceForm.append(
+      el('button', 'at-button at-button--primary at-button--block', copy.produceSheet.action),
+    );
+    this.produceSheet = this.sheet(
+      'scanner-produce-title',
+      produceTitle,
+      el('p', 'at-muted scanner__sheet-text', copy.produceSheet.body),
+      produceForm,
+    );
+
+    this.replaceChildren(
+      this.stage,
+      top,
+      heading,
+      bottom,
+      this.manualSheet,
+      this.problemSheet,
+      this.produceSheet,
+    );
+    this.setCameraState(this.cameraState);
+  }
+
+  private renderNoSession(copy: Copy): void {
+    const body = el('section', 'at-empty scanner__no-session');
+    const badge = el('span', 'at-empty__icon');
+    badge.append(icon('qr-code'));
+    const h1 = el('h1', '', copy.noSession.title);
+    h1.tabIndex = -1;
+    const home = el('a', 'at-button at-button--secondary', copy.noSession.action);
+    home.href = PATHS.home;
+    body.append(badge, h1, el('p', 'at-empty__body', copy.noSession.body), home);
+    this.classList.add('scanner--empty');
+    this.replaceChildren(body);
+  }
+}

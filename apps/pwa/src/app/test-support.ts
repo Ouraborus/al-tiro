@@ -2,6 +2,8 @@ import { Barcode, Money, createProduct, productId, storeId } from '@al-tiro/doma
 import { InMemoryShopperApi } from '../services/api/in-memory-shopper-api';
 import { FakeCameraPermission, type CameraAccess } from '../services/camera-permission';
 import { ManualConnectivity } from '../services/connectivity';
+import type { ScannerFailure } from '../services/scanner/barcode-scanner';
+import { FakeBarcodeScanner } from '../services/scanner/fake-barcode-scanner';
 import { MemoryStore } from '../services/storage/key-value-store';
 import { createAppServices } from './composition-root';
 import { defineView, type FeatureDefinition, type FeatureView, type ViewContext } from './feature';
@@ -26,9 +28,14 @@ const milk = unwrap(
  * Test support (imported by tests only, never by the app). Services wired with in-memory
  * adapters, for shell and screen tests.
  */
-export function testServices(online = true, cameraAccess: CameraAccess = 'prompt') {
+export function testServices(
+  online = true,
+  cameraAccess: CameraAccess = 'prompt',
+  scannerFailure: ScannerFailure | null = null,
+) {
   const connectivity = new ManualConnectivity(online);
   const camera = new FakeCameraPermission(cameraAccess);
+  const scanner = new FakeBarcodeScanner(scannerFailure);
   const api = new InMemoryShopperApi({
     id: 'store-demo',
     name: 'Súper Al Tiro Demo',
@@ -36,8 +43,18 @@ export function testServices(online = true, cameraAccess: CameraAccess = 'prompt
     products: [milk],
   });
   const store = new MemoryStore();
-  const services = createAppServices(window, { apiBaseUrl: '' }, { api, store, connectivity, camera });
-  return { services, connectivity, api, store, camera };
+  const services = createAppServices(
+    window,
+    { apiBaseUrl: '' },
+    {
+      api,
+      store,
+      connectivity,
+      camera,
+      scanner,
+    },
+  );
+  return { services, connectivity, api, store, camera, scanner };
 }
 
 /** A minimal screen that renders its params, for router tests. */

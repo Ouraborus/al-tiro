@@ -34,7 +34,11 @@ function precacheServiceWorker(publicDir: string): Plugin {
       const worker = bundle[SW_FILE];
       if (worker?.type !== 'chunk') throw new Error(`${SW_FILE} missing from the build`);
 
-      const built = Object.keys(bundle).filter((file) => file !== SW_FILE && !file.endsWith('.map'));
+      // Large, rarely needed files (the WebAssembly barcode reader for phones without a native
+      // one) are cached by the worker on first use instead of downloaded by everyone.
+      const built = Object.keys(bundle).filter(
+        (file) => file !== SW_FILE && !file.endsWith('.map') && !file.endsWith('.wasm'),
+      );
       const fromPublic = publicFiles(publicDir).filter((file) => file !== SW_FILE);
       const urls = [...new Set([...built, ...fromPublic])].map((file) => `/${file}`).sort();
 

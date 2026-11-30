@@ -24,6 +24,9 @@ class FakeCaches {
         const key = typeof request === 'string' ? request : new URL(request.url).pathname;
         return store.get(key)?.clone();
       },
+      put: async (request, response) => {
+        store.set(typeof request === 'string' ? request : new URL(request.url).pathname, response);
+      },
     };
   }
 
@@ -87,6 +90,18 @@ describe('precache service worker', () => {
     await worker.install();
     expect(await (await worker.respond(request('/assets/main.js'))).text()).toBe('cached /assets/main.js');
     expect(await (await worker.respond(request('/assets/other.js'))).text()).toBe('net');
+  });
+
+  it('keeps hashed build files that were not precached after their first download', async () => {
+    const { scope, caches } = scopeWith(async () => new Response('wasm bytes'));
+    const worker = createWorkerHandlers(scope, { manifest });
+    await worker.install();
+    await worker.respond(request('/assets/zxing_reader-abc.wasm'));
+    await worker.respond(request('/other.txt'));
+    await vi.waitFor(() =>
+      expect(caches.stores.get(`${CACHE_PREFIX}v2`)?.has('/assets/zxing_reader-abc.wasm')).toBe(true),
+    );
+    expect(caches.stores.get(`${CACHE_PREFIX}v2`)?.has('/other.txt')).toBe(false);
   });
 
   it('loads pages from the network, and from the cached shell when offline or too slow', async () => {

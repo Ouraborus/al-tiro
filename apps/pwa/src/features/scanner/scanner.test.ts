@@ -1,0 +1,252 @@
+import type { CartDto, CartLineDto } from '@al-tiro/contracts';
+import { BARCODES } from '@al-tiro/testing';
+import { describe, expect, it, vi } from 'vitest';
+import type { ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
+import { compileRoute } from '../../app/route-pattern';
+import { testServices } from '../../app/test-support';
+import { esMX } from '../../i18n/es-MX';
+import type { ScannerFailure } from '../../services/scanner/barcode-scanner';
+import { defineElements } from '../../ui';
+import { scannerFeature } from './index';
+import { changedLine, problemFor } from './scanner-state';
+import { ScannerView } from './scanner-view';
+import { REPEAT_COOLDOWN_MS, ScannerService } from './scanner.service';
+
+defineElements();
+if (!customElements.get('at-scanner')) customElements.define('at-scanner', ScannerView);
+
+const copy = esMX.scanner;
+const MILK = BARCODES.ean13; // in the in-memory catalog
+const UNKNOWN = BARCODES.ean8; // valid, not in the catalog
+
+/** Services with an open visit, as the entry screen leaves them. */
+const withVisit = async (online = true, failure: ScannerFailure | null = null) => {
+  const setup = testServices(true, 'granted', failure);
+  const session = await setup.api.startSession('demo');
+  if (!session.ok) throw new Error(session.error);
+  setup.services.session.save(session.value, 'demo');
+  setup.connectivity.set(online);
+  return { ...setup, sessionId: session.value.sessionId };
+};
+
+describe('scanner service', () => {
+  it('adds a product, ignores the same read for a moment, and can undo it', async () => {
+    let now = 0;
+    const { services } = await withVisit();
+    const service = new ScannerService(services, () => now);
+
+    const added = await service.add(MILK, 'camera');
+    expect(added).toMatchObject({ kind: 'added', line: { quantity: 1 }, undo: { previousQuantity: 0 } });
+    expect(await service.add(MILK, 'camera')).toEqual({ kind: 'ignored' });
+    expect(await service.add(MILK, 'manual')).toMatchObject({ kind: 'added', undo: { previousQuantity: 1 } });
+    now += REPEAT_COOLDOWN_MS;
+    const third = await service.add(MILK, 'camera');
+    expect(third).toMatchObject({ kind: 'added', cart: { itemCount: 3 } });
+    expect(services.session.load()?.cart.itemCount).toBe(3);
+
+    if (third.kind !== 'added') throw new Error(third.kind);
+    expect(await service.undo(third.undo)).toMatchObject({ itemCount: 2 });
+    if (added.kind !== 'added') throw new Error(added.kind);
+    expect(await service.undo({ ...added.undo, previousQuantity: 0 })).toMatchObject({ itemCount: 0 });
+  });
+
+  it('answers problems, and keeps scans for later without signal', async () => {
+    const { services } = await withVisit();
+    const service = new ScannerService(services);
+    expect(await service.add(UNKNOWN, 'camera')).toEqual({ kind: 'problem', problem: 'not-found' });
+    expect(await service.add('123', 'manual')).toEqual({ kind: 'problem', problem: 'invalid' });
+    expect(await service.add('123', 'camera')).toEqual({ kind: 'ignored' });
+
+    const offline = await withVisit(false);
+    const queued = new ScannerService(offline.services);
+    expect(await queued.add(MILK, 'camera')).toEqual({ kind: 'queued', pending: 1 });
+    expect(queued.pending()).toBe(1);
+
+    const none = testServices();
+    expect(await new ScannerService(none.services).add(MILK, 'manual')).toEqual({
+      kind: 'problem',
+      problem: 'expired',
+    });
+    expect(new ScannerService(none.services).pending()).toBe(0);
+  });
+
+  it('maps API refusals and finds the changed line', () => {
+    expect(problemFor('product-not-found')).toBe('not-found');
+    expect(problemFor('invalid-barcode')).toBe('invalid');
+    expect(problemFor('session-expired')).toBe('expired');
+    expect(problemFor('cart-locked')).toBe('locked');
+    expect(problemFor('internal-error')).toBe('unavailable');
+
+    const line: CartLineDto = {
+      kind: 'unit',
+      key: 'a',
+      productId: 'a',
+      name: 'A',
+      unitPriceCentavos: 100,
+      quantity: 1,
+      totalCentavos: 100,
+    };
+    const cart: CartDto = { id: 'c', status: 'open', lines: [line], itemCount: 1, totalCentavos: 100 };
+    expect(changedLine(null, cart)).toEqual({ line, previousQuantity: 0 });
+    expect(changedLine(cart, { ...cart, lines: [{ ...line, quantity: 2 }] })).toMatchObject({
+      previousQuantity: 1,
+    });
+    expect(changedLine(cart, cart)).toBeNull();
+  });
+});
+
+describe('scanner screen', () => {
+  const mount = async (setup: Awaited<ReturnType<typeof withVisit>> | ReturnType<typeof testServices>) => {
+    const view = document.createElement('at-scanner') as ScannerView;
+    const context: ViewContext = {
+      params: {},
+      query: new URLSearchParams(),
+      strings: esMX,
+      services: setup.services,
+      navigate: vi.fn(() => Promise.resolve()),
+    };
+    view.context = context;
+    document.body.replaceChildren(view);
+    return view;
+  };
+
+  const stage = (view: HTMLElement) => view.querySelector<HTMLElement>('.scanner__stage');
+
+  it('starts the camera, adds what it reads with undo, and updates the dock', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+    expect(view.querySelector('h1')?.textContent).toBe(copy.heading);
+    expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(0));
+
+    setup.scanner.read(MILK);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.scanner__card .at-row__title')?.textContent).toBe('Leche entera 1 L'),
+    );
+    expect(view.querySelector('.scanner__card .at-row__meta')?.textContent).toBe('$26.50');
+    await vi.waitFor(() =>
+      expect(view.querySelector('[role="status"]')?.textContent).toBe(
+        copy.added.announce('Leche entera 1 L', '$26.50'),
+      ),
+    );
+    expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(1));
+    expect(view.querySelector('.at-dock at-price')?.getAttribute('centavos')).toBe('2650');
+
+    view.querySelector<HTMLButtonElement>('.scanner__undo')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(0)),
+    );
+    expect(view.querySelector('.scanner__card .at-row__title')?.textContent).toBe(
+      copy.added.undone('Leche entera 1 L'),
+    );
+  });
+
+  it('turns the torch on and off when the camera has one', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+    const torch = view.querySelector<HTMLButtonElement>('.scanner__torch');
+    expect(torch?.hidden).toBe(false);
+    torch?.click();
+    await vi.waitFor(() => expect(torch?.getAttribute('aria-pressed')).toBe('true'));
+    expect(setup.scanner.torchOn).toBe(true);
+  });
+
+  it('explains an unknown product in a sheet and does not read behind it', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+    setup.scanner.read(UNKNOWN);
+    await vi.waitFor(() =>
+      expect(view.querySelector('dialog[open] h2')?.textContent).toBe(copy.problems.notFound.title),
+    );
+    setup.scanner.read(MILK); // ignored while the sheet is open
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(0));
+  });
+
+  it('offers typing the code when there is no camera, and validates what is typed', async () => {
+    const setup = await withVisit(true, 'denied');
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('denied'));
+    expect(view.querySelector('.scanner__camera-title')?.textContent).toBe(copy.camera.denied.title);
+
+    view.querySelector<HTMLButtonElement>('.scanner__camera-actions button')?.click();
+    const input = view.querySelector<HTMLInputElement>('#scanner-manual-code');
+    const form = view.querySelector<HTMLFormElement>('.scanner__manual');
+    const error = () => view.querySelector('.scanner__field-error')?.textContent;
+    if (!input || !form) throw new Error('missing form');
+    expect(input.inputMode).toBe('numeric');
+
+    input.value = '12 34';
+    input.dispatchEvent(new Event('input'));
+    expect(input.value).toBe('1234');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(error()).toBe(copy.manual.tooShort));
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+
+    input.value = '7501055901420'; // wrong check digit
+    form.requestSubmit();
+    await vi.waitFor(() => expect(error()).toBe(copy.manual.invalid));
+
+    input.value = MILK;
+    input.dispatchEvent(new Event('input'));
+    form.requestSubmit();
+    await vi.waitFor(() =>
+      expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(1)),
+    );
+  });
+
+  it('says when a scan is kept for later without signal', async () => {
+    const setup = await withVisit(false);
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+    setup.scanner.read(MILK);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.scanner__card .at-row__title')?.textContent).toBe(copy.queued.title),
+    );
+    expect(view.querySelector('.scanner__card .at-row__meta')?.textContent).toBe(copy.queued.body(1));
+  });
+
+  it('offers to retry a camera that did not respond, and sends expired visits to the door', async () => {
+    const setup = await withVisit(true, 'unavailable');
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('unavailable'));
+    expect(view.querySelectorAll('.scanner__camera-actions button')).toHaveLength(2);
+
+    const expired = await withVisit();
+    const screen = await mount(expired);
+    await vi.waitFor(() => expect(stage(screen)?.dataset['camera']).toBe('live'));
+    expired.store.write('session', {
+      ...expired.services.session.load(),
+      expiresAt: '2000-01-01T00:00:00.000Z',
+    });
+    // The visit vanished on the device; the next scan is answered as expired.
+    expired.scanner.read(MILK);
+    await vi.waitFor(() =>
+      expect(screen.querySelector('dialog[open] h2')?.textContent).toBe(copy.problems.expired.title),
+    );
+    expect(screen.querySelector('dialog[open] a')?.getAttribute('href')).toBe(PATHS.home);
+  });
+
+  it('stops the camera when the screen goes away', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(setup.scanner.running).toBe(true));
+    view.remove();
+    expect(setup.scanner.running).toBe(false);
+  });
+
+  it('asks to enter the store first when there is no visit', async () => {
+    const view = await mount(testServices());
+    expect(view.querySelector('h1')?.textContent).toBe(copy.noSession.title);
+    expect(view.querySelector('a')?.getAttribute('href')).toBe(PATHS.home);
+  });
+
+  it('is registered at the address other screens link to', async () => {
+    expect(compileRoute(scannerFeature.path).match(PATHS.scanner)).toEqual({});
+    expect(scannerFeature.title(esMX)).toBe(copy.title);
+    expect(await scannerFeature.load()).toBe('at-scanner');
+  });
+});
