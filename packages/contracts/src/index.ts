@@ -1,6 +1,12 @@
 /**
- * @al-tiro/contracts — request/response schemas shared by the API and the PWA.
- *
- * Schemas and runtime validation are implemented in issue #6.
+ * @al-tiro/contracts — HTTP contracts shared by the API and the PWA.
+ * Schemas are runtime validators (zod/mini) and TypeScript types at once.
  */
-export {};
+export * from './schemas/primitives.js';
+export * from './schemas/cart.js';
+export * from './schemas/session.js';
+export * from './schemas/checkout.js';
+export * from './schemas/receipt.js';
+export * from './schemas/errors.js';
+export * from './endpoints.js';
+export { buildOpenApiDocument, statusForError } from './openapi.js';
