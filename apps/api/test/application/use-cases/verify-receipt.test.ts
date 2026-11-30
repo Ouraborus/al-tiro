@@ -1,0 +1,108 @@
+import { Receipt, receiptId, type Checkout } from '@al-tiro/domain';
+import { DEMO_STORE, FixedClock, OTHER_STORE, aPaidCheckout, aRequestedCheckout } from '@al-tiro/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { HmacReceiptSigner } from '../../../src/adapters/crypto/hmac-receipt-signer.js';
+import { RecordingEventPublisher } from '../../../src/adapters/events/recording-event-publisher.js';
+import { InMemoryCheckoutRepository } from '../../../src/adapters/persistence/in-memory/in-memory-checkout-repository.js';
+import { InMemoryReceiptRepository } from '../../../src/adapters/persistence/in-memory/in-memory-receipt-repository.js';
+import { ReceiptQrService } from '../../../src/application/services/receipt-qr-service.js';
+import { VerifyReceipt } from '../../../src/application/use-cases/verify-receipt/verify-receipt.js';
+
+const issuedAt = new Date('2026-12-01T12:02:00.000Z');
+
+describe('VerifyReceipt', () => {
+  let clock: FixedClock;
+  let qr: ReceiptQrService;
+  let receipts: InMemoryReceiptRepository;
+  let checkouts: InMemoryCheckoutRepository;
+  let events: RecordingEventPublisher;
+  let verify: VerifyReceipt;
+  let receipt: Receipt;
+
+  const issueFor = async (checkout: Checkout, store = DEMO_STORE): Promise<Receipt> => {
+    await checkouts.save(checkout);
+    const paid = checkout.status === 'paid' ? checkout : aPaidCheckout();
+    const r = Receipt.issue({ id: receiptId(`r-${store}`), checkout: paid, now: issuedAt });
+    if (!r.ok) throw new Error(r.error);
+    await receipts.save(r.value.receipt);
+    return r.value.receipt;
+  };
+
+  beforeEach(async () => {
+    clock = new FixedClock(issuedAt);
+    qr = new ReceiptQrService(new HmacReceiptSigner(new Map([['k1', 'secret']]), 'k1'));
+    receipts = new InMemoryReceiptRepository();
+    checkouts = new InMemoryCheckoutRepository();
+    events = new RecordingEventPublisher();
+    verify = new VerifyReceipt({ qr, receipts, checkouts, clock, events });
+    receipt = await issueFor(aPaidCheckout());
+  });
+
+  const scan = (token = qr.issue(receipt, clock.now()).token, staffStoreId = DEMO_STORE) =>
+    verify.execute({ qrToken: token, staffStoreId });
+
+  it('valid: genuine, paid, same store, first scan → shows the purchase', async () => {
+    clock.advance(5_000);
+    const result = await scan();
+    expect(result.verdict).toBe('valid');
+    expect(result.receipt).toMatchObject({
+      receiptId: 'r-store-demo',
+      paymentReference: 'SPEI-TRACK-1',
+      verificationCount: 1,
+    });
+    expect(result.receipt?.total.centavos).toBe(5_300);
+    expect(result.receipt?.lines).toHaveLength(1);
+    expect(events.events.map((e) => e.type)).toEqual(['ReceiptVerified']);
+    expect((await receipts.findById(receipt.id))?.verificationCount).toBe(1);
+  });
+
+  it('already-verified: a second scan (shared screenshot) still shows details to compare', async () => {
+    await scan();
+    const second = await scan();
+    expect(second.verdict).toBe('already-verified');
+    expect(second.receipt?.verificationCount).toBe(2);
+  });
+
+  it('forged: token not signed by Al Tiro', async () => {
+    const outsider = new ReceiptQrService(new HmacReceiptSigner(new Map([['k1', 'attacker']]), 'k1'));
+    expect(await scan(outsider.issue(receipt, clock.now()).token)).toEqual({
+      verdict: 'forged',
+      receipt: null,
+    });
+    expect(await scan('AT1.random.junk')).toEqual({ verdict: 'forged', receipt: null });
+  });
+
+  it('stale-qr: an old rotating QR is refused', async () => {
+    const token = qr.issue(receipt, clock.now()).token;
+    clock.advance(31_000);
+    expect(await scan(token)).toEqual({ verdict: 'stale-qr', receipt: null });
+  });
+
+  it('other-store: no purchase details are disclosed', async () => {
+    expect(await scan(undefined, OTHER_STORE)).toEqual({ verdict: 'other-store', receipt: null });
+    expect(events.events).toHaveLength(0);
+  });
+
+  it('not-found: genuine token for a receipt we do not have', async () => {
+    const ghost = Receipt.issue({ id: receiptId('r-ghost'), checkout: aPaidCheckout(), now: issuedAt });
+    if (!ghost.ok) throw new Error('setup');
+    expect(await scan(qr.issue(ghost.value.receipt, clock.now()).token)).toEqual({
+      verdict: 'not-found',
+      receipt: null,
+    });
+  });
+
+  it('not-paid: the checkout behind the receipt has no confirmed payment', async () => {
+    await checkouts.save(aRequestedCheckout()); // same checkout id, payment not confirmed
+    expect(await scan()).toEqual({ verdict: 'not-paid', receipt: null });
+  });
+
+  it('expired: genuine receipt scanned right at the end of its exit window', async () => {
+    clock.advance(30 * 60 * 1000 - 5_000);
+    const token = qr.issue(receipt, clock.now()).token;
+    clock.advance(5_000);
+    const result = await scan(token);
+    expect(result.verdict).toBe('expired');
+    expect(result.receipt?.verificationCount).toBe(0);
+  });
+});

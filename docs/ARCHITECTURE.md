@@ -157,6 +157,15 @@ issued by Al Tiro, the payment was confirmed by pey, and it belongs to this stor
 4. **Optional:** when pey provides the SPEI tracking key, the receipt links to
    Banxico's CEP validator as independent proof of the transfer.
 
+Implementation (#32): token `AT1.<base64url payload>.<base64url signature>` with payload
+`{k: keyId, r: receiptId, s: storeId, w: window, e: expiresAt}`. A new QR every 15 s,
+accepted for its window plus 15 s of grace and never beyond the receipt's own expiry.
+`Ed25519ReceiptSigner` in production (several public keys at once, so keys rotate without
+breaking live receipts); `HmacReceiptSigner` for development. Use case:
+`apps/api/src/application/use-cases/verify-receipt/`. Verdicts: `valid`, `already-verified`,
+`expired`, `other-store`, `not-paid`, `forged`, `stale-qr`, `not-found`; purchase details are
+returned only to staff of the receipt's own store and only when the payment is confirmed.
+
 ## Merchant integrations (MCP)
 
 `apps/mcp` is an MCP server that exposes merchant tools (catalog/inventory upsert,
