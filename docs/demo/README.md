@@ -1,0 +1,32 @@
+# Demo store — test data only
+
+Everything in this folder is **test data** for the fictional store "Súper Al Tiro Demo"
+(entry code `demo`). It exists so the shopping flow can be tried end to end before any real
+store connects. Real stores load **their own inventory** — the products that can be scanned,
+each linked to the store's price — through onboarding (#33) and the MCP server (#34).
+
+| File | Purpose |
+|---|---|
+| `apps/api/src/main/seed/demo-catalog.json` | 55 packaged products + 7 weighed produce items. Loaded into the empty demo store only with `ADAPTERS=fake` (`SEED_DEMO_CATALOG=false` disables it). Never loaded in sandbox or production. |
+| `docs/demo/barcodes.html` | Printable sheet with every barcode, including scale labels for 500 g and 1 kg of each produce item. Print it, or open it on a second screen and scan it with the PWA. |
+
+## Regenerate
+
+```bash
+node scripts/import-open-food-facts.mjs   # refresh products from Open Food Facts
+node scripts/generate-barcode-sheet.mjs   # rebuild the printable sheet
+```
+
+## Data sources and rules
+
+- **Products and barcodes**: [Open Food Facts](https://world.openfoodfacts.org), © Open Food
+  Facts contributors, Open Database License (ODbL) 1.0; contents under DbCL 1.0. Only valid
+  EAN-13 codes registered in Mexico (GS1 prefix 750).
+- **Excluded**: alcohol, tobacco, pharmacy items (hackathon rules) and retailers' private labels
+  (the demo store must not look like a real retailer).
+- **Prices**: demo assumptions per category with a small deterministic variation. They are not
+  the prices of any real store.
+- **Weighed produce**: item codes (PLU) `00042`–`00048`, priced per kg; scale labels use the
+  layout `20 IIIII WWWWW C` with the weight in grams.
+- The EAN-13 encoder in `generate-barcode-sheet.mjs` was checked module-by-module against the
+  `python-barcode` library.

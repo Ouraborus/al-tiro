@@ -17,6 +17,12 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | Zod (`zod/mini`) | Shared runtime validation of API contracts | MIT |
 | Node.js built-in `node:sqlite` (SQLite) | API persistence | MIT (Node.js) / public domain (SQLite) |
 
+### Data
+
+| Source | Use | Licence |
+|---|---|---|
+| Open Food Facts | Names and barcodes of the **test** catalog of the fictional demo store (`docs/demo/`) | ODbL 1.0 (database), DbCL 1.0 (contents) |
+
 ### Development tooling
 
 | Component | Use | Licence |

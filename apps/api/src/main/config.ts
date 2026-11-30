@@ -23,6 +23,8 @@ export interface AppConfig {
   readonly staffTokens: readonly { storeId: string; token: string }[];
   /** Secret the fake payment provider signs its webhooks with (`ADAPTERS=fake` only). */
   readonly fakeWebhookSecret: string;
+  /** Load the test/demo catalog into the empty demo store. Only ever true with `ADAPTERS=fake`. */
+  readonly seedDemoCatalog: boolean;
 }
 
 const DEV_DEFAULTS = {
@@ -61,6 +63,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     receiptSigning: receiptSigning(env, required),
     staffTokens: parseStaffTokens(required('STAFF_TOKENS', DEV_DEFAULTS.staffTokens)),
     fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
+    seedDemoCatalog: dev && env['SEED_DEMO_CATALOG']?.trim().toLowerCase() !== 'false',
   };
 }
 
