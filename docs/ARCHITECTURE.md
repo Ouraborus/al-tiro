@@ -113,6 +113,7 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
 | PWA `KeyValueStore` (session, offline scan queue) | `localStorage` | in memory |
 | PWA `Connectivity` | `online` / `offline` events | manual switch |
+| PWA `CameraPermission` | Permissions API + `getUserMedia` | scripted answer |
 | PWA `BarcodeScanner` | `BarcodeDetector` API | library fallback / manual entry |
 
 Each port has a **contract test suite** that every adapter must pass. Suites for API ports

@@ -23,7 +23,12 @@ export default defineConfig({
     {
       // Reference device of the project: 360×780 (AGENTS.md §4.1).
       name: 'mobile-360',
-      use: { ...devices['Pixel 5'], viewport: { width: 360, height: 780 } },
+      use: {
+        ...devices['Pixel 5'],
+        viewport: { width: 360, height: 780 },
+        // A fake camera that answers the permission prompt with "allow", for the scan flow.
+        launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
+      },
     },
   ],
   webServer: [

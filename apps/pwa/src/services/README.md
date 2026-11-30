@@ -8,11 +8,13 @@ app shell or UI. Every port has a real adapter and an in-memory one (AGENTS.md Â
 | `ShopperApi` (`api/shopper-api.ts`) | `HttpShopperApi`: paths and schemas from `ENDPOINTS`, responses validated | `InMemoryShopperApi`: the domain `Cart`, packaged products |
 | `KeyValueStore` (`storage/`) | `LocalStorageStore` (namespaced, never throws) | `MemoryStore` |
 | `Connectivity` | `BrowserConnectivity` (`online` / `offline`) | `ManualConnectivity` |
+| `CameraPermission` | `BrowserCameraPermission` (Permissions API + `getUserMedia`, camera released at once) | `FakeCameraPermission` (scripted answer) |
 
 Built on those ports:
 
-- `ShopperSessionStore`: the current visit and its last known cart, validated on read, dropped
-  when expired.
+- `ShopperSessionStore`: the current visit, the store QR it started from and its last known
+  cart, validated on read, dropped when expired.
+- `Preferences`: device flags between visits (e.g. the shopper has seen how Al Tiro works).
 - `ScanQueue`: scans go to the API when possible and wait on the device otherwise; sent in order
   when the connection returns. Transient failures (no network, 5xx) keep the scan; definitive
   ones (unknown product, expired session) are reported once and dropped.

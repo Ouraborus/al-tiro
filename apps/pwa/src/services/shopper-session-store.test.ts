@@ -39,3 +39,20 @@ describe('ShopperSessionStore', () => {
     expect(store.read('session')).toBeNull();
   });
 });
+
+describe('ShopperSessionStore entry code', () => {
+  it('remembers which store QR started the active visit', () => {
+    const store = new MemoryStore();
+    const now = () => new Date('2026-12-01T12:00:00Z');
+    const sessions = new ShopperSessionStore(store, now);
+    expect(sessions.entryCode()).toBeNull();
+    sessions.save(session, 'demo');
+    expect(sessions.entryCode()).toBe('demo');
+    sessions.saveCart(cart); // keeps the code
+    expect(sessions.entryCode()).toBe('demo');
+    store.write('session-entry', 42);
+    expect(sessions.entryCode()).toBeNull();
+    sessions.clear();
+    expect(store.read('session-entry')).toBeNull();
+  });
+});

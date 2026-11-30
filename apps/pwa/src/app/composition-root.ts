@@ -1,6 +1,8 @@
 import { HttpShopperApi } from '../services/api/http-shopper-api';
 import type { ShopperApi } from '../services/api/shopper-api';
+import { BrowserCameraPermission, type CameraPermission } from '../services/camera-permission';
 import { BrowserConnectivity, type Connectivity } from '../services/connectivity';
+import { Preferences } from '../services/preferences';
 import { ScanQueue } from '../services/scan-queue';
 import { ShopperSessionStore } from '../services/shopper-session-store';
 import { LocalStorageStore, type KeyValueStore } from '../services/storage/key-value-store';
@@ -18,6 +20,8 @@ export interface AppServices {
   readonly session: ShopperSessionStore;
   readonly scans: ScanQueue;
   readonly connectivity: Connectivity;
+  readonly camera: CameraPermission;
+  readonly preferences: Preferences;
   readonly bus: EventBus;
   readonly install: InstallController;
 }
@@ -27,6 +31,7 @@ export interface AdapterOverrides {
   readonly api?: ShopperApi;
   readonly store?: KeyValueStore;
   readonly connectivity?: Connectivity;
+  readonly camera?: CameraPermission;
   readonly now?: () => Date;
 }
 
@@ -51,6 +56,8 @@ export function createAppServices(
     session: new ShopperSessionStore(store, now),
     scans: new ScanQueue({ api, store, connectivity, now }),
     connectivity,
+    camera: overrides.camera ?? new BrowserCameraPermission(win.navigator),
+    preferences: new Preferences(store),
     bus,
     install: new InstallController(win, bus),
   };
