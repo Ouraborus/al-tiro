@@ -66,6 +66,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  /* Concentric with the surface: 34 px corner - 22 px circle = 12 px gap. */
+  padding: calc(var(--radius-lg) - var(--radius-control));
 }
 
 .g-skeleton__lines {
