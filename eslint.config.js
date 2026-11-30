@@ -37,6 +37,9 @@ const allow = (from, to, message) => ({
 });
 
 const policies = [
+  // Tests anywhere may use the shared test toolkit (builders, doubles, contract suites).
+  { from: { file: { categories: 'test' } }, allow: { to: { element: { types: ['testing'] } } } },
+
   // Core packages
   allow('domain', ['domain']),
   allow('contracts', ['contracts']),
@@ -94,6 +97,7 @@ export default defineConfig([
     plugins: { boundaries },
     settings: {
       'boundaries/elements': elements,
+      'boundaries/files': [{ pattern: '**/*.test.ts', category: 'test' }],
       'import/resolver': {
         typescript: {
           conditionNames: ['source', 'types', 'import', 'node', 'default'],

@@ -1,10 +1,17 @@
 /**
  * @al-tiro/domain — public API of the business core.
  *
- * Rules (see AGENTS.md §2):
- * - No I/O, no frameworks, no third-party dependencies.
- * - Time, ids and randomness are injected through ports.
- *
- * The model (Money, Barcode, Cart, Checkout, ExitPass, ...) is implemented in issue #5.
+ * Rules (AGENTS.md §2): no I/O, no frameworks, no third-party dependencies.
+ * Time, ids and randomness are injected through the ports in `shared/ports`.
  */
-export {};
+export * from './shared/result.js';
+export * from './shared/ids.js';
+export * from './shared/ports.js';
+export * from './shared/events.js';
+export * from './money/money.js';
+export * from './barcode/barcode.js';
+export * from './catalog/product.js';
+export * from './cart/cart.js';
+export * from './session/shopping-session.js';
+export * from './checkout/checkout.js';
+export * from './receipt/receipt.js';

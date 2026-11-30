@@ -1,0 +1,134 @@
+import { PAYMENT_REQUEST, aLockedCart, aRequestedCheckout, aUnitProduct, anOpenCart } from '@al-tiro/testing';
+import { describe, expect, it } from 'vitest';
+import { Money } from '../money/money.js';
+import { checkoutId, paymentRequestId } from '../shared/ids.js';
+import type { Result } from '../shared/result.js';
+import { Checkout, type PaymentConfirmation } from './checkout.js';
+
+const value = <T>(result: Result<T>): T => {
+  if (!result.ok) throw new Error(`Expected ok, got ${result.error}`);
+  return result.value;
+};
+
+const t0 = new Date('2026-12-01T12:00:00.000Z');
+const at = (ms: number) => new Date(t0.getTime() + ms);
+const confirmation = (
+  checkout: Checkout,
+  overrides: Partial<PaymentConfirmation> = {},
+): PaymentConfirmation => ({
+  paymentRequestId: PAYMENT_REQUEST,
+  amount: checkout.amount,
+  reference: 'SPEI-TRACK-1',
+  paidAt: at(30_000),
+  ...overrides,
+});
+
+describe('Checkout.open', () => {
+  it('snapshots a locked cart: lines and amount', () => {
+    const cart = aLockedCart();
+    const checkout = value(Checkout.open({ id: checkoutId('co-1'), cart, now: t0 }));
+    expect(checkout.status).toBe('created');
+    expect(checkout.amount.centavos).toBe(5_300);
+    expect(checkout.lines).toEqual(cart.lines);
+    expect(checkout.storeId).toBe(cart.storeId);
+    expect(checkout.cartId).toBe(cart.id);
+    expect(checkout.sessionId).toBe(cart.sessionId);
+    expect(checkout.createdAt).toEqual(t0);
+  });
+
+  it('refuses an open or empty cart', () => {
+    const open = value(anOpenCart().addUnits(aUnitProduct()));
+    expect(Checkout.open({ id: checkoutId('co'), cart: open, now: t0 })).toEqual({
+      ok: false,
+      error: 'cart-not-locked',
+    });
+    expect(Checkout.open({ id: checkoutId('co'), cart: anOpenCart(), now: t0 })).toEqual({
+      ok: false,
+      error: 'empty-cart',
+    });
+  });
+});
+
+describe('payment lifecycle', () => {
+  it('created → requested emits CheckoutRequested', () => {
+    const created = value(Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now: t0 }));
+    const { checkout, event } = value(
+      created.markRequested({ id: PAYMENT_REQUEST, expiresAt: at(300_000) }, t0),
+    );
+    expect(checkout.status).toBe('requested');
+    expect(checkout.paymentRequest?.id).toBe(PAYMENT_REQUEST);
+    expect(event).toMatchObject({ type: 'CheckoutRequested', paymentRequestId: PAYMENT_REQUEST });
+    expect(checkout.markRequested({ id: PAYMENT_REQUEST, expiresAt: at(1) }, t0)).toEqual({
+      ok: false,
+      error: 'invalid-transition',
+    });
+  });
+
+  it('requested → paid on a matching confirmation, emitting PaymentConfirmed', () => {
+    const requested = aRequestedCheckout(t0);
+    const { checkout, event } = value(requested.confirmPayment(confirmation(requested), at(30_000)));
+    expect(checkout.status).toBe('paid');
+    expect(checkout.payment?.reference).toBe('SPEI-TRACK-1');
+    expect(event).toMatchObject({ type: 'PaymentConfirmed', lateConfirmation: false });
+  });
+
+  it('is idempotent: a duplicate confirmation changes nothing and emits no event', () => {
+    const requested = aRequestedCheckout(t0);
+    const paid = value(requested.confirmPayment(confirmation(requested), at(30_000))).checkout;
+    const again = value(paid.confirmPayment(confirmation(requested), at(31_000)));
+    expect(again.checkout).toBe(paid);
+    expect(again.event).toBeNull();
+  });
+
+  it('rejects confirmations for another request or a different amount', () => {
+    const requested = aRequestedCheckout(t0);
+    expect(
+      requested.confirmPayment(confirmation(requested, { paymentRequestId: paymentRequestId('pr-x') }), t0),
+    ).toEqual({ ok: false, error: 'unknown-payment-request' });
+    expect(requested.confirmPayment(confirmation(requested, { amount: Money.of(1) }), t0)).toEqual({
+      ok: false,
+      error: 'amount-mismatch',
+    });
+  });
+
+  it('cannot be paid before a payment request exists', () => {
+    const created = value(Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now: t0 }));
+    expect(created.confirmPayment(confirmation(created), t0)).toEqual({
+      ok: false,
+      error: 'invalid-transition',
+    });
+  });
+
+  it('expires only after the request deadline', () => {
+    const requested = aRequestedCheckout(t0); // expires at +5 min
+    expect(requested.expire(at(299_999))).toEqual({ ok: false, error: 'not-yet-expired' });
+    const { checkout, event } = value(requested.expire(at(300_000)));
+    expect(checkout.status).toBe('expired');
+    expect(event).toMatchObject({ type: 'PaymentExpired' });
+    expect(value(checkout.expire(at(400_000))).event).toBeNull();
+  });
+
+  it('accepts a late confirmation after expiry, because the money already moved', () => {
+    const expired = value(aRequestedCheckout(t0).expire(at(300_000))).checkout;
+    const { checkout, event } = value(expired.confirmPayment(confirmation(expired), at(310_000)));
+    expect(checkout.status).toBe('paid');
+    expect(event).toMatchObject({ type: 'PaymentConfirmed', lateConfirmation: true });
+  });
+
+  it('fails with a reason, idempotently, and never from a terminal state', () => {
+    const requested = aRequestedCheckout(t0);
+    const failed = value(requested.fail('rejected-by-bank', at(1_000)));
+    expect(failed.checkout.status).toBe('failed');
+    expect(failed.checkout.failureReason).toBe('rejected-by-bank');
+    expect(failed.event).toMatchObject({ type: 'PaymentFailed', reason: 'rejected-by-bank' });
+    expect(value(failed.checkout.fail('again', at(2_000))).event).toBeNull();
+    expect(failed.checkout.confirmPayment(confirmation(requested), at(3_000))).toEqual({
+      ok: false,
+      error: 'invalid-transition',
+    });
+
+    const paid = value(requested.confirmPayment(confirmation(requested), at(1_000))).checkout;
+    expect(paid.fail('late', at(2_000))).toEqual({ ok: false, error: 'invalid-transition' });
+    expect(paid.expire(at(999_999))).toEqual({ ok: false, error: 'invalid-transition' });
+  });
+});
