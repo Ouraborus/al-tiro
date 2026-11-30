@@ -39,6 +39,7 @@ export default defineConfig({
             'packages/*/src/**/*.test.ts',
             'apps/api/src/**/*.test.ts',
             'apps/api/test/contracts/**/*.test.ts',
+            'apps/api/test/application/**/*.test.ts',
           ],
         },
       },

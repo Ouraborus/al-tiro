@@ -1,0 +1,88 @@
+import type { CartLine, Clock, Money, ReceiptId, StoreId } from '@al-tiro/domain';
+import type { EventPublisher } from '../../ports/event-publisher.js';
+import type { CheckoutRepository } from '../../ports/repositories/checkout-repository.js';
+import type { ReceiptRepository } from '../../ports/repositories/receipt-repository.js';
+import type { ReceiptQrService } from '../../services/receipt-qr-service.js';
+
+/**
+ * What staff see after scanning a receipt QR.
+ * - `valid`: genuine, paid (confirmed by the provider), this store, first scan → let them go.
+ * - `already-verified`: genuine but scanned before (e.g. a shared screenshot) → check the basket.
+ * - `expired`: genuine but past its exit window.
+ * - `other-store`: issued by another store; no purchase details are disclosed.
+ * - `not-paid`: no confirmed payment behind it.
+ * - `forged`: not issued by Al Tiro, or tampered with.
+ * - `stale-qr`: genuine but an old rotating QR (likely a screenshot).
+ * - `not-found`: genuine format but no such receipt.
+ */
+export type VerificationVerdict =
+  'valid' | 'already-verified' | 'expired' | 'other-store' | 'not-paid' | 'forged' | 'stale-qr' | 'not-found';
+
+export interface VerifiedReceiptView {
+  readonly receiptId: ReceiptId;
+  readonly lines: readonly CartLine[];
+  readonly total: Money;
+  readonly paidAt: Date;
+  readonly paymentReference: string | null;
+  readonly verificationCount: number;
+  readonly firstVerifiedAt: Date | null;
+}
+
+export interface VerifyReceiptInput {
+  readonly qrToken: string;
+  /** The store of the staff member scanning, taken from their authenticated session. */
+  readonly staffStoreId: StoreId;
+}
+
+export interface VerifyReceiptOutput {
+  readonly verdict: VerificationVerdict;
+  /** Purchase details, only for receipts of the staff member's own store with a confirmed payment. */
+  readonly receipt: VerifiedReceiptView | null;
+}
+
+export interface VerifyReceiptDependencies {
+  readonly qr: ReceiptQrService;
+  readonly receipts: ReceiptRepository;
+  readonly checkouts: CheckoutRepository;
+  readonly clock: Clock;
+  readonly events: EventPublisher;
+}
+
+const verdictOnly = (verdict: VerificationVerdict): VerifyReceiptOutput => ({ verdict, receipt: null });
+
+export class VerifyReceipt {
+  constructor(private readonly deps: VerifyReceiptDependencies) {}
+
+  async execute({ qrToken, staffStoreId }: VerifyReceiptInput): Promise<VerifyReceiptOutput> {
+    const now = this.deps.clock.now();
+
+    const claims = this.deps.qr.read(qrToken, now);
+    if (!claims.ok) return verdictOnly(claims.error);
+    if (claims.value.storeId !== staffStoreId) return verdictOnly('other-store');
+
+    const receipt = await this.deps.receipts.findById(claims.value.receiptId);
+    if (!receipt) return verdictOnly('not-found');
+    if (receipt.storeId !== claims.value.storeId) return verdictOnly('forged');
+
+    // The payment state comes from our records, set only by the provider's webhook.
+    const checkout = await this.deps.checkouts.findById(receipt.checkoutId);
+    if (checkout?.status !== 'paid' || checkout.payment === null) return verdictOnly('not-paid');
+
+    const scan = receipt.verify({ storeId: staffStoreId, now });
+    if (scan.receipt !== receipt) await this.deps.receipts.save(scan.receipt);
+    this.deps.events.publish(scan.event);
+
+    return {
+      verdict: scan.verdict,
+      receipt: {
+        receiptId: scan.receipt.id,
+        lines: scan.receipt.lines,
+        total: scan.receipt.total,
+        paidAt: checkout.payment.paidAt,
+        paymentReference: scan.receipt.paymentReference,
+        verificationCount: scan.receipt.verificationCount,
+        firstVerifiedAt: scan.receipt.firstVerifiedAt,
+      },
+    };
+  }
+}

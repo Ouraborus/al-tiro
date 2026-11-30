@@ -7,6 +7,8 @@ src/
 ├─ application/   use cases and ports (interfaces) — no adapters allowed
 ├─ adapters/      http, payments (pey, fake), persistence, realtime, system
 └─ main/          config, composition root (the only wiring point), server entry
+test/contracts/   contract suites every adapter of a port must pass
+test/application/ use-case and service tests with in-memory adapters
 test/integration/ HTTP-level tests through the composition root
 ```
 
@@ -16,6 +18,9 @@ test/integration/ HTTP-level tests through the composition root
 |---|---|---|
 | `PaymentGateway` — create CoDi Payment Requests, authenticate webhooks, query status | `FakePaymentGateway` (in-memory, signed webhooks, scriptable); `PeyCodiGateway` (#8) | `test/contracts/payment-gateway.contract.ts` |
 | `PaymentGatewayResolver` — the gateway for a store's own pey account | `StaticPaymentGatewayResolver` | unit tests |
+| `ReceiptSigner` — sign/verify receipt QR tokens with key ids | `Ed25519ReceiptSigner` (production); `HmacReceiptSigner` (dev/tests) | `test/contracts/receipt-signer.contract.ts` |
+| `ReceiptRepository`, `CheckoutRepository` | In-memory (SQLite in #9) | #9 |
+| `EventPublisher` | `RecordingEventPublisher` (SSE in #10) | — |
 | `Clock` | `SystemClock`; `FixedClock` in tests | — |
 
 The `PaymentGateway` contract (see the doc comment in
