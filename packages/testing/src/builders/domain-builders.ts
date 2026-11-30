@@ -10,7 +10,6 @@ import {
   productId,
   sessionId,
   storeId,
-  type CartRules,
   type Product,
   type StoreId,
 } from '@al-tiro/domain';
@@ -68,12 +67,11 @@ export function aWeighedProduct(
   );
 }
 
-export function anOpenCart(overrides: { store?: StoreId; rules?: CartRules } = {}): Cart {
+export function anOpenCart(overrides: { store?: StoreId } = {}): Cart {
   return Cart.open({
     id: cartId('cart-1'),
     storeId: overrides.store ?? DEMO_STORE,
     sessionId: sessionId('session-1'),
-    ...(overrides.rules ? { rules: overrides.rules } : {}),
   });
 }
 

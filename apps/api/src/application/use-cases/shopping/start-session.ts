@@ -38,7 +38,6 @@ export class StartSession {
       id: cartId(this.deps.secureIds.next()),
       storeId: store.id,
       sessionId: session.id,
-      rules: store.cartRules,
     });
     await this.deps.repos.sessions.save(session);
     await this.deps.repos.carts.save(cart);

@@ -63,7 +63,7 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
   it('enter → scan → edit → pay with CoDi → live confirmation → receipt → staff verification', async () => {
     const { session, base } = await enter();
     expect(session.store).toEqual({ id: 'store-demo', name: 'Súper Al Tiro Demo' });
-    expect(session.cart).toMatchObject({ status: 'open', itemCount: 0, maxItems: 10, totalCentavos: 0 });
+    expect(session.cart).toMatchObject({ status: 'open', itemCount: 0, totalCentavos: 0 });
 
     await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
     await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
@@ -153,11 +153,13 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     expect([malformed.status, errorCode(await malformed.json())]).toEqual([400, 'validation-failed']);
   });
 
-  it('enforces the quick-lane limit', async () => {
+  it('accepts big baskets: there is no item limit', async () => {
     const { base } = await enter();
-    for (let i = 0; i < 10; i++) await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
-    const res = await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
-    expect([res.status, errorCode(res.body)]).toEqual([409, 'quick-lane-limit-exceeded']);
+    for (let i = 0; i < 25; i++) {
+      expect((await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 })).status).toBe(200);
+    }
+    const cart = CartDto.parse((await api.post(`${base}/cart/items`, { barcode: BARCODES.ean8 })).body);
+    expect(cart.itemCount).toBe(26);
   });
 
   it('an expired request unlocks the cart so the shopper can edit and pay again', async () => {

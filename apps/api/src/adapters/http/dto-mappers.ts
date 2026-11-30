@@ -39,7 +39,6 @@ export const cartToDto = (cart: Cart): CartDto => ({
   status: cart.status,
   lines: cart.lines.map(lineToDto),
   itemCount: cart.itemCount,
-  maxItems: cart.rules.maxItems,
   totalCentavos: cart.total.centavos,
 });
 

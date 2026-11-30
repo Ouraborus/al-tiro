@@ -9,6 +9,5 @@ export const DEMO_STORE: StoreProfile = {
   id: storeId('store-demo'),
   name: 'Súper Al Tiro Demo',
   entryCode: 'demo',
-  cartRules: { maxItems: 10 },
   scaleLabels: 'weight',
 };

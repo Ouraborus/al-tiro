@@ -19,7 +19,6 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'checkout-in-progress': 409,
   'cart-locked': 409,
   'empty-cart': 409,
-  'quick-lane-limit-exceeded': 409,
   'store-not-connected': 409,
   'payment-rejected': 402,
   'payment-provider-unavailable': 503,

@@ -14,23 +14,23 @@ const bread = aUnitProduct({ id: 'p-pan', name: 'Pan de caja', priceCentavos: 4_
 const tomato = aWeighedProduct(); // $32.90/kg
 
 describe('Cart', () => {
-  it('starts open and empty with the default quick-lane limit of 10', () => {
+  it('starts open and empty', () => {
     const cart = anOpenCart();
     expect(cart.status).toBe('open');
     expect(cart.isEmpty).toBe(true);
     expect(cart.total.centavos).toBe(0);
-    expect(cart.rules.maxItems).toBe(10);
   });
 
-  it('rejects an invalid quick-lane limit', () => {
-    expect(() =>
-      Cart.open({
-        id: cartId('c'),
-        storeId: storeId('s'),
-        sessionId: sessionId('x'),
-        rules: { maxItems: 0 },
-      }),
-    ).toThrow();
+  it('restores snapshots written before the item limit was removed', () => {
+    const cart = value(anOpenCart().addUnits(milk, 2));
+    const legacy = { ...cart.toSnapshot(), rules: { maxItems: 10 } };
+    const restored = Cart.restore(legacy);
+    expect(restored.itemCount).toBe(2);
+    expect(restored.toSnapshot()).not.toHaveProperty('rules');
+    expect(restored.toSnapshot()).toEqual(cart.toSnapshot());
+    expect(Cart.open({ id: cartId('c'), storeId: storeId('s'), sessionId: sessionId('x') }).isEmpty).toBe(
+      true,
+    );
   });
 
   describe('unit products', () => {
@@ -98,24 +98,15 @@ describe('Cart', () => {
     });
   });
 
-  describe('quick-lane limit', () => {
-    const small = anOpenCart({ rules: { maxItems: 3 } });
-
-    it('allows exactly the limit', () => {
-      expect(value(small.addUnits(milk, 3)).itemCount).toBe(3);
-    });
-
-    it('rejects going over the limit with units or weighings', () => {
-      const full = value(small.addUnits(milk, 3));
-      expect(full.addUnits(bread)).toEqual({ ok: false, error: 'quick-lane-limit-exceeded' });
-      expect(full.addWeighed(tomato, 100)).toEqual({ ok: false, error: 'quick-lane-limit-exceeded' });
-      expect(small.addUnits(milk, 4)).toEqual({ ok: false, error: 'quick-lane-limit-exceeded' });
-    });
-
-    it('checks the limit when raising a quantity', () => {
-      const cart = value(small.addUnits(milk, 2));
-      expect(cart.setQuantity('p-leche', 4)).toEqual({ ok: false, error: 'quick-lane-limit-exceeded' });
-      expect(value(cart.setQuantity('p-leche', 3)).itemCount).toBe(3);
+  describe('basket size', () => {
+    it('holds a full weekly shop: no item limit for units, weighings or quantity changes', () => {
+      let cart = value(anOpenCart().addUnits(milk, 60));
+      for (let i = 0; i < 15; i++) cart = value(cart.addWeighed(tomato, 250));
+      cart = value(cart.addUnits(bread, 30));
+      expect(cart.itemCount).toBe(105);
+      cart = value(cart.setQuantity('p-leche', 120));
+      expect(cart.itemCount).toBe(165);
+      expect(cart.total.centavos).toBe(120 * 2_650 + 30 * 4_200 + 15 * 823);
     });
   });
 

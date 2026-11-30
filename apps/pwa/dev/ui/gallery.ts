@@ -31,7 +31,7 @@ root.innerHTML = `
   <section class="g-section" aria-labelledby="g-cart">
     <div class="g-heading">
       <h2 id="g-cart">Tu carrito</h2>
-      <span class="at-badge">4 de 10 productos</span>
+      <span class="at-badge">4 productos</span>
     </div>
     <ul class="at-list at-surface">
       <li class="at-row at-row--new" data-new-row>
