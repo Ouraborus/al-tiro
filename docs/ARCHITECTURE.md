@@ -26,6 +26,7 @@ al-tiro/
 │  │     │  ├─ persistence/ sqlite/, in-memory/
 │  │     │  └─ realtime/    server-sent events
 │  │     └─ main/          config, composition root, server entry
+│  ├─ mcp/                  Merchant MCP server (calls the public merchant API)
 │  └─ pwa/                  Mobile-first PWA (TypeScript + Web Components)
 │     └─ src/
 │        ├─ app/            entry (main.ts), shell, router, event bus, composition root
@@ -37,8 +38,9 @@ al-tiro/
 │           ├─ scanner/
 │           ├─ cart/
 │           ├─ checkout/
-│           ├─ exit-pass/
-│           └─ staff/ (verify-pass, add-weighed-item, audit)
+│           ├─ receipt/
+│           ├─ staff/ (verify-receipt, add-weighed-item, audit)
+│           └─ merchant-onboarding/, merchant-metrics/
 ├─ packages/
 │  ├─ domain/               pure business logic, zero dependencies
 │  ├─ contracts/            shared schemas (runtime-validated) + types
@@ -72,11 +74,12 @@ Nothing inside `domain` or `application` imports an adapter.
 | `Cart` | aggregate | lines, quick-lane item limit, totals; belongs to a shopping session |
 | `ShoppingSession` | aggregate | started from a store entry QR |
 | `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed` |
-| `ExitPass` | entity | issued only when `Checkout` is `paid`; short-lived signed token |
+| `Merchant`, `Store` | aggregates | tenant root; each store links its own pey payment account |
+| `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count |
 | `AuditPolicy` | strategy | decides random audits (risk-weighted by history) |
 
 Domain events: `ItemScanned`, `CheckoutRequested`, `PaymentConfirmed`,
-`PaymentFailed`, `ExitPassIssued`, `ExitPassVerified`, `AuditRequested`.
+`PaymentFailed`, `ReceiptIssued`, `ReceiptVerified`, `AuditRequested`.
 
 ## Enforced boundaries
 
@@ -104,7 +107,9 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `CartRepository`, `CheckoutRepository`, `CatalogRepository`, `SessionRepository` | SQLite (→ Postgres when scaling) | in-memory |
 | `Clock`, `IdGenerator`, `Random` | system | deterministic |
 | `RealtimePublisher` | Server-Sent Events | in-memory recorder |
-| `TokenSigner` (exit pass) | HMAC with secret | deterministic |
+| `PaymentGatewayResolver` (store → gateway) | per-store pey account | always fake |
+| `ReceiptSigner` | Ed25519 (Node `crypto`), key id rotation | deterministic |
+| `SecretStore` (merchant credentials) | environment / KMS | in-memory |
 | PWA `BarcodeScanner` | `BarcodeDetector` API | library fallback / manual entry |
 
 Each port has a shared **contract test suite** in `packages/testing` that every
@@ -117,12 +122,46 @@ adapter must pass.
    (push to the shopper's phone or link, per pey capabilities).
 3. PWA subscribes to `GET /checkouts/:id/events` (SSE).
 4. pey calls `POST /webhooks/pey` → signature verified → idempotent transition to
-   `paid` → `ExitPass` issued → `PaymentConfirmed` published.
-5. PWA receives the event and shows the exit pass.
-6. Staff scans the pass → `POST /exit-passes/verify` → `AuditPolicy` decides
-   "go" or "quick check".
+   `paid` → signed `Receipt` issued → `PaymentConfirmed` published.
+5. PWA receives the event and shows the digital receipt (rotating QR).
+6. Staff scan the QR → `POST /receipts/verify` → see the verification flow below →
+   `AuditPolicy` decides "go" or "quick check".
 
 Fallback: if the webhook is delayed, a reconciliation job polls payment status.
+
+## Multi-tenancy and money flow
+
+- `Merchant` → `Store` is the tenant hierarchy; every aggregate carries `storeId`
+  and every repository query is scoped by it.
+- Each store links **its own** pey account. `PaymentGatewayResolver(storeId)`
+  returns the gateway for that store, so CoDi Payment Requests are always created
+  for, and paid into, the merchant's account. Al Tiro never holds, routes or splits
+  sales (`docs/BUSINESS_MODEL.md`, hackathon rules §7.1, §7.3(c), §7.4).
+- Merchant credentials live behind the `SecretStore` port, never in the database in
+  clear text, never in logs.
+
+## Digital receipt verification
+
+The receipt QR proves three things to the staff member scanning it: the QR was
+issued by Al Tiro, the payment was confirmed by pey, and it belongs to this store.
+
+1. **Issue** (only from the pey webhook path): sign `{receiptId, storeId, iat, exp,
+   kid}` with Ed25519. The PWA shows a QR derived from it that rotates every few
+   seconds, so screenshots go stale.
+2. **Verify** (`VerifyReceipt` use case): check signature and `kid` → expiry →
+   checkout state is `paid` in our records (set by the webhook, never by the client)
+   → `storeId` matches the staff member's store → verification count.
+3. **Respond** with a verdict (valid, already verified, expired, other store, not
+   paid, forged) and, when valid, the items, total, time and payment reference.
+4. **Optional:** when pey provides the SPEI tracking key, the receipt links to
+   Banxico's CEP validator as independent proof of the transfer.
+
+## Merchant integrations (MCP)
+
+`apps/mcp` is an MCP server that exposes merchant tools (catalog/inventory upsert,
+sales summary, top products, check statistics). It calls the public merchant API
+with a scoped merchant API key, so it holds no business logic and no database access
+of its own. Shopper personal data is never exposed through MCP tools.
 
 ## Scalability notes
 

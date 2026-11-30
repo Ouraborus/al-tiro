@@ -14,7 +14,7 @@ in English for contributors; examples are in Spanish.
 ## Rules
 
 1. Buttons start with a verb and say the outcome: "Pagar $86.50", "Agregar
-   producto", "Mostrar pase". Never "OK", "Enviar" or "Continuar" alone.
+   producto", "Mostrar comprobante". Never "OK", "Enviar" or "Continuar" alone.
 2. Money always uses the format `$1,234.50` (MXN, two decimals).
 3. Errors answer: what happened + what to do now. "No pudimos leer el código.
    Acerca un poco el producto o escríbelo a mano."
@@ -33,7 +33,7 @@ in English for contributors; examples are in Spanish.
 |---|---|---|
 | Shopping basket | carrito | cesta, bolsa |
 | Scan | escanear | leer, capturar |
-| Exit pass | pase de salida | ticket, comprobante de salida |
+| Digital receipt (exit proof) | comprobante de compra | factura (implies CFDI), ticket, pase de salida |
 | Payment request | cobro | solicitud de pago |
 | Staff member | personal de apoyo | guardia, vigilante |
 | Weighed produce | frutas y verduras a granel | productos pesables |

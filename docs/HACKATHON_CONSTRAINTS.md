@@ -77,10 +77,24 @@ Our internal target: everything submitted by **Dec 10**.
   or competing with the API. Direct dispersal to third parties is allowed;
   concentrating payments for other businesses is not.
 
-**Implication for Al Tiro:** the demo store is fictional and all charges go to
-the credential holder's own account. We present Tiendas 3B as the motivating
-case study, never as a partner, and never charge on their behalf. Demo catalog
-excludes alcohol, tobacco and pharmacy items.
+Rules §7.4: projects that resell API access, offer it as their own service to
+third parties, or build infrastructure that replaces or competes with the pey API
+are not admitted. Points of sale, management systems, e-commerce and
+reconciliation tools **are** admitted.
+
+**Implications for Al Tiro (platform model, see `docs/BUSINESS_MODEL.md`):**
+
+- Al Tiro is POS + management software. Each merchant connects **its own** pey
+  account; sales go straight to the merchant. Al Tiro never holds, routes or splits
+  sales and never charges per CoDi request.
+- Al Tiro earns a flat software subscription from merchants, billed separately.
+- During the hackathon only the demo store (team credentials) charges real money.
+  Other registered stores run on the fake gateway.
+- The demo store is fictional. Tiendas 3B is a public case study, never presented
+  as a partner or customer, and we never charge on their behalf.
+- Demo catalog excludes alcohol, tobacco and pharmacy items.
+- Model confirmation requested from legal@pey.mx (#31); the answer is binding
+  (§7.7).
 
 ## Prior work, AI and third parties
 
