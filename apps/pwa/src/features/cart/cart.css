@@ -1,0 +1,256 @@
+/* Screen 3 — cart. Tokens and primitives only (DESIGN.md). */
+
+.cart {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-block-size: 100dvh;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+.cart__band .at-band__top .at-icon-button {
+  flex: none;
+}
+
+.cart__band .at-band__top {
+  justify-content: flex-start;
+}
+
+.cart__band .at-display {
+  outline: none;
+}
+
+.cart__content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--page-gutter) var(--space-6);
+}
+
+/* ---------- Notices (offline copy, scans waiting, payment in progress) ---------- */
+.cart__notices {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.cart__notices[hidden] {
+  display: none;
+}
+
+.cart__notice {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  --icon-size: 1.25rem;
+}
+
+.cart__notice .at-icon {
+  margin-block-start: 0.05rem;
+}
+
+.cart__notice-action {
+  margin-inline-start: auto;
+  color: inherit;
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+
+/* ---------- Lines ---------- */
+.cart__lines:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.cart__lines[hidden] {
+  display: none;
+}
+
+.cart-line {
+  align-items: start;
+}
+
+.cart-line .at-row__body {
+  gap: 0.25rem;
+  padding-block: 0.25rem;
+}
+
+.cart-line__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+}
+
+.cart-line__remove {
+  color: var(--color-ink-muted);
+}
+
+.cart-line__total {
+  padding-block-start: 0.35rem;
+  font-size: var(--text-body);
+}
+
+/* The weighed badge sits where the stepper would be, at the same height. */
+.cart-line__controls .at-badge {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+}
+
+/* ---------- Produce reminder ---------- */
+.cart__produce {
+  display: flex;
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-small);
+  color: var(--color-ink-muted);
+}
+
+.cart__produce[hidden] {
+  display: none;
+}
+
+.cart__produce-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--tap-min);
+  block-size: var(--tap-min);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  --icon-size: 1.25rem;
+}
+
+.cart__produce-text {
+  display: grid;
+  gap: 0.125rem;
+  padding-block: 0.25rem;
+}
+
+.cart__produce-text strong {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- Empty ---------- */
+.cart__empty[hidden] {
+  display: none;
+}
+
+.cart__empty h2 {
+  font-size: var(--text-title-2);
+}
+
+/* ---------- Footer: total and pay (thumb zone) ---------- */
+.cart__footer {
+  position: sticky;
+  inset-block-end: 0;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--page-gutter) calc(var(--safe-bottom) + var(--space-4));
+  border-start-start-radius: var(--radius-xl);
+  border-start-end-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow:
+    0 -1px 0 var(--color-line),
+    0 -12px 32px -16px hsl(var(--shadow-tint) / 0.25);
+}
+
+.cart__footer[hidden] {
+  display: none;
+}
+
+.cart__total {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cart__total-label {
+  padding-block-end: 0.4rem;
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-muted);
+}
+
+.cart__total at-price[size='lg'] {
+  font-size: var(--text-title-1);
+}
+
+.cart__pay-note {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-ink-muted);
+}
+
+.cart__pay-note[hidden] {
+  display: none;
+}
+
+.cart__pay[aria-disabled='true'] {
+  opacity: 0.5;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.cart__undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--nest) var(--nest) var(--nest) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-canvas);
+  box-shadow: var(--shadow-2);
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-spring);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+.cart__undo[hidden] {
+  display: none;
+}
+
+.cart__undo-text {
+  min-inline-size: 0;
+  font-weight: var(--weight-medium);
+}
+
+.cart__undo-button {
+  flex: none;
+  color: var(--color-inverse-success);
+  --icon-size: 1.1em;
+}
+
+.cart__sheet-text {
+  margin-block: var(--space-3) var(--space-6);
+}
+
+/* ---------- No visit yet ---------- */
+.cart--no-session {
+  place-items: center;
+  grid-template-rows: 1fr;
+}
+
+.cart--no-session h1 {
+  font-size: var(--text-title-2);
+  outline: none;
+}

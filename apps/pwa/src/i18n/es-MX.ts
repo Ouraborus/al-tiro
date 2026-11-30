@@ -150,6 +150,63 @@ export const esMX = {
     },
   },
 
+  /** Screen 3: reviewing the cart before paying (`/carrito`). */
+  cart: {
+    title: 'Carrito',
+    heading: 'Tu carrito',
+    items: (count: number) => (count === 1 ? '1 producto' : `${count} productos`),
+    keepScanning: 'Seguir escaneando',
+    unitPrice: (price: string) => `${price} c/u`,
+    weighed: (weight: string, perKg: string) => `${weight} · ${perKg}/kg`,
+    weighedBadge: 'Pesado en tienda',
+    quantity: (name: string) => `Cantidad de ${name}`,
+    decrease: 'Quitar uno',
+    increase: 'Agregar uno',
+    remove: (name: string) => `Quitar ${name}`,
+    removed: (name: string) => `Quitamos ${name}`,
+    undo: 'Deshacer',
+    restored: (name: string) => `Regresamos ${name} a tu carrito`,
+    /** Read by screen readers after a quantity change. */
+    quantityChanged: (name: string, quantity: number, total: string) =>
+      `${name}: ${quantity}. Total de tu carrito: ${total}.`,
+    total: 'Total',
+    pay: (total: string) => `Pagar ${total}`,
+    payNeedsConnection: 'Para pagar necesitas conexión. Tu carrito está guardado en el teléfono.',
+    payPending: (count: number) =>
+      count === 1
+        ? 'Antes de pagar, esperamos a que se agregue el producto que escaneaste sin señal.'
+        : `Antes de pagar, esperamos a que se agreguen los ${count} productos que escaneaste sin señal.`,
+    produceReminder: {
+      title: '¿Llevas fruta o verdura?',
+      body: 'Pésala en el área de empaque antes de pagar. El personal de apoyo le pone la etiqueta.',
+    },
+    savedCopy: 'Sin conexión. Este es tu carrito guardado en el teléfono.',
+    locked: {
+      title: 'Tienes un pago en curso',
+      body: 'Para cambiar tu carrito, termina o cancela el pago.',
+      action: 'Ir al pago',
+    },
+    empty: {
+      title: 'Tu carrito está vacío',
+      body: 'Escanea el código de barras de tu primer producto para empezar.',
+      action: 'Escanear productos',
+    },
+    errors: {
+      expired: {
+        title: 'Tu visita terminó',
+        body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
+        action: 'Volver a la entrada',
+      },
+      unavailable: 'No pudimos guardar el cambio. Inténtalo de nuevo.',
+      offline: 'Sin conexión no podemos cambiar tu carrito. Inténtalo al volver la señal.',
+    },
+    noSession: {
+      title: 'Primero entra a la tienda',
+      body: 'Escanea el QR de la entrada para empezar a comprar.',
+      action: 'Ir al inicio',
+    },
+  },
+
   /** App shell: routing fallbacks, connectivity, updates. */
   shell: {
     /** Read by screen readers when a screen is still loading its code. */

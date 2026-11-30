@@ -57,6 +57,8 @@ export class HttpShopperApi implements ShopperApi {
       init.headers = { ...init.headers, 'content-type': 'application/json' };
     }
     if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
+    // Changes still reach the server if the shopper reloads or closes the app right after a tap.
+    if (endpoint.method !== 'GET') init.keepalive = true;
 
     let response: Response;
     try {

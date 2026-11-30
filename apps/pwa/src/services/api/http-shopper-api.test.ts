@@ -26,7 +26,11 @@ describe('HttpShopperApi', () => {
     expect(result).toEqual({ ok: true, value: session, status: 201 });
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(url).toBe('https://api.test/v1/sessions');
-    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify({ storeCode: 'demo' }) });
+    expect(init).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify({ storeCode: 'demo' }),
+      keepalive: true,
+    });
   });
 
   it('fills and encodes path parameters for every cart call', async () => {
