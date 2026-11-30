@@ -23,7 +23,8 @@ the voice, never in folklore clichés.
 - One attention colour, **cempasúchil** amber, means "waiting for you" (payment pending).
 - **Bricolage Grotesque** gives the brand its voice (headings, amounts); **Instrument Sans**
   does the work (body, labels). Both variable, both with tabular figures for money.
-- Anything you can press is a **pill**; surfaces are softly rounded.
+- Anything you can press is a **pill**, and every nested corner is **concentric** with its
+  container (inner radius = outer radius − gap), derived from tokens rather than picked by eye.
 - Every shopper screen opens with the **monte band**: a deep green header with a faint barcode
   texture that says which store you are in and what to do next.
 - Money that is being decided (the total to pay, the receipt) is printed on a **ticket**: paper
@@ -139,12 +140,33 @@ In dark mode depth comes mostly from surface contrast; highlights are a 1 px inn
 
 ## Shapes
 
-| Token | Value | Use |
-|---|---|---|
-| `--radius-md` | 14 px | Inputs, skeleton blocks, row leads (product tiles) |
-| `--radius-lg` | 20 px | Surfaces, lists, empty states |
-| `--radius-xl` | 28 px | Bottom-sheet top corners, band bottom corners, bezel shell (core = shell − 6 px) |
-| `--radius-pill` | full | **Everything pressable**: buttons, icon buttons, stepper, badges, toasts |
+**Concentric by construction.** When one rounded shape sits inside another, the inner radius is
+the outer radius minus the gap between them, so both curves share a centre and the corners read
+as one object. Radii are not picked per component; each level is derived from the level inside
+it plus one `--nest` gap (6 px):
+
+| Token | Value | Derivation | Use |
+|---|---|---|---|
+| `--radius-control` | 22 px | 44 px control ÷ 2 | Lead circles, stepper, buttons (pills) |
+| `--radius-row` | 28 px | control + nest | List rows (their highlight), 56 px tall |
+| `--radius-lg` | 34 px | row + nest | Surfaces, lists, tickets, bezel core |
+| `--radius-xl` | 40 px | surface + nest | Shells: bezel tray, bottom-sheet top, band bottom |
+| `--radius-pill` | full | | **Everything pressable**, badges, chips, toasts, the dock |
+| `--radius-md` | 14 px | not nested | Free-standing blocks only: inputs, skeleton lines |
+
+How the rule is applied
+
+- **Rows:** a `--nest` gap on every side of the 44 px lead and stepper, so a row is 56 px tall
+  and both ends of its highlight are concentric with what they hold. Dividers start under the
+  text and stop at the gap.
+- **Lists on a surface:** one `--nest` gap around the rows (34 = 28 + 6).
+- **Bezel:** tray `--radius-xl`, core `--radius-lg`, gap `--nest` (40 = 34 + 6).
+- **Button-in-button:** the trailing circle (36 px) keeps the same 10 px gap on the end as above
+  and below, so it is concentric with the 56 px pill.
+- **Dock:** one 8 px gap on every side and controls of one height (64 px): the dock pill, the
+  scan circle and "Pagar" share centres. Inset 12 px from the screen edge, its 40 px ends also
+  follow the rounded corners of current phones.
+- Never set a radius by eye on a nested element; derive it with `calc()` from these tokens.
 
 ## Motion
 
@@ -193,7 +215,7 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 | Eyebrow | `span.at-eyebrow` | Uppercase label for an amount; one per ticket |
 | Icon button | `button.at-icon-button` (+ `--filled`) | 44 px circle; `aria-label` required |
 | Surface | `.at-surface` | Radius lg, shadow 1 |
-| Bezel | `.at-bezel > .at-bezel__core` | One per screen at most |
+| Bezel | `.at-bezel > .at-bezel__core` | One per screen at most; core radius = tray − gap |
 | List / row | `ul.at-list > li.at-row` with `__lead` (`--weighed`), `__body`, `__title`, `__meta`, `__trail` | 56 px min; dividers between rows only. Lead is a tinted tile (green: by piece, amber: weighed). `.at-row--new` glows once on the row just scanned |
 | Price | `<at-price centavos="18640" size="lg">` | Pesos, separator and cents as separate parts (shelf-tag style when large); single full amount for screen readers |
 | Quantity stepper | `<at-quantity-stepper value min max label decrement-label increment-label>` | Emits `change`; disables at limits; value in `<output>` |

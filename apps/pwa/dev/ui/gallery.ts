@@ -151,7 +151,7 @@ root.innerHTML = `
         <p class="at-empty__body">Escanea el código de barras de tu primer producto para empezar.</p>
       </div>
       <div class="at-surface g-skeleton" aria-hidden="true">
-        <span class="at-skeleton" style="inline-size: 2.75rem; block-size: 2.75rem; border-radius: var(--radius-md)"></span>
+        <span class="at-skeleton" style="inline-size: 2.75rem; block-size: 2.75rem; border-radius: var(--radius-pill)"></span>
         <span class="g-skeleton__lines">
           <span class="at-skeleton" style="block-size: 0.9rem; inline-size: 70%"></span>
           <span class="at-skeleton" style="block-size: 0.75rem; inline-size: 40%"></span>

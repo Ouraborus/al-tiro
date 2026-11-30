@@ -1,7 +1,8 @@
 /*
  * Al Tiro primitives. Class-based so they style native, accessible elements (button, dialog,
  * output). Custom elements add behaviour only where needed (price, stepper, sheet, toasts).
- * Shape rule: pressable = pill, surfaces = --radius-lg. See DESIGN.md.
+ * Shape rule: pressable = pill; every nested corner is concentric with its container
+ * (inner radius = outer radius - gap, tokens in tokens.css). See DESIGN.md.
  */
 
 /* ---------- Type helpers ---------- */
@@ -129,7 +130,8 @@
   place-items: center;
   inline-size: 2.25rem;
   block-size: 2.25rem;
-  margin-inline-end: calc(var(--space-6) * -1 + var(--space-2));
+  /* Same gap on the end as above and below, so the circle is concentric with the pill. */
+  margin-inline-end: calc(var(--space-6) * -1 + (var(--tap-primary) - 2.25rem) / 2);
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--color-on-brand) 18%, transparent);
   transition: transform var(--duration-base) var(--ease-spring);
@@ -220,7 +222,7 @@
 /* Double-bezel: a surface seated in a tray. Reserved for the moment that matters on a screen
    (the total to pay, the digital receipt). */
 .at-bezel {
-  --bezel-gap: 0.375rem;
+  --bezel-gap: var(--nest);
   padding: var(--bezel-gap);
   border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--color-sunken) 80%, var(--color-brand) 6%);
@@ -229,7 +231,7 @@
 
 .at-bezel__core {
   padding: var(--space-5);
-  border-radius: calc(var(--radius-xl) - var(--bezel-gap));
+  border-radius: calc(var(--radius-xl) - var(--bezel-gap)); /* = --radius-lg */
   background: var(--color-surface);
   box-shadow: var(--highlight-inset), var(--shadow-2);
 }
@@ -246,37 +248,48 @@
   padding: 0;
 }
 
-.at-list.at-surface {
-  padding-block: var(--space-1);
-  padding-inline: var(--space-4);
-}
-
 .at-list > * + * {
   border-block-start: 1px solid var(--color-line);
 }
 
+/* Rows draw their own inset divider (below). */
+.at-list > .at-row + .at-row {
+  border-block-start: 0;
+}
+
+/* A row is a --nest gap around 44 px controls (lead, stepper), so its radius is
+   --radius-control + --nest and both ends stay concentric with what they hold. */
 .at-row {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
-  min-block-size: var(--tap-primary);
-  padding-block: var(--space-3);
-  border-radius: var(--radius-md);
+  min-block-size: calc(var(--tap-min) + 2 * var(--nest));
+  padding: var(--nest);
+  border-radius: var(--radius-row);
 }
 
-/* Rows inside a surface bleed their highlight to the surface padding. */
-.at-list.at-surface > .at-row {
-  margin-inline: calc(var(--space-3) * -1);
-  padding-inline: var(--space-3);
+/* Divider starts under the text, like the rest of the row's content, and stops at the gap. */
+.at-row + .at-row::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: calc(var(--nest) + var(--tap-min) + var(--space-3)) var(--nest);
+  border-block-start: 1px solid var(--color-line);
+}
+
+/* A list on a surface keeps one --nest gap around its rows: surface radius = row radius + gap. */
+.at-list.at-surface {
+  padding: var(--nest);
 }
 
 .at-row__lead {
   display: grid;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  border-radius: var(--radius-md);
+  inline-size: var(--tap-min);
+  block-size: var(--tap-min);
+  border-radius: var(--radius-pill);
   background: var(--color-brand-soft);
   color: var(--color-brand-text);
   --icon-size: 1.375rem;
@@ -490,7 +503,7 @@ at-price[size='lg'] .at-price__fraction {
   color: var(--color-on-brand);
   box-shadow:
     var(--highlight-inset),
-    0 0 0 0.375rem color-mix(in srgb, var(--color-brand) 16%, transparent),
+    0 0 0 0.25rem color-mix(in srgb, var(--color-brand) 16%, transparent),
     0 10px 24px -8px color-mix(in srgb, var(--color-brand) 60%, transparent);
   --icon-size: 1.75rem;
   touch-action: manipulation;
@@ -515,8 +528,9 @@ at-price[size='lg'] .at-price__fraction {
   gap: var(--space-3);
   max-inline-size: 30rem;
   margin-inline: auto;
+  /* One equal gap on every side and controls of one height: the pill is concentric with the
+     scan circle and the "Pagar" pill it holds. */
   padding: var(--space-2);
-  padding-inline-end: var(--space-2);
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--color-surface) 82%, transparent);
   box-shadow:
@@ -555,7 +569,7 @@ at-price[size='lg'] .at-price__fraction {
 }
 
 .at-dock .at-button {
-  min-block-size: 3.25rem;
+  min-block-size: 4rem;
 }
 
 /* ---------- Ticket (the total to pay and the digital receipt) ----------
@@ -602,6 +616,10 @@ at-price[size='lg'] .at-price__fraction {
   position: absolute;
   inset: 0 calc(var(--notch) + var(--space-2)) auto;
   border-block-start: 2px dashed var(--color-line);
+}
+
+.at-ticket__part > :is(.at-eyebrow, at-price, .at-badge) {
+  justify-self: start;
 }
 
 .at-ticket__row {

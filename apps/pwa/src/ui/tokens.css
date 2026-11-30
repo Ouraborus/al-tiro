@@ -168,13 +168,19 @@
   --tap-min: 2.75rem; /* 44 px: every interactive element */
   --tap-primary: 3.5rem; /* 56 px: the main action of a screen */
 
-  /* ---------- Shape ----------
-   * Rule: anything you can press is a pill; surfaces are --radius-lg; bottom sheets use
-   * --radius-xl on their top corners; inputs use --radius-md. Nested surfaces subtract padding.
+  /* ---------- Shape: concentric by construction ----------
+   * Inner radius = outer radius - the gap between them, so nested corners share one centre.
+   * Every level is derived from the level inside it plus one --nest gap:
+   *   control (44 px pill)  -> row (+6 = 28 px) -> surface (+6 = 34 px) -> shell (+6 = 40 px)
+   * A shell is the outermost container (bezel tray, bottom sheet, store band); at 40 px with a
+   * 12 px inset it also sits concentric with the rounded corners of current phones.
    */
-  --radius-md: 0.875rem;
-  --radius-lg: 1.25rem;
-  --radius-xl: 1.75rem;
+  --nest: 0.375rem;
+  --radius-control: calc(var(--tap-min) / 2);
+  --radius-row: calc(var(--radius-control) + var(--nest));
+  --radius-lg: calc(var(--radius-row) + var(--nest));
+  --radius-xl: calc(var(--radius-lg) + var(--nest));
+  --radius-md: 0.875rem; /* free-standing, non-nested blocks: inputs, skeleton lines */
   --radius-pill: 999px;
 
   /* ---------- Elevation (tinted, never pure black) ---------- */
