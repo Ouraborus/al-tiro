@@ -1,7 +1,8 @@
+import { storeEntryFeature } from '../features/store-entry';
 import type { FeatureDefinition } from './feature';
 
 /**
  * Every screen of the PWA, in journey order. Adding a screen = a new `features/<name>/` folder
  * plus one line here (import its definition from `../features/<name>`).
  */
-export const FEATURES: readonly FeatureDefinition[] = [];
+export const FEATURES: readonly FeatureDefinition[] = [storeEntryFeature];

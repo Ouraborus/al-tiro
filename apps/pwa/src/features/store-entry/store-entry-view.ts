@@ -1,0 +1,294 @@
+import type { FeatureView, ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
+import { logoMarkSvg } from '../../ui';
+import type { EntryError, EntryState } from './store-entry-state';
+import { StoreEntryService } from './store-entry.service';
+
+type Copy = ViewContext['strings']['storeEntry'];
+
+/** Builds an element with a class and, optionally, text (never HTML). */
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = '',
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function icon(name: string): HTMLElement {
+  const node = el('span', 'at-icon');
+  node.style.setProperty('--icon', `var(--icon-${name})`);
+  node.setAttribute('aria-hidden', 'true');
+  return node;
+}
+
+const ERROR_ICONS: Record<EntryError, string> = {
+  'not-found': 'store',
+  offline: 'offline',
+  unavailable: 'warning',
+};
+
+/**
+ * Screen 1 — store entry (`/s/:storeCode`). The shopper arrives from the QR at the door and is
+ * one tap away from scanning. Rendering and events only; decisions live in
+ * `StoreEntryService` and `store-entry-state.ts`.
+ */
+export class StoreEntryView extends HTMLElement implements FeatureView {
+  context: ViewContext | null = null;
+  private service: StoreEntryService | null = null;
+  private state: EntryState = { kind: 'loading' };
+  private stopListening: (() => void) | null = null;
+
+  connectedCallback(): void {
+    const context = this.context;
+    if (!context) return;
+    this.classList.add('store-entry');
+    this.service = new StoreEntryService(context.services);
+    // Offline at the door: enter by ourselves as soon as the connection returns.
+    this.stopListening = context.services.bus.on('connectivity-changed', ({ online }) => {
+      if (online && this.state.kind === 'error' && this.state.error === 'offline') void this.load();
+    });
+    this.render();
+    void this.load();
+  }
+
+  disconnectedCallback(): void {
+    this.stopListening?.();
+    this.stopListening = null;
+  }
+
+  private get code(): string {
+    return this.context?.params['storeCode'] ?? '';
+  }
+
+  private async load(fresh = false): Promise<void> {
+    if (!this.service) return;
+    this.setState({ kind: 'loading' });
+    this.setState(await this.service.enter(this.code, { fresh }));
+  }
+
+  private setState(next: EntryState): void {
+    const wasLoading = this.state.kind === 'loading';
+    this.state = next;
+    if (!this.isConnected) return;
+    this.render();
+    // The result replaces the loading screen: move focus to its heading so it is announced.
+    if (wasLoading && next.kind !== 'loading') {
+      this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+    }
+  }
+
+  private render(): void {
+    const context = this.context;
+    if (!context) return;
+    const copy = context.strings.storeEntry;
+    const state = this.state;
+    switch (state.kind) {
+      case 'loading':
+        this.replaceChildren(this.band(null, copy.loading, null), this.loadingBody());
+        this.setAttribute('aria-busy', 'true');
+        return;
+      case 'welcome':
+        this.removeAttribute('aria-busy');
+        this.replaceChildren(
+          this.band(state.session.store.name, copy.heading, copy.lede),
+          this.welcomeBody(copy, state.firstVisit),
+          this.actions(...this.cameraNote(copy, state.askCamera), this.startButton(copy, state.askCamera)),
+        );
+        return;
+      case 'resume': {
+        this.removeAttribute('aria-busy');
+        const startOver = el('button', 'at-button at-button--ghost at-button--block', copy.resume.startOver);
+        startOver.type = 'button';
+        startOver.addEventListener('click', () => void this.load(true));
+        this.replaceChildren(
+          this.band(state.session.store.name, copy.resume.heading, copy.resume.lede),
+          this.resumeBody(copy, state.session.cart.itemCount, state.session.cart.totalCentavos),
+          this.actions(this.primaryLink(copy.resume.continue, PATHS.scanner), startOver),
+        );
+        return;
+      }
+      case 'error':
+        this.removeAttribute('aria-busy');
+        this.replaceChildren(this.band(null, null, null), this.errorBody(copy, state.error));
+        return;
+    }
+  }
+
+  /** The store band. `heading` null: the h1 lives in the body (errors). */
+  private band(storeName: string | null, heading: string | null, lede: string | null): HTMLElement {
+    const band = el('header', 'at-band store-entry__band');
+    const top = el('div', 'at-band__top');
+    const wordmark = el('span', 'at-wordmark');
+    wordmark.innerHTML = logoMarkSvg;
+    wordmark.append(this.context?.strings.app.name ?? '');
+    top.append(wordmark);
+    band.append(top);
+    if (heading === null) return band;
+
+    const body = el('div', 'at-band__body');
+    if (storeName !== null) {
+      const chip = el('span', 'at-chip');
+      chip.append(icon('store'), storeName);
+      body.append(chip);
+    } else {
+      body.append(el('span', 'at-skeleton store-entry__chip-skeleton'));
+    }
+    const h1 = el('h1', storeName === null ? 'store-entry__loading-title' : 'at-display', heading);
+    h1.tabIndex = -1;
+    body.append(h1);
+    if (lede !== null) body.append(el('p', 'at-band__lede', lede));
+    band.append(body);
+    return band;
+  }
+
+  private loadingBody(): HTMLElement {
+    const content = el('div', 'store-entry__content');
+    const list = el('div', 'at-surface store-entry__skeleton');
+    list.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 3; i++) {
+      const row = el('div', 'store-entry__skeleton-row');
+      row.append(
+        el('span', 'at-skeleton store-entry__skeleton-lead'),
+        el('span', 'at-skeleton store-entry__skeleton-line'),
+      );
+      list.append(row);
+    }
+    content.append(list);
+    return content;
+  }
+
+  private welcomeBody(copy: Copy, firstVisit: boolean): HTMLElement {
+    const content = el('div', 'store-entry__content');
+    const steps = this.steps(copy);
+
+    if (firstVisit) {
+      const section = el('section', 'store-entry__how');
+      const title = el('h2', 'store-entry__section-title', copy.howItWorks);
+      title.id = 'store-entry-how';
+      section.setAttribute('aria-labelledby', title.id);
+      section.append(title, steps);
+      content.append(section);
+    } else {
+      // Returning shoppers already know the drill: keep it one tap away.
+      const details = el('details', 'store-entry__how store-entry__how--collapsed');
+      const summary = el('summary', 'store-entry__summary');
+      summary.append(el('span', '', copy.howItWorksAgain), icon('caret-right'));
+      details.append(summary, steps);
+      content.append(details);
+    }
+    return content;
+  }
+
+  /**
+   * Why we will ask for the camera, right above the button that makes the browser ask
+   * (modern-web-guidance "privacy": context next to the action, before the prompt).
+   */
+  private cameraNote(copy: Copy, askCamera: boolean): HTMLElement[] {
+    if (!askCamera) return [];
+    const note = el('p', 'store-entry__camera-note');
+    note.id = 'store-entry-camera-note';
+    note.append(icon('scan'), el('span', '', copy.cameraNote));
+    return [note];
+  }
+
+  /** The open visit's cart: one row, like the cart screen will show it. */
+  private resumeBody(copy: Copy, items: number, totalCentavos: number): HTMLElement {
+    const content = el('div', 'store-entry__content');
+    const list = el('ul', 'at-list at-surface');
+    const row = el('li', 'at-row');
+    const lead = el('span', 'at-row__lead');
+    lead.append(icon('basket'));
+    const body = el('span', 'at-row__body');
+    body.append(
+      el('span', 'at-row__title', copy.resume.cartTitle),
+      el('span', 'at-row__meta', copy.resume.items(items)),
+    );
+    const trail = el('span', 'at-row__trail');
+    const price = el('at-price');
+    price.setAttribute('centavos', String(totalCentavos));
+    trail.append(price);
+    row.append(lead, body, trail);
+    list.append(row);
+    content.append(list);
+    return content;
+  }
+
+  private steps(copy: Copy): HTMLOListElement {
+    const list = el('ol', 'at-list at-surface store-entry__steps');
+    copy.steps.forEach((step, index) => {
+      const row = el('li', 'at-row');
+      const number = el('span', 'at-row__lead store-entry__step-number', String(index + 1));
+      number.setAttribute('aria-hidden', 'true');
+      const body = el('span', 'at-row__body');
+      body.append(el('span', 'at-row__title', step.title), el('span', 'at-row__meta', step.body));
+      row.append(number, body);
+      list.append(row);
+    });
+    return list;
+  }
+
+  private errorBody(copy: Copy, error: EntryError): HTMLElement {
+    const text =
+      error === 'not-found'
+        ? copy.errors.notFound
+        : error === 'offline'
+          ? copy.errors.offline
+          : copy.errors.unavailable;
+    const body = el('section', 'at-empty store-entry__error');
+    const badge = el('span', 'at-empty__icon');
+    badge.append(icon(ERROR_ICONS[error]));
+    const h1 = el('h1', '', text.title);
+    h1.tabIndex = -1;
+    body.append(badge, h1, el('p', 'at-empty__body', text.body));
+
+    if (error === 'not-found') {
+      const home = el('a', 'at-button at-button--secondary', text.action);
+      home.href = PATHS.home;
+      body.append(home);
+    } else {
+      const retry = el('button', 'at-button at-button--secondary', text.action);
+      retry.type = 'button';
+      retry.addEventListener('click', () => void this.load());
+      body.append(retry);
+    }
+    return body;
+  }
+
+  private startButton(copy: Copy, askCamera: boolean): HTMLButtonElement {
+    const button = el('button', 'at-button at-button--primary at-button--block');
+    button.type = 'button';
+    const label = el('span', '', copy.start);
+    const trail = el('span', 'at-button__trail');
+    trail.append(icon('arrow-right'));
+    button.append(label, trail);
+    if (askCamera) button.setAttribute('aria-describedby', 'store-entry-camera-note');
+    button.addEventListener('click', async () => {
+      if (button.getAttribute('aria-busy') === 'true') return;
+      button.setAttribute('aria-busy', 'true');
+      label.textContent = copy.starting;
+      await this.service?.begin(askCamera);
+      await this.context?.navigate(PATHS.scanner);
+    });
+    return button;
+  }
+
+  private primaryLink(label: string, href: string): HTMLAnchorElement {
+    const link = el('a', 'at-button at-button--primary at-button--block');
+    link.href = href;
+    const trail = el('span', 'at-button__trail');
+    trail.append(icon('arrow-right'));
+    link.append(el('span', '', label), trail);
+    return link;
+  }
+
+  /** The bottom action area, in the thumb zone. */
+  private actions(...children: HTMLElement[]): HTMLElement {
+    const bar = el('div', 'store-entry__actions');
+    bar.append(...children);
+    return bar;
+  }
+}

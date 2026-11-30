@@ -2,6 +2,7 @@ import { CartDto, SessionDto } from '@al-tiro/contracts';
 import type { KeyValueStore } from './storage/key-value-store';
 
 const KEY = 'session';
+const ENTRY_KEY = 'session-entry';
 
 /**
  * The shopper's current visit, kept on the device so a reload, a lost connection or a closed
@@ -25,8 +26,20 @@ export class ShopperSessionStore {
     return parsed.data;
   }
 
-  save(session: SessionDto): void {
+  /**
+   * Stores the visit. `entryCode` is the code of the store QR it started from, so scanning the
+   * same QR again resumes the visit instead of opening a new, empty cart.
+   */
+  save(session: SessionDto, entryCode?: string): void {
     this.store.write(KEY, session);
+    if (entryCode !== undefined) this.store.write(ENTRY_KEY, entryCode);
+  }
+
+  /** Entry code of the stored visit, if it is still active. */
+  entryCode(): string | null {
+    if (!this.load()) return null;
+    const code = this.store.read(ENTRY_KEY);
+    return typeof code === 'string' ? code : null;
   }
 
   /** Keeps the latest cart of the current session. Ignored if there is no session. */
@@ -37,5 +50,6 @@ export class ShopperSessionStore {
 
   clear(): void {
     this.store.remove(KEY);
+    this.store.remove(ENTRY_KEY);
   }
 }
