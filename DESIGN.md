@@ -23,9 +23,14 @@ the voice, never in folklore clichés.
 - One attention colour, **cempasúchil** amber, means "waiting for you" (payment pending).
 - **Bricolage Grotesque** gives the brand its voice (headings, amounts); **Instrument Sans**
   does the work (body, labels). Both variable, both with tabular figures for money.
-- Anything you can press is a **pill**; surfaces are softly rounded; the moment that matters on
-  a screen (the total, the receipt) sits in a **double bezel**.
-- The main action of every screen lives in the **thumb zone** and is 56 px tall.
+- Anything you can press is a **pill**; surfaces are softly rounded.
+- Every shopper screen opens with the **monte band**: a deep green header with a faint barcode
+  texture that says which store you are in and what to do next.
+- Money that is being decided (the total to pay, the receipt) is printed on a **ticket**: paper
+  with side notches and a perforation, the object people already trust at a till.
+- Amounts read like a Mexican **shelf tag**: big pesos, raised and underlined cents.
+- The cart's actions live in the **dock**, a floating island in the thumb zone with the scan
+  button, the running total and "Pagar".
 - Light and dark from day one, switched by the system preference.
 
 ## Colors
@@ -44,6 +49,9 @@ Raw values are defined per mode; components only use the semantic tokens.
 | `--color-accent` | `#F2A516` | `#F5B53D` | Cempasúchil: waiting / attention (never decoration) |
 | `--color-accent-soft` / `-text` | `#FCEFD2` / `#7A4F00` | `#3A2C0F` / `#F5B53D` | Waiting badges |
 | `--color-danger` / `-soft` | `#BF3727` / `#FBE3DE` | `#FF7B6B` / `#3B1814` | Chile: errors, expired, destructive |
+| `--color-band` | `#0F3D29` | `#103322` | Monte: the store band at the top of shopper screens |
+| `--color-on-band` / `-muted` | `#EEF7F1` / `#A9CDB8` | same | Text on the band |
+| `--color-band-brand` | `#4BC98A` | same | Brand marks on the band (logo square, chip icon) |
 
 ### Surfaces and text
 
@@ -74,6 +82,9 @@ No pure black or white anywhere. Shadows are tinted with the ink hue.
 | Danger on canvas / danger-soft | 5.1 / 4.5 | 7.4 / 6.3 |
 | Line-strong on canvas (UI boundary) | 3.2 | 3.8 |
 | Toast icons on inverse surface | 8.0 / 6.6 | 4.9 / 4.9 |
+| On-band / on-band-muted on band | 11.2 / 7.0 | 12.7 / 8.0 |
+| Band-brand on band (chip icon, mark) | 5.8 | 6.6 |
+| Ink button (canvas on ink) | 15.3 | 16.5 |
 
 ## Typography
 
@@ -86,14 +97,19 @@ No pure black or white anywhere. Shadows are tinted with the ink hue.
 | `--text-body` | 16 px | Instrument Sans | 400 / 520 / 600 | 1.5 | Everything else |
 | `--text-small` | 14 px | Instrument Sans | 400 | 1.45 | Row metadata |
 | `--text-caption` | 13 px | Instrument Sans | 400 | 1.4 | Fine print (minimum size) |
+| `--text-eyebrow` | 12 px, +8% tracking, caps | Instrument Sans | 600 | 1.3 | The label of an amount on a ticket only |
 
 Rules
 
 - All sizes in `rem`; the root size is never overridden and `<meta name="text-scale">` opts
   into the OS text size (modern-web-guidance). Layouts must survive 200% text.
 - Amounts always use `font-variant-numeric: tabular-nums` so totals do not jitter.
-- Large amounts lift the cents (`$186.40` with smaller `.40`): pesos are what people read.
-- Headlines use `text-wrap: balance`; paragraphs `text-wrap: pretty`. No all-caps labels.
+- Large amounts are set like a **shelf tag**: pesos at full size, then the separator and the
+  cents at half size, top-aligned, with a clear gap after the point and the cents underlined
+  (`$186 .40`). Screen readers hear the plain amount once ("$186.40").
+- Small amounts keep one line with a hair of space around the point.
+- Headlines use `text-wrap: balance`; paragraphs `text-wrap: pretty`. All caps only in the
+  eyebrow, and only for the label of an amount.
 - Fonts are self-hosted (`@fontsource-variable`), latin subset ≈ 71 KB total, `font-display: swap`.
 
 ## Layout
@@ -112,7 +128,12 @@ Rules
 | 0 | none | Canvas content, list rows |
 | 1 | `--shadow-1` | Surfaces, primary button |
 | 2 | `--shadow-2` | Sheets, toasts, the core of a bezel |
-| Bezel | `.at-bezel` + `.at-bezel__core` | The one element per screen that carries the decision: total to pay, receipt |
+| 3 | `--shadow-3` | The dock (floats over scrolling content) |
+| Ticket | `.at-ticket` (drop-shadow on the wrapper, masks on the paper) | Total to pay, receipt |
+| Bezel | `.at-bezel` + `.at-bezel__core` | Other decision surfaces that are not money on paper |
+
+The dock is the only blurred element (`backdrop-filter`, fixed, so it stays cheap); it falls
+back to a solid surface without support or with `prefers-reduced-transparency`.
 
 In dark mode depth comes mostly from surface contrast; highlights are a 1 px inner line.
 
@@ -120,9 +141,9 @@ In dark mode depth comes mostly from surface contrast; highlights are a 1 px inn
 
 | Token | Value | Use |
 |---|---|---|
-| `--radius-md` | 14 px | Inputs, skeleton blocks |
+| `--radius-md` | 14 px | Inputs, skeleton blocks, row leads (product tiles) |
 | `--radius-lg` | 20 px | Surfaces, lists, empty states |
-| `--radius-xl` | 28 px | Bottom-sheet top corners, bezel shell (core = shell − 6 px) |
+| `--radius-xl` | 28 px | Bottom-sheet top corners, band bottom corners, bezel shell (core = shell − 6 px) |
 | `--radius-pill` | full | **Everything pressable**: buttons, icon buttons, stepper, badges, toasts |
 
 ## Motion
@@ -163,14 +184,20 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 
 | Primitive | Markup | Notes |
 |---|---|---|
-| Button | `button.at-button` + `--primary` / `--secondary` / `--ghost` / `--danger` / `--block` | Primary: 56 px, brand fill, optional `.at-button__trail` (button-in-button arrow). `aria-busy="true"` for work in progress; `disabled` when not allowed |
+| Button | `button.at-button` + `--primary` / `--secondary` / `--ink` / `--ghost` / `--danger` / `--block` | Primary: 56 px, brand fill with a soft top light, optional `.at-button__trail` (button-in-button arrow). Ink: "Pagar" in the dock, so it does not compete with the green scan button. `aria-busy="true"` for work in progress; `disabled` when not allowed |
+| Store band | `header.at-band` with `__top`, `__body`, `__eyebrow`, `__lede` | Top of shopper screens; sets focus ring and logo colours for the band |
+| Chip | `span.at-chip` | Store name or lane on the band |
+| Scan button | `button.at-scan-button` | 64 px circle, the hero action of the cart; `aria-label` required |
+| Dock | `nav.at-dock` with `.at-scan-button`, `__summary` (`__count` + `<at-price>`), action | Fixed, safe-area aware, 30 rem max |
+| Ticket | `article.at-ticket > .at-ticket__part × 2`, rows `.at-ticket__row` | First part: eyebrow, `<at-price size="lg">`, status. Second part: details |
+| Eyebrow | `span.at-eyebrow` | Uppercase label for an amount; one per ticket |
 | Icon button | `button.at-icon-button` (+ `--filled`) | 44 px circle; `aria-label` required |
 | Surface | `.at-surface` | Radius lg, shadow 1 |
 | Bezel | `.at-bezel > .at-bezel__core` | One per screen at most |
-| List / row | `ul.at-list > li.at-row` with `__lead`, `__body`, `__title`, `__meta`, `__trail` | 56 px min; dividers between rows only |
-| Price | `<at-price centavos="18640" size="lg">` | Split visual for sighted users, single full amount for screen readers |
+| List / row | `ul.at-list > li.at-row` with `__lead` (`--weighed`), `__body`, `__title`, `__meta`, `__trail` | 56 px min; dividers between rows only. Lead is a tinted tile (green: by piece, amber: weighed). `.at-row--new` glows once on the row just scanned |
+| Price | `<at-price centavos="18640" size="lg">` | Pesos, separator and cents as separate parts (shelf-tag style when large); single full amount for screen readers |
 | Quantity stepper | `<at-quantity-stepper value min max label decrement-label increment-label>` | Emits `change`; disables at limits; value in `<output>` |
-| Badge | `span.at-badge` + `--brand` / `--waiting` / `--danger` | Status only, always with text |
+| Badge | `span.at-badge` + `--brand` / `--waiting` / `--danger`, `--live` | Status only, always with text. `--live` adds a pulsing dot for states still in progress (waiting for the bank) |
 | Empty state | `.at-empty` with `__icon`, `h3`, `__body`, action | Says what to do next |
 | Skeleton | `.at-skeleton` sized like the content | Shimmer stops with reduced motion |
 | Bottom sheet | `<at-bottom-sheet><dialog aria-labelledby>` | Native modal dialog, light dismiss, slides from the bottom, safe-area padding |
@@ -183,7 +210,7 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 
 **Do**
 
-- Put the screen's main action at the bottom, full width, verb first ("Pagar $186.40").
+- Put the screen's main action at the bottom, in the thumb zone, verb first ("Pagar", "Ya pagué").
 - Use cempasúchil only for "waiting on you" and chile only for errors and destructive actions.
 - Show the money big, in pesos first, with tabular figures.
 - Design loading, empty, error and offline states for every screen.
@@ -192,7 +219,8 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 **Don't**
 
 - Don't introduce a second accent colour, gradients on text, or neon glows.
-- Don't use em dashes in visible copy, all-caps labels, or eyebrow labels above every heading.
+- Don't use em dashes in visible copy, all-caps labels outside the ticket eyebrow, or eyebrow
+  labels above headings.
 - Don't hard-code colours, sizes or strings in features; use tokens and `es-MX.ts`.
 - Don't use papel picado, sombreros or other folklore clichés as decoration.
 - Don't hide information behind hover; there is no hover in the aisle.

@@ -29,6 +29,9 @@
   --l-accent-text: #7a4f00;
   --l-danger: #bf3727; /* chile */
   --l-danger-soft: #fbe3de;
+  --l-band: #0f3d29; /* monte: deep green for the store band and the dock */
+  --l-on-band: #eef7f1;
+  --l-on-band-muted: #a9cdb8;
   --l-scrim: rgb(19 32 26 / 0.48);
   --l-shadow-tint: 150 30% 12%;
 
@@ -51,6 +54,9 @@
   --d-accent-text: #f5b53d;
   --d-danger: #ff7b6b;
   --d-danger-soft: #3b1814;
+  --d-band: #103322;
+  --d-on-band: #eef7f1;
+  --d-on-band-muted: #a9cdb8;
   --d-scrim: rgb(0 0 0 / 0.62);
   --d-shadow-tint: 150 40% 2%;
 
@@ -75,6 +81,11 @@
   --color-danger: var(--l-danger);
   --color-danger-soft: var(--l-danger-soft);
   --color-scrim: var(--l-scrim);
+  --color-band: var(--l-band);
+  --color-on-band: var(--l-on-band);
+  --color-on-band-muted: var(--l-on-band-muted);
+  /* Brand that stays readable on the band in both modes. */
+  --color-band-brand: var(--d-brand);
   --shadow-tint: var(--l-shadow-tint);
   --color-focus: var(--l-brand);
   /* Accents readable on the inverse surface (toasts use ink as background). */
@@ -103,6 +114,9 @@
     --color-danger: var(--d-danger);
     --color-danger-soft: var(--d-danger-soft);
     --color-scrim: var(--d-scrim);
+    --color-band: var(--d-band);
+    --color-on-band: var(--d-on-band);
+    --color-on-band-muted: var(--d-on-band-muted);
     --shadow-tint: var(--d-shadow-tint);
     --color-focus: var(--d-brand-strong);
   }
@@ -122,6 +136,7 @@
   --text-body: 1rem;
   --text-small: 0.875rem;
   --text-caption: 0.8125rem;
+  --text-eyebrow: 0.75rem;
 
   --leading-tight: 1.08;
   --leading-snug: 1.25;
@@ -165,6 +180,7 @@
   /* ---------- Elevation (tinted, never pure black) ---------- */
   --shadow-1: 0 1px 2px hsl(var(--shadow-tint) / 0.06), 0 2px 10px hsl(var(--shadow-tint) / 0.05);
   --shadow-2: 0 10px 30px -8px hsl(var(--shadow-tint) / 0.18), 0 2px 6px hsl(var(--shadow-tint) / 0.06);
+  --shadow-3: 0 24px 48px -16px hsl(var(--shadow-tint) / 0.32), 0 4px 12px hsl(var(--shadow-tint) / 0.1);
   --highlight-inset: inset 0 1px 0 rgb(255 255 255 / 0.55);
 
   @media (prefers-color-scheme: dark) {
@@ -181,6 +197,7 @@
 
   /* ---------- Layers ---------- */
   --layer-sticky: 10;
+  --layer-dock: 20;
   --layer-toast: 40;
 
   /* ---------- Safe areas (notches, home indicator) ---------- */
