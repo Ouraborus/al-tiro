@@ -1,0 +1,120 @@
+import {
+  Receipt,
+  receiptId,
+  type Checkout,
+  type Clock,
+  type IdGenerator,
+  type Money,
+  type PaymentRequestId,
+} from '@al-tiro/domain';
+import type { EventPublisher } from '../ports/event-publisher.js';
+import type { Logger } from '../ports/logger.js';
+import type { Repositories } from '../ports/repositories/index.js';
+
+/** A payment outcome reported by the provider (webhook) or found by reconciliation. */
+export type PaymentOutcome =
+  | {
+      readonly type: 'paid';
+      readonly paymentRequestId: PaymentRequestId;
+      readonly amount: Money;
+      readonly reference: string | null;
+      readonly paidAt: Date;
+    }
+  | { readonly type: 'expired'; readonly paymentRequestId: PaymentRequestId }
+  | { readonly type: 'failed'; readonly paymentRequestId: PaymentRequestId; readonly reason: string };
+
+/**
+ * - `applied`: the checkout changed.
+ * - `duplicate`: already in that state (a repeated webhook) — nothing to do.
+ * - `needs-review`: the provider reports something our state cannot accept (e.g. a different
+ *   amount). Logged for a human; never silently applied.
+ */
+export type SettlementResult = 'applied' | 'duplicate' | 'needs-review';
+
+export interface PaymentSettlementDependencies {
+  readonly repos: Repositories;
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+  readonly events: EventPublisher;
+  readonly logger: Logger;
+}
+
+/**
+ * Applies a provider outcome to a checkout. The only code path that can mark a checkout paid and
+ * issue a receipt. Idempotent: running it twice with the same outcome changes nothing.
+ */
+export class PaymentSettlement {
+  constructor(private readonly deps: PaymentSettlementDependencies) {}
+
+  async apply(checkout: Checkout, outcome: PaymentOutcome): Promise<SettlementResult> {
+    const now = this.deps.clock.now();
+    const transition =
+      outcome.type === 'paid'
+        ? checkout.confirmPayment(
+            {
+              paymentRequestId: outcome.paymentRequestId,
+              amount: outcome.amount,
+              reference: outcome.reference,
+              paidAt: outcome.paidAt,
+            },
+            now,
+          )
+        : outcome.type === 'expired'
+          ? checkout.expire(
+              // Provider clocks may run slightly ahead of ours: never expire before the deadline we set.
+              checkout.paymentRequest && now < checkout.paymentRequest.expiresAt
+                ? checkout.paymentRequest.expiresAt
+                : now,
+            )
+          : checkout.fail(outcome.reason, now);
+
+    if (!transition.ok) {
+      this.deps.logger.warn('payment outcome rejected by checkout state', {
+        checkoutId: checkout.id,
+        storeId: checkout.storeId,
+        outcome: outcome.type,
+        reason: transition.error,
+        status: checkout.status,
+      });
+      return 'needs-review';
+    }
+
+    const { checkout: updated, event } = transition.value;
+    if (event) {
+      await this.deps.repos.checkouts.save(updated);
+      this.deps.events.publish(event);
+    }
+
+    if (updated.status === 'paid') {
+      const issued = await this.ensureReceipt(updated, now);
+      await this.completeSession(updated);
+      return event || issued ? 'applied' : 'duplicate';
+    }
+    if (event && (updated.status === 'expired' || updated.status === 'failed')) {
+      await this.reopenCart(updated);
+    }
+    return event ? 'applied' : 'duplicate';
+  }
+
+  /** Issues the receipt once per checkout. Returns true when it was issued now. */
+  private async ensureReceipt(checkout: Checkout, now: Date): Promise<boolean> {
+    if (await this.deps.repos.receipts.findByCheckoutId(checkout.id)) return false;
+    const issued = Receipt.issue({ id: receiptId(this.deps.ids.next()), checkout, now });
+    if (!issued.ok) return false; // unreachable: the checkout is paid
+    await this.deps.repos.receipts.save(issued.value.receipt);
+    this.deps.events.publish(issued.value.event);
+    return true;
+  }
+
+  private async completeSession(checkout: Checkout): Promise<void> {
+    const session = await this.deps.repos.sessions.findById(checkout.sessionId);
+    const completed = session?.complete();
+    if (completed?.ok) await this.deps.repos.sessions.save(completed.value);
+  }
+
+  /** After an expired or failed request the shopper can edit the cart and try again. */
+  private async reopenCart(checkout: Checkout): Promise<void> {
+    const cart = await this.deps.repos.carts.findById(checkout.cartId);
+    if (cart?.status === 'locked') await this.deps.repos.carts.save(cart.unlock());
+  }
+}

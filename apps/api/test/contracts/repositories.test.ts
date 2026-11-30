@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEMO_STORE, aUnitProduct } from '@al-tiro/testing';
+import { DEMO_STORE, aRequestedCheckout, aUnitProduct } from '@al-tiro/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
+import { encode } from '../../src/adapters/persistence/sqlite/json-codec.js';
 import { MIGRATIONS } from '../../src/adapters/persistence/sqlite/migrations.js';
 import { openSqliteDatabase, schemaVersion } from '../../src/adapters/persistence/sqlite/sqlite-database.js';
 import { sqliteRepositories } from '../../src/adapters/persistence/sqlite/sqlite-repositories.js';
@@ -35,6 +36,28 @@ describe('SQLite database', () => {
     expect(schemaVersion(reopened)).toBe(MIGRATIONS.at(-1)?.version);
     expect(await sqliteRepositories(reopened).catalog.listByStore(DEMO_STORE)).toHaveLength(1);
     reopened.close();
+  });
+
+  it('migration 2 backfills session and creation time for existing checkouts', async () => {
+    const file = tempFile();
+    const v1 = openSqliteDatabase(file, MIGRATIONS.slice(0, 1));
+    const checkout = aRequestedCheckout();
+    v1.prepare(
+      'INSERT INTO checkouts (id, store_id, payment_request_id, status, data) VALUES (?, ?, ?, ?, ?)',
+    ).run(
+      checkout.id,
+      checkout.storeId,
+      checkout.paymentRequest?.id ?? null,
+      checkout.status,
+      encode(checkout.toSnapshot()),
+    );
+    v1.close();
+
+    const upgraded = openSqliteDatabase(file);
+    const repos = sqliteRepositories(upgraded);
+    expect((await repos.checkouts.findLatestBySessionId(checkout.sessionId))?.id).toBe(checkout.id);
+    expect((await repos.checkouts.listRequested()).map((c) => c.id)).toEqual([checkout.id]);
+    upgraded.close();
   });
 
   it('rolls back a failing migration and reports which one failed', () => {

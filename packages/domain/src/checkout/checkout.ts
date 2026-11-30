@@ -27,6 +27,10 @@ export type CheckoutError =
 export interface PaymentRequest {
   readonly id: PaymentRequestId;
   readonly expiresAt: Date;
+  /** How the shopper receives it: straight to their banking app, a link, or a QR. */
+  readonly channel: 'push' | 'link' | 'qr';
+  readonly link: string | null;
+  readonly qrPayload: string | null;
 }
 
 export interface PaymentConfirmation {

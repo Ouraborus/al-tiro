@@ -1,0 +1,91 @@
+import type {
+  CartDto,
+  CartLineDto,
+  CheckoutDto,
+  ReceiptDto,
+  SessionDto,
+  VerificationDto,
+} from '@al-tiro/contracts';
+import type { Cart, CartLine, Checkout, Receipt } from '@al-tiro/domain';
+import type { StoreProfile } from '../../application/ports/store-directory.js';
+import type { ShopperContext } from '../../application/use-cases/shopping/session-access.js';
+import type { VerifyReceiptOutput } from '../../application/use-cases/verify-receipt/verify-receipt.js';
+
+/** Domain → public DTOs. The only place that knows both shapes. */
+
+export const lineToDto = (line: CartLine): CartLineDto =>
+  line.kind === 'unit'
+    ? {
+        kind: 'unit',
+        key: line.key,
+        productId: line.productId,
+        name: line.name,
+        unitPriceCentavos: line.unitPrice.centavos,
+        quantity: line.quantity,
+        totalCentavos: line.total.centavos,
+      }
+    : {
+        kind: 'weighed',
+        key: line.key,
+        productId: line.productId,
+        name: line.name,
+        pricePerKgCentavos: line.pricePerKg.centavos,
+        grams: line.grams,
+        totalCentavos: line.total.centavos,
+      };
+
+export const cartToDto = (cart: Cart): CartDto => ({
+  id: cart.id,
+  status: cart.status,
+  lines: cart.lines.map(lineToDto),
+  itemCount: cart.itemCount,
+  maxItems: cart.rules.maxItems,
+  totalCentavos: cart.total.centavos,
+});
+
+export const sessionToDto = ({ session, store, cart }: ShopperContext): SessionDto => ({
+  sessionId: session.id,
+  expiresAt: session.expiresAt.toISOString(),
+  store: storeToDto(store),
+  cart: cartToDto(cart),
+});
+
+export const storeToDto = (store: StoreProfile) => ({ id: store.id, name: store.name });
+
+export const checkoutToDto = (checkout: Checkout, receipt: Receipt | null): CheckoutDto => ({
+  id: checkout.id,
+  status: checkout.status,
+  totalCentavos: checkout.amount.centavos,
+  paymentRequest: checkout.paymentRequest && {
+    channel: checkout.paymentRequest.channel,
+    expiresAt: checkout.paymentRequest.expiresAt.toISOString(),
+    link: checkout.paymentRequest.link,
+    qrPayload: checkout.paymentRequest.qrPayload,
+  },
+  receiptId: receipt?.id ?? null,
+  failureReason: checkout.failureReason,
+});
+
+export const receiptToDto = (receipt: Receipt, checkout: Checkout): ReceiptDto => ({
+  id: receipt.id,
+  storeId: receipt.storeId,
+  lines: receipt.lines.map(lineToDto),
+  totalCentavos: receipt.total.centavos,
+  paidAt: (checkout.payment?.paidAt ?? receipt.issuedAt).toISOString(),
+  paymentReference: receipt.paymentReference,
+  issuedAt: receipt.issuedAt.toISOString(),
+  expiresAt: receipt.expiresAt.toISOString(),
+});
+
+export const verificationToDto = ({ verdict, receipt }: VerifyReceiptOutput): VerificationDto => ({
+  verdict,
+  receipt: receipt && {
+    receiptId: receipt.receiptId,
+    lines: receipt.lines.map(lineToDto),
+    totalCentavos: receipt.total.centavos,
+    paidAt: receipt.paidAt.toISOString(),
+    paymentReference: receipt.paymentReference,
+    verificationCount: receipt.verificationCount,
+    firstVerifiedAt: receipt.firstVerifiedAt?.toISOString() ?? null,
+  },
+});

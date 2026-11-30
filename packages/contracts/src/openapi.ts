@@ -4,6 +4,7 @@ import { ErrorDto } from './schemas/errors.js';
 
 const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'validation-failed': 400,
+  'not-found': 404,
   'invalid-barcode': 422,
   unauthorized: 401,
   'invalid-webhook': 401,

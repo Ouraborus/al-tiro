@@ -2,10 +2,34 @@
 export const ADAPTER_MODES = ['fake', 'sandbox', 'production'] as const;
 export type AdapterMode = (typeof ADAPTER_MODES)[number];
 
+export type ReceiptSigningConfig =
+  | {
+      readonly kind: 'ed25519';
+      readonly keyId: string;
+      readonly privateKeyPem: string;
+      /** Public keys of previous signing keys, still accepted while their receipts are live. */
+      readonly previousPublicKeys: readonly { keyId: string; publicKeyPem: string }[];
+    }
+  | { readonly kind: 'hmac'; readonly keyId: string; readonly secret: string };
+
 export interface AppConfig {
   readonly port: number;
   readonly adapters: AdapterMode;
+  /** SQLite file path, or `:memory:` (data lost on restart). */
+  readonly databasePath: string;
+  /** Browser origins allowed to call the API (the PWA). */
+  readonly allowedOrigins: readonly string[];
+  readonly receiptSigning: ReceiptSigningConfig;
+  readonly staffTokens: readonly { storeId: string; token: string }[];
+  /** Secret the fake payment provider signs its webhooks with (`ADAPTERS=fake` only). */
+  readonly fakeWebhookSecret: string;
 }
+
+const DEV_DEFAULTS = {
+  receiptSecret: 'dev-only-receipt-secret-change-me-0123456789',
+  staffTokens: 'store-demo:demo-staff-token',
+  webhookSecret: 'dev-only-webhook-secret',
+} as const;
 
 /** Reads and validates configuration from environment variables. Fails fast on invalid values. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -18,6 +42,70 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!ADAPTER_MODES.includes(adapters)) {
     throw new Error(`Invalid ADAPTERS: "${env['ADAPTERS']}". Expected one of: ${ADAPTER_MODES.join(', ')}`);
   }
+  const dev = adapters === 'fake';
+  const required = (name: string, fallback: string): string => {
+    const value = env[name]?.trim();
+    if (value) return value;
+    if (dev) return fallback;
+    throw new Error(`${name} is required when ADAPTERS=${adapters}`);
+  };
 
-  return { port, adapters };
+  return {
+    port,
+    adapters,
+    databasePath: env['DATABASE_PATH']?.trim() || ':memory:',
+    allowedOrigins: (env['ALLOWED_ORIGINS'] ?? 'http://localhost:5173')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
+    receiptSigning: receiptSigning(env, required),
+    staffTokens: parseStaffTokens(required('STAFF_TOKENS', DEV_DEFAULTS.staffTokens)),
+    fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
+  };
 }
+
+function receiptSigning(
+  env: NodeJS.ProcessEnv,
+  required: (name: string, fallback: string) => string,
+): ReceiptSigningConfig {
+  const keyId = env['RECEIPT_KEY_ID']?.trim() || 'k1';
+  const privateKeyPem = env['RECEIPT_ED25519_PRIVATE_KEY']?.trim();
+  if (privateKeyPem) {
+    return {
+      kind: 'ed25519',
+      keyId,
+      privateKeyPem: unescapePem(privateKeyPem),
+      previousPublicKeys: (env['RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS'] ?? '')
+        .split(';')
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+        .map((entry) => {
+          const [id, ...pem] = entry.split('=');
+          if (!id || pem.length === 0) throw new Error('Invalid RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS');
+          return { keyId: id, publicKeyPem: unescapePem(pem.join('=')) };
+        }),
+    };
+  }
+  const secret = required('RECEIPT_HMAC_SECRET', DEV_DEFAULTS.receiptSecret);
+  if (secret.length < 32) throw new Error('RECEIPT_HMAC_SECRET must be at least 32 characters');
+  return { kind: 'hmac', keyId, secret };
+}
+
+/** `store-a:token1,store-b:token2` */
+function parseStaffTokens(raw: string): { storeId: string; token: string }[] {
+  return raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const separator = entry.indexOf(':');
+      const storeId = entry.slice(0, separator);
+      const token = entry.slice(separator + 1);
+      if (separator <= 0 || token.length < 12)
+        throw new Error('Invalid STAFF_TOKENS entry (store:token, token ≥ 12 chars)');
+      return { storeId, token };
+    });
+}
+
+/** PEM keys in env vars usually carry literal `\n`. */
+const unescapePem = (pem: string): string => pem.replace(/\\n/g, '\n');

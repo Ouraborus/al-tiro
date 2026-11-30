@@ -1,0 +1,231 @@
+import {
+  CartDto,
+  CheckoutDto,
+  CheckoutEventDto,
+  ErrorDto,
+  ReceiptDto,
+  ReceiptQrDto,
+  SessionDto,
+  VerificationDto,
+} from '@al-tiro/contracts';
+import { checkoutId, paymentRequestId } from '@al-tiro/domain';
+import { BARCODES } from '@al-tiro/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { FAKE_SIGNATURE_HEADER } from '../../src/adapters/payments/fake-payment-gateway.js';
+import {
+  STAFF_TOKEN,
+  client,
+  collectEvents,
+  scaleLabel,
+  startTestServer,
+  type TestServer,
+} from './support.js';
+
+const errorCode = (body: unknown) => ErrorDto.parse(body).error.code;
+
+describe('shopping flow over HTTP (fake payment provider)', () => {
+  let server: TestServer;
+  let api: ReturnType<typeof client>;
+
+  beforeEach(async () => {
+    server = await startTestServer();
+    api = client(server.baseUrl);
+  });
+
+  afterEach(async () => {
+    await server.stop();
+    server.close();
+  });
+
+  /** Enters the demo store and returns the session base path. */
+  const enter = async () => {
+    const res = await api.post('/v1/sessions', { storeCode: 'demo' });
+    expect(res.status).toBe(201);
+    const session = SessionDto.parse(res.body);
+    return { session, base: `/v1/sessions/${session.sessionId}` };
+  };
+
+  const checkoutWithPush = async (base: string) => {
+    const res = await api.post(`${base}/checkout`, { channel: { kind: 'push', phone: '5512345678' } });
+    expect(res.status).toBe(201);
+    return CheckoutDto.parse(res.body);
+  };
+
+  const checkoutWithPushRaw = (base: string) =>
+    api.post(`${base}/checkout`, { channel: { kind: 'push', phone: '5512345678' } });
+
+  /** The provider's id for a checkout's CoDi request (needed to play the shopper's bank). */
+  const requestIdOf = async (checkout: CheckoutDto) => {
+    const stored = await server.repositories.checkouts.findById(checkoutId(checkout.id));
+    return stored?.paymentRequest?.id ?? paymentRequestId('missing');
+  };
+
+  it('enter → scan → edit → pay with CoDi → live confirmation → receipt → staff verification', async () => {
+    const { session, base } = await enter();
+    expect(session.store).toEqual({ id: 'store-demo', name: 'Súper Al Tiro Demo' });
+    expect(session.cart).toMatchObject({ status: 'open', itemCount: 0, maxItems: 10, totalCentavos: 0 });
+
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean8 });
+    const weighed = await api.post(`${base}/cart/items`, { barcode: scaleLabel('00042', 745) });
+    let cart = CartDto.parse(weighed.body);
+    expect(cart.lines.map((l) => [l.name, l.totalCentavos])).toEqual([
+      ['Leche entera 1 L', 5_300],
+      ['Pan de caja', 4_200],
+      ['Jitomate saladet', 2_451],
+    ]);
+
+    expect(
+      CartDto.parse((await api.patch(`${base}/cart/items/p-leche`, { quantity: 1 })).body).itemCount,
+    ).toBe(3);
+    cart = CartDto.parse((await api.delete(`${base}/cart/items/p-pan`)).body);
+    expect(cart).toMatchObject({ itemCount: 2, totalCentavos: 2_650 + 2_451 });
+
+    const checkout = await checkoutWithPush(base);
+    expect(checkout).toMatchObject({ status: 'requested', totalCentavos: 5_101, receiptId: null });
+    expect(checkout.paymentRequest).toMatchObject({ channel: 'push', link: null });
+    const requestId = await requestIdOf(checkout);
+
+    // The cart is frozen while the shopper approves the request in their bank app.
+    expect(errorCode((await api.post(`${base}/cart/items`, { barcode: BARCODES.ean8 })).body)).toBe(
+      'cart-locked',
+    );
+
+    const events = await collectEvents(
+      `${server.baseUrl}${base}/checkout/events`,
+      (e) => CheckoutEventDto.parse(e).checkout.receiptId !== null,
+      () => api.post(`/v1/dev/payments/${requestId}/settle`, { outcome: 'paid' }),
+    );
+    const statuses = events.map((e) => CheckoutEventDto.parse(e).checkout.status);
+    expect(statuses[0]).toBe('requested');
+    expect(statuses.at(-1)).toBe('paid');
+
+    const receipt = ReceiptDto.parse((await api.get(`${base}/receipt`)).body);
+    expect(receipt).toMatchObject({ totalCentavos: 5_101, storeId: 'store-demo' });
+    expect(receipt.paymentReference).toMatch(/^FAKE-SPEI-/);
+
+    const qr = ReceiptQrDto.parse((await api.get(`${base}/receipt/qr`)).body);
+    const auth = { authorization: `Bearer ${STAFF_TOKEN}` };
+    const first = VerificationDto.parse(
+      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token }, auth)).body,
+    );
+    expect(first.verdict).toBe('valid');
+    expect(first.receipt?.lines.map((l) => l.name)).toEqual(['Leche entera 1 L', 'Jitomate saladet']);
+
+    const again = VerificationDto.parse(
+      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token }, auth)).body,
+    );
+    expect(again.verdict).toBe('already-verified');
+
+    // The visit is over once paid.
+    expect(errorCode((await api.post(`${base}/cart/items`, { barcode: BARCODES.ean8 })).body)).toBe(
+      'session-expired',
+    );
+  });
+
+  it('answers with the error contract and the right status codes', async () => {
+    const { base } = await enter();
+    const cases: [Promise<{ status: number; body: unknown }>, number, string][] = [
+      [api.post('/v1/sessions', { storeCode: 'nowhere' }), 404, 'store-not-found'],
+      [api.post('/v1/sessions', { nope: true }), 400, 'validation-failed'],
+      [api.get('/v1/sessions/unknown-session/cart'), 404, 'session-not-found'],
+      [api.get('/v1/sessions/bad%20id/cart'), 404, 'session-not-found'],
+      [api.post(`${base}/cart/items`, { barcode: '4006381333932' }), 422, 'invalid-barcode'],
+      [api.post(`${base}/cart/items`, { barcode: '0000000000000' }), 404, 'product-not-found'],
+      [api.post(`${base}/cart/items`, { barcode: scaleLabel('99999', 100) }), 404, 'product-not-found'],
+      [api.patch(`${base}/cart/items/nope`, { quantity: 1 }), 404, 'line-not-found'],
+      [api.post(`${base}/checkout`, { channel: { kind: 'push', phone: '5512345678' } }), 409, 'empty-cart'],
+      [api.get(`${base}/checkout`), 404, 'checkout-not-found'],
+      [api.get(`${base}/receipt`), 409, 'receipt-not-ready'],
+      [api.post('/v1/staff/receipts/verify', { qrToken: 'x' }), 401, 'unauthorized'],
+    ];
+    for (const [request, status, code] of cases) {
+      const res = await request;
+      expect([res.status, errorCode(res.body)]).toEqual([status, code]);
+    }
+
+    const malformed = await fetch(`${server.baseUrl}${base}/cart/items`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{not json',
+    });
+    expect([malformed.status, errorCode(await malformed.json())]).toEqual([400, 'validation-failed']);
+  });
+
+  it('enforces the quick-lane limit', async () => {
+    const { base } = await enter();
+    for (let i = 0; i < 10; i++) await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    const res = await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    expect([res.status, errorCode(res.body)]).toEqual([409, 'quick-lane-limit-exceeded']);
+  });
+
+  it('an expired request unlocks the cart so the shopper can edit and pay again', async () => {
+    const { base } = await enter();
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    const checkout = await checkoutWithPush(base);
+    const requestId = await requestIdOf(checkout);
+    expect(errorCode((await checkoutWithPushRaw(base)).body)).toBe('checkout-in-progress');
+
+    expect((await api.post(`/v1/dev/payments/${requestId}/settle`, { outcome: 'expired' })).body).toEqual({
+      status: 'applied',
+    });
+    expect(CheckoutDto.parse((await api.get(`${base}/checkout`)).body).status).toBe('expired');
+    expect(
+      CartDto.parse((await api.post(`${base}/cart/items`, { barcode: BARCODES.ean8 })).body).status,
+    ).toBe('open');
+
+    const retry = await checkoutWithPush(base);
+    expect(retry.totalCentavos).toBe(2_650 + 4_200);
+  });
+
+  it('duplicate webhooks issue one receipt; forged or foreign webhooks are refused', async () => {
+    const { base } = await enter();
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    const checkout = await checkoutWithPush(base);
+    const requestId = await requestIdOf(checkout);
+
+    const webhook = server.fakeGateway.settle(requestId, { type: 'paid' });
+    const deliver = (headers: Record<string, string>, body: string, store = 'store-demo') =>
+      fetch(`${server.baseUrl}/v1/webhooks/payments/${store}`, { method: 'POST', headers, body });
+
+    const headers = { [FAKE_SIGNATURE_HEADER]: String(webhook.headers[FAKE_SIGNATURE_HEADER]) };
+    expect((await deliver(headers, webhook.body)).status).toBe(204);
+    expect((await deliver(headers, webhook.body)).status).toBe(204);
+    const receipt = await server.repositories.receipts.findByCheckoutId(checkoutId(checkout.id));
+    expect(receipt).not.toBeNull();
+    expect(
+      server.logger.entries.filter((e) => e.message === 'webhook processed').map((e) => e.context['result']),
+    ).toEqual(['applied', 'duplicate']);
+
+    const forged = await deliver({ [FAKE_SIGNATURE_HEADER]: 'deadbeef' }, webhook.body);
+    expect([forged.status, errorCode(await forged.json())]).toEqual([401, 'invalid-webhook']);
+    const foreign = await deliver(headers, webhook.body, 'store-other');
+    expect([foreign.status, errorCode(await foreign.json())]).toEqual([409, 'store-not-connected']);
+  });
+
+  it('reconciliation settles a checkout whose webhook never arrived', async () => {
+    const { base } = await enter();
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    const checkout = await checkoutWithPush(base);
+    const requestId = await requestIdOf(checkout);
+
+    server.fakeGateway.settle(requestId, { type: 'paid' }); // paid at the bank, webhook lost
+    expect(await server.reconcile.execute()).toEqual({ checked: 0, applied: 0 }); // too early to poll
+    server.clock.advance(21_000);
+    expect(await server.reconcile.execute()).toEqual({ checked: 1, applied: 1 });
+    expect(CheckoutDto.parse((await api.get(`${base}/checkout`)).body)).toMatchObject({ status: 'paid' });
+    expect((await api.get(`${base}/receipt`)).status).toBe(200);
+  });
+
+  it('a provider outage fails the checkout cleanly and the shopper can retry', async () => {
+    const { base } = await enter();
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    server.fakeGateway.failNextCreate('provider-unavailable');
+
+    const res = await checkoutWithPushRaw(base);
+    expect([res.status, errorCode(res.body)]).toEqual([503, 'payment-provider-unavailable']);
+    expect(CartDto.parse((await api.get(`${base}/cart`)).body).status).toBe('open');
+    expect((await checkoutWithPush(base)).status).toBe('requested');
+  });
+});

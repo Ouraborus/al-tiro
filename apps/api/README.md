@@ -37,14 +37,30 @@ npm run dev:api            # from the root; reads ../../.env if present
 curl localhost:3000/health
 ```
 
-| Variable | Default | Purpose |
+| Variable | Default (`ADAPTERS=fake`) | Purpose |
 |---|---|---|
 | `PORT` | `3000` | HTTP port |
-| `ADAPTERS` | `fake` | `fake` \| `sandbox` \| `production` adapter family |
+| `ADAPTERS` | `fake` | `fake` \| `sandbox` \| `production` adapter family (pey adapters: #8) |
+| `DATABASE_PATH` | `:memory:` | SQLite file; in-memory repositories when `:memory:` |
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | PWA origins allowed by CORS (comma separated) |
+| `RECEIPT_ED25519_PRIVATE_KEY` | — | PKCS#8 PEM (`\n` escaped). Production receipt signing |
+| `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` | — | `kid=PEM;kid=PEM` still accepted after rotating |
+| `RECEIPT_KEY_ID` | `k1` | Key id embedded in receipt QRs |
+| `RECEIPT_HMAC_SECRET` | dev secret | Used when no Ed25519 key is set (≥ 32 chars; required outside fake mode) |
+| `STAFF_TOKENS` | `store-demo:demo-staff-token` | `store:token` pairs for staff endpoints until staff sign-in (#19) |
+| `FAKE_WEBHOOK_SECRET` | dev secret | Secret of the simulated provider |
+
+In fake mode, `POST /v1/dev/payments/{paymentRequestId}/settle` with
+`{"outcome":"paid"}` plays the shopper's bank (development and demos only).
+
+## Endpoints
+
+See `docs/api/openapi.json` (generated from `packages/contracts`). Shopper endpoints live under
+`/v1/sessions/{sessionId}`; the unguessable session id is the shopper's credential for the visit.
 
 ## Test
 
 ```bash
 npm run test:unit          # unit tests next to the code
-npm run test:integration   # HTTP tests with fake adapters
+npm run test:integration   # the whole shopping flow over HTTP with fake adapters
 ```
