@@ -1,8 +1,14 @@
 import { defaultServerConditions } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-// Workspace packages resolve to their TypeScript sources, so tests never need a build first.
-const resolve = { conditions: ['source', ...defaultServerConditions] };
+// Workspace packages (@al-tiro/*) resolve to their TypeScript sources and are processed by Vite
+// (not externalized), so tests never need a build and coverage maps to the real source files.
+const conditions = ['source', ...defaultServerConditions];
+const workspace = [/^@al-tiro\//];
+const shared = {
+  resolve: { conditions },
+  ssr: { resolve: { conditions, externalConditions: conditions }, noExternal: workspace },
+};
 
 export default defineConfig({
   test: {
@@ -10,12 +16,22 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**', 'apps/*/src/**'],
-      exclude: ['**/*.test.ts', '**/index.ts', 'apps/api/src/main/server.ts', 'apps/pwa/src/app/main.ts'],
+      exclude: [
+        '**/*.test.ts',
+        '**/*.md',
+        '**/index.ts',
+        'apps/api/src/main/server.ts',
+        'apps/pwa/src/app/main.ts',
+      ],
       reporter: ['text', 'html', 'json-summary'],
+      thresholds: {
+        // AGENTS.md §6: the business core is held to a high bar.
+        'packages/domain/src/**': { lines: 90, branches: 90, functions: 90, statements: 90 },
+      },
     },
     projects: [
       {
-        resolve,
+        ...shared,
         test: {
           name: 'unit',
           environment: 'node',
@@ -23,7 +39,7 @@ export default defineConfig({
         },
       },
       {
-        resolve,
+        ...shared,
         test: {
           name: 'pwa',
           environment: 'happy-dom',
@@ -31,7 +47,7 @@ export default defineConfig({
         },
       },
       {
-        resolve,
+        ...shared,
         test: {
           name: 'integration',
           environment: 'node',
@@ -39,7 +55,7 @@ export default defineConfig({
         },
       },
       {
-        resolve,
+        ...shared,
         test: {
           name: 'architecture',
           environment: 'node',
