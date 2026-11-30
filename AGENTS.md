@@ -119,7 +119,8 @@ Every visible string is written on purpose. See `docs/UX_WRITING.md`.
 5. A bug fix starts with a failing test.
 6. `main` is always green and always deployable.
 7. CI (`.github/workflows/ci.yml`) runs format, lint, types, all test projects with coverage
-   thresholds, the build and an API boot smoke test on every PR. Do not merge a red PR.
+   thresholds, the build, an API boot smoke test and the Playwright E2E suite on every PR.
+   Do not merge a red PR.
 
 ## 7. Documentation rules
 

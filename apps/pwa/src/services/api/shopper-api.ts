@@ -1,0 +1,37 @@
+import type { CartDto, ErrorCode, SessionDto } from '@al-tiro/contracts';
+import type { Result } from '@al-tiro/domain';
+
+/**
+ * Why a call failed. `code` is the API's stable error code (packages/contracts), or one of two
+ * client-side codes:
+ * - `network-unavailable`: no response (offline, DNS, timeout). Safe to retry later.
+ * - `invalid-response`: the server answered something the contract does not allow.
+ */
+export type ApiErrorCode = ErrorCode | 'network-unavailable' | 'invalid-response';
+
+/** A result plus the HTTP status (0 when there was no response). */
+export type ApiResult<T> = Result<T, ApiErrorCode> & { readonly status: number };
+
+/**
+ * Port: the shopper side of the Al Tiro API. Every method resolves (never rejects) with a
+ * result, so screens handle failures as values. Screens extend this port as they need more of
+ * the API (checkout #17, receipt #18), adding the method to every adapter.
+ */
+export interface ShopperApi {
+  startSession(storeCode: string): Promise<ApiResult<SessionDto>>;
+  getCart(sessionId: string): Promise<ApiResult<CartDto>>;
+  scanItem(sessionId: string, barcode: string): Promise<ApiResult<CartDto>>;
+  updateQuantity(sessionId: string, lineKey: string, quantity: number): Promise<ApiResult<CartDto>>;
+  removeItem(sessionId: string, lineKey: string): Promise<ApiResult<CartDto>>;
+}
+
+/** Failures worth retrying later without telling the shopper the item was rejected. */
+export const isTransient = (code: ApiErrorCode): boolean =>
+  code === 'network-unavailable' || code === 'internal-error' || code === 'payment-provider-unavailable';
+
+export const success = <T>(value: T, status = 200): ApiResult<T> => ({ ok: true, value, status });
+export const failure = <T>(error: ApiErrorCode, status: number): ApiResult<T> => ({
+  ok: false,
+  error,
+  status,
+});

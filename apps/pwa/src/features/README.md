@@ -1,15 +1,22 @@
 # Features
 
 One folder per screen. A feature never imports another feature (enforced by ESLint).
-It may use `src/app` (router, event bus), `src/ui`, `src/services`, `src/i18n`,
+It may use `src/app` (router, event bus, `defineView`), `src/ui`, `src/services`, `src/i18n`,
 `@al-tiro/contracts` and `@al-tiro/domain`.
 
 ```
 features/<feature>/
-├─ index.ts              route + element registration (the only public export)
+├─ index.ts              FeatureDefinition (the only public export)
 ├─ <feature>-view.ts     web component: rendering and events only
 ├─ <feature>-state.ts    state + transitions, no DOM
 ├─ <feature>.css         styles using design tokens only
 ├─ <feature>.service.ts  calls to services/ (API, scanner, storage)
 └─ <feature>.test.ts
 ```
+
+Registration: add the definition to `src/app/features.ts` (one line). The contract is
+`FeatureDefinition` in `src/app/feature.ts` (example in `apps/pwa/README.md`, "Add a screen").
+
+Screens talk to each other through the router (`context.navigate`, links) and the event bus
+(`cart-changed`, `scan-rejected`, `connectivity-changed`, `install-availability-changed`).
+Tests mount screens with in-memory adapters from `src/app/test-support.ts`.

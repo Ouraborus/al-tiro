@@ -6,13 +6,18 @@
     <meta name="description" content="Escanea tus productos, paga con CoDi y sal sin hacer fila." />
     <meta name="text-scale" content="scale" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f0" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1410" />
+    <!-- Status bar matches the store band at the top of every screen. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#0f3d29" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#103322" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Al Tiro</title>
     <script type="module" src="/src/app/main.ts"></script>
   </head>
   <body>
     <main id="app"></main>
+    <at-toast-region></at-toast-region>
+    <noscript>Al Tiro necesita JavaScript para escanear tus productos y cobrar con CoDi.</noscript>
   </body>
 </html>

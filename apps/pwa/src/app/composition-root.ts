@@ -1,0 +1,57 @@
+import { HttpShopperApi } from '../services/api/http-shopper-api';
+import type { ShopperApi } from '../services/api/shopper-api';
+import { BrowserConnectivity, type Connectivity } from '../services/connectivity';
+import { ScanQueue } from '../services/scan-queue';
+import { ShopperSessionStore } from '../services/shopper-session-store';
+import { LocalStorageStore, type KeyValueStore } from '../services/storage/key-value-store';
+import { EventBus } from './event-bus';
+import { InstallController } from './install';
+
+export interface AppConfig {
+  /** API origin. Empty: same origin as the PWA (Vite proxies `/v1` in development). */
+  readonly apiBaseUrl: string;
+}
+
+/** Everything screens may use. Built once, here and only here (AGENTS.md §2.5). */
+export interface AppServices {
+  readonly api: ShopperApi;
+  readonly session: ShopperSessionStore;
+  readonly scans: ScanQueue;
+  readonly connectivity: Connectivity;
+  readonly bus: EventBus;
+  readonly install: InstallController;
+}
+
+/** Adapters that can be swapped (tests, demos). Anything omitted gets the browser default. */
+export interface AdapterOverrides {
+  readonly api?: ShopperApi;
+  readonly store?: KeyValueStore;
+  readonly connectivity?: Connectivity;
+  readonly now?: () => Date;
+}
+
+export function readConfig(env: Readonly<Record<string, unknown>>): AppConfig {
+  const base = env['VITE_API_BASE_URL'];
+  return { apiBaseUrl: typeof base === 'string' ? base.replace(/\/+$/, '') : '' };
+}
+
+export function createAppServices(
+  win: Window,
+  config: AppConfig,
+  overrides: AdapterOverrides = {},
+): AppServices {
+  const now = overrides.now ?? (() => new Date());
+  const api = overrides.api ?? new HttpShopperApi({ baseUrl: config.apiBaseUrl });
+  const store = overrides.store ?? LocalStorageStore.fromWindow(win);
+  const connectivity = overrides.connectivity ?? new BrowserConnectivity(win);
+  const bus = new EventBus();
+
+  return {
+    api,
+    session: new ShopperSessionStore(store, now),
+    scans: new ScanQueue({ api, store, connectivity, now }),
+    connectivity,
+    bus,
+    install: new InstallController(win, bus),
+  };
+}

@@ -1,6 +1,6 @@
 # Architecture
 
-Status: accepted — see [ADR-0001](adr/0001-monorepo-and-hexagonal-architecture.md) and [ADR-0002](adr/0002-pwa-on-web-platform.md).
+Status: accepted — see [ADR-0001](adr/0001-monorepo-and-hexagonal-architecture.md), [ADR-0002](adr/0002-pwa-on-web-platform.md) and [ADR-0004](adr/0004-pwa-shell-routing-and-offline.md) (PWA shell).
 
 ## Goals
 
@@ -47,7 +47,7 @@ al-tiro/
 │  └─ testing/              builders, fixtures, port contract test suites
 ├─ tests/architecture/      executable import-boundary rules
 ├─ docs/                    architecture, ADRs, API, plan, constraints
-└─ e2e/                     Playwright tests (mobile viewport, issue #13)
+└─ e2e/                     Playwright tests: built PWA + built API at 360×780
 ```
 
 ## Layers and dependency rule
@@ -110,6 +110,9 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `PaymentGatewayResolver` (store → gateway) | per-store pey account | always fake |
 | `ReceiptSigner` | Ed25519 (Node `crypto`), key id rotation | deterministic |
 | `SecretStore` (merchant credentials) | environment / KMS | in-memory |
+| PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
+| PWA `KeyValueStore` (session, offline scan queue) | `localStorage` | in memory |
+| PWA `Connectivity` | `online` / `offline` events | manual switch |
 | PWA `BarcodeScanner` | `BarcodeDetector` API | library fallback / manual entry |
 
 Each port has a **contract test suite** that every adapter must pass. Suites for API ports
