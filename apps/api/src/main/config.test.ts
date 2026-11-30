@@ -15,6 +15,11 @@ describe('loadConfig', () => {
     expect(config.receiptSigning.kind).toBe('hmac');
   });
 
+  it('seeds the demo catalog only in fake mode, unless disabled', () => {
+    expect(loadConfig({}).seedDemoCatalog).toBe(true);
+    expect(loadConfig({ SEED_DEMO_CATALOG: 'false' }).seedDemoCatalog).toBe(false);
+  });
+
   it('reads PORT, ADAPTERS, DATABASE_PATH and ALLOWED_ORIGINS', () => {
     const config = loadConfig({
       PORT: '8080',

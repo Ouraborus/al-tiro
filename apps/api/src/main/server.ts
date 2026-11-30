@@ -4,7 +4,8 @@ import { loadConfig } from './config.js';
 const RECONCILE_EVERY_MS = 15_000;
 
 const config = loadConfig();
-const { app, reconcile, close } = composeApp(config);
+const { app, reconcile, close, ready } = composeApp(config);
+await ready;
 
 const server = app.listen(config.port, () => {
   console.log(`Al Tiro API listening on :${config.port} (adapters: ${config.adapters})`);

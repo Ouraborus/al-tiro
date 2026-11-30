@@ -51,6 +51,12 @@ npm install
 npm run dev            # API on :3000, PWA on :5173
 ```
 
+## Try it without a store
+
+With `ADAPTERS=fake` the API loads a **test** inventory into the fictional demo store (entry
+code `demo`), and `docs/demo/barcodes.html` has every barcode ready to print or scan from a
+second screen. Real stores load their own inventory. See [`docs/demo/`](docs/demo/README.md).
+
 ## Scripts
 
 | Command | What it does |

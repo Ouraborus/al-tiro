@@ -33,6 +33,7 @@ import { StartSession } from '../application/use-cases/shopping/start-session.js
 import { VerifyReceipt } from '../application/use-cases/verify-receipt/verify-receipt.js';
 import type { AppConfig, ReceiptSigningConfig } from './config.js';
 import { DEMO_STORE } from './demo-store.js';
+import { seedDemoCatalog } from './seed/demo-catalog.js';
 
 /** Optional overrides so tests can swap any adapter without touching the rest of the wiring. */
 export interface CompositionOverrides {
@@ -50,6 +51,8 @@ export interface ComposedApp {
   readonly reconcile: ReconcilePayments;
   /** The simulated provider (fake mode): lets tests and demos act as the shopper's bank. */
   readonly fakeGateway: FakePaymentGateway;
+  /** Resolves when startup work (demo catalog seed) is done. Await before serving traffic. */
+  readonly ready: Promise<void>;
   close(): void;
 }
 
@@ -119,7 +122,14 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     ],
   });
 
-  return { app, repositories: repos, reconcile, fakeGateway, close: () => database?.close() };
+  const ready = config.seedDemoCatalog
+    ? seedDemoCatalog(repos, DEMO_STORE.id).then((count) => {
+        if (count > 0)
+          logger.info('demo catalog loaded (test data)', { storeId: DEMO_STORE.id, products: count });
+      })
+    : Promise.resolve();
+
+  return { app, repositories: repos, reconcile, fakeGateway, ready, close: () => database?.close() };
 }
 
 function openDatabase(path: string) {

@@ -4,3 +4,5 @@ coverage
 package-lock.json
 *.md
 docs/api/openapi.json
+docs/demo/barcodes.html
+apps/api/src/main/seed/demo-catalog.json

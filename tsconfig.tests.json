@@ -6,7 +6,8 @@
     "declarationMap": false,
     "noEmit": true,
     "customConditions": ["source"],
-    "types": ["node"]
+    "types": ["node"],
+    "resolveJsonModule": true
   },
   "include": [
     "packages/*/src/**/*.test.ts",

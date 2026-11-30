@@ -26,7 +26,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "clean": "tsc --build --clean",
-    "openapi": "tsx --conditions=source scripts/generate-openapi.ts"
+    "openapi": "tsx --conditions=source scripts/generate-openapi.ts",
+    "demo:catalog": "node scripts/import-open-food-facts.mjs",
+    "demo:barcodes": "node scripts/generate-barcode-sheet.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
