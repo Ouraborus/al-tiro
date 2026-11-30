@@ -2,7 +2,8 @@ import { formatMoney, splitMoney } from '../format';
 
 /**
  * `<at-price centavos="8650" size="lg">` — renders `$86.50` with tabular figures.
- * Screen readers get the full amount once; the split visual parts are hidden from them.
+ * The large size sets the cents like a Mexican shelf tag: raised, underlined and clearly apart
+ * from the separator. Screen readers get the full amount once; the visual parts are hidden.
  */
 export class AtPrice extends HTMLElement {
   static readonly observedAttributes = ['centavos'];
@@ -25,7 +26,7 @@ export class AtPrice extends HTMLElement {
   }
 
   private render(): void {
-    const { whole, cents } = splitMoney(this.centavos);
+    const { whole, separator, fraction } = splitMoney(this.centavos);
     const visual = document.createElement('span');
     visual.setAttribute('aria-hidden', 'true');
     visual.className = 'at-price__visual';
@@ -34,7 +35,13 @@ export class AtPrice extends HTMLElement {
     wholeEl.textContent = whole;
     const centsEl = document.createElement('span');
     centsEl.className = 'at-price__cents';
-    centsEl.textContent = cents;
+    const separatorEl = document.createElement('span');
+    separatorEl.className = 'at-price__separator';
+    separatorEl.textContent = separator;
+    const fractionEl = document.createElement('span');
+    fractionEl.className = 'at-price__fraction';
+    fractionEl.textContent = fraction;
+    centsEl.append(separatorEl, fractionEl);
     visual.append(wholeEl, centsEl);
 
     const spoken = document.createElement('span');

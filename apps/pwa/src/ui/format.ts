@@ -11,13 +11,25 @@ export function formatMoney(centavos: number): string {
   return currency.format(centavos / 100);
 }
 
-/** `8650` → `{ whole: '$86', cents: '.50' }` for typographic emphasis on the pesos. */
-export function splitMoney(centavos: number): { whole: string; cents: string } {
+/** The three typographic parts of an amount, so pesos, separator and cents can be set apart. */
+export interface MoneyParts {
+  /** `$1,186` */
+  readonly whole: string;
+  /** `.` (locale decimal separator) */
+  readonly separator: string;
+  /** `40` */
+  readonly fraction: string;
+}
+
+/** `118640` → `{ whole: '$1,186', separator: '.', fraction: '40' }` */
+export function splitMoney(centavos: number): MoneyParts {
   let whole = '';
-  let cents = '';
+  let separator = '';
+  let fraction = '';
   for (const part of currency.formatToParts(centavos / 100)) {
-    if (part.type === 'decimal' || part.type === 'fraction') cents += part.value;
+    if (part.type === 'decimal') separator += part.value;
+    else if (part.type === 'fraction') fraction += part.value;
     else whole += part.value;
   }
-  return { whole, cents };
+  return { whole, separator, fraction };
 }

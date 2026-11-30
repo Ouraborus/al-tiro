@@ -17,6 +17,8 @@ describe('<at-price>', () => {
     const price = mount('<at-price centavos="18640"></at-price>');
     expect(price.querySelector('[aria-hidden="true"]')?.textContent).toBe('$186.40');
     expect(price.querySelector('.at-visually-hidden')?.textContent).toBe('$186.40');
+    expect(price.querySelector('.at-price__separator')?.textContent).toBe('.');
+    expect(price.querySelector('.at-price__fraction')?.textContent).toBe('40');
   });
 
   it('updates when the amount changes and treats invalid values as zero', () => {

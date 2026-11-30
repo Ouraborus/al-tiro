@@ -8,8 +8,9 @@ describe('money formatting (es-MX, MXN)', () => {
     expect(formatMoney(123456)).toBe('$1,234.56');
   });
 
-  it('splits pesos and cents for display', () => {
-    expect(splitMoney(18640)).toEqual({ whole: '$186', cents: '.40' });
-    expect(splitMoney(100000)).toEqual({ whole: '$1,000', cents: '.00' });
+  it('splits pesos, separator and cents for display', () => {
+    expect(splitMoney(18640)).toEqual({ whole: '$186', separator: '.', fraction: '40' });
+    expect(splitMoney(100000)).toEqual({ whole: '$1,000', separator: '.', fraction: '00' });
+    expect(splitMoney(5)).toEqual({ whole: '$0', separator: '.', fraction: '05' });
   });
 });

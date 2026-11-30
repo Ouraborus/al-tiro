@@ -1,23 +1,36 @@
 /* Layout of the dev gallery only. Uses tokens; never imported by the app. */
 #gallery {
-  display: grid;
-  gap: var(--space-8);
   max-inline-size: 30rem;
   margin-inline: auto;
-  padding: calc(var(--safe-top) + var(--space-5)) var(--page-gutter)
-    calc(var(--safe-bottom) + var(--space-12));
 }
 
-.g-top {
+.g-content {
+  display: grid;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--page-gutter) calc(var(--safe-bottom) + 7.5rem);
+}
+
+.g-section {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.g-section--kit {
+  gap: var(--space-8);
+  padding-block-start: var(--space-8);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.g-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.g-section {
+.g-group {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .g-label {
@@ -35,10 +48,18 @@
   gap: var(--space-3);
 }
 
-.g-total {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
+.g-row--prices {
+  align-items: flex-end;
+  gap: var(--space-6);
+}
+
+.g-inline-action {
+  justify-self: start;
+  margin-inline-start: calc(var(--space-3) * -1);
+}
+
+.g-ticket-note {
+  margin-block-start: var(--space-2);
 }
 
 .g-skeleton {
