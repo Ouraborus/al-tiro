@@ -13,7 +13,6 @@ export const ERROR_CODES = [
   'product-not-found',
   'invalid-barcode',
   'product-from-another-store',
-  'quick-lane-limit-exceeded',
   'cart-locked',
   'empty-cart',
   'line-not-found',

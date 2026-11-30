@@ -15,7 +15,7 @@ modules, no I/O (ESLint rejects them). Time, ids and randomness arrive through t
 | `money` | `Money`, `MAX_GRAMS` | Integer centavos (MXN). `times(units)`, `forGrams(g)` rounds half-up |
 | `barcode` | `Barcode`, `gs1CheckDigit`, `parseVariableMeasure` | EAN-13, EAN-8, UPC-A (normalized to EAN-13); in-store scale labels `2X IIIII VVVVV C` |
 | `catalog` | `Product`, `createProduct` | Unit products (barcode + price) or weighed (item code + price per kg) |
-| `cart` | `Cart`, `CartLine`, `DEFAULT_CART_RULES` | Immutable aggregate; store isolation; quick-lane limit (default 10); lock during checkout |
+| `cart` | `Cart`, `CartLine`, `DEFAULT_CART_RULES` | Immutable aggregate; store isolation; no item limit (loss prevention is the exit check's job); lock during checkout |
 | `session` | `ShoppingSession` | Started from a store's entry QR; expires after 2 h by default |
 | `checkout` | `Checkout`, `Transition` | Payment state machine, see below |
 | `receipt` | `Receipt`, `ReceiptVerdict` | Digital receipt issued only from a paid checkout; first scan `valid`, later scans `already-verified` |

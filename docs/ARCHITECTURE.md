@@ -71,7 +71,7 @@ Nothing inside `domain` or `application` imports an adapter.
 | `Money` | value object | integer centavos, MXN |
 | `Barcode` | value object | EAN-13/EAN-8/UPC-A with checksum; weighed-item labels |
 | `Product` | entity | `storeId`, barcode, name, price |
-| `Cart` | aggregate | lines, quick-lane item limit, totals; belongs to a shopping session |
+| `Cart` | aggregate | lines and totals, no item limit; belongs to a shopping session |
 | `ShoppingSession` | aggregate | started from a store entry QR |
 | `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed` |
 | `Merchant`, `Store` | aggregates | tenant root; each store links its own pey payment account |

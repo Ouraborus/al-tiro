@@ -24,7 +24,6 @@ export interface ShopperCartDependencies {
 const CART_ERRORS: Record<CartError, ErrorCode> = {
   'cart-locked': 'cart-locked',
   'product-from-another-store': 'product-from-another-store',
-  'quick-lane-limit-exceeded': 'quick-lane-limit-exceeded',
   'invalid-quantity': 'validation-failed',
   'invalid-weight': 'validation-failed',
   'wrong-pricing-kind': 'line-not-found',

@@ -56,7 +56,6 @@ export const ENDPOINTS = {
       'session-expired',
       'invalid-barcode',
       'product-not-found',
-      'quick-lane-limit-exceeded',
       'cart-locked',
     ],
   },
@@ -67,14 +66,7 @@ export const ENDPOINTS = {
     audience: 'shopper',
     request: UpdateQuantityRequest,
     response: CartDto,
-    errors: [
-      'validation-failed',
-      'session-not-found',
-      'session-expired',
-      'line-not-found',
-      'quick-lane-limit-exceeded',
-      'cart-locked',
-    ],
+    errors: ['validation-failed', 'session-not-found', 'session-expired', 'line-not-found', 'cart-locked'],
   },
   removeItem: {
     method: 'DELETE',

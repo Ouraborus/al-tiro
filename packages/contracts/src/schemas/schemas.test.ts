@@ -29,7 +29,6 @@ const cart = {
     },
   ],
   itemCount: 3,
-  maxItems: 10,
   totalCentavos: 6945,
 };
 

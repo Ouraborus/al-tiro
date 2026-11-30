@@ -28,8 +28,6 @@ export const CartDto = z.object({
   status: z.enum(['open', 'locked']),
   lines: z.array(CartLineDto),
   itemCount: z.int().check(z.nonnegative()),
-  /** Quick-lane limit for this store. */
-  maxItems: z.int().check(z.positive()),
   totalCentavos: Centavos,
 });
 export type CartDto = z.infer<typeof CartDto>;

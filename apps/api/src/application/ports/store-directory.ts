@@ -1,4 +1,4 @@
-import type { CartRules, EmbeddedValueKind, StoreId } from '@al-tiro/domain';
+import type { EmbeddedValueKind, StoreId } from '@al-tiro/domain';
 
 /** What the shopping flow needs to know about a store. */
 export interface StoreProfile {
@@ -6,7 +6,6 @@ export interface StoreProfile {
   readonly name: string;
   /** Code printed in the store's entry QR. */
   readonly entryCode: string;
-  readonly cartRules: CartRules;
   /** Whether the store's scale labels embed the weight or the price. */
   readonly scaleLabels: EmbeddedValueKind;
 }
