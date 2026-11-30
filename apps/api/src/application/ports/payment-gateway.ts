@@ -1,0 +1,109 @@
+import type { CheckoutId, Money, PaymentRequestId, Result, StoreId } from '@al-tiro/domain';
+
+/**
+ * Port: a payment provider that issues CoDi Payment Requests ("Mensajes de Cobro") and reports
+ * their outcome. Implemented by `PeyCodiGateway` (real) and `FakePaymentGateway` (in-memory).
+ *
+ * Contract (verified for every adapter by `apps/api/test/contracts/payment-gateway.contract.ts`):
+ * - Adapters validate input before calling the provider and answer `invalid-request` when it
+ *   breaks the limits below.
+ * - `createRequest` is idempotent per `idempotencyKey`: retrying returns the same request.
+ * - `parseWebhook` authenticates the payload first; anything unsigned or tampered is
+ *   `invalid-signature`. Each event has a stable `eventId` so callers can de-duplicate.
+ * - `getStatus` is the source of truth used by reconciliation when a webhook is late.
+ * - Network failures map to `provider-unavailable` or `timeout`; they never throw.
+ */
+export interface PaymentGateway {
+  createRequest(input: CreatePaymentRequest): Promise<Result<PaymentRequestCreated, CreateRequestError>>;
+  parseWebhook(webhook: RawWebhook): Result<PaymentWebhookEvent, WebhookError>;
+  getStatus(id: PaymentRequestId): Promise<Result<PaymentStatusSnapshot, StatusError>>;
+}
+
+/** How the shopper receives the request. `push` goes straight to their banking app. */
+export type PaymentChannel =
+  { readonly kind: 'push'; readonly phone: string } | { readonly kind: 'qr' } | { readonly kind: 'link' };
+
+export interface CreatePaymentRequest {
+  readonly storeId: StoreId;
+  readonly checkoutId: CheckoutId;
+  /** Must be greater than zero. */
+  readonly amount: Money;
+  /** Shown in the shopper's banking app. 1–40 characters. */
+  readonly concept: string;
+  /** For `push`, a 10-digit Mexican mobile number. */
+  readonly channel: PaymentChannel;
+  /** Between 60 and 3600 seconds. */
+  readonly expiresInSeconds: number;
+  /** Retrying with the same key never creates a second request. */
+  readonly idempotencyKey: string;
+}
+
+export interface PaymentRequestCreated {
+  readonly id: PaymentRequestId;
+  readonly expiresAt: Date;
+  readonly channel: PaymentChannel['kind'];
+  /** Present for `qr`: the payload to render as a QR code. */
+  readonly qrPayload: string | null;
+  /** Present for `link`: URL that opens the shopper's banking app. */
+  readonly link: string | null;
+}
+
+export type CreateRequestError = 'invalid-request' | 'provider-rejected' | 'provider-unavailable' | 'timeout';
+
+/** Webhook exactly as received over HTTP. The body must be the raw, unparsed string. */
+export interface RawWebhook {
+  readonly headers: Readonly<Record<string, string | undefined>>;
+  readonly body: string;
+}
+
+export type PaymentWebhookEvent =
+  | {
+      readonly type: 'paid';
+      readonly eventId: string;
+      readonly paymentRequestId: PaymentRequestId;
+      readonly amount: Money;
+      /** SPEI tracking key or provider reference, when available. */
+      readonly reference: string | null;
+      readonly occurredAt: Date;
+    }
+  | {
+      readonly type: 'expired' | 'failed';
+      readonly eventId: string;
+      readonly paymentRequestId: PaymentRequestId;
+      readonly reason: string | null;
+      readonly occurredAt: Date;
+    };
+
+export type WebhookError = 'invalid-signature' | 'malformed-payload' | 'unsupported-event';
+
+export interface PaymentStatusSnapshot {
+  readonly paymentRequestId: PaymentRequestId;
+  readonly status: 'pending' | 'paid' | 'expired' | 'failed';
+  readonly amount: Money;
+  readonly reference: string | null;
+  readonly paidAt: Date | null;
+}
+
+export type StatusError = 'not-found' | 'provider-unavailable' | 'timeout';
+
+/** Shared input rules, so every adapter rejects the same requests (part of the contract). */
+export const PAYMENT_REQUEST_LIMITS = {
+  conceptMaxLength: 40,
+  minExpiresInSeconds: 60,
+  maxExpiresInSeconds: 3600,
+  mobilePhonePattern: /^\d{10}$/,
+} as const;
+
+export function isValidPaymentRequest(input: CreatePaymentRequest): boolean {
+  const concept = input.concept.trim();
+  return (
+    !input.amount.isZero() &&
+    concept.length > 0 &&
+    concept.length <= PAYMENT_REQUEST_LIMITS.conceptMaxLength &&
+    Number.isInteger(input.expiresInSeconds) &&
+    input.expiresInSeconds >= PAYMENT_REQUEST_LIMITS.minExpiresInSeconds &&
+    input.expiresInSeconds <= PAYMENT_REQUEST_LIMITS.maxExpiresInSeconds &&
+    input.idempotencyKey.length > 0 &&
+    (input.channel.kind !== 'push' || PAYMENT_REQUEST_LIMITS.mobilePhonePattern.test(input.channel.phone))
+  );
+}

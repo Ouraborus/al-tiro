@@ -112,8 +112,9 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `SecretStore` (merchant credentials) | environment / KMS | in-memory |
 | PWA `BarcodeScanner` | `BarcodeDetector` API | library fallback / manual entry |
 
-Each port has a shared **contract test suite** in `packages/testing` that every
-adapter must pass.
+Each port has a **contract test suite** that every adapter must pass. Suites for API ports
+live next to their consumers in `apps/api/test/contracts/` (e.g. `payment-gateway.contract.ts`);
+suites for ports shared across apps live in `packages/testing`.
 
 ## Critical flow: pay and leave
 
