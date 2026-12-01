@@ -145,6 +145,8 @@ describe('scanner screen', () => {
     );
     expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(1));
     expect(view.querySelector('.at-dock at-price')?.getAttribute('centavos')).toBe('2650');
+    // Visual confirmation of the add (the only cue on iOS, which has no Vibration API).
+    expect(view.querySelector('.scanner__card')?.getAttribute('data-confirmed')).toBe('true');
 
     view.querySelector<HTMLButtonElement>('.scanner__undo')?.click();
     await vi.waitFor(() =>

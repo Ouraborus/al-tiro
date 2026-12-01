@@ -214,6 +214,7 @@
 }
 
 .scanner__card {
+  position: relative;
   inline-size: 100%;
   padding: var(--nest);
   color: var(--color-ink);
@@ -230,6 +231,34 @@
 
 .scanner__card[hidden] {
   display: none;
+}
+
+/* Scan confirmation. iOS exposes no Vibration API, so on an iPhone this ring is the "already
+   added" cue; Android also feels a short buzz (scanner-feedback.ts). Opacity only: no motion. */
+.scanner__card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--color-brand);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scanner__card[data-confirmed='true']::after {
+  animation: scanner-confirmed 280ms var(--ease-out);
+}
+
+@keyframes scanner-confirmed {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .scanner__card .at-row__title {
