@@ -10,6 +10,9 @@ import type { CheckoutId, Money, PaymentRequestId, Result, StoreId } from '@al-t
  * - `createRequest` is idempotent per `idempotencyKey`: retrying returns the same request.
  * - `parseWebhook` authenticates the payload first; anything unsigned or tampered is
  *   `invalid-signature`. Each event has a stable `eventId` so callers can de-duplicate.
+ * - An event carries our `checkoutId` when the provider echoes it back, and the provider's
+ *   request id when it sends one. At least one must be present: pey's push webhook carries
+ *   no request id at all, only the charge metadata we sent.
  * - `getStatus` is the source of truth used by reconciliation when a webhook is late.
  * - Network failures map to `provider-unavailable` or `timeout`; they never throw.
  */
@@ -60,7 +63,10 @@ export type PaymentWebhookEvent =
   | {
       readonly type: 'paid';
       readonly eventId: string;
-      readonly paymentRequestId: PaymentRequestId;
+      /** Our checkout, when the provider echoes the charge metadata back (pey does). */
+      readonly checkoutId: CheckoutId | null;
+      /** The provider's request id, when the event carries one. */
+      readonly paymentRequestId: PaymentRequestId | null;
       readonly amount: Money;
       /** SPEI tracking key or provider reference, when available. */
       readonly reference: string | null;
@@ -69,7 +75,8 @@ export type PaymentWebhookEvent =
   | {
       readonly type: 'expired' | 'failed';
       readonly eventId: string;
-      readonly paymentRequestId: PaymentRequestId;
+      readonly checkoutId: CheckoutId | null;
+      readonly paymentRequestId: PaymentRequestId | null;
       readonly reason: string | null;
       readonly occurredAt: Date;
     };

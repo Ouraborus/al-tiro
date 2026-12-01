@@ -25,9 +25,11 @@ export interface PaymentGatewayHarness {
   signedWebhook(body: string): RawWebhook;
 }
 
+export const CONTRACT_CHECKOUT = checkoutId('co-contract');
+
 export const validRequest = (overrides: Partial<CreatePaymentRequest> = {}): CreatePaymentRequest => ({
   storeId: DEMO_STORE,
-  checkoutId: checkoutId('co-contract'),
+  checkoutId: CONTRACT_CHECKOUT,
   amount: Money.of(5_300),
   concept: 'Compra Al Tiro',
   channel: { kind: 'push', phone: '5512345678' },
@@ -105,7 +107,11 @@ export function describePaymentGatewayContract(
       it('authenticates and parses a payment confirmation', async () => {
         const request = await created(gateway);
         const event = gateway.parseWebhook(await harness.settle(request.id, 'paid'));
-        expect(event.ok && event.value).toMatchObject({ type: 'paid', paymentRequestId: request.id });
+        expect(event.ok && event.value).toMatchObject({
+          type: 'paid',
+          checkoutId: CONTRACT_CHECKOUT,
+          paymentRequestId: request.id,
+        });
         expect(event.ok && event.value.type === 'paid' && event.value.amount.centavos).toBe(5_300);
 
         const status = await gateway.getStatus(request.id);
@@ -124,7 +130,11 @@ export function describePaymentGatewayContract(
       it.each(['expired', 'failed'] as const)('reports %s requests', async (outcome) => {
         const request = await created(gateway);
         const event = gateway.parseWebhook(await harness.settle(request.id, outcome));
-        expect(event.ok && event.value).toMatchObject({ type: outcome, paymentRequestId: request.id });
+        expect(event.ok && event.value).toMatchObject({
+          type: outcome,
+          checkoutId: CONTRACT_CHECKOUT,
+          paymentRequestId: request.id,
+        });
         const status = await gateway.getStatus(request.id);
         expect(status.ok && status.value.status).toBe(outcome);
       });

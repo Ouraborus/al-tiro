@@ -115,6 +115,13 @@ Event `codi.qr.payment_received`
 | `metadata` | object | Echoes what we sent, including `externalMetadata` |
 | `type` | string | `codi.qr.payment_received` |
 
+### What the webhook lets us correlate
+
+pey's **push** webhook (the channel the PWA uses) carries **no request id at all**: only
+`transactionId` (the payment), `metadata` and `numRef`. The QR webhook additionally carries
+`codiQrId`. So Al Tiro sends its own `checkoutId` in the charge metadata and correlates on
+it; the provider's request id is a bonus, not the key.
+
 ## Mapping to the Al Tiro domain
 
 | pey | Al Tiro |
@@ -122,7 +129,7 @@ Event `codi.qr.payment_received`
 | `amount` (MXN, number) | `Money.of(round(amount × 100))`; reject non-integer centavos |
 | `expiration` (s) | `Checkout.expiresAt`, computed with the injected `Clock` |
 | `numRef` (≤ 7 digits) | Short numeric reference per checkout, unique per store |
-| `metadata.externalMetadata.checkoutId` | Checkout correlation (defence in depth, not the only key) |
+| `metadata.externalMetadata.checkoutId` | The checkout correlation; the push webhook has nothing else |
 | `transactionId` | `providerReference` stored on the checkout and the receipt |
 | `webhook-id` | Idempotency key, same contract as today's `WebhookEvent.id` |
 | `codiQrId` | `PaymentRequestId` returned by `createRequest` |

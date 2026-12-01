@@ -1,6 +1,6 @@
-import type { StoreId } from '@al-tiro/domain';
+import type { Checkout, StoreId } from '@al-tiro/domain';
 import type { Logger } from '../../ports/logger.js';
-import type { RawWebhook } from '../../ports/payment-gateway.js';
+import type { PaymentWebhookEvent, RawWebhook } from '../../ports/payment-gateway.js';
 import type { PaymentGatewayResolver } from '../../ports/payment-gateway-resolver.js';
 import type { Repositories } from '../../ports/repositories/index.js';
 import type {
@@ -42,9 +42,19 @@ export class HandlePaymentWebhook {
     }
 
     const event = parsed.value;
-    const checkout = await this.deps.repos.checkouts.findByPaymentRequestId(event.paymentRequestId);
+    const checkout = await this.checkoutFor(event);
     if (!checkout || checkout.storeId !== storeId) {
       this.deps.logger.warn('webhook for unknown payment request', { storeId, eventId: event.eventId });
+      return { status: 'ignored' };
+    }
+
+    const paymentRequestId = event.paymentRequestId ?? checkout.paymentRequest?.id;
+    if (!paymentRequestId) {
+      this.deps.logger.warn('webhook cannot be matched to a payment request', {
+        storeId,
+        checkoutId: checkout.id,
+        eventId: event.eventId,
+      });
       return { status: 'ignored' };
     }
 
@@ -52,14 +62,14 @@ export class HandlePaymentWebhook {
       event.type === 'paid'
         ? {
             type: 'paid',
-            paymentRequestId: event.paymentRequestId,
+            paymentRequestId,
             amount: event.amount,
             reference: event.reference,
             paidAt: event.occurredAt,
           }
         : event.type === 'expired'
-          ? { type: 'expired', paymentRequestId: event.paymentRequestId }
-          : { type: 'failed', paymentRequestId: event.paymentRequestId, reason: event.reason ?? 'failed' };
+          ? { type: 'expired', paymentRequestId }
+          : { type: 'failed', paymentRequestId, reason: event.reason ?? 'failed' };
 
     const result = await this.deps.settlement.apply(checkout, outcome);
     this.deps.logger.info('webhook processed', {
@@ -69,5 +79,17 @@ export class HandlePaymentWebhook {
       result,
     });
     return { status: result };
+  }
+
+  /**
+   * A provider may echo our checkout id (pey puts it in the charge metadata) instead of its
+   * own request id. Prefer our id when present: it is the only correlation for push charges,
+   * whose webhook carries no request id at all.
+   */
+  private async checkoutFor(event: PaymentWebhookEvent): Promise<Checkout | null> {
+    if (event.checkoutId) return this.deps.repos.checkouts.findById(event.checkoutId);
+    return event.paymentRequestId
+      ? this.deps.repos.checkouts.findByPaymentRequestId(event.paymentRequestId)
+      : null;
   }
 }
