@@ -6,13 +6,15 @@ import {
 } from '../../src/adapters/payments/fake-payment-gateway.js';
 import { describePaymentGatewayContract, validRequest } from './payment-gateway.contract.js';
 
-const newFake = () =>
-  new FakePaymentGateway({ clock: new FixedClock(), ids: new SequentialIds(), webhookSecret: 'test-secret' });
+const newFake = (clock: FixedClock = new FixedClock()) =>
+  new FakePaymentGateway({ clock, ids: new SequentialIds(), webhookSecret: 'test-secret' });
 
 describePaymentGatewayContract('FakePaymentGateway', async () => {
-  const fake = newFake();
+  const clock = new FixedClock();
+  const fake = newFake(clock);
   return {
     gateway: fake,
+    now: () => clock.now(),
     settle: async (id, outcome) => fake.settle(id, { type: outcome }),
     signedWebhook: (body) => ({ headers: { [FAKE_SIGNATURE_HEADER]: fake.sign(body) }, body }),
   };

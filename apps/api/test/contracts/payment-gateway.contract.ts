@@ -14,6 +14,11 @@ import type {
  */
 export interface PaymentGatewayHarness {
   readonly gateway: PaymentGateway;
+  /**
+   * The clock the adapter was built with. Expiry assertions compare against it, so the
+   * contract holds for a fixed clock (fake) and for the system clock (real adapters) alike.
+   */
+  now(): Date;
   /** Resolves a request at the provider and returns the webhook the provider delivers. */
   settle(id: PaymentRequestId, outcome: 'paid' | 'expired' | 'failed'): Promise<RawWebhook>;
   /** A provider-authenticated webhook carrying an arbitrary body. */
@@ -56,10 +61,10 @@ export function describePaymentGatewayContract(
 
     describe('createRequest', () => {
       it('creates a pending request that expires in the future', async () => {
-        const before = Date.now();
+        const before = harness.now();
         const request = await created(gateway);
         expect(request.channel).toBe('push');
-        expect(request.expiresAt.getTime()).toBeGreaterThan(before - 60_000);
+        expect(request.expiresAt.getTime()).toBeGreaterThan(before.getTime() - 60_000);
 
         const status = await gateway.getStatus(request.id);
         expect(status.ok && status.value).toMatchObject({ status: 'pending', paidAt: null });
