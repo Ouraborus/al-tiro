@@ -207,6 +207,86 @@ export const esMX = {
     },
   },
 
+  /** Screen 4: paying with CoDi (`/pagar`). */
+  checkout: {
+    title: 'Pagar',
+    heading: 'Paga con CoDi',
+    lede: 'Te llega un cobro a la app de tu banco. Lo aceptas ahí y el dinero va directo a la tienda.',
+    totalLabel: 'Total a pagar',
+    items: (count: number) => (count === 1 ? '1 producto' : `${count} productos`),
+    phone: {
+      label: 'Tu número celular',
+      help: 'El que tienes registrado en CoDi en la app de tu banco. 10 dígitos.',
+      invalid: 'Escribe los 10 dígitos de tu celular, sin espacios.',
+      remember: 'Recordar en este teléfono',
+    },
+    pay: (total: string) => `Pagar ${total} con CoDi`,
+    sending: 'Enviando el cobro',
+    backToCart: 'Volver al carrito',
+    needsConnection: 'Para pagar necesitas conexión. Tu carrito está guardado.',
+    waiting: {
+      badge: 'Esperando tu pago',
+      heading: 'Acepta el cobro en tu banco',
+      steps: (store: string, total: string) => [
+        { title: 'Abre la app de tu banco', body: 'La que usas para CoDi en este celular.' },
+        { title: 'Busca el cobro CoDi', body: `Es de ${store} por ${total}.` },
+        { title: 'Acéptalo', body: 'Aquí lo confirmamos al instante, sin que hagas nada más.' },
+      ],
+      expiresIn: (time: string) => `El cobro vence en ${time}`,
+      openBank: 'Abrir app del banco',
+      offline: 'Sin conexión. Si ya aceptaste el cobro, lo confirmamos en cuanto vuelva la señal.',
+      help: {
+        open: '¿No te llegó el cobro?',
+        title: '¿No te llegó el cobro?',
+        items: [
+          'Revisa que el número sea el que tienes registrado en CoDi en tu banco.',
+          'Abre la app del banco: a veces el aviso no aparece, pero el cobro sí está ahí.',
+          'Si no llega, deja que venza y envíalo de nuevo. No se te cobra nada.',
+        ],
+        close: 'Entendido',
+      },
+    },
+    paid: {
+      heading: '¡Listo, pagado!',
+      body: 'Tu banco confirmó el pago. Ahora te mostramos tu comprobante de compra.',
+      action: 'Ver comprobante',
+    },
+    expired: {
+      heading: 'El cobro venció',
+      body: 'No se te cobró nada. Puedes enviarlo de nuevo cuando quieras.',
+      retry: 'Enviar cobro de nuevo',
+    },
+    failed: {
+      heading: 'El pago no se completó',
+      body: 'Tu banco no aceptó el cobro y no se te cobró nada. Revisa tu app del banco o inténtalo de nuevo.',
+      retry: 'Intentar de nuevo',
+    },
+    errors: {
+      unavailable: 'No pudimos enviar el cobro. Inténtalo de nuevo en un momento.',
+      provider: 'El servicio de cobros CoDi no responde. Inténtalo de nuevo en un momento.',
+      storeNotConnected: 'Esta tienda todavía no puede cobrar con CoDi. Pide ayuda al personal de apoyo.',
+      rejected: 'El cobro no se pudo crear. Revisa tu número e inténtalo de nuevo.',
+      offline: 'Sin conexión no podemos enviar el cobro. Inténtalo al volver la señal.',
+    },
+    empty: {
+      title: 'No hay nada que pagar',
+      body: 'Tu carrito está vacío. Escanea tus productos primero.',
+      action: 'Escanear productos',
+    },
+    expiredVisit: {
+      title: 'Tu visita terminó',
+      body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
+      action: 'Volver a la entrada',
+    },
+    demo: {
+      title: 'Modo demostración',
+      body: 'No hay un banco conectado: responde tú por él.',
+      approve: 'Aprobar pago',
+      reject: 'Rechazar',
+      expire: 'Dejar vencer',
+    },
+  },
+
   /** App shell: routing fallbacks, connectivity, updates. */
   shell: {
     /** Read by screen readers when a screen is still loading its code. */

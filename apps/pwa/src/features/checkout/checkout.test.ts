@@ -1,0 +1,235 @@
+import type { CheckoutDto } from '@al-tiro/contracts';
+import { BARCODES } from '@al-tiro/testing';
+import { describe, expect, it, vi } from 'vitest';
+import type { ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
+import { compileRoute } from '../../app/route-pattern';
+import { testServices } from '../../app/test-support';
+import { esMX } from '../../i18n/es-MX';
+import { failure, type ShopperApi } from '../../services/api/shopper-api';
+import { defineElements } from '../../ui';
+import { checkoutFeature } from './index';
+import { formatCountdown, isValidPhone, payProblemFor, stateFor } from './checkout-state';
+import { CheckoutScreen } from './checkout-view';
+import { CheckoutService } from './checkout.service';
+
+defineElements();
+if (!customElements.get('at-checkout')) customElements.define('at-checkout', CheckoutScreen);
+
+const copy = esMX.checkout;
+const PHONE = '5512345678';
+
+/** An open visit with one milk ($26.50) in the cart. */
+const withVisit = async ({ online = true, items = 1 } = {}) => {
+  const setup = testServices(true, 'granted');
+  const session = await setup.api.startSession('demo');
+  if (!session.ok) throw new Error(session.error);
+  setup.services.session.save(session.value, 'demo');
+  for (let i = 0; i < items; i++) {
+    const cart = await setup.api.scanItem(session.value.sessionId, BARCODES.ean13);
+    if (cart.ok) setup.services.session.saveCart(cart.value);
+  }
+  setup.connectivity.set(online);
+  return { ...setup, sessionId: session.value.sessionId };
+};
+
+const base: CheckoutDto = {
+  id: 'c1',
+  status: 'requested',
+  totalCentavos: 100,
+  paymentRequest: null,
+  receiptId: null,
+  failureReason: null,
+};
+
+describe('checkout state', () => {
+  it('opens the receipt only when the payment is confirmed and the receipt exists', () => {
+    expect(stateFor(base).kind).toBe('waiting');
+    expect(stateFor({ ...base, status: 'created' }).kind).toBe('waiting');
+    expect(stateFor({ ...base, status: 'paid' }).kind).toBe('waiting');
+    expect(stateFor({ ...base, status: 'paid', receiptId: 'r1' }).kind).toBe('paid');
+    expect(stateFor({ ...base, status: 'expired' }).kind).toBe('expired');
+    expect(stateFor({ ...base, status: 'failed' }).kind).toBe('failed');
+  });
+
+  it('maps API refusals, validates phones and formats the countdown', () => {
+    expect(payProblemFor('network-unavailable')).toBe('offline');
+    expect(payProblemFor('payment-provider-unavailable')).toBe('provider');
+    expect(payProblemFor('store-not-connected')).toBe('store-not-connected');
+    expect(payProblemFor('payment-rejected')).toBe('rejected');
+    expect(payProblemFor('session-expired')).toBe('expired-visit');
+    expect(payProblemFor('empty-cart')).toBe('empty');
+    expect(payProblemFor('checkout-in-progress')).toBe('in-progress');
+    expect(payProblemFor('internal-error')).toBe('unavailable');
+    expect(isValidPhone(PHONE)).toBe(true);
+    expect(isValidPhone('55 1234 5678')).toBe(false);
+    expect(formatCountdown(299_100)).toBe('5:00');
+    expect(formatCountdown(65_000)).toBe('1:05');
+    expect(formatCountdown(-1)).toBe('0:00');
+  });
+});
+
+describe('checkout service', () => {
+  it('reviews the cart, sends the request and remembers the phone only when asked', async () => {
+    const setup = await withVisit();
+    const service = new CheckoutService(setup.services);
+    expect(await service.load()).toMatchObject({ kind: 'review', cart: { totalCentavos: 2_650 } });
+    expect(await service.pay('123', true)).toEqual({ ok: false, problem: 'invalid-phone' });
+    expect(await service.pay(PHONE, false)).toMatchObject({ ok: true, state: { kind: 'waiting' } });
+    expect(service.rememberedPhone()).toBeNull();
+    // A reload while the bank app is open resumes the wait.
+    expect(await service.load()).toMatchObject({ kind: 'waiting' });
+    // Sending again while one is pending resumes it too.
+    expect(await service.pay(PHONE, true)).toMatchObject({ ok: true, state: { kind: 'waiting' } });
+    expect(service.rememberedPhone()).toBe(PHONE);
+
+    setup.api.settle(setup.sessionId, 'paid');
+    expect(await service.load()).toMatchObject({ kind: 'paid' });
+  });
+
+  it('starts a new payment after an expired one, and handles empty carts, offline and ended visits', async () => {
+    const setup = await withVisit();
+    const service = new CheckoutService(setup.services);
+    await service.pay(PHONE, true);
+    setup.api.settle(setup.sessionId, 'expired');
+    expect(await service.load()).toMatchObject({ kind: 'review' });
+
+    expect(await new CheckoutService((await withVisit({ items: 0 })).services).load()).toEqual({
+      kind: 'empty',
+    });
+    const offline = await withVisit({ online: false });
+    expect(await new CheckoutService(offline.services).load()).toMatchObject({ kind: 'review' });
+    expect(await new CheckoutService(offline.services).pay(PHONE, true)).toEqual({
+      ok: false,
+      problem: 'offline',
+    });
+    expect(await new CheckoutService(testServices().services).load()).toEqual({ kind: 'expired-visit' });
+  });
+
+  it('reports why the request could not be sent', async () => {
+    const setup = await withVisit();
+    const api: ShopperApi = Object.assign(Object.create(setup.api) as ShopperApi, {
+      createCheckout: async () => failure<CheckoutDto>('payment-provider-unavailable', 503),
+    });
+    const service = new CheckoutService({ ...setup.services, api });
+    expect(await service.pay(PHONE, true)).toEqual({ ok: false, problem: 'provider' });
+  });
+});
+
+describe('checkout screen', () => {
+  const mount = (services: ReturnType<typeof testServices>['services']) => {
+    const navigate = vi.fn(() => Promise.resolve());
+    const view = document.createElement('at-checkout') as CheckoutScreen;
+    const context: ViewContext = {
+      params: {},
+      query: new URLSearchParams(),
+      strings: esMX,
+      services,
+      navigate,
+    };
+    view.context = context;
+    document.body.replaceChildren(view);
+    return { view, navigate };
+  };
+  const h1 = (view: HTMLElement) => view.querySelector('h1')?.textContent;
+  /** The review step is ready once the phone field is there (loading shares its heading). */
+  const reviewReady = (view: HTMLElement) =>
+    vi.waitFor(() => expect(view.querySelector('#checkout-phone')).not.toBeNull());
+  const submit = (view: HTMLElement, phone: string) => {
+    const input = view.querySelector<HTMLInputElement>('#checkout-phone');
+    if (!input) throw new Error('no phone field');
+    input.value = phone;
+    input.dispatchEvent(new Event('input'));
+    view.querySelector<HTMLFormElement>('#checkout-form')?.requestSubmit();
+  };
+
+  it('pays: phone → guided wait → live confirmation → receipt, never earlier', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const setup = await withVisit();
+    const { view, navigate } = mount(setup.services);
+    await reviewReady(view);
+    expect(h1(view)).toBe(copy.heading);
+    expect(view.querySelector('.at-ticket at-price')?.getAttribute('centavos')).toBe('2650');
+    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$26.50'));
+
+    submit(view, '55');
+    await vi.waitFor(() =>
+      expect(view.querySelector('.checkout__error')?.textContent).toBe(copy.phone.invalid),
+    );
+    submit(view, PHONE);
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
+    expect(document.activeElement).toBe(view.querySelector('h1'));
+    expect([...view.querySelectorAll('.checkout__step strong')].map((n) => n.textContent)).toEqual(
+      copy.waiting.steps('Súper Al Tiro Demo', '$26.50').map((s) => s.title),
+    );
+    expect(view.querySelector('.checkout__timer')?.textContent).toBe(copy.waiting.expiresIn('5:00'));
+    expect(navigate).not.toHaveBeenCalled();
+
+    // Demo mode: the panel answers for the bank.
+    await vi.waitFor(() => expect(view.querySelector<HTMLElement>('.checkout__demo')?.hidden).toBe(false));
+    [...view.querySelectorAll<HTMLButtonElement>('.checkout__demo button')]
+      .find((b) => b.textContent === copy.demo.approve)
+      ?.click();
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.paid.heading));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(navigate).toHaveBeenCalledWith(PATHS.receipt, { replace: true });
+    vi.useRealTimers();
+  });
+
+  it('explains an expired or refused payment and starts again', async () => {
+    const setup = await withVisit();
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+    submit(view, PHONE);
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
+    setup.api.settle(setup.sessionId, 'failed');
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.failed.heading));
+    view.querySelector<HTMLButtonElement>('.checkout__result-actions button')?.click();
+    await reviewReady(view);
+
+    submit(view, PHONE);
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
+    setup.api.settle(setup.sessionId, 'expired');
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.expired.heading));
+    expect(view.querySelector('.checkout__result-actions a')?.getAttribute('href')).toBe(PATHS.cart);
+  });
+
+  it('remembers the phone, and explains why paying waits without a connection', async () => {
+    const setup = await withVisit({ online: false });
+    setup.services.preferences.rememberPaymentPhone(PHONE);
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+    expect(view.querySelector<HTMLInputElement>('#checkout-phone')?.value).toBe(PHONE);
+    const pay = view.querySelector('.checkout__pay');
+    expect(pay?.getAttribute('aria-disabled')).toBe('true');
+    expect(view.querySelector('.checkout__note')?.textContent).toBe(copy.needsConnection);
+
+    setup.connectivity.set(true);
+    setup.services.bus.emit('connectivity-changed', { online: true });
+    expect(pay?.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('resumes the wait after a reload and catches up when the shopper returns from the bank app', async () => {
+    const setup = await withVisit();
+    await new CheckoutService(setup.services).pay(PHONE, true);
+    const { view } = mount(setup.services);
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
+    setup.api.settle(setup.sessionId, 'paid');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.paid.heading));
+  });
+
+  it('shows the way out when there is nothing to pay or the visit ended', async () => {
+    const empty = mount((await withVisit({ items: 0 })).services);
+    await vi.waitFor(() => expect(h1(empty.view)).toBe(copy.empty.title));
+    const ended = mount(testServices().services);
+    await vi.waitFor(() => expect(h1(ended.view)).toBe(copy.expiredVisit.title));
+    expect(ended.view.querySelector('a')?.getAttribute('href')).toBe(PATHS.home);
+  });
+
+  it('is registered at the address the cart links to', async () => {
+    expect(compileRoute(checkoutFeature.path).match(PATHS.checkout)).toEqual({});
+    expect(checkoutFeature.title(esMX)).toBe(copy.title);
+    expect(await checkoutFeature.load()).toBe('at-checkout');
+  });
+});

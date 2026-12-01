@@ -181,6 +181,19 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     expect(retry.totalCentavos).toBe(2_650 + 4_200);
   });
 
+  it('the demo bank settles a session checkout by session id (fake mode only)', async () => {
+    const { base, session } = await enter();
+    const dev = `/v1/dev/sessions/${session.sessionId}/checkout/settle`;
+    expect(errorCode((await api.post(dev, { outcome: 'paid' })).body)).toBe('checkout-not-found');
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    await checkoutWithPush(base);
+    expect((await api.post(dev, { outcome: 'paid' })).body).toEqual({ status: 'applied' });
+    expect(CheckoutDto.parse((await api.get(`${base}/checkout`)).body)).toMatchObject({ status: 'paid' });
+    expect(
+      errorCode((await api.post('/v1/dev/sessions/nope/checkout/settle', { outcome: 'paid' })).body),
+    ).toBe('checkout-not-found');
+  });
+
   it('duplicate webhooks issue one receipt; forged or foreign webhooks are refused', async () => {
     const { base } = await enter();
     await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });

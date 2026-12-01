@@ -114,6 +114,7 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | PWA `KeyValueStore` (session, offline scan queue) | `localStorage` | in memory |
 | PWA `Connectivity` | `online` / `offline` events | manual switch |
 | PWA `CameraPermission` | Permissions API + `getUserMedia` | scripted answer |
+| PWA `DemoBank` | development route, only with the simulated provider | in-memory settle |
 | PWA `BarcodeScanner` | camera + native `BarcodeDetector`, or ZXing WebAssembly where there is none | scripted reads (`FakeBarcodeScanner`); typing the code is always available |
 
 Each port has a **contract test suite** that every adapter must pass. Suites for API ports
@@ -144,7 +145,9 @@ that have waited more than 20 s, applying the same `PaymentSettlement`.
 
 Development: with `ADAPTERS=fake`, `POST /v1/dev/payments/{paymentRequestId}/settle`
 (`{"outcome": "paid" | "expired" | "failed"}`) plays the shopper's bank by delivering a signed
-fake webhook. It is not part of the public contract and is never mounted with real adapters.
+fake webhook. `POST /v1/dev/sessions/{sessionId}/checkout/settle` does the same for a session's
+latest checkout; the PWA's demo panel uses it when `/health` reports `adapters: "fake"`. Neither
+is part of the public contract, and they are never mounted with real adapters.
 
 ## Multi-tenancy and money flow
 

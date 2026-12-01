@@ -1,4 +1,4 @@
-import type { CartDto, CartLineDto, SessionDto } from '@al-tiro/contracts';
+import type { CartDto, CartLineDto, CheckoutDto, PaymentChannelDto, SessionDto } from '@al-tiro/contracts';
 import {
   Barcode,
   Cart,
@@ -9,7 +9,15 @@ import {
   type CartLine,
   type Product,
 } from '@al-tiro/domain';
-import { failure, success, type ApiErrorCode, type ApiResult, type ShopperApi } from './shopper-api';
+import {
+  failure,
+  isSettled,
+  success,
+  type ApiErrorCode,
+  type ApiResult,
+  type PaymentOutcome,
+  type ShopperApi,
+} from './shopper-api';
 
 export interface InMemoryStore {
   readonly id: string;
@@ -29,15 +37,19 @@ const CART_ERRORS: Record<CartError, ApiErrorCode> = {
 };
 
 const SESSION_MINUTES = 90;
+const PAYMENT_REQUEST_SECONDS = 300;
 
 /**
  * Adapter: the shopper API in memory, built on the real domain `Cart`. For screen tests and
  * offline demos; it never touches the network. Packaged products only: scale labels for weighed
- * produce are added by staff (#20) and answer `product-not-found` here.
+ * produce are added by staff (#20) and answer `product-not-found` here. Payments are settled by
+ * hand with `settle()`, playing the shopper's bank.
  */
 export class InMemoryShopperApi implements ShopperApi {
   private readonly carts = new Map<string, Cart>();
   private readonly expiries = new Map<string, Date>();
+  private readonly checkouts = new Map<string, CheckoutDto>();
+  private readonly watchers = new Map<string, Set<(checkout: CheckoutDto) => void>>();
   private sequence = 0;
 
   constructor(
@@ -79,6 +91,72 @@ export class InMemoryShopperApi implements ShopperApi {
 
   async removeItem(sessionId: string, lineKey: string): Promise<ApiResult<CartDto>> {
     return this.withCart(sessionId, true, (cart) => cart.removeLine(lineKey));
+  }
+
+  async createCheckout(sessionId: string, channel: PaymentChannelDto): Promise<ApiResult<CheckoutDto>> {
+    const cart = this.carts.get(sessionId);
+    const expiresAt = this.expiries.get(sessionId);
+    if (!cart || !expiresAt) return failure('session-not-found', 404);
+    if (expiresAt <= this.now()) return failure('session-expired', 410);
+    if (this.checkouts.get(sessionId)?.status === 'requested') return failure('checkout-in-progress', 409);
+    const locked = cart.lock();
+    if (!locked.ok) return failure(CART_ERRORS[locked.error], 409);
+    this.carts.set(sessionId, locked.value);
+    this.sequence += 1;
+    const checkout: CheckoutDto = {
+      id: `checkout-${this.sequence}`,
+      status: 'requested',
+      totalCentavos: locked.value.total.centavos,
+      paymentRequest: {
+        channel: channel.kind,
+        expiresAt: new Date(this.now().getTime() + PAYMENT_REQUEST_SECONDS * 1000).toISOString(),
+        link: channel.kind === 'link' ? `https://banco.example/codi/${this.sequence}` : null,
+        qrPayload: null,
+      },
+      receiptId: null,
+      failureReason: null,
+    };
+    this.publish(sessionId, checkout);
+    return success(checkout, 201);
+  }
+
+  async getCheckout(sessionId: string): Promise<ApiResult<CheckoutDto>> {
+    const checkout = this.checkouts.get(sessionId);
+    return checkout ? success(checkout) : failure('checkout-not-found', 404);
+  }
+
+  watchCheckout(sessionId: string, onUpdate: (checkout: CheckoutDto) => void): () => void {
+    const watchers = this.watchers.get(sessionId) ?? new Set();
+    this.watchers.set(sessionId, watchers);
+    const listener = (checkout: CheckoutDto) => {
+      onUpdate(checkout);
+      if (isSettled(checkout)) watchers.delete(listener);
+    };
+    watchers.add(listener);
+    const current = this.checkouts.get(sessionId);
+    if (current) queueMicrotask(() => watchers.has(listener) && listener(current));
+    return () => watchers.delete(listener);
+  }
+
+  /** Plays the shopper's bank: settles the visit's pending payment request. */
+  settle(sessionId: string, outcome: PaymentOutcome): boolean {
+    const checkout = this.checkouts.get(sessionId);
+    const cart = this.carts.get(sessionId);
+    if (checkout?.status !== 'requested' || !cart) return false;
+    this.sequence += 1;
+    if (outcome !== 'paid') this.carts.set(sessionId, cart.unlock());
+    this.publish(sessionId, {
+      ...checkout,
+      status: outcome,
+      receiptId: outcome === 'paid' ? `receipt-${this.sequence}` : null,
+      failureReason: outcome === 'failed' ? 'rejected-by-bank' : null,
+    });
+    return true;
+  }
+
+  private publish(sessionId: string, checkout: CheckoutDto): void {
+    this.checkouts.set(sessionId, checkout);
+    for (const watcher of [...(this.watchers.get(sessionId) ?? [])]) watcher(checkout);
   }
 
   private withCart(
