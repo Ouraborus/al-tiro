@@ -3,12 +3,22 @@ import { Barcode } from '@al-tiro/domain';
 import type { AppServices } from '../../app/composition-root';
 import { changedLine, problemFor, type ScanResult, type UndoToken } from './scanner-state';
 
-/** A product held in front of the camera is read many times per second: count it once. */
-export const REPEAT_COOLDOWN_MS = 2_500;
+/**
+ * How long a code has to stay out of the camera before it counts again. Frames arrive every
+ * ~120 ms, so a short blur (a blink, a reflection) must not unlock the code.
+ */
+export const CODE_RELEASE_MS = 700;
+
+interface SeenCode {
+  readonly code: string;
+  lastSeenAt: number;
+  /** Already added (or already failed) while it stays in front of the camera. */
+  counted: boolean;
+}
 
 /** The scanner screen's use of the app services. No DOM. */
 export class ScannerService {
-  private lastCode: { code: string; at: number } | null = null;
+  private seen: SeenCode | null = null;
   private busy = false;
 
   constructor(
@@ -35,8 +45,26 @@ export class ScannerService {
   }
 
   /**
-   * Adds the product behind `code`. Camera reads of the code just added are ignored for a
-   * moment; typed codes are always taken (the shopper meant it).
+   * Records what the current camera frame shows: the code, or `null` when there is none.
+   * A code counts once per stay in front of the lens: nothing is added again until it leaves
+   * the camera and comes back. Call this for every frame, before `add`.
+   */
+  observe(code: string | null): void {
+    const at = this.now();
+    if (code === null) {
+      if (this.seen && at - this.seen.lastSeenAt >= CODE_RELEASE_MS) this.seen = null;
+      return;
+    }
+    if (this.seen?.code === code) {
+      this.seen.lastSeenAt = at;
+      return;
+    }
+    this.seen = { code, lastSeenAt: at, counted: false };
+  }
+
+  /**
+   * Adds the product behind `code`. A camera read only counts once while the code stays in
+   * view; typed codes are always taken (the shopper meant it).
    */
   async add(raw: string, source: 'camera' | 'manual'): Promise<ScanResult> {
     const session = this.session();
@@ -49,10 +77,9 @@ export class ScannerService {
 
     if (source === 'camera') {
       if (this.busy) return { kind: 'ignored' };
-      const at = this.now();
-      if (this.lastCode?.code === code && at - this.lastCode.at < REPEAT_COOLDOWN_MS)
-        return { kind: 'ignored' };
-      this.lastCode = { code, at };
+      const seen = this.seen;
+      if (seen?.code !== code || seen.counted) return { kind: 'ignored' };
+      seen.counted = true;
     }
 
     this.busy = true;
@@ -87,8 +114,8 @@ export class ScannerService {
         : await api.updateQuantity(session.sessionId, token.lineKey, token.previousQuantity);
     if (!result.ok) return null;
     this.keep(result.value);
-    // Scanning the same product again right after undoing it is intentional.
-    this.lastCode = null;
+    // The code stays "counted" while it is still in front of the camera: lifting the phone and
+    // pointing again is what makes it scannable, not tapping undo.
     return result.value;
   }
 

@@ -6,7 +6,7 @@ export class FakeBarcodeScanner implements BarcodeScanner {
   starts = 0;
   running = false;
   torchOn = false;
-  private listener: ((code: string) => void) | null = null;
+  private listener: ((code: string | null) => void) | null = null;
 
   constructor(
     private readonly failure: ScannerFailure | null = null,
@@ -15,12 +15,12 @@ export class FakeBarcodeScanner implements BarcodeScanner {
 
   async start(
     _video: HTMLVideoElement,
-    onCode: (code: string) => void,
+    onFrame: (code: string | null) => void,
   ): Promise<Result<ScannerSession, ScannerFailure>> {
     this.starts += 1;
     if (this.failure) return err(this.failure);
     this.running = true;
-    this.listener = onCode;
+    this.listener = onFrame;
     return ok({
       torch: this.hasTorch
         ? {
@@ -41,5 +41,10 @@ export class FakeBarcodeScanner implements BarcodeScanner {
   /** Simulates the camera reading `code`. Ignored while stopped, like a real camera. */
   read(code: string): void {
     if (this.running) this.listener?.(code);
+  }
+
+  /** Simulates a frame with no barcode: the code left the camera. */
+  clear(): void {
+    if (this.running) this.listener?.(null);
   }
 }

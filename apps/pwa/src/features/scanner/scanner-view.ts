@@ -103,10 +103,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
   private async startCamera(): Promise<void> {
     if (!this.context || this.camera) return;
     this.setCameraState('starting');
-    const result = await this.context.services.scanner.start(
-      this.video,
-      (code) => void this.onCode(code, 'camera'),
-    );
+    const result = await this.context.services.scanner.start(this.video, (code) => this.onFrame(code));
     if (!this.isConnected) {
       if (result.ok) result.value.stop();
       return;
@@ -168,6 +165,12 @@ export class ScannerView extends HTMLElement implements FeatureView {
   }
 
   // ---------------------------------------------------------------- scanning
+
+  /** Every camera frame, including the ones with no barcode. */
+  private onFrame(code: string | null): void {
+    this.service?.observe(code);
+    if (code) void this.onCode(code, 'camera');
+  }
 
   private async onCode(code: string, source: 'camera' | 'manual'): Promise<ScanResult> {
     if (!this.service || !this.context) return { kind: 'ignored' };

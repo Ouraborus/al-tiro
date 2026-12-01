@@ -22,12 +22,13 @@ export interface ScannerSession {
 
 /**
  * Port: reads retail barcodes (EAN-13, EAN-8, UPC-A, UPC-E) from the rear camera.
- * `onCode` receives the digits of every barcode seen; callers decide what to do with repeats.
+ * `onFrame` runs for every frame: the digits of the first barcode seen, or `null` when the
+ * frame has none. The `null` is what tells callers that a code left the view.
  */
 export interface BarcodeScanner {
   start(
     video: HTMLVideoElement,
-    onCode: (code: string) => void,
+    onFrame: (code: string | null) => void,
   ): Promise<Result<ScannerSession, ScannerFailure>>;
 }
 

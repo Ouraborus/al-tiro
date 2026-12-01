@@ -11,7 +11,7 @@ import { defineElements } from '../../ui';
 import { scannerFeature } from './index';
 import { changedLine, problemFor } from './scanner-state';
 import { ScannerView } from './scanner-view';
-import { REPEAT_COOLDOWN_MS, ScannerService } from './scanner.service';
+import { CODE_RELEASE_MS, ScannerService } from './scanner.service';
 
 defineElements();
 if (!customElements.get('at-scanner')) customElements.define('at-scanner', ScannerView);
@@ -31,16 +31,25 @@ const withVisit = async (online = true, failure: ScannerFailure | null = null) =
 };
 
 describe('scanner service', () => {
-  it('adds a product, ignores the same read for a moment, and can undo it', async () => {
+  it('counts a product once per stay in front of the camera, and can undo it', async () => {
     let now = 0;
     const { services } = await withVisit();
     const service = new ScannerService(services, () => now);
 
+    service.observe(MILK);
     const added = await service.add(MILK, 'camera');
     expect(added).toMatchObject({ kind: 'added', line: { quantity: 1 }, undo: { previousQuantity: 0 } });
+
+    // Still pointed at the same code, seconds later: never counted twice.
+    now += 5_000;
+    service.observe(MILK);
     expect(await service.add(MILK, 'camera')).toEqual({ kind: 'ignored' });
     expect(await service.add(MILK, 'manual')).toMatchObject({ kind: 'added', undo: { previousQuantity: 1 } });
-    now += REPEAT_COOLDOWN_MS;
+
+    // It leaves the camera long enough and comes back: a new scan.
+    now += CODE_RELEASE_MS + 1;
+    service.observe(null);
+    service.observe(MILK);
     const third = await service.add(MILK, 'camera');
     expect(third).toMatchObject({ kind: 'added', cart: { itemCount: 3 } });
     expect(services.session.load()?.cart.itemCount).toBe(3);
@@ -54,12 +63,16 @@ describe('scanner service', () => {
   it('answers problems, and keeps scans for later without signal', async () => {
     const { services } = await withVisit();
     const service = new ScannerService(services);
+    service.observe(UNKNOWN);
     expect(await service.add(UNKNOWN, 'camera')).toEqual({ kind: 'problem', problem: 'not-found' });
+    // The failing code stays counted while it is in view: no retry storm.
+    expect(await service.add(UNKNOWN, 'camera')).toEqual({ kind: 'ignored' });
     expect(await service.add('123', 'manual')).toEqual({ kind: 'problem', problem: 'invalid' });
     expect(await service.add('123', 'camera')).toEqual({ kind: 'ignored' });
 
     const offline = await withVisit(false);
     const queued = new ScannerService(offline.services);
+    queued.observe(MILK);
     expect(await queued.add(MILK, 'camera')).toEqual({ kind: 'queued', pending: 1 });
     expect(queued.pending()).toBe(1);
 
@@ -139,6 +152,31 @@ describe('scanner screen', () => {
     );
     expect(view.querySelector('.scanner__card .at-row__title')?.textContent).toBe(
       copy.added.undone('Leche entera 1 L'),
+    );
+  });
+
+  it('counts a product once while the camera keeps seeing it, and again after it leaves', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+
+    setup.scanner.read(MILK);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(1)),
+    );
+
+    // Holding the phone over the code for a while must not add it again.
+    for (let i = 0; i < 5; i += 1) setup.scanner.read(MILK);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(1));
+
+    // It leaves the camera for longer than the release window, then comes back.
+    setup.scanner.clear();
+    await new Promise((resolve) => setTimeout(resolve, CODE_RELEASE_MS + 80));
+    setup.scanner.clear();
+    setup.scanner.read(MILK);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(2)),
     );
   });
 
