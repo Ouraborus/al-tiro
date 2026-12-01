@@ -1,0 +1,68 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const API = 'http://localhost:3000';
+const STAFF = { authorization: 'Bearer demo-staff-token' }; // development default (fake mode)
+
+/** The whole shopper journey up to the receipt: door QR → scan → cart → pay → bank approves. */
+async function payAndReachReceipt(page: Page) {
+  await page.goto('/s/demo');
+  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
+  await page.getByRole('button', { name: 'Escribir código' }).first().click();
+  await page.getByLabel('Número del código de barras').fill('7501055901425');
+  await page.getByRole('button', { name: 'Agregar producto' }).click();
+  await page.getByRole('link', { name: 'Ver carrito' }).click();
+  await page.getByRole('button', { name: 'Pagar $28.50' }).click();
+  await page.getByLabel('Tu número celular').fill('5512345678');
+  await page.getByRole('button', { name: 'Pagar $28.50 con CoDi' }).click();
+  await page.getByRole('button', { name: 'Aprobar pago' }).click();
+  await expect(page).toHaveURL(/\/comprobante$/);
+}
+
+const shownToken = (page: Page) =>
+  page
+    .locator('.exit-pass__qr-slot')
+    .getAttribute('data-token')
+    .then((token) => token ?? '');
+
+test('the receipt shows a live, signed QR that staff verify once', async ({ page, request }) => {
+  await payAndReachReceipt(page);
+  await expect(page.getByRole('heading', { level: 1, name: '¡Listo, al tiro!' })).toBeFocused();
+  await expect(
+    page.getByRole('img', { name: 'Código QR de tu comprobante de compra por $28.50' }),
+  ).toBeVisible();
+  await expect(page.getByText('En vivo')).toBeVisible();
+  await expect(page).toHaveTitle('Comprobante de compra · Al Tiro');
+
+  // The clock moves: a screenshot would not.
+  const clock = page.locator('.exit-pass__clock');
+  const before = await clock.textContent();
+  await expect(clock).not.toHaveText(before ?? '', { timeout: 3_000 });
+
+  // Staff scan the code on screen: valid the first time, already used the second.
+  const token = await shownToken(page);
+  expect(token).toMatch(/^AT1\./);
+  const verify = () =>
+    request.post(`${API}/v1/staff/receipts/verify`, { headers: STAFF, data: { qrToken: token } });
+  expect(await (await verify()).json()).toMatchObject({
+    verdict: 'valid',
+    receipt: { totalCentavos: 2_850 },
+  });
+  expect(await (await verify()).json()).toMatchObject({ verdict: 'already-verified' });
+});
+
+test('the QR is replaced by a new signed code every 15 seconds', async ({ page }) => {
+  test.setTimeout(45_000);
+  await payAndReachReceipt(page);
+  const first = await shownToken(page);
+  await expect.poll(() => shownToken(page), { timeout: 20_000 }).not.toBe(first);
+});
+
+test('the receipt never appears before the payment is confirmed', async ({ page }) => {
+  await page.goto('/s/demo');
+  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
+  await page.goto('/comprobante');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Tu comprobante aparece al confirmar el pago' }),
+  ).toBeVisible();
+  await expect(page.locator('.exit-pass__qr')).toHaveCount(0);
+});

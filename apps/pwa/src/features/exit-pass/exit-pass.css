@@ -1,0 +1,316 @@
+/* Screen 5 — digital receipt. Tokens and primitives only (DESIGN.md). */
+
+.exit-pass {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-block-size: 100dvh;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+.exit-pass__band .at-display,
+.exit-pass__loading-title {
+  outline: none;
+}
+
+.exit-pass__loading-title {
+  font-size: var(--text-title-1);
+  color: var(--color-on-band);
+}
+
+/* The "¡Listo, al tiro!" moment: the check lands with a spring. */
+.exit-pass__check {
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-band-brand);
+  color: var(--color-band);
+  --icon-size: 1.5rem;
+  animation: exit-pass-land var(--duration-slow) var(--ease-spring) both;
+}
+
+@keyframes exit-pass-land {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+
+.exit-pass__content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--page-gutter) var(--space-4);
+}
+
+/* ---------- The live card ----------
+ * A ring that keeps turning, a clock that keeps ticking and a bar that empties until the next
+ * code: a screenshot is frozen, the real screen is not.
+ */
+@property --exit-pass-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.exit-pass__card {
+  position: relative;
+  isolation: isolate;
+  padding: 0.25rem;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: var(--shadow-2);
+}
+
+.exit-pass__ring {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: conic-gradient(
+    from var(--exit-pass-angle),
+    var(--color-brand),
+    var(--color-band-brand) 25%,
+    var(--color-accent) 50%,
+    var(--color-band-brand) 75%,
+    var(--color-brand)
+  );
+  animation: exit-pass-turn 4s linear infinite;
+}
+
+@keyframes exit-pass-turn {
+  to {
+    --exit-pass-angle: 360deg;
+  }
+}
+
+.exit-pass__core {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-6);
+  border-radius: calc(var(--radius-xl) - 0.25rem);
+  background: var(--color-surface);
+}
+
+.exit-pass__qr-slot {
+  display: grid;
+  place-items: center;
+  inline-size: min(100%, 16.5rem);
+  aspect-ratio: 1;
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+}
+
+.exit-pass__qr {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.exit-pass__qr-skeleton {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 14rem;
+  border-radius: var(--radius-md);
+}
+
+.exit-pass__progress {
+  inline-size: min(100%, 16.5rem);
+  block-size: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand);
+  transform-origin: left center;
+  opacity: 0.85;
+}
+
+.exit-pass__progress--run {
+  animation: exit-pass-drain var(--refresh-ms, 15000ms) linear both;
+}
+
+@keyframes exit-pass-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.exit-pass__live {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.exit-pass__clock {
+  font-family: var(--font-display);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--color-ink);
+}
+
+.exit-pass__store {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-ink-subtle);
+}
+
+/* ---------- Notes ---------- */
+.exit-pass__hints {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exit-pass__note {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-ink-muted);
+  --icon-size: 1.25rem;
+}
+
+.exit-pass__note .at-icon {
+  flex: none;
+  color: var(--color-brand-text);
+}
+
+.exit-pass__note--offline {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-weight: var(--weight-medium);
+}
+
+.exit-pass__note--offline .at-icon {
+  color: inherit;
+}
+
+.exit-pass__note--offline[hidden] {
+  display: none;
+}
+
+/* ---------- Summary ---------- */
+.exit-pass__summary {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.exit-pass__facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.exit-pass__fact {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-small);
+}
+
+.exit-pass__fact dt {
+  color: var(--color-ink-muted);
+}
+
+.exit-pass__fact dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.exit-pass__lines-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: var(--tap-min);
+  border-block-start: 1px solid var(--color-line);
+  color: var(--color-brand-text);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  list-style: none;
+  --icon-size: 1.1em;
+}
+
+.exit-pass__lines-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.exit-pass__lines-toggle .at-icon {
+  transition: transform var(--duration-base) var(--ease-spring);
+}
+
+.exit-pass__lines[open] .exit-pass__lines-toggle .at-icon {
+  transform: rotate(90deg);
+}
+
+.exit-pass__line-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  list-style: none;
+}
+
+.exit-pass__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.exit-pass__line-text {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.exit-pass__line-name {
+  font-weight: var(--weight-medium);
+}
+
+.exit-pass__line-meta {
+  font-size: var(--text-caption);
+  color: var(--color-ink-subtle);
+}
+
+/* ---------- Messages and actions ---------- */
+.exit-pass__message {
+  align-content: center;
+}
+
+.exit-pass__message h1 {
+  font-size: var(--text-title-2);
+  outline: none;
+}
+
+.exit-pass__message .exit-pass__summary {
+  inline-size: 100%;
+  margin-block-start: var(--space-4);
+  text-align: start;
+}
+
+.exit-pass__actions {
+  display: grid;
+  padding: var(--space-2) var(--page-gutter) calc(var(--safe-bottom) + var(--space-4));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exit-pass__ring,
+  .exit-pass__check {
+    animation: none;
+  }
+  .exit-pass__progress--run {
+    animation-duration: var(--refresh-ms, 15000ms);
+  }
+}

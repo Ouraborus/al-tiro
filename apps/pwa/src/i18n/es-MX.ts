@@ -287,6 +287,48 @@ export const esMX = {
     },
   },
 
+  /** Screen 5: the digital receipt that staff scan at the exit (`/comprobante`). */
+  exitPass: {
+    title: 'Comprobante de compra',
+    celebrate: '¡Listo, al tiro!',
+    heading: 'Tu comprobante de compra',
+    lede: 'Muéstralo al personal de apoyo en la salida. Lo escanean y listo.',
+    loading: 'Preparando tu comprobante',
+    qrLabel: (total: string) => `Código QR de tu comprobante de compra por ${total}`,
+    live: 'En vivo',
+    rotation: 'El código cambia cada 15 segundos: una captura de pantalla no sirve.',
+    brightness: 'Sube el brillo de tu pantalla para que lo lean más rápido.',
+    facts: {
+      paid: 'Pagado',
+      reference: 'Referencia',
+      validUntil: 'Válido hasta',
+    },
+    items: (count: number) => (count === 1 ? '1 producto' : `${count} productos`),
+    showItems: (count: number) => `Ver lo que compraste (${count})`,
+    unitLine: (quantity: number, price: string) => `${quantity} × ${price}`,
+    offline: 'Sin conexión. El código se actualiza en cuanto vuelva la señal.',
+    finish: 'Volver al inicio',
+    notReady: {
+      title: 'Tu comprobante aparece al confirmar el pago',
+      body: 'En cuanto tu banco confirme el pago, aquí verás tu comprobante de compra.',
+      action: 'Ir al pago',
+    },
+    expired: {
+      title: 'Tu comprobante venció',
+      body: 'Tu compra sigue pagada. Pide ayuda al personal de apoyo para salir.',
+    },
+    error: {
+      title: 'No pudimos mostrar tu comprobante',
+      body: 'Revisa tu conexión e inténtalo de nuevo.',
+      action: 'Intentar de nuevo',
+    },
+    noSession: {
+      title: 'Primero entra a la tienda',
+      body: 'Escanea el QR de la entrada para empezar a comprar.',
+      action: 'Ir al inicio',
+    },
+  },
+
   /** App shell: routing fallbacks, connectivity, updates. */
   shell: {
     /** Read by screen readers when a screen is still loading its code. */

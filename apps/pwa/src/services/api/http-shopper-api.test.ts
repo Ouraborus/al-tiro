@@ -47,6 +47,27 @@ describe('HttpShopperApi', () => {
     ]);
   });
 
+  it('reads the receipt and its rotating QR token through the shared contracts', async () => {
+    const receipt = {
+      id: 'r1',
+      storeId: 'store-demo',
+      lines: [],
+      totalCentavos: 2650,
+      paidAt: '2026-12-01T18:00:00.000Z',
+      paymentReference: 'DEMO000001',
+      issuedAt: '2026-12-01T18:00:00.000Z',
+      expiresAt: '2026-12-01T20:00:00.000Z',
+    };
+    const qr = { token: 'AT1.payload.signature', refreshAt: '2026-12-01T18:00:15.000Z' };
+    const { api, fetch } = apiWith((url) => json(200, url.endsWith('/qr') ? qr : receipt));
+    expect(await api.getReceipt('s1')).toEqual({ ok: true, value: receipt, status: 200 });
+    expect(await api.getReceiptQr('s1')).toEqual({ ok: true, value: qr, status: 200 });
+    expect(fetch.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`)).toEqual([
+      'GET https://api.test/v1/sessions/s1/receipt',
+      'GET https://api.test/v1/sessions/s1/receipt/qr',
+    ]);
+  });
+
   it('returns the API error code as a value', async () => {
     const { api } = apiWith(() => json(404, { error: { code: 'product-not-found', message: 'x' } }));
     expect(await api.scanItem('s1', '4006381333931')).toEqual({
