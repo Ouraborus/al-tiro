@@ -39,10 +39,14 @@ const setup = (
 describe('CameraBarcodeScanner', () => {
   it('reads codes from the camera until stopped, then releases camera and wake lock', async () => {
     const { scanner, video, track, release } = setup({ reads: [['7501055901425'], [], ['96385074']] });
-    const codes: string[] = [];
-    const result = await scanner.start(video as unknown as HTMLVideoElement, (code) => codes.push(code));
+    const frames: (string | null)[] = [];
+    const result = await scanner.start(video as unknown as HTMLVideoElement, (frame) => frames.push(frame));
     if (!result.ok) throw new Error(result.error);
-    await vi.waitFor(() => expect(codes).toEqual(['7501055901425', '96385074']));
+    await vi.waitFor(() =>
+      expect(frames.filter((frame) => frame !== null)).toEqual(['7501055901425', '96385074']),
+    );
+    // The empty frame is reported too: that is how the screen knows the code left the view.
+    expect(frames).toContain(null);
 
     result.value.stop();
     expect(track.stop).toHaveBeenCalled();
@@ -110,15 +114,16 @@ describe('createDetector', () => {
 describe('FakeBarcodeScanner', () => {
   it('only reads while running and can fail on purpose', async () => {
     const fake = new FakeBarcodeScanner();
-    const codes: string[] = [];
+    const codes: (string | null)[] = [];
     const session = await fake.start(document.createElement('video'), (code) => codes.push(code));
     fake.read('1');
+    fake.clear();
     if (session.ok) {
       expect(await session.value.torch?.set(true)).toBe(true);
       session.value.stop();
     }
     fake.read('2');
-    expect(codes).toEqual(['1']);
+    expect(codes).toEqual(['1', null]);
     expect(fake.torchOn).toBe(false);
     expect(
       await new FakeBarcodeScanner('denied').start(document.createElement('video'), () => undefined),

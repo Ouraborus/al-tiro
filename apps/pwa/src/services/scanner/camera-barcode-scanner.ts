@@ -24,7 +24,7 @@ export class CameraBarcodeScanner implements BarcodeScanner {
 
   async start(
     video: HTMLVideoElement,
-    onCode: (code: string) => void,
+    onFrame: (code: string | null) => void,
   ): Promise<Result<ScannerSession, ScannerFailure>> {
     const media = this.win.navigator.mediaDevices;
     if (typeof media?.getUserMedia !== 'function') return err('unsupported');
@@ -55,14 +55,24 @@ export class CameraBarcodeScanner implements BarcodeScanner {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
       if (!running) return;
+      let seen: string | null = null;
       if (video.readyState >= 2) {
         try {
-          for (const { rawValue } of await detector.detect(video)) if (running && rawValue) onCode(rawValue);
+          for (const { rawValue } of await detector.detect(video)) {
+            if (!running) return;
+            if (rawValue) {
+              seen = rawValue;
+              break;
+            }
+          }
         } catch {
           // A frame that cannot be read is not an error; try the next one.
         }
       }
-      if (running) timer = setTimeout(() => void read(), READ_INTERVAL_MS);
+      if (!running) return;
+      // `null` is meaningful: it is how the screen knows the code left the camera.
+      onFrame(seen);
+      timer = setTimeout(() => void read(), READ_INTERVAL_MS);
     };
     void read();
 
