@@ -1,0 +1,41 @@
+# Render blueprint for the public demo (#22).
+#
+# One service serves the API **and** the built PWA from the same origin, so the shopper
+# flow needs no CORS and pey's webhook points at the same domain.
+#
+# Apply: Render dashboard → New → Blueprint → this repository. Fill the `sync: false`
+# secrets by hand (they are never stored in the repository). See docs/OPERATIONS.md.
+
+services:
+  - type: web
+    name: al-tiro
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci && npm run build
+    startCommand: node apps/api/dist/main/server.js
+    healthCheckPath: /health
+    # Deploys go through .github/workflows/deploy.yml after CI is green.
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: ADAPTERS
+        value: production
+      # The demo store is fictional test data; a real merchant loads its own catalog.
+      - key: SEED_DEMO_CATALOG
+        value: 'true'
+      - key: PWA_DIST_PATH
+        value: apps/pwa/dist
+      - key: RECEIPT_KEY_ID
+        value: k1
+      # Generated once by Render and kept across deploys.
+      - key: RECEIPT_HMAC_SECRET
+        generateValue: true
+      # store:token,store:token — the staff credential for the demo store.
+      - key: STAFF_TOKENS
+        sync: false
+      - key: PEY_API_KEY
+        sync: false
+      - key: PEY_WEBHOOK_SECRET
+        sync: false

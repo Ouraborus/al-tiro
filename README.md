@@ -41,6 +41,7 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 | [`docs/UX_WRITING.md`](docs/UX_WRITING.md) | Voice, rules and glossary for PWA copy (es-MX) |
 | [`docs/EVALUATION_MAP.md`](docs/EVALUATION_MAP.md) | Evidence for each evaluation criterion |
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | How Al Tiro sustains itself without touching merchants' money |
+| [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring of the public demo |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
 | [`DECLARACION.md`](DECLARACION.md) | Prior and third-party components |
 

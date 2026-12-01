@@ -1,4 +1,5 @@
 import { createPublicKey } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { storeId, type Clock, type IdGenerator } from '@al-tiro/domain';
 import type { Express } from 'express';
 import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenticator.js';
@@ -102,11 +103,13 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     return checkout?.paymentRequest ? simulatePayment(checkout.paymentRequest.id, outcome) : null;
   };
 
+  const pwa = config.pwaDistPath !== null ? pwaDist(config.pwaDistPath, logger) : null;
   const app = createHttpApp({
     clock,
     adapters: config.adapters,
     logger,
     allowedOrigins: config.allowedOrigins,
+    ...(pwa ? { pwa } : {}),
     rawRouters: [webhookRoutes({ handleWebhook })],
     routers: [
       shopperRoutes({
@@ -141,6 +144,12 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     : Promise.resolve();
 
   return { app, repositories: repos, reconcile, fakeGateway, ready, close: () => database?.close() };
+}
+
+function pwaDist(path: string, logger: Logger): { distPath: string } | null {
+  if (existsSync(path)) return { distPath: path };
+  logger.warn('PWA_DIST_PATH does not exist; the API will not serve the PWA', { path });
+  return null;
 }
 
 function openDatabase(path: string) {
