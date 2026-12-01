@@ -15,9 +15,25 @@ describe('loadConfig', () => {
     expect(config.receiptSigning.kind).toBe('hmac');
   });
 
-  it('seeds the demo catalog only in fake mode, unless disabled', () => {
+  it('seeds the demo catalog in fake mode, and elsewhere only when asked', () => {
     expect(loadConfig({}).seedDemoCatalog).toBe(true);
     expect(loadConfig({ SEED_DEMO_CATALOG: 'false' }).seedDemoCatalog).toBe(false);
+    expect(loadConfig({ SEED_DEMO_CATALOG: 'true' }).seedDemoCatalog).toBe(true);
+    expect(
+      loadConfig({
+        ADAPTERS: 'production',
+        RECEIPT_HMAC_SECRET: 'x'.repeat(40),
+        STAFF_TOKENS: 'store-demo:demo-staff-token',
+        PEY_API_KEY: 'key',
+        PEY_WEBHOOK_SECRET: 'whsec_x',
+        SEED_DEMO_CATALOG: 'true',
+      }).seedDemoCatalog,
+    ).toBe(true);
+  });
+
+  it('reads PWA_DIST_PATH for single-origin deployments', () => {
+    expect(loadConfig({}).pwaDistPath).toBeNull();
+    expect(loadConfig({ PWA_DIST_PATH: 'apps/pwa/dist' }).pwaDistPath).toBe('apps/pwa/dist');
   });
 
   it('reads PORT, ADAPTERS, DATABASE_PATH and ALLOWED_ORIGINS', () => {

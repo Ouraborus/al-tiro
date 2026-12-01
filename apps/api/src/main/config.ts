@@ -36,6 +36,8 @@ export interface AppConfig {
   readonly seedDemoCatalog: boolean;
   /** pey credentials; `null` with `ADAPTERS=fake`. */
   readonly pey: PeyConfig | null;
+  /** Directory of the built PWA to serve from the same origin; `null` when it runs apart. */
+  readonly pwaDistPath: string | null;
 }
 
 const DEV_DEFAULTS = {
@@ -74,7 +76,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     receiptSigning: receiptSigning(env, required),
     staffTokens: parseStaffTokens(required('STAFF_TOKENS', DEV_DEFAULTS.staffTokens)),
     fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
-    seedDemoCatalog: dev && env['SEED_DEMO_CATALOG']?.trim().toLowerCase() !== 'false',
+    seedDemoCatalog: seedDemoCatalog(env, dev),
+    pwaDistPath: env['PWA_DIST_PATH']?.trim() || null,
     pey: dev
       ? null
       : {
@@ -83,6 +86,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           webhookSecret: required('PEY_WEBHOOK_SECRET', ''),
         },
   };
+}
+
+/**
+ * Fake mode seeds the fictional demo store by default. Any other mode must ask for it
+ * explicitly: the catalog is test data and a real deployment has to opt in.
+ */
+function seedDemoCatalog(env: NodeJS.ProcessEnv, dev: boolean): boolean {
+  const flag = env['SEED_DEMO_CATALOG']?.trim().toLowerCase();
+  if (flag === 'true') return true;
+  if (flag === 'false') return false;
+  return dev;
 }
 
 const PRODUCTION_PEY_BASE_URL = 'https://api.pey.mx';
