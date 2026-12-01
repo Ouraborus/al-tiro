@@ -3,6 +3,7 @@ import { Money, checkoutId, paymentRequestId, type PaymentRequestId } from '@al-
 import { beforeEach, describe, expect, it } from 'vitest';
 import type {
   CreatePaymentRequest,
+  PaymentChannel,
   PaymentGateway,
   PaymentRequestCreated,
   RawWebhook,
@@ -25,6 +26,25 @@ export interface PaymentGatewayHarness {
   signedWebhook(body: string): RawWebhook;
 }
 
+/**
+ * What a provider can actually do. The port is the same for every adapter; the capabilities
+ * make the differences explicit instead of hiding them behind a weaker suite.
+ *
+ * pey, for example, only sends a `paid` webhook (never expired/failed, which reconciliation
+ * detects), its push webhook carries no request id, and payment links live on another
+ * resource.
+ */
+export interface PaymentGatewayContractOptions {
+  /** Channel used whenever a test needs "a valid request". Defaults to push. */
+  readonly defaultChannel?: PaymentChannel;
+  /** Channels the adapter can create. Defaults to all three. */
+  readonly channels?: readonly PaymentChannel['kind'][];
+  /** Outcomes the provider reports by webhook. Defaults to expired and failed. */
+  readonly webhookOutcomes?: readonly ('expired' | 'failed')[];
+  /** False when the provider's webhook carries no request id. Defaults to true. */
+  readonly echoesRequestId?: boolean;
+}
+
 export const CONTRACT_CHECKOUT = checkoutId('co-contract');
 
 export const validRequest = (overrides: Partial<CreatePaymentRequest> = {}): CreatePaymentRequest => ({
@@ -38,20 +58,26 @@ export const validRequest = (overrides: Partial<CreatePaymentRequest> = {}): Cre
   ...overrides,
 });
 
-const created = async (gateway: PaymentGateway, overrides?: Partial<CreatePaymentRequest>) => {
-  const result = await gateway.createRequest(validRequest(overrides));
-  if (!result.ok) throw new Error(`createRequest failed: ${result.error}`);
-  return result.value;
-};
-
 /**
- * The PaymentGateway contract. Every adapter (fake, pey sandbox, pey production smoke) must
- * pass it, which is what makes them interchangeable in the composition root.
+ * The PaymentGateway contract. Every adapter (fake, pey production) passes it, which is what
+ * makes them interchangeable in the composition root.
  */
 export function describePaymentGatewayContract(
   name: string,
   setup: () => Promise<PaymentGatewayHarness>,
+  options: PaymentGatewayContractOptions = {},
 ): void {
+  const defaultChannel: PaymentChannel = options.defaultChannel ?? {
+    kind: 'push',
+    phone: '5512345678',
+  };
+  const channels = options.channels ?? (['push', 'qr', 'link'] as const);
+  const webhookOutcomes = options.webhookOutcomes ?? (['expired', 'failed'] as const);
+  const echoesRequestId = options.echoesRequestId ?? true;
+
+  const request = (overrides: Partial<CreatePaymentRequest> = {}): CreatePaymentRequest =>
+    validRequest({ channel: defaultChannel, ...overrides });
+
   describe(`PaymentGateway contract: ${name}`, () => {
     let harness: PaymentGatewayHarness;
     let gateway: PaymentGateway;
@@ -61,27 +87,39 @@ export function describePaymentGatewayContract(
       gateway = harness.gateway;
     });
 
+    const createdRequest = async (
+      overrides?: Partial<CreatePaymentRequest>,
+    ): Promise<PaymentRequestCreated> => {
+      const result = await gateway.createRequest(request(overrides));
+      if (!result.ok) throw new Error(`createRequest failed: ${result.error}`);
+      return result.value;
+    };
+
     describe('createRequest', () => {
       it('creates a pending request that expires in the future', async () => {
         const before = harness.now();
-        const request = await created(gateway);
-        expect(request.channel).toBe('push');
-        expect(request.expiresAt.getTime()).toBeGreaterThan(before.getTime() - 60_000);
+        const created = await createdRequest();
+        expect(created.channel).toBe(defaultChannel.kind);
+        expect(created.expiresAt.getTime()).toBeGreaterThan(before.getTime() - 60_000);
 
-        const status = await gateway.getStatus(request.id);
+        const status = await gateway.getStatus(created.id);
         expect(status.ok && status.value).toMatchObject({ status: 'pending', paidAt: null });
         expect(status.ok && status.value.amount.centavos).toBe(5_300);
       });
 
       it('returns a QR payload or a link for those channels', async () => {
-        const qr: PaymentRequestCreated = await created(gateway, { channel: { kind: 'qr' } });
-        expect(qr.qrPayload).toEqual(expect.any(String));
-        const link = await created(gateway, { channel: { kind: 'link' } });
-        expect(link.link).toMatch(/^https:\/\//);
+        if (channels.includes('qr')) {
+          const qr: PaymentRequestCreated = await createdRequest({ channel: { kind: 'qr' } });
+          expect(qr.qrPayload).toEqual(expect.any(String));
+        }
+        if (channels.includes('link')) {
+          const link = await createdRequest({ channel: { kind: 'link' } });
+          expect(link.link).toMatch(/^https:\/\//);
+        }
       });
 
       it('is idempotent per idempotency key', async () => {
-        const input = validRequest({ idempotencyKey: 'retry-me' });
+        const input = request({ idempotencyKey: 'retry-me' });
         const first = await gateway.createRequest(input);
         const second = await gateway.createRequest(input);
         expect(first.ok && second.ok && first.value.id === second.value.id).toBe(true);
@@ -96,7 +134,7 @@ export function describePaymentGatewayContract(
         ['malformed phone for push', { channel: { kind: 'push', phone: '55-1234' } }],
         ['empty idempotency key', { idempotencyKey: '' }],
       ])('rejects %s as invalid-request', async (_label, overrides) => {
-        expect(await gateway.createRequest(validRequest(overrides))).toEqual({
+        expect(await gateway.createRequest(request(overrides))).toEqual({
           ok: false,
           error: 'invalid-request',
         });
@@ -105,50 +143,50 @@ export function describePaymentGatewayContract(
 
     describe('webhooks', () => {
       it('authenticates and parses a payment confirmation', async () => {
-        const request = await created(gateway);
-        const event = gateway.parseWebhook(await harness.settle(request.id, 'paid'));
+        const created = await createdRequest();
+        const event = gateway.parseWebhook(await harness.settle(created.id, 'paid'));
         expect(event.ok && event.value).toMatchObject({
           type: 'paid',
           checkoutId: CONTRACT_CHECKOUT,
-          paymentRequestId: request.id,
+          ...(echoesRequestId ? { paymentRequestId: created.id } : {}),
         });
         expect(event.ok && event.value.type === 'paid' && event.value.amount.centavos).toBe(5_300);
 
-        const status = await gateway.getStatus(request.id);
+        const status = await gateway.getStatus(created.id);
         expect(status.ok && status.value.status).toBe('paid');
         expect(status.ok && status.value.paidAt).toBeInstanceOf(Date);
       });
 
       it('gives duplicate deliveries the same event id', async () => {
-        const request = await created(gateway);
-        const webhook = await harness.settle(request.id, 'paid');
+        const created = await createdRequest();
+        const webhook = await harness.settle(created.id, 'paid');
         const first = gateway.parseWebhook(webhook);
         const second = gateway.parseWebhook(webhook);
         expect(first.ok && second.ok && first.value.eventId === second.value.eventId).toBe(true);
       });
 
-      it.each(['expired', 'failed'] as const)('reports %s requests', async (outcome) => {
-        const request = await created(gateway);
-        const event = gateway.parseWebhook(await harness.settle(request.id, outcome));
+      it.each(webhookOutcomes)('reports %s requests', async (outcome) => {
+        const created = await createdRequest();
+        const event = gateway.parseWebhook(await harness.settle(created.id, outcome));
         expect(event.ok && event.value).toMatchObject({
           type: outcome,
           checkoutId: CONTRACT_CHECKOUT,
-          paymentRequestId: request.id,
+          ...(echoesRequestId ? { paymentRequestId: created.id } : {}),
         });
-        const status = await gateway.getStatus(request.id);
+        const status = await gateway.getStatus(created.id);
         expect(status.ok && status.value.status).toBe(outcome);
       });
 
       it('rejects a tampered body', async () => {
-        const request = await created(gateway);
-        const webhook = await harness.settle(request.id, 'paid');
-        const tampered = { ...webhook, body: webhook.body.replace('5300', '1') };
+        const created = await createdRequest();
+        const webhook = await harness.settle(created.id, 'paid');
+        const tampered = { ...webhook, body: `${webhook.body} ` };
         expect(gateway.parseWebhook(tampered)).toEqual({ ok: false, error: 'invalid-signature' });
       });
 
       it('rejects a webhook without a signature', async () => {
-        const request = await created(gateway);
-        const webhook = await harness.settle(request.id, 'paid');
+        const created = await createdRequest();
+        const webhook = await harness.settle(created.id, 'paid');
         expect(gateway.parseWebhook({ headers: {}, body: webhook.body })).toEqual({
           ok: false,
           error: 'invalid-signature',

@@ -1,0 +1,217 @@
+import { FixedClock, SequentialIds } from '@al-tiro/testing';
+import { afterAll, describe, expect, it } from 'vitest';
+import {
+  PEY_PUSH_MIN_EXPIRATION_SECONDS,
+  PeyCodiGateway,
+  type PeyCodiGatewayOptions,
+} from '../../../../src/adapters/payments/pey-codi-gateway.js';
+import type { Logger } from '../../../../src/application/ports/logger.js';
+import {
+  CONTRACT_CHECKOUT,
+  describePaymentGatewayContract,
+  validRequest,
+} from '../../../contracts/payment-gateway.contract.js';
+import { FakePeyServer } from '../../../support/fake-pey-server.js';
+
+const clock = new FixedClock('2026-12-01T12:00:00.000Z');
+const ids = new SequentialIds();
+const server = await FakePeyServer.start(() => clock.now());
+
+afterAll(async () => {
+  await server.close();
+});
+
+const makeGateway = (overrides: Partial<PeyCodiGatewayOptions> = {}): PeyCodiGateway =>
+  new PeyCodiGateway({
+    baseUrl: server.url,
+    apiKey: 'key_test',
+    webhookSecret: server.webhookSecret,
+    clock,
+    ids,
+    maxRetries: 1,
+    retryBaseDelayMs: 1,
+    ...overrides,
+  });
+
+const recordingLogger = (): { logger: Logger; warnings: Record<string, unknown>[] } => {
+  const warnings: Record<string, unknown>[] = [];
+  return {
+    logger: {
+      info: () => undefined,
+      warn: (_message, context) => {
+        warnings.push(context ?? {});
+      },
+      error: () => undefined,
+    },
+    warnings,
+  };
+};
+
+describePaymentGatewayContract(
+  'PeyCodiGateway',
+  async () => ({
+    gateway: makeGateway(),
+    now: () => clock.now(),
+    settle: async (id, outcome) => {
+      if (outcome !== 'paid') throw new Error(`pey does not report ${outcome} by webhook`);
+      return server.settle(id);
+    },
+    signedWebhook: (body) => server.signedWebhook(body),
+  }),
+  {
+    defaultChannel: { kind: 'push', phone: '5512345678' },
+    channels: ['push', 'qr'],
+    // pey only sends `paid`; expiry and failure are detected by reconciliation.
+    webhookOutcomes: [],
+    // The push webhook carries no request id: correlation is our checkout id.
+    echoesRequestId: false,
+  },
+);
+
+describe('PeyCodiGateway', () => {
+  it('creates a push charge in pesos, with the charge metadata and the bearer token', async () => {
+    const gateway = makeGateway();
+    const before = server.calls.length;
+
+    const result = await gateway.createRequest(validRequest());
+
+    expect(result.ok).toBe(true);
+    const call = server.calls.at(-1);
+    expect(server.calls.length - before).toBe(1);
+    expect(call?.path).toBe('/codi/pn');
+    expect(call?.auth).toBe('Bearer key_test');
+    expect(call?.body).toMatchObject({
+      amount: 53,
+      phoneNumber: '5512345678',
+      concept: 'Compra Al Tiro',
+      expiration: PEY_PUSH_MIN_EXPIRATION_SECONDS,
+    });
+    expect(call?.body).toMatchObject({
+      metadata: { externalMetadata: { checkoutId: CONTRACT_CHECKOUT } },
+    });
+  });
+
+  it('raises a short expiry to the push minimum instead of letting pey reject it', async () => {
+    const gateway = makeGateway();
+    await gateway.createRequest(validRequest({ expiresInSeconds: 120 }));
+    expect(server.calls.at(-1)?.body).toMatchObject({ expiration: 360 });
+  });
+
+  it('creates a QR charge and returns the payload to render', async () => {
+    const gateway = makeGateway();
+    const result = await gateway.createRequest(
+      validRequest({ channel: { kind: 'qr' }, idempotencyKey: 'qr-key' }),
+    );
+
+    expect(result.ok && result.value.qrPayload).toBe(`codi-qr:${result.ok ? result.value.id : ''}`);
+    expect(server.calls.at(-1)?.path).toBe('/codi/qr');
+    expect(server.calls.at(-1)?.body).not.toHaveProperty('phoneNumber');
+  });
+
+  it('maps a provider validation error to provider-rejected and logs its requestId', async () => {
+    const { logger, warnings } = recordingLogger();
+    const gateway = makeGateway({ logger });
+    server.failNext(400, 1);
+
+    expect(await gateway.createRequest(validRequest())).toEqual({
+      ok: false,
+      error: 'provider-rejected',
+    });
+    expect(warnings).toContainEqual({
+      path: '/codi/pn',
+      status: 400,
+      type: 'INVALID_REQUEST',
+      requestId: 'req_injected',
+    });
+  });
+
+  it('retries a 503 once and then succeeds', async () => {
+    const gateway = makeGateway();
+    server.failNext(503, 1);
+    const before = server.calls.length;
+
+    expect((await gateway.createRequest(validRequest())).ok).toBe(true);
+    expect(server.calls.length - before).toBe(2);
+  });
+
+  it('gives up after the retry budget with provider-unavailable', async () => {
+    const gateway = makeGateway();
+    server.failNext(503, 2);
+
+    expect(await gateway.createRequest(validRequest())).toEqual({
+      ok: false,
+      error: 'provider-unavailable',
+    });
+  });
+
+  it('maps a request that exceeds the timeout to timeout, without retrying', async () => {
+    const gateway = makeGateway({ timeoutMs: 20, maxRetries: 0 });
+    server.delayMs = 200;
+    const before = server.calls.length;
+    try {
+      expect(await gateway.createRequest(validRequest())).toEqual({ ok: false, error: 'timeout' });
+      expect(server.calls.length - before).toBe(1);
+    } finally {
+      server.delayMs = 0;
+    }
+  });
+
+  it('sends one request per idempotency key', async () => {
+    const gateway = makeGateway();
+    const input = validRequest({ idempotencyKey: 'same-key' });
+    const before = server.calls.length;
+
+    await gateway.createRequest(input);
+    await gateway.createRequest(input);
+
+    expect(server.calls.length - before).toBe(1);
+  });
+
+  it('correlates a push webhook through the charge metadata', async () => {
+    const gateway = makeGateway();
+    const created = await gateway.createRequest(validRequest());
+    if (!created.ok) throw new Error('setup');
+
+    const event = gateway.parseWebhook(server.settle(created.value.id));
+
+    expect(event.ok && event.value).toMatchObject({
+      type: 'paid',
+      checkoutId: CONTRACT_CHECKOUT,
+      paymentRequestId: null,
+      reference: expect.any(String),
+      occurredAt: new Date('2026-12-01T12:00:00.000Z'),
+    });
+    expect(event.ok && event.value.type === 'paid' && event.value.amount.centavos).toBe(5_300);
+  });
+
+  it('rejects a replayed delivery whose timestamp is outside the tolerance', async () => {
+    const gateway = makeGateway();
+    const body = JSON.stringify({ type: 'codi.pn.payment_received', amount: 1 });
+    const stale = Math.floor(clock.now().getTime() / 1_000) - 3_600;
+
+    expect(gateway.parseWebhook(server.signedWebhookAt(body, stale))).toEqual({
+      ok: false,
+      error: 'invalid-signature',
+    });
+  });
+
+  it('acknowledges event types it does not handle as unsupported-event', async () => {
+    const gateway = makeGateway();
+    const body = JSON.stringify({ type: 'bank-account.updated', amount: 1 });
+
+    expect(gateway.parseWebhook(server.signedWebhook(body))).toEqual({
+      ok: false,
+      error: 'unsupported-event',
+    });
+  });
+
+  it('rejects a paid event without an amount', async () => {
+    const gateway = makeGateway();
+    const body = JSON.stringify({ type: 'codi.pn.payment_received', datePaid: 1 });
+
+    expect(gateway.parseWebhook(server.signedWebhook(body))).toEqual({
+      ok: false,
+      error: 'malformed-payload',
+    });
+  });
+});

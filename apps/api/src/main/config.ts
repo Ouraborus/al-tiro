@@ -12,6 +12,15 @@ export type ReceiptSigningConfig =
     }
   | { readonly kind: 'hmac'; readonly keyId: string; readonly secret: string };
 
+export interface PeyConfig {
+  /** The merchant's own API key (one per store; v1 wires a single account). */
+  readonly apiKey: string;
+  /** `https://api.pey.mx`; pey has no test environment yet. */
+  readonly baseUrl: string;
+  /** `whsec_…` secret the key's webhook signs with. */
+  readonly webhookSecret: string;
+}
+
 export interface AppConfig {
   readonly port: number;
   readonly adapters: AdapterMode;
@@ -25,6 +34,8 @@ export interface AppConfig {
   readonly fakeWebhookSecret: string;
   /** Load the test/demo catalog into the empty demo store. Only ever true with `ADAPTERS=fake`. */
   readonly seedDemoCatalog: boolean;
+  /** pey credentials; `null` with `ADAPTERS=fake`. */
+  readonly pey: PeyConfig | null;
 }
 
 const DEV_DEFAULTS = {
@@ -64,7 +75,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     staffTokens: parseStaffTokens(required('STAFF_TOKENS', DEV_DEFAULTS.staffTokens)),
     fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
     seedDemoCatalog: dev && env['SEED_DEMO_CATALOG']?.trim().toLowerCase() !== 'false',
+    pey: dev
+      ? null
+      : {
+          apiKey: required('PEY_API_KEY', ''),
+          baseUrl: peyBaseUrl(env['PEY_API_BASE_URL']),
+          webhookSecret: required('PEY_WEBHOOK_SECRET', ''),
+        },
   };
+}
+
+const PRODUCTION_PEY_BASE_URL = 'https://api.pey.mx';
+
+function peyBaseUrl(raw: string | undefined): string {
+  const value = raw?.trim() || PRODUCTION_PEY_BASE_URL;
+  if (!value.startsWith('https://')) throw new Error(`PEY_API_BASE_URL must use HTTPS: "${value}"`);
+  return value.replace(/\/+$/, '');
 }
 
 function receiptSigning(

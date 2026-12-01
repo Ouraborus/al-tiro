@@ -1,9 +1,10 @@
 # pey / CoDi integration notes
 
-Status: **first pass, from the public docs.** Verified against
-<https://docs.pey.mx> on 2026-12-01 (API version `2026-10-20`). The portal account does
-not exist yet; the items under [Open questions](#open-questions) need a real MXN 0.01
-charge to answer. Owner: the team representative (#1).
+Status: **adapter implemented, real charge pending.** Verified against
+<https://docs.pey.mx> on 2026-12-01 (API version `2026-10-20`). The portal account, the
+immediately-active test account and the API key exist; the key lives in the local `.env`.
+The items under [Open questions](#open-questions) need a real MXN 0.01 charge to answer.
+Owner: the team representative (#1).
 
 Everything in this page is either quoted from pey's documentation (source linked inline)
 or explicitly marked as an assumption. Do not treat assumptions as facts.
@@ -142,6 +143,27 @@ body** in `x-fake-signature`. pey uses **Standard Webhooks**: base64 HMAC over
 real adapter (#8) needs its own verifier; the fake keeps the simpler scheme so the port
 and its contract suite stay unchanged.
 
+## The adapter in this repository
+
+`apps/api/src/adapters/payments/pey-codi-gateway.ts`, wired by `ADAPTERS=production`.
+
+- `push` (`POST /codi/pn`) is the channel the PWA uses; `qr` (`POST /codi/qr`) also works.
+  `link` lives on another resource and stays unsupported until a screen needs it.
+- `expiration` is raised to 360 s for push (pey rejects anything shorter) and the checkout
+  TTL is 360 s too, so our expiry and pey's always agree: a payment pey accepts can never
+  arrive after we closed the checkout.
+- Every charge carries `metadata.externalMetadata.checkoutId`, which is how the webhook is
+  correlated (next section).
+- Amounts: `Money` centavos → MXN pesos with two decimals.
+- 400 → `provider-rejected`, logging pey's `type` and `requestId` but never the key. 429 and
+  5xx are retried with exponential backoff. A **timeout is not retried**: pey has no
+  idempotency header, so a retry could duplicate the charge.
+- `getStatus` polls QR requests at `/transaction/codi/qr/{id}` and finds push requests in
+  `/transaction/api-key` by `payableId`. A request this process did not create cannot be
+  polled — pey has no "get request by id" for push — but its webhook still settles it.
+- pey only sends `paid` webhooks; expiry and failure are detected by reconciliation. The
+  contract suite declares that capability explicitly instead of pretending otherwise.
+
 ## Environment variables
 
 | Variable | Purpose |
@@ -174,10 +196,10 @@ date:
 
 ## Checklist (#1)
 
-- [ ] Create the account at <https://portal.pey.mx>
-- [ ] Register the immediately-active test account to unblock the 0.01 charge today
+- [x] Create the account at <https://portal.pey.mx>
+- [x] Register the immediately-active test account to unblock the 0.01 charge today
 - [ ] Register the team's own CLABE in parallel (up to 5 business days)
-- [ ] Create the API key linked to that payment account
+- [x] Create the API key linked to that payment account
 - [ ] Configure the webhook URL and store the `whsec_…` secret in the deploy secret store
 - [ ] Run a real MXN 0.01 charge and capture the webhook payload
 - [ ] Answer the open questions above and date the answers

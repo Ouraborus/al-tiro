@@ -11,6 +11,7 @@ import { staffRoutes } from '../adapters/http/staff-routes.js';
 import { webhookRoutes } from '../adapters/http/webhook-routes.js';
 import { JsonLogger } from '../adapters/logging/json-logger.js';
 import { FakePaymentGateway } from '../adapters/payments/fake-payment-gateway.js';
+import { PeyCodiGateway } from '../adapters/payments/pey-codi-gateway.js';
 import { StaticPaymentGatewayResolver } from '../adapters/payments/static-payment-gateway-resolver.js';
 import { inMemoryRepositories } from '../adapters/persistence/in-memory/in-memory-repositories.js';
 import { openSqliteDatabase } from '../adapters/persistence/sqlite/sqlite-database.js';
@@ -20,6 +21,7 @@ import { StaticStoreDirectory } from '../adapters/stores/static-store-directory.
 import { SecureIds } from '../adapters/system/secure-ids.js';
 import { SystemClock } from '../adapters/system/system-clock.js';
 import type { Logger } from '../application/ports/logger.js';
+import type { PaymentGateway } from '../application/ports/payment-gateway.js';
 import type { ReceiptSigner } from '../application/ports/receipt-signer.js';
 import type { Repositories } from '../application/ports/repositories/index.js';
 import { PaymentSettlement } from '../application/services/payment-settlement.js';
@@ -59,15 +61,9 @@ export interface ComposedApp {
 /**
  * The only place where adapters are chosen and wired (AGENTS.md §2.5).
  * `fake`: everything runs locally; the demo store charges through the fake provider.
- * `sandbox` / `production`: pey adapters (#8).
+ * `sandbox` / `production`: the real pey adapter, with the merchant's own API key (#8).
  */
 export function composeApp(config: AppConfig, overrides: CompositionOverrides = {}): ComposedApp {
-  if (config.adapters !== 'fake') {
-    throw new Error(
-      `ADAPTERS=${config.adapters} needs the pey adapter (issue #8). Use ADAPTERS=fake for now.`,
-    );
-  }
-
   const clock = overrides.clock ?? new SystemClock();
   const ids = overrides.ids ?? new SecureIds();
   const logger = overrides.logger ?? new JsonLogger();
@@ -77,7 +73,18 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const stores = new StaticStoreDirectory([DEMO_STORE]);
 
   const fakeGateway = new FakePaymentGateway({ clock, ids, webhookSecret: config.fakeWebhookSecret });
-  const gateways = new StaticPaymentGatewayResolver([[DEMO_STORE.id, fakeGateway]]);
+  const paymentGateway: PaymentGateway =
+    config.pey === null
+      ? fakeGateway
+      : new PeyCodiGateway({
+          baseUrl: config.pey.baseUrl,
+          apiKey: config.pey.apiKey,
+          webhookSecret: config.pey.webhookSecret,
+          clock,
+          ids,
+          logger,
+        });
+  const gateways = new StaticPaymentGatewayResolver([[DEMO_STORE.id, paymentGateway]]);
 
   const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger });
   const qr = new ReceiptQrService(receiptSigner(config.receiptSigning));
@@ -122,7 +129,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           events: bus,
         }),
       }),
-      devRoutes(simulatePayment, simulateSessionPayment),
+      ...(config.adapters === 'fake' ? [devRoutes(simulatePayment, simulateSessionPayment)] : []),
     ],
   });
 

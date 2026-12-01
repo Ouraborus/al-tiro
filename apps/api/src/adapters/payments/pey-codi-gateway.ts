@@ -1,0 +1,416 @@
+import {
+  Money,
+  err,
+  ok,
+  checkoutId,
+  paymentRequestId,
+  type CheckoutId,
+  type Clock,
+  type IdGenerator,
+  type PaymentRequestId,
+  type Result,
+} from '@al-tiro/domain';
+import type { Logger } from '../../application/ports/logger.js';
+import {
+  isValidPaymentRequest,
+  type CreatePaymentRequest,
+  type CreateRequestError,
+  type PaymentGateway,
+  type PaymentRequestCreated,
+  type PaymentStatusSnapshot,
+  type PaymentWebhookEvent,
+  type RawWebhook,
+  type StatusError,
+  type WebhookError,
+} from '../../application/ports/payment-gateway.js';
+import { header } from './webhook-signature.js';
+import {
+  DEFAULT_WEBHOOK_TOLERANCE_SECONDS,
+  WEBHOOK_ID_HEADER,
+  verifyStandardWebhook,
+} from './pey/standard-webhooks.js';
+
+/** `POST /codi/pn` rejects anything shorter than 6 minutes (pey API, 2026-10-20). */
+export const PEY_PUSH_MIN_EXPIRATION_SECONDS = 360;
+
+export interface PeyCodiGatewayOptions {
+  /** `https://api.pey.mx` (production); pey has no test environment yet. */
+  readonly baseUrl: string;
+  readonly apiKey: string;
+  /** `whsec_…` secret shown when the API key's webhook is created. */
+  readonly webhookSecret: string;
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+  readonly logger?: Logger;
+  readonly timeoutMs?: number;
+  readonly maxRetries?: number;
+  readonly retryBaseDelayMs?: number;
+  readonly webhookToleranceSeconds?: number;
+  /** Injectable for tests; defaults to the global `fetch`. */
+  readonly fetch?: typeof fetch;
+}
+
+const DEFAULTS = {
+  timeoutMs: 10_000,
+  maxRetries: 2,
+  retryBaseDelayMs: 250,
+  webhookToleranceSeconds: DEFAULT_WEBHOOK_TOLERANCE_SECONDS,
+} as const;
+
+interface CreatedRequest {
+  readonly created: PaymentRequestCreated;
+  readonly channel: 'push' | 'qr';
+  readonly amount: Money;
+}
+
+type Attempt =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly error: CreateRequestError; readonly retryable: boolean };
+
+/**
+ * pey's CoDi API, behind the `PaymentGateway` port.
+ *
+ * - `push` (`POST /codi/pn`) is the channel the PWA uses; `qr` (`POST /codi/qr`) is also
+ *   supported. `link` lives on another resource and is not implemented.
+ * - pey has no idempotency header: retries after a *lost* response can create a second
+ *   request. The adapter remembers every answer per idempotency key and never sends the
+ *   same key twice, which covers retries inside one process. Reconciliation settles by the
+ *   stored request id, so an orphan request expires on its own.
+ * - pey's push webhook carries no request id: events are correlated through the charge
+ *   metadata (`checkoutId`), never through the provider's id.
+ * - `getStatus` can only be answered for requests created by this process (see
+ *   `docs/integrations/pey.md`): pey has no "get request by id" for push.
+ */
+export class PeyCodiGateway implements PaymentGateway {
+  private readonly fetchImpl: typeof fetch;
+  private readonly byIdempotencyKey = new Map<string, CreatedRequest>();
+  private readonly byRequestId = new Map<PaymentRequestId, CreatedRequest>();
+
+  constructor(private readonly options: PeyCodiGatewayOptions) {
+    this.fetchImpl = options.fetch ?? fetch;
+  }
+
+  async createRequest(
+    input: CreatePaymentRequest,
+  ): Promise<Result<PaymentRequestCreated, CreateRequestError>> {
+    if (!isValidPaymentRequest(input)) return err('invalid-request');
+    if (input.channel.kind === 'link') return err('invalid-request');
+
+    const cached = this.byIdempotencyKey.get(input.idempotencyKey);
+    if (cached) return ok(cached.created);
+
+    const path = input.channel.kind === 'push' ? '/codi/pn' : '/codi/qr';
+    const expiration = this.expirationSeconds(input);
+    const answered = await this.post(path, this.requestBody(input, expiration));
+    if (!answered.ok) return err(answered.error);
+
+    const created = this.toCreated(input, expiration, answered.value);
+    if (!created.ok) {
+      this.options.logger?.warn('pey answered an unexpected payload', { path });
+      return err('provider-rejected');
+    }
+    this.remember(input, created.value);
+    return ok(created.value);
+  }
+
+  parseWebhook(webhook: RawWebhook): Result<PaymentWebhookEvent, WebhookError> {
+    const verified = verifyStandardWebhook({
+      secret: this.options.webhookSecret,
+      headers: webhook.headers,
+      body: webhook.body,
+      now: this.options.clock.now(),
+      toleranceSeconds: this.options.webhookToleranceSeconds ?? DEFAULTS.webhookToleranceSeconds,
+    });
+    if (!verified) return err('invalid-signature');
+
+    let payload: unknown;
+    try {
+      payload = JSON.parse(webhook.body);
+    } catch {
+      return err('malformed-payload');
+    }
+    if (!isRecord(payload)) return err('malformed-payload');
+
+    const type = payload['type'];
+    if (typeof type !== 'string') return err('malformed-payload');
+    if (type !== 'codi.pn.payment_received' && type !== 'codi.qr.payment_received') {
+      return err('unsupported-event');
+    }
+
+    const eventId = header(webhook.headers, WEBHOOK_ID_HEADER);
+    const amount = Number(payload['amount']);
+    const paidAtSeconds = Number(payload['datePaid']);
+    const transactionId = payload['transactionId'];
+    if (
+      !eventId ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      !Number.isFinite(paidAtSeconds) ||
+      paidAtSeconds <= 0
+    ) {
+      return err('malformed-payload');
+    }
+
+    const eventCheckout = this.checkoutFromMetadata(payload['metadata']);
+    if (eventCheckout === 'malformed') return err('malformed-payload');
+
+    const requestId = this.requestIdFromPayload(type, payload);
+    if (requestId === 'malformed') return err('malformed-payload');
+
+    const money = Money.fromCentavos(Math.round(amount * 100));
+    if (!money.ok) return err('malformed-payload');
+
+    return ok({
+      type: 'paid',
+      eventId,
+      checkoutId: eventCheckout,
+      paymentRequestId: requestId,
+      amount: money.value,
+      reference: typeof transactionId === 'string' ? transactionId : null,
+      occurredAt: new Date(paidAtSeconds * 1_000),
+    });
+  }
+
+  async getStatus(id: PaymentRequestId): Promise<Result<PaymentStatusSnapshot, StatusError>> {
+    const known = this.byRequestId.get(id);
+    // pey has no "get request by id" for push, so a request this process did not create
+    // cannot be polled. Its webhook still settles it.
+    if (!known) return err('not-found');
+
+    if (known.channel === 'qr') return this.qrStatus(id, known);
+    return this.pushStatus(id, known);
+  }
+
+  // ---- HTTP ----
+
+  private expirationSeconds(input: CreatePaymentRequest): number {
+    return input.channel.kind === 'push'
+      ? Math.max(PEY_PUSH_MIN_EXPIRATION_SECONDS, input.expiresInSeconds)
+      : input.expiresInSeconds;
+  }
+
+  private requestBody(input: CreatePaymentRequest, expiration: number): Record<string, unknown> {
+    const shared = {
+      amount: Number((input.amount.centavos / 100).toFixed(2)),
+      concept: input.concept.trim(),
+      expiration,
+      metadata: {
+        checkoutId: input.checkoutId,
+        storeId: input.storeId,
+        externalMetadata: { checkoutId: input.checkoutId, storeId: input.storeId },
+      },
+    };
+    return input.channel.kind === 'push' ? { ...shared, phoneNumber: input.channel.phone } : shared;
+  }
+
+  private toCreated(
+    input: CreatePaymentRequest,
+    expiration: number,
+    payload: unknown,
+  ): Result<PaymentRequestCreated, 'unexpected-payload'> {
+    if (!isRecord(payload)) return err('unexpected-payload');
+    const id = input.channel.kind === 'push' ? payload['codiId'] : payload['id'];
+    if (typeof id !== 'string' || id.length === 0) return err('unexpected-payload');
+    const qrPayload = input.channel.kind === 'qr' ? payload['qrString'] : null;
+    if (input.channel.kind === 'qr' && typeof qrPayload !== 'string') {
+      return err('unexpected-payload');
+    }
+    return ok({
+      id: paymentRequestId(id),
+      expiresAt: new Date(this.options.clock.now().getTime() + expiration * 1_000),
+      channel: input.channel.kind,
+      qrPayload: typeof qrPayload === 'string' ? qrPayload : null,
+      link: null,
+    });
+  }
+
+  private remember(input: CreatePaymentRequest, created: PaymentRequestCreated): void {
+    const entry: CreatedRequest = {
+      created,
+      channel: input.channel.kind === 'push' ? 'push' : 'qr',
+      amount: input.amount,
+    };
+    this.byIdempotencyKey.set(input.idempotencyKey, entry);
+    this.byRequestId.set(created.id, entry);
+  }
+
+  private async post(path: string, body: unknown): Promise<Attempt> {
+    const attempts = (this.options.maxRetries ?? DEFAULTS.maxRetries) + 1;
+    let last: CreateRequestError = 'provider-unavailable';
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      if (attempt > 0) await this.pause(this.backoffMs(attempt - 1));
+      const result = await this.once(path, body);
+      if (result.ok) return result;
+      last = result.error;
+      if (!result.retryable) return result;
+    }
+    return { ok: false, error: last, retryable: false };
+  }
+
+  private async once(path: string, body: unknown): Promise<Attempt> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.options.timeoutMs ?? DEFAULTS.timeoutMs);
+    try {
+      const response = await this.fetchImpl(`${this.options.baseUrl}${path}`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${this.options.apiKey}`,
+          'content-type': 'application/json',
+          accept: 'application/json',
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      const text = await response.text();
+      if (response.ok) {
+        try {
+          return { ok: true, value: JSON.parse(text) };
+        } catch {
+          return { ok: false, error: 'provider-unavailable', retryable: false };
+        }
+      }
+      this.logProviderError(path, response.status, text);
+      return response.status === 429 || response.status >= 500
+        ? { ok: false, error: 'provider-unavailable', retryable: true }
+        : { ok: false, error: 'provider-rejected', retryable: false };
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === 'AbortError';
+      return {
+        ok: false,
+        error: timedOut ? 'timeout' : 'provider-unavailable',
+        // A create that timed out may have been accepted: retrying would duplicate it.
+        retryable: !timedOut,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private logProviderError(path: string, status: number, text: string): void {
+    let type: string | null = null;
+    let requestId: string | null = null;
+    try {
+      const parsed = JSON.parse(text);
+      if (isRecord(parsed) && isRecord(parsed['error'])) {
+        type = typeof parsed['error']['type'] === 'string' ? parsed['error']['type'] : null;
+        requestId = typeof parsed['error']['requestId'] === 'string' ? parsed['error']['requestId'] : null;
+      }
+    } catch {
+      // Not JSON: the status is all we have. Never log the body, it may echo the request.
+    }
+    this.options.logger?.warn('pey request failed', { path, status, type, requestId });
+  }
+
+  private async getJson(path: string): Promise<Result<unknown, StatusError>> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.options.timeoutMs ?? DEFAULTS.timeoutMs);
+    try {
+      const response = await this.fetchImpl(`${this.options.baseUrl}${path}`, {
+        headers: { authorization: `Bearer ${this.options.apiKey}`, accept: 'application/json' },
+        signal: controller.signal,
+      });
+      const text = await response.text();
+      if (response.status === 404) return err('not-found');
+      if (!response.ok) return err('provider-unavailable');
+      try {
+        return ok(JSON.parse(text));
+      } catch {
+        return err('provider-unavailable');
+      }
+    } catch (error) {
+      return err(error instanceof Error && error.name === 'AbortError' ? 'timeout' : 'provider-unavailable');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async qrStatus(
+    id: PaymentRequestId,
+    known: CreatedRequest,
+  ): Promise<Result<PaymentStatusSnapshot, StatusError>> {
+    const response = await this.getJson(`/transaction/codi/qr/${encodeURIComponent(id)}`);
+    if (!response.ok) return response;
+    return ok(this.snapshotFromItems(id, known, response.value));
+  }
+
+  /** Push requests are not addressable: list the key's transactions and match `payableId`. */
+  private async pushStatus(
+    id: PaymentRequestId,
+    known: CreatedRequest,
+  ): Promise<Result<PaymentStatusSnapshot, StatusError>> {
+    const response = await this.getJson('/transaction/api-key');
+    if (!response.ok) return response;
+    return ok(this.snapshotFromItems(id, known, response.value));
+  }
+
+  private snapshotFromItems(
+    id: PaymentRequestId,
+    known: CreatedRequest,
+    payload: unknown,
+  ): PaymentStatusSnapshot {
+    const items = isRecord(payload) && Array.isArray(payload['items']) ? payload['items'] : [];
+    const paid = items.find(
+      (item) =>
+        isRecord(item) &&
+        item['status'] === 'PAID' &&
+        (item['payableId'] === undefined || item['payableId'] === id),
+    );
+    if (!isRecord(paid)) {
+      return {
+        paymentRequestId: id,
+        status: 'pending',
+        amount: known.amount,
+        reference: null,
+        paidAt: null,
+      };
+    }
+    const amount = Number(paid['amount']);
+    const paidAt = Number(paid['datePaid']);
+    return {
+      paymentRequestId: id,
+      status: 'paid',
+      amount: Number.isFinite(amount) && amount > 0 ? Money.of(Math.round(amount * 100)) : known.amount,
+      reference: typeof paid['id'] === 'string' ? paid['id'] : null,
+      paidAt: Number.isFinite(paidAt) && paidAt > 0 ? new Date(paidAt * 1_000) : null,
+    };
+  }
+
+  private checkoutFromMetadata(metadata: unknown): CheckoutId | null | 'malformed' {
+    if (!isRecord(metadata)) return null;
+    const external = isRecord(metadata['externalMetadata']) ? metadata['externalMetadata'] : null;
+    const raw = external?.['checkoutId'] ?? metadata['checkoutId'];
+    if (raw === undefined || raw === null) return null;
+    if (typeof raw !== 'string') return 'malformed';
+    try {
+      return checkoutId(raw);
+    } catch {
+      return 'malformed';
+    }
+  }
+
+  private requestIdFromPayload(
+    type: string,
+    payload: Record<string, unknown>,
+  ): PaymentRequestId | null | 'malformed' {
+    // Only the QR webhook names the request (Banxico's IDC). Push names nothing.
+    if (type !== 'codi.qr.payment_received') return null;
+    const raw = payload['codiQrId'];
+    if (typeof raw !== 'string' || raw.length === 0) return 'malformed';
+    try {
+      return paymentRequestId(raw);
+    } catch {
+      return 'malformed';
+    }
+  }
+
+  private backoffMs(attempt: number): number {
+    return (this.options.retryBaseDelayMs ?? DEFAULTS.retryBaseDelayMs) * 2 ** attempt;
+  }
+
+  private pause(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
