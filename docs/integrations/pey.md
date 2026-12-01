@@ -69,7 +69,7 @@ merchant's bank account and never into an Al Tiro account.
 | `numRef` | string, `^[0-9]{1,7}$`, max 7 | Reference number sent to Banxico |
 | `generateImage` | boolean, default `false` | We render `qrString` ourselves |
 | `bankAccountId` | string | Optional; defaults to the account linked to the key |
-| `metadata` | object, ≤ 50 properties | Keys ≤ 40 chars, values ≤ 500; returned in the webhook |
+| `metadata` | object, ≤ 50 properties | Keys ≤ 40 chars; **values must be primitives** (string/number/boolean/null). A nested object is rejected with `INVALID_METADATA` |
 
 `201` → `{ id, qrString, qrImage? }`.
 
@@ -152,8 +152,9 @@ and its contract suite stay unchanged.
 - `expiration` is raised to 360 s for push (pey rejects anything shorter) and the checkout
   TTL is 360 s too, so our expiry and pey's always agree: a payment pey accepts can never
   arrive after we closed the checkout.
-- Every charge carries `metadata.externalMetadata.checkoutId`, which is how the webhook is
-  correlated (next section).
+- Every charge carries `metadata.checkoutId` (flat: pey rejects nested values with
+  `INVALID_METADATA`) and the webhook echoes it under `metadata.externalMetadata`, which is
+  how the event is correlated (next section).
 - Amounts: `Money` centavos → MXN pesos with two decimals.
 - 400 → `provider-rejected`, logging pey's `type` and `requestId` but never the key. 429 and
   5xx are retried with exponential backoff. A **timeout is not retried**: pey has no
@@ -175,6 +176,13 @@ and its contract suite stay unchanged.
 Secrets live only in `.env` / deploy secrets, never in the client bundle or logs
 (AGENTS.md §10). With several merchants the resolver holds one key and one secret **per
 store**, not one global pair.
+
+## Verified against production
+
+A real MXN 0.01 QR charge on 2026-12-01 confirmed: bearer auth, the `/codi/qr` request shape,
+the amount in pesos, the response (`id` is the Banxico IDC that the webhook calls
+`codiQrId`) and `GET /transaction/codi/qr/{id}` returning `pending` before payment. The
+charge was not paid and expired on its own.
 
 ## Open questions
 
