@@ -1,6 +1,18 @@
-import { CartDto, ENDPOINTS, ErrorDto, SessionDto, type Endpoint } from '@al-tiro/contracts';
+import {
+  CartDto,
+  CheckoutDto,
+  CheckoutEventDto,
+  ENDPOINTS,
+  ErrorDto,
+  SessionDto,
+  type Endpoint,
+  type PaymentChannelDto,
+} from '@al-tiro/contracts';
 import type * as z from 'zod/mini';
-import { failure, success, type ApiResult, type ShopperApi } from './shopper-api';
+import { failure, isSettled, success, type ApiResult, type ShopperApi } from './shopper-api';
+
+/** Catch-up interval when live updates are not available (no EventSource, dropped stream). */
+const POLL_MS = 3_000;
 
 export interface HttpShopperApiOptions {
   /** Origin of the API, e.g. `https://api.altiro.mx`. Empty string: same origin as the PWA. */
@@ -8,6 +20,8 @@ export interface HttpShopperApiOptions {
   readonly fetch?: typeof fetch;
   /** Give up after this long and report `network-unavailable`. */
   readonly timeoutMs?: number;
+  /** Server-Sent Events implementation; `null` forces polling. Defaults to the browser's. */
+  readonly eventSource?: typeof EventSource | null;
 }
 
 type Params = Readonly<Record<string, string>>;
@@ -43,6 +57,63 @@ export class HttpShopperApi implements ShopperApi {
 
   removeItem(sessionId: string, lineKey: string) {
     return this.call(ENDPOINTS.removeItem, { sessionId, lineKey }, CartDto);
+  }
+
+  createCheckout(sessionId: string, channel: PaymentChannelDto) {
+    return this.call(ENDPOINTS.createCheckout, { sessionId }, CheckoutDto, { channel });
+  }
+
+  getCheckout(sessionId: string) {
+    return this.call(ENDPOINTS.getCheckout, { sessionId }, CheckoutDto);
+  }
+
+  /**
+   * Server-Sent Events (`checkout.updated`), validated against the contract. Where there is no
+   * `EventSource`, or while the stream is down (the browser reconnects by itself), the state is
+   * also read every few seconds, so a confirmation is never missed.
+   */
+  watchCheckout(sessionId: string, onUpdate: (checkout: CheckoutDto) => void): () => void {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let source: EventSource | null = null;
+
+    const stop = () => {
+      stopped = true;
+      clearTimeout(timer);
+      source?.close();
+    };
+    const deliver = (checkout: CheckoutDto) => {
+      if (stopped) return;
+      onUpdate(checkout);
+      if (isSettled(checkout)) stop();
+    };
+    const poll = async () => {
+      if (stopped) return;
+      const result = await this.getCheckout(sessionId);
+      if (result.ok) deliver(result.value);
+      if (!stopped) timer = setTimeout(() => void poll(), POLL_MS);
+    };
+
+    const Source = this.options.eventSource === undefined ? globalThis.EventSource : this.options.eventSource;
+    if (typeof Source !== 'function') {
+      void poll();
+      return stop;
+    }
+    source = new Source(`${this.options.baseUrl}${fillPath(ENDPOINTS.checkoutEvents.path, { sessionId })}`);
+    source.addEventListener('checkout.updated', (event) => {
+      try {
+        const parsed = CheckoutEventDto.safeParse(JSON.parse((event as MessageEvent<string>).data));
+        if (parsed.success) deliver(parsed.data.checkout);
+      } catch {
+        // Not JSON: ignore this message, the next one or the catch-up read will do.
+      }
+    });
+    source.addEventListener('open', () => clearTimeout(timer));
+    source.addEventListener('error', () => {
+      clearTimeout(timer);
+      if (!stopped) timer = setTimeout(() => void poll(), POLL_MS);
+    });
+    return stop;
   }
 
   private async call<S extends z.ZodMiniType>(

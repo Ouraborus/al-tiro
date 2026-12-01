@@ -1,6 +1,7 @@
 import { Barcode, Money, createProduct, productId, storeId } from '@al-tiro/domain';
 import { InMemoryShopperApi } from '../services/api/in-memory-shopper-api';
 import { FakeCameraPermission, type CameraAccess } from '../services/camera-permission';
+import { InMemoryDemoBank } from '../services/demo-bank';
 import { ManualConnectivity } from '../services/connectivity';
 import type { ScannerFailure } from '../services/scanner/barcode-scanner';
 import { FakeBarcodeScanner } from '../services/scanner/fake-barcode-scanner';
@@ -52,6 +53,7 @@ export function testServices(
       connectivity,
       camera,
       scanner,
+      demoBank: new InMemoryDemoBank(api),
     },
   );
   return { services, connectivity, api, store, camera, scanner };

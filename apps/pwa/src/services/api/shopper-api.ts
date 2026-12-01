@@ -1,4 +1,4 @@
-import type { CartDto, ErrorCode, SessionDto } from '@al-tiro/contracts';
+import type { CartDto, CheckoutDto, ErrorCode, PaymentChannelDto, SessionDto } from '@al-tiro/contracts';
 import type { Result } from '@al-tiro/domain';
 
 /**
@@ -23,7 +23,25 @@ export interface ShopperApi {
   scanItem(sessionId: string, barcode: string): Promise<ApiResult<CartDto>>;
   updateQuantity(sessionId: string, lineKey: string, quantity: number): Promise<ApiResult<CartDto>>;
   removeItem(sessionId: string, lineKey: string): Promise<ApiResult<CartDto>>;
+  /** Freezes the cart and sends a CoDi payment request to the shopper's bank. */
+  createCheckout(sessionId: string, channel: PaymentChannelDto): Promise<ApiResult<CheckoutDto>>;
+  /** The visit's latest checkout (`checkout-not-found` before the first one). */
+  getCheckout(sessionId: string): Promise<ApiResult<CheckoutDto>>;
+  /**
+   * Live updates of the visit's checkout until it is settled (paid with a receipt, expired or
+   * failed). `onUpdate` also receives the current state first. Returns the stop function.
+   */
+  watchCheckout(sessionId: string, onUpdate: (checkout: CheckoutDto) => void): () => void;
 }
+
+/** How the shopper's bank answered a CoDi request (used by demo adapters). */
+export type PaymentOutcome = 'paid' | 'expired' | 'failed';
+
+/** A checkout that will not change any more. */
+export const isSettled = (checkout: CheckoutDto): boolean =>
+  checkout.status === 'expired' ||
+  checkout.status === 'failed' ||
+  (checkout.status === 'paid' && checkout.receiptId !== null);
 
 /** Failures worth retrying later without telling the shopper the item was rejected. */
 export const isTransient = (code: ApiErrorCode): boolean =>

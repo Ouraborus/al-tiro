@@ -5,7 +5,7 @@ import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenti
 import { Ed25519ReceiptSigner } from '../adapters/crypto/ed25519-receipt-signer.js';
 import { HmacReceiptSigner } from '../adapters/crypto/hmac-receipt-signer.js';
 import { createHttpApp } from '../adapters/http/create-http-app.js';
-import { devRoutes, type SimulatePayment } from '../adapters/http/dev-routes.js';
+import { devRoutes, type SimulatePayment, type SimulateSessionPayment } from '../adapters/http/dev-routes.js';
 import { shopperRoutes } from '../adapters/http/shopper-routes.js';
 import { staffRoutes } from '../adapters/http/staff-routes.js';
 import { webhookRoutes } from '../adapters/http/webhook-routes.js';
@@ -90,6 +90,10 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     const webhook = fakeGateway.settle(paymentRequestId, { type: outcome });
     return handleWebhook.execute(checkout.storeId, webhook);
   };
+  const simulateSessionPayment: SimulateSessionPayment = async (sessionId, outcome) => {
+    const checkout = await repos.checkouts.findLatestBySessionId(sessionId);
+    return checkout?.paymentRequest ? simulatePayment(checkout.paymentRequest.id, outcome) : null;
+  };
 
   const app = createHttpApp({
     clock,
@@ -118,7 +122,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           events: bus,
         }),
       }),
-      devRoutes(simulatePayment),
+      devRoutes(simulatePayment, simulateSessionPayment),
     ],
   });
 

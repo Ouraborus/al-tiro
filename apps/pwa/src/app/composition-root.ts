@@ -2,6 +2,7 @@ import { HttpShopperApi } from '../services/api/http-shopper-api';
 import type { ShopperApi } from '../services/api/shopper-api';
 import { BrowserCameraPermission, type CameraPermission } from '../services/camera-permission';
 import { BrowserConnectivity, type Connectivity } from '../services/connectivity';
+import { HttpDemoBank, type DemoBank } from '../services/demo-bank';
 import { Preferences } from '../services/preferences';
 import type { BarcodeScanner } from '../services/scanner/barcode-scanner';
 import { CameraBarcodeScanner } from '../services/scanner/camera-barcode-scanner';
@@ -25,6 +26,8 @@ export interface AppServices {
   readonly camera: CameraPermission;
   readonly scanner: BarcodeScanner;
   readonly preferences: Preferences;
+  /** Answers CoDi requests in demo mode (simulated provider only). */
+  readonly demoBank: DemoBank;
   readonly bus: EventBus;
   readonly install: InstallController;
 }
@@ -36,6 +39,7 @@ export interface AdapterOverrides {
   readonly connectivity?: Connectivity;
   readonly camera?: CameraPermission;
   readonly scanner?: BarcodeScanner;
+  readonly demoBank?: DemoBank;
   readonly now?: () => Date;
 }
 
@@ -63,6 +67,7 @@ export function createAppServices(
     camera: overrides.camera ?? new BrowserCameraPermission(win.navigator),
     scanner: overrides.scanner ?? new CameraBarcodeScanner(win),
     preferences: new Preferences(store),
+    demoBank: overrides.demoBank ?? new HttpDemoBank(config.apiBaseUrl),
     bus,
     install: new InstallController(win, bus),
   };

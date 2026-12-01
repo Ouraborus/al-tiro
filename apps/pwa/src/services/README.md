@@ -5,17 +5,20 @@ app shell or UI. Every port has a real adapter and an in-memory one (AGENTS.md Â
 
 | Port | Real adapter | In-memory adapter |
 |---|---|---|
-| `ShopperApi` (`api/shopper-api.ts`) | `HttpShopperApi`: paths and schemas from `ENDPOINTS`, responses validated | `InMemoryShopperApi`: the domain `Cart`, packaged products |
+| `ShopperApi` (`api/shopper-api.ts`) | `HttpShopperApi`: paths and schemas from `ENDPOINTS`, responses validated; mutations sent with `keepalive`; checkout updates over Server-Sent Events with a polling catch-up | `InMemoryShopperApi`: the domain `Cart`, packaged products, payments settled by hand |
 | `KeyValueStore` (`storage/`) | `LocalStorageStore` (namespaced, never throws) | `MemoryStore` |
 | `Connectivity` | `BrowserConnectivity` (`online` / `offline`) | `ManualConnectivity` |
 | `BarcodeScanner` (`scanner/`) | `CameraBarcodeScanner`: rear camera + `Detector` strategy (native `BarcodeDetector`, else self-hosted ZXing WebAssembly), torch, screen wake lock | `FakeBarcodeScanner` (`read(code)`) |
+| `DemoBank` (`demo-bank.ts`) | `HttpDemoBank`: available only when `/health` reports the simulated provider; settles through the development route | `InMemoryDemoBank` |
 | `CameraPermission` | `BrowserCameraPermission` (Permissions API + `getUserMedia`, camera released at once) | `FakeCameraPermission` (scripted answer) |
 
 Built on those ports:
 
 - `ShopperSessionStore`: the current visit, the store QR it started from and its last known
   cart, validated on read, dropped when expired.
-- `Preferences`: device flags between visits (e.g. the shopper has seen how Al Tiro works).
+- `Preferences`: device flags between visits (e.g. the shopper has seen how Al Tiro works) and,
+  only if the shopper ticks "Recordar en este telÃ©fono", the mobile number for CoDi requests. It
+  never leaves the phone except inside the payment request.
 - `ScanQueue`: scans go to the API when possible and wait on the device otherwise; sent in order
   when the connection returns. Transient failures (no network, 5xx) keep the scan; definitive
   ones (unknown product, expired session) are reported once and dropped.
