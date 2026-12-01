@@ -76,7 +76,7 @@ export class FakePeyServer {
       apiKeyId: 'key_test',
       concept: charge.concept,
       datePaid: charge.datePaid,
-      metadata: charge.metadata,
+      metadata: { externalMetadata: charge.metadata },
       numRef: '0',
       transactionId: charge.transactionId,
       type: charge.channel === 'push' ? 'codi.pn.payment_received' : 'codi.qr.payment_received',

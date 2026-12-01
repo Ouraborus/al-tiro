@@ -87,8 +87,12 @@ describe('PeyCodiGateway', () => {
       expiration: PEY_PUSH_MIN_EXPIRATION_SECONDS,
     });
     expect(call?.body).toMatchObject({
-      metadata: { externalMetadata: { checkoutId: CONTRACT_CHECKOUT } },
+      metadata: { checkoutId: CONTRACT_CHECKOUT },
     });
+    // pey rejects nested metadata values with INVALID_METADATA (real API, 2026-12-01).
+    expect((call?.body as { metadata: Record<string, unknown> }).metadata).not.toHaveProperty(
+      'externalMetadata',
+    );
   });
 
   it('raises a short expiry to the push minimum instead of letting pey reject it', async () => {

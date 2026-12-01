@@ -194,11 +194,9 @@ export class PeyCodiGateway implements PaymentGateway {
       amount: Number((input.amount.centavos / 100).toFixed(2)),
       concept: input.concept.trim(),
       expiration,
-      metadata: {
-        checkoutId: input.checkoutId,
-        storeId: input.storeId,
-        externalMetadata: { checkoutId: input.checkoutId, storeId: input.storeId },
-      },
+      // pey only accepts primitive metadata values and echoes them back nested under
+      // `externalMetadata`; sending our own nested object fails with INVALID_METADATA.
+      metadata: { checkoutId: input.checkoutId, storeId: input.storeId },
     };
     return input.channel.kind === 'push' ? { ...shared, phoneNumber: input.channel.phone } : shared;
   }
