@@ -19,10 +19,27 @@ pey asks integrators to **test in production with small amounts (MXN 0.01)** and
 dedicated test environment is coming
 ([CoDi API](https://docs.pey.mx/docs/api/codi-api/), [home](https://docs.pey.mx/)).
 
-> Consequence for our plan: issue #1 assumed sandbox credentials, and #8 a contract run
-> against a sandbox. Neither exists today. The sandbox run in #11 becomes a production
-> run with a real 0.01 charge, which is also what #23 asks for. Decide this explicitly
-> instead of waiting for a sandbox that is not there.
+> Consequence for our plan: there is no sandbox *environment*, but there **is** an
+> immediately-active test bank account (below), so #8, #11 and #23 can run a real 0.01
+> charge the same day. Do not block on "sandbox credentials": register the test account
+> now and the team's own account in parallel.
+
+## The receiving account
+
+The portal step called "connect your CoDi account" creates a **`codi` payment account**:
+a Mexican bank account (CLABE) that the merchant already owns and where the CoDi
+transfers land. pey registers it with Banxico; it is not a new wallet, it does not give
+pey access to the money, and it is exactly the "merchant's own account" of our model.
+
+- Registration takes **up to 5 business days**. The account is created `PENDING` and
+  becomes `ACTIVE` when it can receive payments; then its `id` is passed as
+  `bankAccountId` when creating the charge
+  ([Register Bank Account](https://docs.pey.mx/docs/api/register-bank-account/)).
+- While that happens, pey publishes a **test bank account that activates immediately**, so
+  the integration can be exercised today. Its CLABE is in the
+  [tutorial](https://docs.pey.mx/docs/tutorials/getting-started/create-an-api-key/)
+  (§ "Comienza a probar de inmediato"). Payments sent to it are **not refunded**: only
+  MXN 0.01.
 
 ## Authentication
 
@@ -143,14 +160,16 @@ date:
 6. Can a QR be cancelled/voided before it expires?
 7. Is there any webhook for expired or failed payments, or is polling
    `GET /transaction/{id}` the only way?
-8. How long does validation of a merchant's bank account take (the "~5 business days" in
-   #1 is an assumption, not a documented number).
+8. Banxico registration takes up to 5 business days (documented). Still unknown: whether
+   the account holder's name must match the pey profile, and what happens to a charge sent
+   while the account is `PENDING`.
 9. Which bounties pey publishes for the hackathon, if any.
 
 ## Checklist (#1)
 
 - [ ] Create the account at <https://portal.pey.mx>
-- [ ] Register the payment account and the bank account that receives the charges
+- [ ] Register the immediately-active test account to unblock the 0.01 charge today
+- [ ] Register the team's own CLABE in parallel (up to 5 business days)
 - [ ] Create the API key linked to that payment account
 - [ ] Configure the webhook URL and store the `whsec_…` secret in the deploy secret store
 - [ ] Run a real MXN 0.01 charge and capture the webhook payload
