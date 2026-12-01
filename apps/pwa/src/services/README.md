@@ -5,7 +5,7 @@ app shell or UI. Every port has a real adapter and an in-memory one (AGENTS.md Â
 
 | Port | Real adapter | In-memory adapter |
 |---|---|---|
-| `ShopperApi` (`api/shopper-api.ts`) | `HttpShopperApi`: paths and schemas from `ENDPOINTS`, responses validated; mutations sent with `keepalive`; checkout updates over Server-Sent Events with a polling catch-up | `InMemoryShopperApi`: the domain `Cart`, packaged products, payments settled by hand |
+| `ShopperApi` (`api/shopper-api.ts`) | `HttpShopperApi`: paths and schemas from `ENDPOINTS`, responses validated; mutations sent with `keepalive`; checkout updates over Server-Sent Events with a polling catch-up; receipt and its rotating signed QR token | `InMemoryShopperApi`: the domain `Cart`, packaged products, payments settled by hand, a receipt per paid visit with a QR token that changes every 15 s |
 | `KeyValueStore` (`storage/`) | `LocalStorageStore` (namespaced, never throws) | `MemoryStore` |
 | `Connectivity` | `BrowserConnectivity` (`online` / `offline`) | `ManualConnectivity` |
 | `BarcodeScanner` (`scanner/`) | `CameraBarcodeScanner`: rear camera + `Detector` strategy (native `BarcodeDetector`, else self-hosted ZXing WebAssembly), torch, screen wake lock | `FakeBarcodeScanner` (`read(code)`) |

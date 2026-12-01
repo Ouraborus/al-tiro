@@ -4,6 +4,8 @@ import {
   CheckoutEventDto,
   ENDPOINTS,
   ErrorDto,
+  ReceiptDto,
+  ReceiptQrDto,
   SessionDto,
   type Endpoint,
   type PaymentChannelDto,
@@ -65,6 +67,14 @@ export class HttpShopperApi implements ShopperApi {
 
   getCheckout(sessionId: string) {
     return this.call(ENDPOINTS.getCheckout, { sessionId }, CheckoutDto);
+  }
+
+  getReceipt(sessionId: string) {
+    return this.call(ENDPOINTS.getReceipt, { sessionId }, ReceiptDto);
+  }
+
+  getReceiptQr(sessionId: string) {
+    return this.call(ENDPOINTS.getReceiptQr, { sessionId }, ReceiptQrDto);
   }
 
   /**

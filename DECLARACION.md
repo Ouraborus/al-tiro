@@ -21,6 +21,7 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | Node.js built-in `node:sqlite` (SQLite) | API persistence | MIT (Node.js) / public domain (SQLite) |
 | barcode-detector | Barcode Detection API for browsers without a native one (iPhone, Firefox) | MIT |
 | zxing-wasm (ZXing C++ compiled to WebAssembly) | Barcode reading engine behind `barcode-detector`, self-hosted | MIT (zxing-wasm) / Apache-2.0 (ZXing C++) |
+| uqr | Drawing the rotating QR of the purchase receipt as SVG, in the browser | MIT |
 
 ### Data
 

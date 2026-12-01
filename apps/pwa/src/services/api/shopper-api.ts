@@ -1,4 +1,12 @@
-import type { CartDto, CheckoutDto, ErrorCode, PaymentChannelDto, SessionDto } from '@al-tiro/contracts';
+import type {
+  CartDto,
+  CheckoutDto,
+  ErrorCode,
+  PaymentChannelDto,
+  ReceiptDto,
+  ReceiptQrDto,
+  SessionDto,
+} from '@al-tiro/contracts';
 import type { Result } from '@al-tiro/domain';
 
 /**
@@ -32,6 +40,10 @@ export interface ShopperApi {
    * failed). `onUpdate` also receives the current state first. Returns the stop function.
    */
   watchCheckout(sessionId: string, onUpdate: (checkout: CheckoutDto) => void): () => void;
+  /** The digital receipt; `receipt-not-ready` until the payment is confirmed. */
+  getReceipt(sessionId: string): Promise<ApiResult<ReceiptDto>>;
+  /** The current signed QR of the receipt. Fetch a new one at `refreshAt`. */
+  getReceiptQr(sessionId: string): Promise<ApiResult<ReceiptQrDto>>;
 }
 
 /** How the shopper's bank answered a CoDi request (used by demo adapters). */

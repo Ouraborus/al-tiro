@@ -1,4 +1,12 @@
-import type { CartDto, CartLineDto, CheckoutDto, PaymentChannelDto, SessionDto } from '@al-tiro/contracts';
+import type {
+  CartDto,
+  CartLineDto,
+  CheckoutDto,
+  PaymentChannelDto,
+  ReceiptDto,
+  ReceiptQrDto,
+  SessionDto,
+} from '@al-tiro/contracts';
 import {
   Barcode,
   Cart,
@@ -38,6 +46,9 @@ const CART_ERRORS: Record<CartError, ApiErrorCode> = {
 
 const SESSION_MINUTES = 90;
 const PAYMENT_REQUEST_SECONDS = 300;
+const RECEIPT_HOURS = 2;
+/** Same rotation as the API's receipt QR. */
+const QR_ROTATION_SECONDS = 15;
 
 /**
  * Adapter: the shopper API in memory, built on the real domain `Cart`. For screen tests and
@@ -49,6 +60,7 @@ export class InMemoryShopperApi implements ShopperApi {
   private readonly carts = new Map<string, Cart>();
   private readonly expiries = new Map<string, Date>();
   private readonly checkouts = new Map<string, CheckoutDto>();
+  private readonly receipts = new Map<string, ReceiptDto>();
   private readonly watchers = new Map<string, Set<(checkout: CheckoutDto) => void>>();
   private sequence = 0;
 
@@ -145,13 +157,45 @@ export class InMemoryShopperApi implements ShopperApi {
     if (checkout?.status !== 'requested' || !cart) return false;
     this.sequence += 1;
     if (outcome !== 'paid') this.carts.set(sessionId, cart.unlock());
+    const receiptId = outcome === 'paid' ? `receipt-${this.sequence}` : null;
+    if (receiptId) {
+      const now = this.now();
+      this.receipts.set(sessionId, {
+        id: receiptId,
+        storeId: this.store.id,
+        lines: toDto(cart).lines,
+        totalCentavos: cart.total.centavos,
+        paidAt: now.toISOString(),
+        paymentReference: `DEMO${String(this.sequence).padStart(6, '0')}`,
+        issuedAt: now.toISOString(),
+        expiresAt: new Date(now.getTime() + RECEIPT_HOURS * 3_600_000).toISOString(),
+      });
+    }
     this.publish(sessionId, {
       ...checkout,
       status: outcome,
-      receiptId: outcome === 'paid' ? `receipt-${this.sequence}` : null,
+      receiptId,
       failureReason: outcome === 'failed' ? 'rejected-by-bank' : null,
     });
     return true;
+  }
+
+  async getReceipt(sessionId: string): Promise<ApiResult<ReceiptDto>> {
+    if (!this.carts.has(sessionId)) return failure('session-not-found', 404);
+    const receipt = this.receipts.get(sessionId);
+    return receipt ? success(receipt) : failure('receipt-not-ready', 409);
+  }
+
+  /** A fake but rotating token: `AT1.<receipt>.<window>`, new every 15 s. */
+  async getReceiptQr(sessionId: string): Promise<ApiResult<ReceiptQrDto>> {
+    const receipt = await this.getReceipt(sessionId);
+    if (!receipt.ok) return failure(receipt.error, receipt.status);
+    const seconds = Math.floor(this.now().getTime() / 1000);
+    const window = Math.floor(seconds / QR_ROTATION_SECONDS);
+    return success({
+      token: `AT1.${receipt.value.id}.${window}`,
+      refreshAt: new Date((window + 1) * QR_ROTATION_SECONDS * 1000).toISOString(),
+    });
   }
 
   private publish(sessionId: string, checkout: CheckoutDto): void {

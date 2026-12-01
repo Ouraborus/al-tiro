@@ -43,6 +43,7 @@ const ICONS = {
   undo: ['bold', 'arrow-counter-clockwise'],
   produce: ['regular', 'carrot'],
   cloud: ['regular', 'cloud-arrow-up'],
+  sun: ['regular', 'sun'],
 };
 
 const dataUri = (svg) =>
