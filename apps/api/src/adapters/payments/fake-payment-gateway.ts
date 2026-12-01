@@ -2,7 +2,9 @@ import {
   Money,
   err,
   ok,
+  checkoutId,
   paymentRequestId,
+  type CheckoutId,
   type Clock,
   type IdGenerator,
   type PaymentRequestId,
@@ -169,6 +171,7 @@ export class FakePaymentGateway implements PaymentGateway {
       type: EVENT_TYPES[outcome.type],
       data: {
         payment_request_id: id,
+        checkout_id: request.input.checkoutId,
         amount_centavos: request.input.amount.centavos,
         reference: request.reference,
         reason: outcome.type === 'failed' ? (outcome.reason ?? 'rejected-by-bank') : null,
@@ -203,7 +206,22 @@ function toEvent(payload: unknown): Result<PaymentWebhookEvent, WebhookError> {
     return err('malformed-payload');
   }
 
-  const base = { eventId, paymentRequestId: requestIdValue, occurredAt };
+  const rawCheckoutId = data['checkout_id'];
+  let checkoutIdValue: CheckoutId | null = null;
+  if (typeof rawCheckoutId === 'string') {
+    try {
+      checkoutIdValue = checkoutId(rawCheckoutId);
+    } catch {
+      return err('malformed-payload');
+    }
+  }
+
+  const base = {
+    eventId,
+    checkoutId: checkoutIdValue,
+    paymentRequestId: requestIdValue,
+    occurredAt,
+  };
   switch (type) {
     case EVENT_TYPES.paid: {
       const amount = Money.fromCentavos(Number(data['amount_centavos']));
