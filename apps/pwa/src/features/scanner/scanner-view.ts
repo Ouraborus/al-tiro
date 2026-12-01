@@ -184,6 +184,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
       case 'added':
         feedback('success');
         this.showAdded(copy, result.line, result.undo);
+        this.confirmAdded();
         this.updateDock(result.cart);
         break;
       case 'queued':
@@ -201,6 +202,17 @@ export class ScannerView extends HTMLElement implements FeatureView {
         break;
     }
     return result;
+  }
+
+  /** Restarts the ring flash on the card, the visual twin of the vibration. */
+  private confirmAdded(): void {
+    this.card.removeAttribute('data-confirmed');
+    // Reading the layout restarts the animation when two scans arrive back to back.
+    void this.card.offsetWidth;
+    this.card.setAttribute('data-confirmed', 'true');
+    this.card.addEventListener('animationend', () => this.card.removeAttribute('data-confirmed'), {
+      once: true,
+    });
   }
 
   private showAdded(copy: Copy, line: CartLineDto, undo: UndoToken): void {
