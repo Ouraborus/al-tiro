@@ -10,7 +10,9 @@ import type { AppResult } from '../app-result.js';
 import { loadShopperContext } from './session-access.js';
 
 /** How long the shopper has to accept the CoDi request in their banking app. */
-export const PAYMENT_REQUEST_TTL_SECONDS = 300;
+// pey rejects a push request shorter than 360 s; the checkout and the request must expire
+// together, or a payment made after our expiry would be taken with no receipt.
+export const PAYMENT_REQUEST_TTL_SECONDS = 360;
 
 const PROVIDER_ERRORS: Record<CreateRequestError, ErrorCode> = {
   'invalid-request': 'payment-rejected',
