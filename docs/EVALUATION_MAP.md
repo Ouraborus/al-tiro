@@ -1,12 +1,63 @@
 # Evaluation map
 
-Where reviewers can verify each hackathon criterion. Filled in progressively;
-every row must point to concrete, checkable evidence before submission.
+Where a reviewer can verify each criterion, and what is still missing. Every row points to
+files or links that exist **today**; rows marked *pending* say what is not there yet, on
+purpose. Last reviewed: 2026-12-01.
 
-| Criterion (weight) | What we claim | Evidence (link when ready) |
-|---|---|---|
-| Use of CoDi and the pey API (30%) | CoDi Payment Request generated per checkout into each merchant's own account; webhook is the only trigger for the signed digital receipt; reconciliation fallback; receipt links payment reference | `apps/api/src/adapters/payments/`, webhook handler, production charge in video, integration tests |
-| Impact and relevance (25%) | Any CoDi merchant becomes self-service; discount supermarkets that already accept only cash or CoDi (3B case study) lose sales to queues; self-scan frees staff hours; sustainable without commissions | Sourced case study in `docs/IMPACT.md`, savings calculator (assumptions labelled), `docs/BUSINESS_MODEL.md`, merchant metrics |
-| Technical execution (15%) | Hexagonal architecture, swappable adapters, contract + integration + E2E tests, green CI | `docs/ARCHITECTURE.md`, ADRs, CI badge, coverage report |
-| Experience and design (15%) | Mobile-first PWA, accessible, fast on mid-range phones | `DESIGN.md`, Lighthouse report, mobile screenshots, `docs/UX_WRITING.md` |
-| Originality (15%) | Turns the shopper's phone into the merchant's till with CoDi; cryptographically verifiable receipts; risk-based checks instead of checking every basket; MCP server for merchants | Product walkthrough in README, video, `docs/integrations/mcp.md` |
+## Use of CoDi and the pey API — 30%
+
+| Claim | Evidence |
+|---|---|
+| A CoDi Payment Request is created per checkout, into **the merchant's own** pey account | `apps/api/src/adapters/payments/pey-codi-gateway.ts` (`POST /codi/pn`, `POST /codi/qr`), resolved per store by `static-payment-gateway-resolver.ts`; account model in `docs/integrations/pey.md` |
+| The webhook is the only thing that can mark a sale paid, and it is signed | `apps/api/src/adapters/payments/pey/standard-webhooks.ts` (Standard Webhooks: `id.timestamp.body`, `whsec_`, 300 s tolerance), `apps/api/src/application/use-cases/payments/handle-payment-webhook.ts`, settlement in `apps/api/src/application/services/payment-settlement.ts` |
+| Events are correlated by our checkout id, because pey's push webhook carries no request id | `payment-gateway.ts` (`checkoutId`), `handle-payment-webhook.ts` (`checkoutFor`), documented in `docs/integrations/pey.md` |
+| A lost or late webhook does not lose the sale | `apps/api/src/application/use-cases/payments/reconcile-payments.ts` (polls waiting and recently expired checkouts), tests in `apps/api/test/application/use-cases/reconcile-payments.test.ts` |
+| The same contract runs against the fake and the real gateways | `apps/api/test/contracts/payment-gateway.contract.ts` and `apps/api/test/adapters/payments/pey/pey-codi-gateway.test.ts`, plus a local HTTP stand-in `apps/api/test/support/fake-pey-server.ts` |
+| Real money in production | **Pending (#23).** The deployed app is in `production` mode (`https://al-tiro.onrender.com/health` → `"adapters":"production"`, `"webhook":"ok"`), and a real MXN 0.01 charge was attempted, but the bank rejected it (`0264`) — see `docs/integrations/pey.md`, *Open questions*. The signed receipt path is exercised end to end with the fake provider |
+
+## Impact and relevance — 25%
+
+| Claim | Evidence |
+|---|---|
+| The problem is sourced, not asserted | `docs/IMPACT.md` §1: 85% of purchases ≤ MXN 500 in cash (ENIF 2024), 22.1 M CoDi accounts vs 1,081 enrolled merchants (Banxico 2025) |
+| The merchant value is modelled with every assumption labelled | `docs/IMPACT.md` §3 (3,346 stores, MXN 94.9 ticket, MXN 315.04 minimum wage, 0.9 min per basket) and §4 (what we have **not** measured) |
+| The business does not need a commission | `docs/BUSINESS_MODEL.md` |
+| Measured merchant value | **Pending (#35)**: the metrics screen does not exist yet; the model's 0.9 minutes is a planning assumption to be replaced by measurements |
+
+## Technical execution — 15%
+
+| Claim | Evidence |
+|---|---|
+| Hexagonal architecture, dependencies point inward | `docs/ARCHITECTURE.md`, `docs/adr/0001-monorepo-and-hexagonal-architecture.md`, enforced by executable rules in `tests/architecture/` and `npm run test:architecture` |
+| Domain purity (no I/O, clock and randomness injected) | `packages/domain/src/shared/ports.ts`; the audit policy takes an injected `Random` (`packages/domain/src/audit/audit-policy.ts`) |
+| Payments are an explicit, idempotent state machine | `packages/domain/src/checkout/checkout.ts` (lifecycle comment and `confirmPayment`), tests in the same package |
+| Every port has a real and a fake adapter | pey / fake gateway, SQLite / in-memory repositories, camera / fake scanner, HTTP / in-memory staff API |
+| The suite is large and green | 477 Vitest tests (unit, pwa, integration, architecture) and 28 Playwright specs at 360×780; CI badge in `README.md`; domain coverage floor is 90% (`vitest.config.ts`) |
+| Contracts are shared, not duplicated | `packages/contracts` drives the Express routes, the PWA client and `docs/api/openapi.json` (regenerated in tests) |
+
+## Experience and design — 15%
+
+| Claim | Evidence |
+|---|---|
+| A design system, followed on every screen | `DESIGN.md`, `apps/pwa/src/ui/` (tokens, primitives, icons) |
+| Every screen built at 360×780 first | `docs/screenshots/` (store entry, scanner, cart, checkout, receipt, staff sign-in, staff home, staff verify; light and dark) |
+| Copy written against a glossary | `docs/UX_WRITING.md`, every string in `apps/pwa/src/i18n/es-MX.ts` |
+| Accessibility: semantic forms, focus moves, live regions, reduced motion | e.g. `staff-shell-view.ts` (focus to the error and to the new heading), `verify-pass.css` (`prefers-reduced-motion`) |
+| Measured performance and accessibility | **Pending (#26)**: no Lighthouse report is published yet |
+
+## Originality — 15%
+
+| Claim | Evidence |
+|---|---|
+| The shopper's phone becomes the till, with CoDi straight into the merchant's account | The whole shopper flow: `apps/pwa/src/features/` and `apps/api/src/application/use-cases/shopping/` |
+| Receipts are cryptographically verifiable and rotate, so a screenshot is useless | `packages/domain/src/receipt/receipt.ts`, `apps/api/src/application/services/receipt-qr-service.ts`, `apps/pwa/src/features/exit-pass/` |
+| Risk-based checks instead of checking every basket | `packages/domain/src/audit/audit-policy.ts` and `apps/pwa/src/features/staff/verify-pass/` |
+| An MCP server so merchants connect inventory and AI assistants | **Pending (#34)**: planned, not built. Not claimed in the README until it exists |
+
+## What is deliberately not claimed
+
+- No partnership with Tiendas 3B, pey or Banco de México; 3B is a public case study.
+- No measured savings, conversion or lost-sales figure.
+- No MCP server and no merchant metrics screen yet.
+- No successful real-money CoDi charge yet; when it happens, the receipt and the
+  reconciliation of that charge will be linked here.
