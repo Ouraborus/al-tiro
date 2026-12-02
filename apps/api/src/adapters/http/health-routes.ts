@@ -13,6 +13,11 @@ export interface HealthRoutesDependencies {
    * persistent disk. Reported so a deploy that forgot `DATABASE_PATH` is visible from outside.
    */
   readonly database?: 'memory' | 'file';
+  /**
+   * Whether merchant credentials can be stored encrypted at rest. `memory` means
+   * `SECRETS_MASTER_KEY` is missing, so per-store credentials would not survive a restart.
+   */
+  readonly secrets?: 'encrypted' | 'memory';
 }
 
 /**
@@ -25,6 +30,7 @@ export function healthRoutes({
   adapters,
   webhook = null,
   database = 'memory',
+  secrets = 'memory',
 }: HealthRoutesDependencies): Router {
   const router = Router();
   router.get('/health', (_req, res) => {
@@ -34,6 +40,7 @@ export function healthRoutes({
       adapters,
       webhook,
       database,
+      secrets,
       time: clock.now().toISOString(),
     });
   });

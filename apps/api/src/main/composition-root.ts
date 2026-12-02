@@ -184,6 +184,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     adapters: config.adapters,
     webhook,
     database: config.databasePath === ':memory:' ? 'memory' : 'file',
+    secrets: config.secrets === null ? 'memory' : 'encrypted',
     logger,
     allowedOrigins: config.allowedOrigins,
     ...(pwa ? { pwa } : {}),

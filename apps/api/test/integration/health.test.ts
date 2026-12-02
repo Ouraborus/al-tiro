@@ -44,6 +44,7 @@ describe('GET /health', () => {
       adapters: 'fake',
       webhook: null,
       database: 'memory',
+      secrets: 'memory',
       time: '2026-12-01T12:00:00.000Z',
     });
   });
@@ -91,6 +92,22 @@ describe('GET /health with the real payment provider', () => {
     expect(body['webhook']).toBe('placeholder');
     expect(JSON.stringify(body)).not.toContain('temporal');
     expect(logger.entries.some((e) => e.message.includes('webhook secret'))).toBe(true);
+  });
+
+  it('says when merchant credentials can be stored encrypted', async () => {
+    const { app } = composeApp(
+      loadConfig({
+        ...production('whsec_MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1u'),
+        SECRETS_MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),
+        SECRETS_MASTER_KEY_ID: 'k1',
+      }),
+      { clock: fixedClock, logger: new MemoryLogger() },
+    );
+    const { server, baseUrl } = await listen(app);
+    const body = (await (await fetch(`${baseUrl}/health`)).json()) as Record<string, unknown>;
+    await close(server);
+
+    expect(body['secrets']).toBe('encrypted');
   });
 
   it('reports a usable secret as ok', async () => {
