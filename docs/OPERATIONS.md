@@ -50,6 +50,9 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `PEY_API_KEY` | from portal.pey.mx → Developer | The key of the real demonstration store (`katia`), linked to its own bank account |
 | `PEY_WEBHOOK_SECRET` | `whsec_…` from the webhook setup | Verifies deliveries |
 | `DATABASE_PATH` | optional, defaults to `:memory:` | Durable storage needs a Render disk and a single instance |
+| `SECRETS_MASTER_KEY` | optional; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable |
+| `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with every encrypted value; change it when rotating |
+| `SECRETS_PREVIOUS_MASTER_KEYS` | optional, `kid=base64;kid=base64` | Retired master keys, still accepted for decryption after a rotation |
 
 `ALLOWED_ORIGINS` is only needed if the PWA is served from another origin; with the
 single-origin setup the browser does not need CORS headers.

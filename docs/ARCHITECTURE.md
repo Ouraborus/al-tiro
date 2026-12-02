@@ -111,6 +111,7 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `StoreDirectory` (entry code / id → profile) | `RepositoryStoreDirectory` | static list |
 | `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` stores use the merchant's pey account, `demo` stores the simulated provider | always fake |
 | `ReceiptSigner` | Ed25519 (Node `crypto`), key id rotation | deterministic |
+| `SecretStore` / `SecretReader` (merchant pey keys and webhook secrets by opaque ref) | `EncryptedSecretStore`: AES-256-GCM, random 96-bit IV, AAD = ref, versioned master keys, ciphertext in SQLite ([ADR-0006](adr/0006-secret-store-encryption.md)); `EnvSecretStore` (read-only, environment variables) | `InMemorySecretStore` |
 | `EventPublisher` (domain events) | `InMemoryEventBus` + Server-Sent Events to the PWA | in-memory recorder |
 | PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
 | PWA `StaffApi`, `MerchantApi` | HTTP, validated against the shared contracts | in-memory scripted |

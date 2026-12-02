@@ -21,6 +21,18 @@ export interface PeyConfig {
   readonly webhookSecret: string;
 }
 
+/** A 256-bit master key for encrypting secrets at rest, and the id stored with each value. */
+export interface SecretsMasterKey {
+  readonly id: string;
+  readonly key: Uint8Array;
+}
+
+export interface SecretsConfig {
+  readonly activeKey: SecretsMasterKey;
+  /** Retired keys, still accepted for decryption after a rotation. */
+  readonly previousKeys: readonly SecretsMasterKey[];
+}
+
 export interface AppConfig {
   readonly port: number;
   readonly adapters: AdapterMode;
@@ -40,6 +52,8 @@ export interface AppConfig {
   readonly pey: PeyConfig | null;
   /** Directory of the built PWA to serve from the same origin; `null` when it runs apart. */
   readonly pwaDistPath: string | null;
+  /** Master keys of the encrypted `SecretStore`; `null` when `SECRETS_MASTER_KEY` is unset. */
+  readonly secrets: SecretsConfig | null;
 }
 
 /** Published demo PIN: the store is fictional and the demo needs judges to get in. */
@@ -94,7 +108,56 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           baseUrl: peyBaseUrl(env['PEY_API_BASE_URL']),
           webhookSecret: required('PEY_WEBHOOK_SECRET', ''),
         },
+    secrets: secretsConfig(env),
   };
+}
+
+const MASTER_KEY_ID = /^[A-Za-z0-9._-]{1,32}$/;
+const MASTER_KEY_HINT = '32 bytes encoded as base64 (generate one with: openssl rand -base64 32)';
+
+/**
+ * `SECRETS_MASTER_KEY` (base64, 32 bytes) + `SECRETS_MASTER_KEY_ID` (default `k1`), plus
+ * `SECRETS_PREVIOUS_MASTER_KEYS` as `kid=base64;kid=base64`. Optional: `null` when no key is set.
+ * Error messages name the variable, never its value.
+ */
+function secretsConfig(env: NodeJS.ProcessEnv): SecretsConfig | null {
+  const rawKey = env['SECRETS_MASTER_KEY']?.trim();
+  const rawPrevious = env['SECRETS_PREVIOUS_MASTER_KEYS']?.trim();
+  if (!rawKey) {
+    if (rawPrevious) throw new Error('SECRETS_PREVIOUS_MASTER_KEYS requires SECRETS_MASTER_KEY');
+    return null;
+  }
+  const activeKey = {
+    id: masterKeyId(env['SECRETS_MASTER_KEY_ID']?.trim() || 'k1', 'SECRETS_MASTER_KEY_ID'),
+    key: masterKeyBytes(rawKey, 'SECRETS_MASTER_KEY'),
+  };
+  const previousKeys = (rawPrevious ?? '')
+    .split(';')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const separator = entry.indexOf('=');
+      if (separator <= 0) throw new Error('Invalid SECRETS_PREVIOUS_MASTER_KEYS entry (expected kid=base64)');
+      const id = masterKeyId(entry.slice(0, separator), 'SECRETS_PREVIOUS_MASTER_KEYS');
+      return { id, key: masterKeyBytes(entry.slice(separator + 1), `SECRETS_PREVIOUS_MASTER_KEYS (${id})`) };
+    });
+  const ids = [activeKey.id, ...previousKeys.map((k) => k.id)];
+  const duplicate = ids.find((id, i) => ids.indexOf(id) !== i);
+  if (duplicate) throw new Error(`Duplicate secrets master key id "${duplicate}"`);
+  return { activeKey, previousKeys };
+}
+
+function masterKeyId(id: string, name: string): string {
+  if (!MASTER_KEY_ID.test(id)) throw new Error(`${name}: key id must be 1 to 32 characters [A-Za-z0-9._-]`);
+  return id;
+}
+
+function masterKeyBytes(raw: string, name: string): Uint8Array {
+  const bytes = /^[A-Za-z0-9+/]+={0,2}$/.test(raw) ? Buffer.from(raw, 'base64') : null;
+  if (!bytes || bytes.toString('base64') !== raw || bytes.length !== 32) {
+    throw new Error(`${name} must be ${MASTER_KEY_HINT}`);
+  }
+  return bytes;
 }
 
 /**

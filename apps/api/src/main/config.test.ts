@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config.js';
 
@@ -97,5 +97,77 @@ describe('loadConfig', () => {
         RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS: 'nokey',
       }),
     ).toThrow(/PREVIOUS_PUBLIC_KEYS/);
+  });
+
+  describe('secrets master key', () => {
+    const k1 = randomBytes(32);
+    const k0 = randomBytes(32);
+    const production = {
+      ADAPTERS: 'production',
+      RECEIPT_HMAC_SECRET: 'x'.repeat(40),
+      STAFF_TOKENS: 'store-demo:demo-staff-token',
+      PEY_API_KEY: 'key',
+      PEY_WEBHOOK_SECRET: 'whsec_x',
+    };
+
+    it('is optional in every mode while no encrypted secret is wired', () => {
+      expect(loadConfig({}).secrets).toBeNull();
+      expect(loadConfig(production).secrets).toBeNull();
+      expect(loadConfig({ SECRETS_MASTER_KEY_ID: 'k1', SECRETS_MASTER_KEY: '  ' }).secrets).toBeNull();
+    });
+
+    it('reads the active key, its id (default k1) and previous keys', () => {
+      expect(loadConfig({ SECRETS_MASTER_KEY: k1.toString('base64') }).secrets).toEqual({
+        activeKey: { id: 'k1', key: k1 },
+        previousKeys: [],
+      });
+      const config = loadConfig({
+        ...production,
+        SECRETS_MASTER_KEY: ` ${k1.toString('base64')} `,
+        SECRETS_MASTER_KEY_ID: 'k2',
+        SECRETS_PREVIOUS_MASTER_KEYS: `k1=${k0.toString('base64')}; k0=${randomBytes(32).toString('base64')}`,
+      });
+      expect(config.secrets?.activeKey).toEqual({ id: 'k2', key: k1 });
+      expect(config.secrets?.previousKeys.map((k) => k.id)).toEqual(['k1', 'k0']);
+      expect(config.secrets?.previousKeys[0]?.key).toEqual(k0);
+    });
+
+    it.each([
+      ['not base64', 'not base64!!'],
+      ['too short', randomBytes(16).toString('base64')],
+      ['too long', randomBytes(48).toString('base64')],
+      ['base64url alphabet', Buffer.from(new Uint8Array(32).fill(0xfb)).toString('base64url')],
+      ['missing padding', k1.toString('base64').replace(/=+$/, '')],
+    ])('fails boot with a clear message when the key is malformed (%s)', (_case, value) => {
+      expect(() => loadConfig({ SECRETS_MASTER_KEY: value })).toThrow(
+        /SECRETS_MASTER_KEY must be 32 bytes encoded as base64/,
+      );
+    });
+
+    it('never echoes a key in its error messages', () => {
+      const almost = randomBytes(31).toString('base64');
+      expect(() => loadConfig({ SECRETS_MASTER_KEY: almost })).toThrow(
+        expect.objectContaining({ message: expect.not.stringContaining(almost) as string }),
+      );
+    });
+
+    it('rejects bad ids, bad previous entries and duplicate ids', () => {
+      const key = k1.toString('base64');
+      expect(() => loadConfig({ SECRETS_MASTER_KEY: key, SECRETS_MASTER_KEY_ID: 'bad id' })).toThrow(
+        /SECRETS_MASTER_KEY_ID/,
+      );
+      expect(() => loadConfig({ SECRETS_MASTER_KEY: key, SECRETS_PREVIOUS_MASTER_KEYS: 'nokey' })).toThrow(
+        /SECRETS_PREVIOUS_MASTER_KEYS entry/,
+      );
+      expect(() => loadConfig({ SECRETS_MASTER_KEY: key, SECRETS_PREVIOUS_MASTER_KEYS: 'k0=short' })).toThrow(
+        /SECRETS_PREVIOUS_MASTER_KEYS \(k0\) must be 32 bytes/,
+      );
+      expect(() =>
+        loadConfig({ SECRETS_MASTER_KEY: key, SECRETS_PREVIOUS_MASTER_KEYS: `k1=${k0.toString('base64')}` }),
+      ).toThrow(/Duplicate secrets master key id "k1"/);
+      expect(() => loadConfig({ SECRETS_PREVIOUS_MASTER_KEYS: `k0=${key}` })).toThrow(
+        /SECRETS_PREVIOUS_MASTER_KEYS requires SECRETS_MASTER_KEY/,
+      );
+    });
   });
 });
