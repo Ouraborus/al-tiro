@@ -43,7 +43,7 @@ purpose. Last reviewed: 2026-12-01.
 | Every screen built at 360×780 first | `docs/screenshots/` (store entry, scanner, cart, checkout, receipt, staff sign-in, staff home, staff verify; light and dark) |
 | Copy written against a glossary | `docs/UX_WRITING.md`, every string in `apps/pwa/src/i18n/es-MX.ts` |
 | Accessibility: semantic forms, focus moves, live regions, reduced motion | e.g. `staff-shell-view.ts` (focus to the error and to the new heading), `verify-pass.css` (`prefers-reduced-motion`) |
-| Measured performance and accessibility | **Pending (#26)**: no Lighthouse report is published yet |
+| Measured performance and accessibility | `docs/PERFORMANCE.md`: Lighthouse 12 mobile, simulated Slow 4G — **99 performance, 100 accessibility, 100 best practices** on `/s/demo`, `/staff` and `/staff/verificar`; LCP 1.8–1.9 s, CLS 0, 24 KB gzip of initial JS. A physical-device pass is still pending (#26) |
 
 ## Originality — 15%
 
