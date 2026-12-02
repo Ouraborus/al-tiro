@@ -166,6 +166,16 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
     return rows.map((r) => Checkout.restore(decode<CheckoutSnapshot>(r.data)));
   }
 
+  /** The deadline lives inside the snapshot, so the window is applied after decoding. */
+  async listExpiredSince(since: Date): Promise<readonly Checkout[]> {
+    const rows = this.db
+      .prepare("SELECT data FROM checkouts WHERE status = 'expired' ORDER BY created_at ASC")
+      .all() as { data: string }[];
+    return rows
+      .map((r) => Checkout.restore(decode<CheckoutSnapshot>(r.data)))
+      .filter((c) => (c.paymentRequest?.expiresAt.getTime() ?? 0) >= since.getTime());
+  }
+
   async save(checkout: Checkout): Promise<void> {
     this.db
       .prepare(

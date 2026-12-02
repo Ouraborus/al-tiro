@@ -9,6 +9,11 @@ export interface CheckoutRepository {
   findLatestBySessionId(sessionId: SessionId): Promise<Checkout | null>;
   /** Checkouts waiting for the provider, oldest first. Used by reconciliation. */
   listRequested(): Promise<readonly Checkout[]>;
+  /**
+   * Checkouts whose payment request expired at or after `since`, oldest first. Reconciliation
+   * uses it to catch a payment that landed just before the deadline but arrived late.
+   */
+  listExpiredSince(since: Date): Promise<readonly Checkout[]>;
   /** Inserts or replaces by id. */
   save(checkout: Checkout): Promise<void>;
 }

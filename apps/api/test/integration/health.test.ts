@@ -1,3 +1,4 @@
+import type { Express } from 'express';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -7,20 +8,27 @@ import { loadConfig } from '../../src/main/config.js';
 
 const fixedClock = { now: () => new Date('2026-12-01T12:00:00.000Z') };
 
+const listen = async (app: Express): Promise<{ server: Server; baseUrl: string }> => {
+  const server = await new Promise<Server>((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  return { server, baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+};
+
+const close = (server: Server): Promise<void> =>
+  new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+
 describe('GET /health', () => {
   let server: Server;
   let baseUrl: string;
 
   beforeAll(async () => {
     const { app } = composeApp(loadConfig({}), { clock: fixedClock, logger: new MemoryLogger() });
-    server = await new Promise<Server>((resolve) => {
-      const s = app.listen(0, () => resolve(s));
-    });
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    ({ server, baseUrl } = await listen(app));
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    await close(server);
   });
 
   it('reports the service as healthy using the injected clock', async () => {
@@ -31,6 +39,7 @@ describe('GET /health', () => {
       status: 'ok',
       service: 'al-tiro-api',
       adapters: 'fake',
+      webhook: null,
       time: '2026-12-01T12:00:00.000Z',
     });
   });
@@ -40,5 +49,41 @@ describe('GET /health', () => {
     expect(res.headers.get('x-powered-by')).toBeNull();
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: { code: 'not-found', message: 'No such endpoint' } });
+  });
+});
+
+describe('GET /health with the real payment provider', () => {
+  const production = (webhookSecret: string) =>
+    loadConfig({
+      ADAPTERS: 'production',
+      PEY_API_KEY: 'test-api-key-0123456789',
+      PEY_WEBHOOK_SECRET: webhookSecret,
+      RECEIPT_HMAC_SECRET: 'test-receipt-secret-0123456789-abcdef',
+      STAFF_TOKENS: 'store-demo:test-staff-token',
+    });
+
+  it('reports a placeholder webhook secret without leaking it', async () => {
+    const logger = new MemoryLogger();
+    const { app } = composeApp(production('whsec_temporal'), { clock: fixedClock, logger });
+    const { server, baseUrl } = await listen(app);
+
+    const body = (await (await fetch(`${baseUrl}/health`)).json()) as Record<string, unknown>;
+    await close(server);
+
+    expect(body['webhook']).toBe('placeholder');
+    expect(JSON.stringify(body)).not.toContain('temporal');
+    expect(logger.entries.some((e) => e.message.includes('webhook secret'))).toBe(true);
+  });
+
+  it('reports a usable secret as ok', async () => {
+    const { app } = composeApp(production('whsec_MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1u'), {
+      clock: fixedClock,
+      logger: new MemoryLogger(),
+    });
+    const { server, baseUrl } = await listen(app);
+    const body = (await (await fetch(`${baseUrl}/health`)).json()) as Record<string, unknown>;
+    await close(server);
+
+    expect(body['webhook']).toBe('ok');
   });
 });

@@ -202,6 +202,30 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect((await repos.checkouts.listRequested()).map((c) => c.id)).toEqual(['co-1', 'co-4']);
       });
 
+      it('lists the checkouts that expired inside a window, oldest first', async () => {
+        const expiredAt = (id: string, requestId: string, expiresAt: Date): Checkout => {
+          const base = aRequestedCheckout().toSnapshot();
+          return Checkout.restore({
+            ...base,
+            id: checkoutId(id),
+            status: 'expired',
+            paymentRequest: base.paymentRequest && {
+              ...base.paymentRequest,
+              id: paymentRequestId(requestId),
+              expiresAt,
+            },
+          });
+        };
+        await repos.checkouts.save(expiredAt('co-old', 'pr-old', new Date('2026-12-01T10:00:00.000Z')));
+        await repos.checkouts.save(expiredAt('co-recent', 'pr-recent', new Date('2026-12-01T11:30:00.000Z')));
+        await repos.checkouts.save(aRequestedCheckout(new Date('2026-12-01T11:50:00.000Z')));
+        await repos.checkouts.save(aPaidCheckout());
+
+        const recent = await repos.checkouts.listExpiredSince(new Date('2026-12-01T11:00:00.000Z'));
+        expect(recent.map((c) => c.id)).toEqual(['co-recent']);
+        expect(await repos.checkouts.listExpiredSince(new Date('2026-12-01T12:00:00.000Z'))).toEqual([]);
+      });
+
       it('keeps the latest status', async () => {
         await repos.checkouts.save(aRequestedCheckout());
         await repos.checkouts.save(aPaidCheckout());
