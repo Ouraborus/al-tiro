@@ -68,7 +68,7 @@ single-origin setup the browser does not need CORS headers.
 
 1. Render → service → **Deploys** → the last known-good deploy → **Redeploy**.
 2. Or `git revert <commit>` and push: CI + deploy do the rest.
-3. After a rollback, re-check `/health` (including `webhook: "ok"`) and a $0.01 charge.
+3. After a rollback, re-check `/health` (including `webhook: "ok"`) and a $1 charge.
 
 A rollback is only real when it has been executed once; record the date here.
 
