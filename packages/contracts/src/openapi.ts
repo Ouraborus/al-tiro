@@ -7,6 +7,7 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'not-found': 404,
   'invalid-barcode': 422,
   unauthorized: 401,
+  'invalid-credentials': 401,
   'invalid-webhook': 401,
   'store-not-found': 404,
   'session-not-found': 404,

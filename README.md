@@ -61,6 +61,9 @@ With `ADAPTERS=fake` the API loads a **test** inventory into the fictional demo 
 code `demo`), and `docs/demo/barcodes.html` has every barcode ready to print or scan from a
 second screen. Real stores load their own inventory. See [`docs/demo/`](docs/demo/README.md).
 
+Staff sign in at `/staff` with the store code `demo` and the PIN `4821`. That PIN is a
+published demo credential for the fictional store; a real deployment sets `STAFF_PINS`.
+
 ## Scripts
 
 | Command | What it does |

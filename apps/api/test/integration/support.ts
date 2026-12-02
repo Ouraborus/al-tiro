@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import { ErrorDto } from '@al-tiro/contracts';
 import { Barcode, Money, createProduct, gs1CheckDigit, productId, type Product } from '@al-tiro/domain';
 import { BARCODES, FixedClock, SequentialIds } from '@al-tiro/testing';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
@@ -9,6 +10,9 @@ import { loadConfig } from '../../src/main/config.js';
 import { DEMO_STORE } from '../../src/main/demo-store.js';
 
 export const STAFF_TOKEN = 'demo-staff-token';
+
+/** The contract error code of a response body. */
+export const errorCode = (body: unknown): string => ErrorDto.parse(body).error.code;
 
 const unwrap = <T>(r: { ok: true; value: T } | { ok: false; error: string }): T => {
   if (!r.ok) throw new Error(r.error);
