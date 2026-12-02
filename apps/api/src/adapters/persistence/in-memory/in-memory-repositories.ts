@@ -1,4 +1,5 @@
 import type { Repositories } from '../../../application/ports/repositories/index.js';
+import { InMemoryAuditCheckRepository } from './in-memory-audit-check-repository.js';
 import { InMemoryCartRepository } from './in-memory-cart-repository.js';
 import { InMemoryCatalogRepository } from './in-memory-catalog-repository.js';
 import { InMemoryCheckoutRepository } from './in-memory-checkout-repository.js';
@@ -15,5 +16,6 @@ export function inMemoryRepositories(): Repositories {
     checkouts: new InMemoryCheckoutRepository(),
     receipts: new InMemoryReceiptRepository(),
     stores: new InMemoryStoreRepository(),
+    auditChecks: new InMemoryAuditCheckRepository(),
   };
 }

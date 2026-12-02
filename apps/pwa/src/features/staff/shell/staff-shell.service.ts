@@ -26,4 +26,12 @@ export class StaffShellService {
   signOut(): void {
     this.services.staffSession.clear();
   }
+
+  /** Recent checks at the store, for the staff home. `null` when there is no session. */
+  async summary(): Promise<{ checks: number; mismatches: number } | null> {
+    const session = this.session();
+    if (!session) return null;
+    const result = await this.services.staffApi.getAuditSummary(session.token);
+    return result.ok ? result.value : null;
+  }
 }

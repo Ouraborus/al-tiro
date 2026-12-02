@@ -81,6 +81,19 @@ describe('staff shell screen', () => {
     expect(document.activeElement).toBe(view.querySelector('.staff-shell__error'));
   });
 
+  it('shows the checks the store has performed', async () => {
+    const setup = testServices();
+    if (!setup.staffRecorder) throw new Error('the test needs the in-memory staff api');
+    setup.staffRecorder.checks = 3;
+    setup.staffRecorder.mismatches = 1;
+    const { view } = shell(setup);
+    submit(view, 'demo', '4821');
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-shell__checks-line')?.textContent).toBe(copy.home.checks.line(3, 1)),
+    );
+  });
+
   it('opens the staff home after a correct PIN', async () => {
     const { view } = shell();
     submit(view, 'demo', '4821');

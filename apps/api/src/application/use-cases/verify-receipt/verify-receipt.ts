@@ -1,9 +1,11 @@
 import type { AuditDecision, AuditPolicy, CartLine, Clock, Money, ReceiptId, StoreId } from '@al-tiro/domain';
 import type { EventPublisher } from '../../ports/event-publisher.js';
+import type { AuditCheckRepository } from '../../ports/repositories/audit-check-repository.js';
 import type { CatalogRepository } from '../../ports/repositories/catalog-repository.js';
 import type { CheckoutRepository } from '../../ports/repositories/checkout-repository.js';
 import type { ReceiptRepository } from '../../ports/repositories/receipt-repository.js';
 import type { ReceiptQrService } from '../../services/receipt-qr-service.js';
+import { auditWindowStart } from '../../services/audit-window.js';
 
 /**
  * What staff see after scanning a receipt QR.
@@ -48,6 +50,8 @@ export interface VerifyReceiptDependencies {
   readonly receipts: ReceiptRepository;
   readonly checkouts: CheckoutRepository;
   readonly catalog: CatalogRepository;
+  /** What recent checks found, so the policy can tune the spot-check rate. */
+  readonly auditChecks: AuditCheckRepository;
   /** The exit policy: the server decides, so a tampered client cannot skip a check. */
   readonly audit: AuditPolicy;
   readonly clock: Clock;
@@ -88,6 +92,10 @@ export class VerifyReceipt {
             basketLines: scan.receipt.lines.length,
             total: scan.receipt.total,
             highRiskLines: await this.highRiskLines(scan.receipt.lines),
+            recent: await this.deps.auditChecks.summary(
+              scan.receipt.storeId,
+              auditWindowStart(this.deps.clock),
+            ),
           })
         : null;
 

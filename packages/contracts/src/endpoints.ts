@@ -2,7 +2,14 @@ import type * as z from 'zod/mini';
 import { CartDto, ScanItemRequest, UpdateQuantityRequest } from './schemas/cart.js';
 import { CheckoutDto, CheckoutEventDto, CreateCheckoutRequest } from './schemas/checkout.js';
 import type { ErrorCode } from './schemas/errors.js';
-import { ReceiptDto, ReceiptQrDto, VerificationDto, VerifyReceiptRequest } from './schemas/receipt.js';
+import {
+  AuditSummaryDto,
+  ReceiptDto,
+  ReceiptQrDto,
+  RecordCheckRequest,
+  VerificationDto,
+  VerifyReceiptRequest,
+} from './schemas/receipt.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
 import { StaffSessionDto, StaffSignInRequest } from './schemas/staff.js';
 import { CreateStoreRequest, StoreProfileDto } from './schemas/store.js';
@@ -154,6 +161,23 @@ export const ENDPOINTS = {
     request: VerifyReceiptRequest,
     response: VerificationDto,
     errors: ['validation-failed', 'unauthorized'],
+  },
+  recordAuditCheck: {
+    method: 'POST',
+    path: '/v1/staff/checks',
+    summary: 'Record what the exit check found and return the store summary',
+    audience: 'staff',
+    request: RecordCheckRequest,
+    response: AuditSummaryDto,
+    errors: ['validation-failed', 'unauthorized', 'receipt-not-found'],
+  },
+  getAuditSummary: {
+    method: 'GET',
+    path: '/v1/staff/checks',
+    summary: 'Checks performed recently at the store and how many found a difference',
+    audience: 'staff',
+    response: AuditSummaryDto,
+    errors: ['unauthorized'],
   },
   peyWebhook: {
     method: 'POST',

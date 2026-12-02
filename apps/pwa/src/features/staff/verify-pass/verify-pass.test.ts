@@ -132,6 +132,32 @@ describe('staff verify screen', () => {
     expect(view.querySelector('.staff-verify__panel--check')).toBeNull();
   });
 
+  it('records what the count found, so the store can tune its own rate', async () => {
+    const { view, fakeQr, staffRecorder } = mount();
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.check.title));
+
+    view.querySelector<HTMLButtonElement>('.at-button--primary')?.click();
+
+    await vi.waitFor(() => expect(staffRecorder?.checkOutcomes).toEqual(['r-demo:matched']));
+    expect(panelTitle(view)).toBe(copy.pass.title);
+  });
+
+  it('records a mismatch when the bag does not match', async () => {
+    const { view, fakeQr, staffRecorder } = mount();
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.check.title));
+
+    view.querySelectorAll<HTMLButtonElement>('.at-button')[1]?.click();
+
+    await vi.waitFor(() => expect(staffRecorder?.checkOutcomes).toEqual(['r-demo:mismatch']));
+    expect(view.textContent).toContain(copy.check.mismatchHelp);
+  });
+
   it('shows why a forged pass cannot be trusted, with no purchase details', async () => {
     const forged: VerificationDto = { verdict: 'forged', receipt: null, check: null } as VerificationDto;
     const { view, fakeQr } = mount({ staffApi: new InMemoryStaffApi({ verification: forged }) });

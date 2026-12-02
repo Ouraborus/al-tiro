@@ -1,4 +1,11 @@
-import { ENDPOINTS, ErrorDto, StaffSessionDto, VerificationDto } from '@al-tiro/contracts';
+import {
+  AuditSummaryDto,
+  ENDPOINTS,
+  ErrorDto,
+  StaffSessionDto,
+  VerificationDto,
+  type AuditOutcomeDto,
+} from '@al-tiro/contracts';
 import { fillPath } from './fill-path';
 import { failure, success, type ApiResult } from './shopper-api';
 
@@ -12,6 +19,14 @@ export interface StaffApi {
   signIn(storeCode: string, pin: string): Promise<ApiResult<StaffSessionDto>>;
   /** Asks the server whether a scanned receipt QR is genuine and paid. */
   verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>>;
+  /** Records what the quick check found; returns the store's recent numbers. */
+  recordCheck(
+    token: string,
+    receiptId: string,
+    outcome: AuditOutcomeDto,
+  ): Promise<ApiResult<AuditSummaryDto>>;
+  /** Checks performed recently at the store, for the staff panel. */
+  getAuditSummary(token: string): Promise<ApiResult<AuditSummaryDto>>;
 }
 
 export interface HttpStaffApiOptions {
@@ -87,6 +102,53 @@ export class HttpStaffApi implements StaffApi {
     const json = await response.json().catch(() => undefined);
     if (response.ok) {
       const parsed = VerificationDto.safeParse(json);
+      return parsed.success
+        ? success(parsed.data, response.status)
+        : failure('invalid-response', response.status);
+    }
+    const error = ErrorDto.safeParse(json);
+    return failure(error.success ? error.data.error.code : 'invalid-response', response.status);
+  }
+
+  async recordCheck(
+    token: string,
+    receiptId: string,
+    outcome: AuditOutcomeDto,
+  ): Promise<ApiResult<AuditSummaryDto>> {
+    return this.send(ENDPOINTS.recordAuditCheck, token, { receiptId, outcome }, AuditSummaryDto);
+  }
+
+  async getAuditSummary(token: string): Promise<ApiResult<AuditSummaryDto>> {
+    return this.send(ENDPOINTS.getAuditSummary, token, undefined, AuditSummaryDto);
+  }
+
+  /** A staff call with the bearer token; `body` is omitted for GETs. */
+  private async send(
+    endpoint: (typeof ENDPOINTS)['getAuditSummary'] | (typeof ENDPOINTS)['recordAuditCheck'],
+    token: string,
+    body: unknown,
+    schema: typeof AuditSummaryDto,
+  ): Promise<ApiResult<AuditSummaryDto>> {
+    const init: RequestInit = {
+      method: endpoint.method,
+      headers: { accept: 'application/json', authorization: `Bearer ${token}` },
+    };
+    if (body !== undefined) {
+      init.headers = { ...init.headers, 'content-type': 'application/json' };
+      init.body = JSON.stringify(body);
+    }
+    if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.options.baseUrl}${fillPath(endpoint.path, {})}`, init);
+    } catch {
+      return failure('network-unavailable', 0);
+    }
+
+    const json = await response.json().catch(() => undefined);
+    if (response.ok) {
+      const parsed = schema.safeParse(json);
       return parsed.success
         ? success(parsed.data, response.status)
         : failure('invalid-response', response.status);

@@ -25,6 +25,10 @@ import {
 } from '@al-tiro/domain';
 import type { StoreRepository } from '../../../application/ports/repositories/store-repository.js';
 import type {
+  AuditCheckRecord,
+  AuditCheckRepository,
+} from '../../../application/ports/repositories/audit-check-repository.js';
+import type {
   CartRepository,
   CatalogRepository,
   CatalogSaveError,
@@ -234,6 +238,7 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     checkouts: new SqliteCheckoutRepository(db),
     receipts: new SqliteReceiptRepository(db),
     stores: new SqliteStoreRepository(db),
+    auditChecks: new SqliteAuditCheckRepository(db),
   };
 }
 
@@ -267,5 +272,28 @@ export class SqliteStoreRepository implements StoreRepository {
          ON CONFLICT (id) DO UPDATE SET entry_code = excluded.entry_code, data = excluded.data`,
       )
       .run(store.id, store.entryCode, store.createdAt.toISOString(), encode(store.toSnapshot()));
+  }
+}
+
+export class SqliteAuditCheckRepository implements AuditCheckRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async record(check: AuditCheckRecord): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO audit_checks (id, store_id, receipt_id, outcome, checked_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(check.id, check.storeId, check.receiptId, check.outcome, check.checkedAt.toISOString());
+  }
+
+  async summary(storeId: StoreId, since: Date): Promise<{ checks: number; mismatches: number }> {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS checks, COALESCE(SUM(outcome = 'mismatch'), 0) AS mismatches
+         FROM audit_checks WHERE store_id = ? AND checked_at >= ?`,
+      )
+      .get(storeId, since.toISOString()) as { checks: number; mismatches: number };
+    return { checks: Number(row.checks), mismatches: Number(row.mismatches) };
   }
 }

@@ -1,7 +1,10 @@
-import { ENDPOINTS, StaffSignInRequest, VerifyReceiptRequest } from '@al-tiro/contracts';
+import { ENDPOINTS, RecordCheckRequest, StaffSignInRequest, VerifyReceiptRequest } from '@al-tiro/contracts';
+import { receiptId } from '@al-tiro/domain';
 import { Router, type Request } from 'express';
 import type { StaffAuthenticator } from '../../application/ports/staff-authenticator.js';
 import type { StaffSignIn } from '../../application/use-cases/staff/staff-sign-in.js';
+import type { ReadAuditSummary } from '../../application/use-cases/audit/read-audit-summary.js';
+import type { RecordAuditCheck } from '../../application/use-cases/audit/record-audit-check.js';
 import type { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 import { verificationToDto } from './dto-mappers.js';
 import { body, route, sendError } from './http-support.js';
@@ -10,6 +13,8 @@ export interface StaffRoutesDependencies {
   readonly auth: StaffAuthenticator;
   readonly signIn: StaffSignIn;
   readonly verifyReceipt: VerifyReceipt;
+  readonly recordAuditCheck: RecordAuditCheck;
+  readonly readAuditSummary: ReadAuditSummary;
 }
 
 const bearer = (req: Request): string | null => {
@@ -39,6 +44,34 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
     if (!input) return;
     const result = await deps.verifyReceipt.execute({ qrToken: input.qrToken, staffStoreId: staff.storeId });
     res.set('cache-control', 'no-store').json(verificationToDto(result));
+  });
+
+  router.get(route(ENDPOINTS.getAuditSummary), async (req, res) => {
+    const credential = bearer(req);
+    const staff = credential ? await deps.auth.authenticate(credential) : null;
+    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    res.set('cache-control', 'no-store').json(await deps.readAuditSummary.execute(staff.storeId));
+  });
+
+  router.post(route(ENDPOINTS.recordAuditCheck), async (req, res) => {
+    const credential = bearer(req);
+    const staff = credential ? await deps.auth.authenticate(credential) : null;
+    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    const input = body(RecordCheckRequest, req, res);
+    if (!input) return;
+    let id: ReturnType<typeof receiptId>;
+    try {
+      id = receiptId(input.receiptId);
+    } catch {
+      return sendError(res, 'receipt-not-found', 'Unknown receipt for this store');
+    }
+    const summary = await deps.recordAuditCheck.execute({
+      receiptId: id,
+      staffStoreId: staff.storeId,
+      outcome: input.outcome,
+    });
+    if (!summary) return sendError(res, 'receipt-not-found', 'Unknown receipt for this store');
+    res.set('cache-control', 'no-store').json(summary);
   });
 
   return router;

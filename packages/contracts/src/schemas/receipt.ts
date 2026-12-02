@@ -32,6 +32,23 @@ export const CheckDecisionDto = z.object({
 });
 export type CheckDecisionDto = z.infer<typeof CheckDecisionDto>;
 
+/** What the staff member found when counting the bag against the receipt. */
+export const AuditOutcomeDto = z.enum(['matched', 'mismatch']);
+export type AuditOutcomeDto = z.infer<typeof AuditOutcomeDto>;
+
+export const RecordCheckRequest = z.object({
+  receiptId: Id,
+  outcome: AuditOutcomeDto,
+});
+export type RecordCheckRequest = z.infer<typeof RecordCheckRequest>;
+
+/** Checks performed recently at the store, and how many found a difference. */
+export const AuditSummaryDto = z.object({
+  checks: z.int().check(z.nonnegative()),
+  mismatches: z.int().check(z.nonnegative()),
+});
+export type AuditSummaryDto = z.infer<typeof AuditSummaryDto>;
+
 export const VerificationDto = z.object({
   verdict: z.enum([
     'valid',

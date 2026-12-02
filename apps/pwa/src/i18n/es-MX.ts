@@ -359,6 +359,15 @@ export const esMX = {
       verify: 'Verificar comprobante',
       verifyHint: 'Escanea el comprobante del cliente',
       signOut: 'Cerrar sesión',
+      checks: {
+        title: 'Tus revisiones',
+        body: 'Últimos 7 días',
+        none: 'Aún no has revisado ninguna bolsa.',
+        line: (checks: number, mismatches: number) =>
+          checks === 1
+            ? `1 revisión · ${mismatches === 1 ? '1 diferencia' : 'sin diferencias'}`
+            : `${checks} revisiones · ${mismatches === 1 ? '1 diferencia' : `${mismatches} diferencias`}`,
+      },
     },
     verify: {
       title: 'Verificar comprobante',

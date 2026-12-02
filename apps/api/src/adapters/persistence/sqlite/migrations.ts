@@ -80,4 +80,18 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE UNIQUE INDEX stores_entry_code ON stores (entry_code);
     `,
   },
+  {
+    version: 4,
+    name: 'audit checks',
+    sql: `
+      CREATE TABLE audit_checks (
+        id          TEXT PRIMARY KEY,
+        store_id    TEXT NOT NULL,
+        receipt_id  TEXT NOT NULL,
+        outcome     TEXT NOT NULL,
+        checked_at  TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX audit_checks_store_time ON audit_checks (store_id, checked_at);
+    `,
+  },
 ];

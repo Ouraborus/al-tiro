@@ -216,6 +216,28 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     text.append(el('span', 'staff-shell__action-hint', copy.home.verifyHint));
     action.append(icon('qr-code'), text);
     content.append(action);
+
+    const checks = el('section', 'staff-shell__checks');
+    checks.append(
+      el('h2', 'staff-shell__checks-title', copy.home.checks.title),
+      el('p', 'staff-shell__checks-body', copy.home.checks.body),
+      el('p', 'staff-shell__checks-line', copy.home.checks.none),
+    );
+    content.append(checks);
+    void this.loadSummary(checks);
     return content;
+  }
+
+  /** The store's recent numbers: the panel that turns "trust me" into "here is what we found". */
+  private async loadSummary(card: HTMLElement): Promise<void> {
+    const summary = await this.service?.summary();
+    if (!this.isConnected || summary === null || summary === undefined) return;
+    const line = card.querySelector('.staff-shell__checks-line');
+    if (line) {
+      line.textContent =
+        summary.checks === 0
+          ? (this.context?.strings.staff.home.checks.none ?? '')
+          : (this.context?.strings.staff.home.checks.line(summary.checks, summary.mismatches) ?? '');
+    }
   }
 }

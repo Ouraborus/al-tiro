@@ -1,4 +1,4 @@
-import type { VerificationDto } from '@al-tiro/contracts';
+import type { AuditSummaryDto, VerificationDto } from '@al-tiro/contracts';
 import { failure, success, type ApiResult } from './shopper-api';
 import type { StaffApi } from './staff-api';
 
@@ -48,6 +48,9 @@ const VALID_RECEIPT: VerificationDto = {
 export class InMemoryStaffApi implements StaffApi {
   signInRequests: string[] = [];
   verifyRequests: string[] = [];
+  readonly checkOutcomes: string[] = [];
+  checks = 0;
+  mismatches = 0;
 
   constructor(private readonly options: InMemoryStaffApiOptions = {}) {}
 
@@ -57,6 +60,23 @@ export class InMemoryStaffApi implements StaffApi {
     const expectedPin = this.options.pin ?? '4821';
     if (storeCode !== expectedCode || pin !== expectedPin) return failure('invalid-credentials', 401);
     return success(session(this.options), 200);
+  }
+
+  async recordCheck(
+    token: string,
+    receiptId: string,
+    outcome: 'matched' | 'mismatch',
+  ): Promise<ApiResult<AuditSummaryDto>> {
+    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+    this.checkOutcomes.push(`${receiptId}:${outcome}`);
+    this.checks += 1;
+    if (outcome === 'mismatch') this.mismatches += 1;
+    return success({ checks: this.checks, mismatches: this.mismatches }, 200);
+  }
+
+  async getAuditSummary(token: string): Promise<ApiResult<AuditSummaryDto>> {
+    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+    return success({ checks: this.checks, mismatches: this.mismatches }, 200);
   }
 
   async verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>> {

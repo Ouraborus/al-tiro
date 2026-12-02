@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { HmacReceiptSigner } from '../../../src/adapters/crypto/hmac-receipt-signer.js';
 import { RecordingEventPublisher } from '../../../src/adapters/events/recording-event-publisher.js';
 import { InMemoryCatalogRepository } from '../../../src/adapters/persistence/in-memory/in-memory-catalog-repository.js';
+import { InMemoryAuditCheckRepository } from '../../../src/adapters/persistence/in-memory/in-memory-audit-check-repository.js';
 import { InMemoryCheckoutRepository } from '../../../src/adapters/persistence/in-memory/in-memory-checkout-repository.js';
 import { InMemoryReceiptRepository } from '../../../src/adapters/persistence/in-memory/in-memory-receipt-repository.js';
 import { ReceiptQrService } from '../../../src/application/services/receipt-qr-service.js';
@@ -43,6 +44,7 @@ describe('VerifyReceipt', () => {
       receipts,
       checkouts,
       catalog,
+      auditChecks: new InMemoryAuditCheckRepository(),
       // 0.99: never a spot check, so these tests assert the verdict, not the draw.
       audit: new RiskBasedAuditPolicy(new ScriptedRandom([0.99])),
       clock,

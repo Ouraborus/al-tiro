@@ -249,18 +249,20 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     const good = el('button', 'at-button at-button--primary at-button--block', copy.check.allGood);
     good.type = 'button';
     // Clearing the check is a state change of its own: the panel becomes the "go" pass.
-    good.addEventListener('click', () =>
+    good.addEventListener('click', () => {
+      void this.service?.record(receipt.receiptId, 'matched');
       this.setState({
         kind: 'result',
         verdict: 'valid',
         receipt,
         decision: { required: false, reason },
-      }),
-    );
+      });
+    });
 
     const mismatch = el('button', 'at-button at-button--secondary at-button--block', copy.check.mismatch);
     mismatch.type = 'button';
     mismatch.addEventListener('click', () => {
+      void this.service?.record(receipt.receiptId, 'mismatch');
       this.replaceChildren(this.head(copy, this.state));
       this.append(
         this.message(copy.check.title, copy.check.mismatchHelp, copy.scanAgain, () => this.retry()),

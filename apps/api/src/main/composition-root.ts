@@ -34,6 +34,8 @@ import { SystemClock } from '../adapters/system/system-clock.js';
 import type { Logger } from '../application/ports/logger.js';
 import type { PaymentGateway } from '../application/ports/payment-gateway.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
+import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
+import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
 import { RegisterStore } from '../application/use-cases/merchant/register-store.js';
 import { StaffSignIn } from '../application/use-cases/staff/staff-sign-in.js';
 import type { ReceiptSigner } from '../application/ports/receipt-signer.js';
@@ -168,10 +170,18 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           receipts: repos.receipts,
           checkouts: repos.checkouts,
           catalog: repos.catalog,
+          auditChecks: repos.auditChecks,
           audit: new RiskBasedAuditPolicy(overrides.random ?? new SecureRandom()),
           clock,
           events: bus,
         }),
+        recordAuditCheck: new RecordAuditCheck({
+          checks: repos.auditChecks,
+          receipts: repos.receipts,
+          clock,
+          ids,
+        }),
+        readAuditSummary: new ReadAuditSummary({ checks: repos.auditChecks, clock }),
       }),
       devRoutes(simulatePayment, simulateSessionPayment),
       storeRoutes({

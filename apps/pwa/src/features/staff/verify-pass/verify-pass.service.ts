@@ -10,6 +10,12 @@ export class VerifyPassService {
     return this.services.staffSession.load();
   }
 
+  /** Records what the count found. Failure is silent: it must never block the exit. */
+  async record(receiptId: string, outcome: 'matched' | 'mismatch'): Promise<void> {
+    const session = this.session();
+    if (session) await this.services.staffApi.recordCheck(session.token, receiptId, outcome);
+  }
+
   async verify(qrToken: string): Promise<VerifyState> {
     const session = this.session();
     if (!session) return { kind: 'unauthorized' };
