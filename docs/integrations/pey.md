@@ -182,14 +182,25 @@ store**, not one global pair.
 A real MXN 0.01 QR charge on 2026-12-01 confirmed: bearer auth, the `/codi/qr` request shape,
 the amount in pesos, the response (`id` is the Banxico IDC that the webhook calls
 `codiQrId`) and `GET /transaction/codi/qr/{id}` returning `pending` before payment. The
-charge was not paid and expired on its own.
+charge was never paid: the payer's Banamex app refused it with code `0264`.
+
+**A real MXN 1.00 push charge was paid end to end on 2026-12-01 at 19:31**, confirmed by the
+signed webhook: `GET /transaction/01M8T6177G9W1T1TE7DBQ2Q2NV` reports `PAID`, `API_CODI_PN`,
+`datePaid` 27 seconds after the request, with our `checkoutId` echoed in
+`metadata.externalMetadata`. Full evidence in [`docs/evidence/production-test.md`](../evidence/production-test.md).
+Practical rule adopted: **charge MXN 1.00 or more**; sub-peso amounts are refused by the payer's
+bank.
 
 ## Open questions
 
-To answer with one real 0.01 charge and the portal, and record the answer here with the
-date:
+Answered so far with real charges and the portal (2026-12-01):
 
-1. Does `amount` accept decimals (`0.01`), and how are they rounded?
+1. Does `amount` accept decimals (`0.01`), and how are they rounded? **The API accepts them**
+   (the 0.01 QR request was created and returned an IDC), **but the payer's bank refused the
+   payment** with Banamex code `0264`; the same account paid MXN 1.00 without trouble. Test with
+   MXN 1.00.
+
+Still open:
 2. What does `expiration: 0` mean — no expiry, or pey's default?
 3. Retry schedule and signature tolerance window for webhooks.
 4. What happens to a webhook that keeps failing; is there a replay tool in the portal?
@@ -208,7 +219,9 @@ date:
 - [x] Register the immediately-active test account to unblock the 0.01 charge today
 - [ ] Register the team's own CLABE in parallel (up to 5 business days)
 - [x] Create the API key linked to that payment account
-- [ ] Configure the webhook URL and store the `whsec_…` secret in the deploy secret store
-- [ ] Run a real MXN 0.01 charge and capture the webhook payload
+- [x] Configure the webhook URL and store the `whsec_…` secret in the deploy secret store
+      (verified: the 2026-12-01 MXN 1.00 charge settled through the webhook)
+- [x] Run a real charge and capture the webhook payload (MXN 1.00; see
+      [`docs/evidence/production-test.md`](../evidence/production-test.md))
 - [ ] Answer the open questions above and date the answers
 - [ ] Note any hackathon bounties
