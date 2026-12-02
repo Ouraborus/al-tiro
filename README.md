@@ -16,6 +16,27 @@ Tiro is paid by merchants through a flat software subscription, never a commissi
 
 Built for **Hackatón México 2026** (hackatonmexico.com).
 
+## Try it in two minutes
+
+**On your phone:** [al-tiro.onrender.com/s/demo](https://al-tiro.onrender.com/s/demo). The demo
+store has a printable test catalog in [`docs/demo/barcodes.html`](docs/demo/barcodes.html). The
+free instance sleeps when idle, so the first load can take up to 30 seconds.
+
+**Locally, without moving money:**
+
+```bash
+cp .env.example .env   # ADAPTERS=fake by default
+npm install
+npm run dev            # API on :3000, PWA on :5173
+```
+
+Open `http://localhost:5173/s/demo`, scan, and approve the simulated bank step. With
+`ADAPTERS=fake` the API loads a **test** inventory into the fictional demo store (entry code
+`demo`); real stores load their own. See [`docs/demo/`](docs/demo/README.md).
+
+**Staff:** `/staff` with the store code `demo` and the PIN `4821` — a published demo credential
+for the fictional store (a real deployment sets `STAFF_PINS`).
+
 ## How it works
 
 1. The shopper scans the store's entry QR → a shopping session starts.
@@ -26,8 +47,8 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 5. pey's webhook confirms the payment → Al Tiro issues a **signed digital receipt**.
 6. Staff scan the receipt QR: Al Tiro proves it is genuine and paid, shows what was
    bought, and a risk-based policy decides random quick checks.
-7. Merchants see metrics and connect their inventory and AI assistants through the
-   **Al Tiro MCP server**.
+7. Next for merchants: a metrics screen and an **MCP server** to connect inventory and
+   AI assistants (issues #35 and #34, not built yet).
 
 ## Documentation
 
@@ -40,6 +61,7 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 | [`docs/EXECUTION_PLAN.md`](docs/EXECUTION_PLAN.md) | Milestones, issue order, screen workflow |
 | [`docs/UX_WRITING.md`](docs/UX_WRITING.md) | Voice, rules and glossary for PWA copy (es-MX) |
 | [`docs/EVALUATION_MAP.md`](docs/EVALUATION_MAP.md) | Evidence for each evaluation criterion |
+| [`docs/IMPACT.md`](docs/IMPACT.md) | The sourced problem, the modelled merchant value and what we have not measured |
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | How Al Tiro sustains itself without touching merchants' money |
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring of the public demo |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
@@ -54,15 +76,6 @@ cp .env.example .env   # ADAPTERS=fake works without pey credentials
 npm install
 npm run dev            # API on :3000, PWA on :5173
 ```
-
-## Try it without a store
-
-With `ADAPTERS=fake` the API loads a **test** inventory into the fictional demo store (entry
-code `demo`), and `docs/demo/barcodes.html` has every barcode ready to print or scan from a
-second screen. Real stores load their own inventory. See [`docs/demo/`](docs/demo/README.md).
-
-Staff sign in at `/staff` with the store code `demo` and the PIN `4821`. That PIN is a
-published demo credential for the fictional store; a real deployment sets `STAFF_PINS`.
 
 ## Scripts
 

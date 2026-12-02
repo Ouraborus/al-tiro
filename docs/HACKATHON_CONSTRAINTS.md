@@ -169,14 +169,18 @@ reconciliation tools **are** admitted.
 
 - [ ] Applied in the portal before Dec 10, 23:59
 - [ ] Real CoDi charge generated in production and reacted to via webhook
-- [ ] Public demo URL works on mobile without invitation; test credentials listed
+- [x] Public demo URL works on mobile without invitation; test credentials listed
+      (`https://al-tiro.onrender.com/s/demo`, staff at `/staff` with `demo` / `4821`, in `README.md`)
 - [ ] Video ≤ 3 min shows the full CoDi charge
 - [ ] Description ≤ 500 words, explains pey usage explicitly
 - [ ] Test instructions ≤ 1000 words
 - [ ] `DECLARACION.md` complete and linked
 - [ ] Judges have read access to the repo
-- [ ] No secrets in the repo or client bundle
-- [ ] No pey/Banxico/3B branding implying an official product or partnership
-- [ ] Every number in our materials is sourced or labelled as an assumption
+- [x] No secrets in the repo or client bundle (checked 2026-12-01: `.env` untracked, API key
+      absent from `apps/pwa/dist`)
+- [x] No pey/Banxico/3B branding implying an official product or partnership (notice in
+      `README.md`)
+- [x] Every number in our materials is sourced or labelled as an assumption
+      (`docs/IMPACT.md` §3–§4; `docs/EVALUATION_MAP.md`)
 - [ ] Member list matches the portal
 - [ ] Demo stays online until at least Jan 31, 2027
