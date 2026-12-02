@@ -17,4 +17,9 @@ export const PATHS = {
   merchantPayments: (storeId: string) => `/alta/pagos/${encodeURIComponent(storeId)}`,
   /** Merchant dashboard: the store's sales, peak hours and exit-check numbers. */
   merchantMetrics: '/panel',
+  /**
+   * The dashboard focused on one store. `/panel` resolves the store from the API list, so this
+   * only preselects: an id that is not the caller's is ignored, never fetched.
+   */
+  merchantMetricsFor: (storeId: string) => `/panel?tienda=${encodeURIComponent(storeId)}`,
 } as const;

@@ -3,6 +3,7 @@ import type {
   CartLineDto,
   CheckoutDto,
   MerchantDto,
+  MerchantStoreDto,
   PaymentAccountDto,
   ReceiptDto,
   SessionDto,
@@ -36,6 +37,22 @@ export const paymentAccountToDto = (store: Store, requestWebhookUrl: string): Pa
   bankAccountId: store.paymentAccount?.bankAccountId ?? null,
   webhookUrl: store.paymentAccount?.webhookUrl ?? requestWebhookUrl,
   paymentMode: store.paymentMode,
+  suspendedAt: store.paymentAccount?.suspendedAt?.toISOString() ?? null,
+  suspensionReason: store.paymentAccount?.suspensionReason ?? null,
+});
+
+/**
+ * One store as `/alta` and `/panel` list it: the payment-account summary is what lets the screen
+ * say which step is next. The credentials never leave the secret store, so they cannot leak here.
+ */
+export const merchantStoreToDto = (store: Store): MerchantStoreDto => ({
+  id: store.id,
+  name: store.name,
+  branch: store.branch,
+  entryCode: store.entryCode,
+  paymentMode: store.paymentMode,
+  connected: store.paymentAccount !== null,
+  codiStatus: store.paymentAccount?.codiStatus ?? null,
   suspendedAt: store.paymentAccount?.suspendedAt?.toISOString() ?? null,
   suspensionReason: store.paymentAccount?.suspensionReason ?? null,
 });

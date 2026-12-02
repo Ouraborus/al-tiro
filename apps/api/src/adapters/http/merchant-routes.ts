@@ -21,6 +21,7 @@ import type {
   GetMerchantMetrics,
   GetMerchantMetricsError,
 } from '../../application/use-cases/metrics/get-merchant-metrics.js';
+import type { ListMerchantStores } from '../../application/use-cases/merchant/list-merchant-stores.js';
 import type { ReadPaymentAccount } from '../../application/use-cases/merchant/read-payment-account.js';
 import type {
   RefreshPaymentAccount,
@@ -34,7 +35,7 @@ import type {
   SignUpMerchant,
   SignUpMerchantError,
 } from '../../application/use-cases/merchant/sign-up-merchant.js';
-import { merchantToDto, metricsToDto, paymentAccountToDto } from './dto-mappers.js';
+import { merchantStoreToDto, merchantToDto, metricsToDto, paymentAccountToDto } from './dto-mappers.js';
 import {
   body,
   merchantIdentity,
@@ -83,6 +84,7 @@ export interface MerchantRoutesDependencies {
   readonly auth: MerchantAuthenticator;
   readonly signUp: SignUpMerchant;
   readonly signIn: SignInMerchant;
+  readonly listMerchantStores: ListMerchantStores;
   readonly readPaymentAccount: ReadPaymentAccount;
   readonly connectPaymentAccount: ConnectPaymentAccount;
   readonly refreshPaymentAccount: RefreshPaymentAccount;
@@ -125,6 +127,13 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     const merchant = await merchantIdentity(req, res, deps.auth);
     if (!merchant) return;
     res.set('cache-control', 'no-store').json(merchantToDto(merchant));
+  });
+
+  router.get(route(ENDPOINTS.merchantStores), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const stores = await deps.listMerchantStores.execute({ merchantId: merchant.id });
+    res.set('cache-control', 'no-store').json({ stores: stores.map(merchantStoreToDto) });
   });
 
   router.get(route(ENDPOINTS.getPaymentAccount), async (req, res) => {

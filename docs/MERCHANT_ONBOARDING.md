@@ -207,6 +207,7 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 |---|---|---|
 | `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`), with `merchantId` and a `PaymentAccount` (#96, #98, #99) | — |
 | Store registration from `/alta` | Done, requires a merchant session, starts `demo` (#99) | — |
+| Store discovery | `GET /v1/merchant/stores` lists the signed-in merchant's stores with their payment summary (#107); `/alta` and `/panel` read it instead of the device record | — |
 | Resolver by store | `StoreAwarePaymentGatewayResolver` + `PeyGatewayFactory`: one gateway per store from its own credentials (#98) | — |
 | Secret storage | `SecretStore` encrypted at rest (#97); the connect endpoint writes the merchant's key and secret (#100) | — |
 | Webhook per store | Routed by `apiKeyId`, verified with the store's own secret (#96, #98) | — |
@@ -218,9 +219,10 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 | Rotation | Reconnecting replaces the key and secret under the same refs | Overlap window that keeps in-flight payments settleable (#109) |
 
 The runtime supports several live merchants, each with its own key, secret and account (proved
-by `apps/api/test/integration/two-live-stores.test.ts`). There is no merchant-facing way to
-connect one yet (#99, #100), and during the hackathon only the seeded `katia` store charges real
-money, together with the `demo` store that never moves money (`docs/HACKATHON_CONSTRAINTS.md`). The key's webhook
+by `apps/api/test/integration/two-live-stores.test.ts`), and a merchant connects their own
+account from `/alta/pagos` (#100, #101). During the hackathon only the seeded `katia` store charges
+real money, together with the `demo` store that never moves money
+(`docs/HACKATHON_CONSTRAINTS.md`). The key's webhook
 stays pointed at `store-demo`; with `PEY_API_KEY_ID` set, routing by `apiKeyId` still settles
 `katia` through the webhook (`docs/OPERATIONS.md`).
 

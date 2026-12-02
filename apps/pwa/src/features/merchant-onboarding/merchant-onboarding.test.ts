@@ -6,7 +6,13 @@ import { esMX } from '../../i18n/es-MX';
 import { InMemoryMerchantApi } from '../../services/api/in-memory-merchant-api';
 import { defineElements } from '../../ui';
 import { MerchantOnboardingView } from './merchant-onboarding-view';
-import { EMPTY_FORM, nameProblem, onboardingError } from './merchant-onboarding-state';
+import {
+  EMPTY_FORM,
+  nameProblem,
+  onboardingError,
+  storeFromRecord,
+  storeStatus,
+} from './merchant-onboarding-state';
 import { OnboardingService } from './merchant-onboarding.service';
 
 defineElements();
@@ -35,11 +41,39 @@ const mountView = (services: ReturnType<typeof setupServices>['services']) => {
 };
 
 /** A storage that already signed a merchant in, the state `/alta` needs to show its form. */
-const mount = async (merchantApi = new InMemoryMerchantApi()) => {
+const mount = async (
+  options: {
+    readonly merchantApi?: InMemoryMerchantApi;
+    /** Store names created server-side before mounting, oldest first. */
+    readonly storeNames?: readonly string[];
+    /** Whether the device keeps the last created store as its offline fast path. */
+    readonly saveRecord?: boolean;
+    readonly beforeMount?: (merchantApi: InMemoryMerchantApi) => void;
+  } = {},
+) => {
+  const merchantApi = options.merchantApi ?? new InMemoryMerchantApi();
   const setup = setupServices(merchantApi);
   await signInTestMerchant(merchantApi, setup.services);
+  for (const name of options.storeNames ?? []) {
+    await createStore(merchantApi, setup.services, name, options.saveRecord !== false);
+  }
+  options.beforeMount?.(merchantApi);
   const { view, navigate } = mountView(setup.services);
   return { view, merchantApi, navigate, ...setup };
+};
+
+const createStore = async (
+  merchantApi: InMemoryMerchantApi,
+  services: ReturnType<typeof setupServices>['services'],
+  name = 'Abarrotes La Esquina',
+  saveRecord = true,
+) => {
+  const token = services.merchantSession.token();
+  if (!token) throw new Error('The test merchant is not signed in');
+  const created = await merchantApi.createStore(token, { name });
+  if (!created.ok) throw new Error(`Could not create the test store: ${created.error}`);
+  if (saveRecord) services.merchantStoreRecord.save(created.value);
+  return created.value;
 };
 
 const submit = (view: HTMLElement, name: string, branch = ''): void => {
@@ -47,6 +81,8 @@ const submit = (view: HTMLElement, name: string, branch = ''): void => {
   (view.querySelector('#onboarding-branch') as HTMLInputElement).value = branch;
   view.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
 };
+
+const storeRows = (view: HTMLElement) => [...view.querySelectorAll('.onboarding__store')];
 
 describe('onboarding state', () => {
   it('requires a readable store name', () => {
@@ -61,6 +97,59 @@ describe('onboarding state', () => {
     expect(onboardingError('network-unavailable')).toBe('offline');
     expect(onboardingError('internal-error')).toBe('unavailable');
   });
+
+  it('folds the payment-account summary into one row status', () => {
+    const store = {
+      id: 'store-1',
+      name: 'Abarrotes La Esquina',
+      branch: null,
+      entryCode: 'abarrotes-la-esquina',
+      paymentMode: 'demo' as const,
+      connected: false,
+      codiStatus: null,
+      suspendedAt: null,
+      suspensionReason: null,
+    };
+    expect(storeStatus(store)).toBe('simulated');
+    expect(storeStatus({ ...store, connected: true, codiStatus: 'PENDING' })).toBe('waiting');
+    expect(storeStatus({ ...store, connected: true, codiStatus: 'PROCESSING' })).toBe('processing');
+    expect(storeStatus({ ...store, connected: true, codiStatus: 'ACTIVE', paymentMode: 'live' })).toBe(
+      'active',
+    );
+    expect(
+      storeStatus({
+        ...store,
+        connected: true,
+        codiStatus: 'ERROR',
+        suspendedAt: '2026-12-02T18:00:00.000Z',
+        suspensionReason: 'account-error',
+      }),
+    ).toBe('suspended');
+    expect(storeStatus({ ...store, connected: true, codiStatus: 'ERROR' })).toBe('attention');
+  });
+
+  it('turns the device record into the one fallback row the list can draw', () => {
+    const row = storeFromRecord({
+      id: 'store-1',
+      name: 'Abarrotes La Esquina',
+      branch: 'Centro',
+      entryCode: 'abarrotes-la-esquina',
+      paymentMode: 'demo',
+      entryPath: '/s/abarrotes-la-esquina',
+      copiedProducts: 3,
+    });
+    expect(row).toEqual({
+      id: 'store-1',
+      name: 'Abarrotes La Esquina',
+      branch: 'Centro',
+      entryCode: 'abarrotes-la-esquina',
+      paymentMode: 'demo',
+      connected: false,
+      codiStatus: null,
+      suspendedAt: null,
+      suspensionReason: null,
+    });
+  });
 });
 
 describe('onboarding service', () => {
@@ -72,6 +161,7 @@ describe('onboarding service', () => {
       ok: false,
       error: 'session',
     });
+    expect(await service.listStores()).toEqual({ ok: false, error: 'session' });
     expect(merchantApi.requests).toEqual([]);
   });
 
@@ -83,6 +173,53 @@ describe('onboarding service', () => {
 
     expect(await service.create(' ', '')).toEqual({ ok: false, error: 'name' });
     expect(merchantApi.requests).toEqual([]);
+  });
+
+  it('lists the stores the API owns, with their payment-account state', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const service = new OnboardingService(setup.services);
+    const store = await createStore(merchantApi, setup.services, 'Abarrotes La Esquina', false);
+    const token = setup.services.merchantSession.token();
+    if (!token) throw new Error('The test merchant is not signed in');
+    await merchantApi.connectPaymentAccount(token, store.id, {
+      apiKey: 'pk_test_123456',
+      webhookSecret: 'whsec_123456',
+    });
+
+    const result = await service.listStores();
+    expect(result.ok && result.stores).toEqual([
+      {
+        id: store.id,
+        name: 'Abarrotes La Esquina',
+        branch: null,
+        entryCode: 'abarrotes-la-esquina',
+        paymentMode: 'demo',
+        connected: true,
+        codiStatus: 'PENDING',
+        suspendedAt: null,
+        suspensionReason: null,
+      },
+    ]);
+    // The list needs no device record: a merchant on a new phone still sees the store.
+    expect(setup.services.merchantStoreRecord.load()).toBeNull();
+  });
+
+  it('falls back to the device record only when there is no network', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const service = new OnboardingService(setup.services);
+    const store = await createStore(merchantApi, setup.services);
+    merchantApi.fail = 'network-unavailable';
+
+    expect(await service.listStores()).toEqual({ ok: false, error: 'offline', record: store });
+    setup.services.merchantStoreRecord.clear();
+    expect(await service.listStores()).toEqual({ ok: false, error: 'offline', record: null });
+
+    merchantApi.fail = 'internal-error';
+    expect(await service.listStores()).toEqual({ ok: false, error: 'unavailable' });
   });
 
   it('copies the demo catalog so the new store is shoppable', async () => {
@@ -134,6 +271,131 @@ describe('onboarding screen', () => {
     expect(view.querySelector('.onboarding__band .at-button--small')?.textContent).toBe(copy.signOut);
   });
 
+  it('shows a returning merchant the stores from the API on a fresh device', async () => {
+    const { view, services } = await mount({
+      storeNames: ['Abarrotes La Esquina'],
+      saveRecord: false,
+    });
+
+    await vi.waitFor(() => expect(storeRows(view)).toHaveLength(1));
+    expect(services.merchantStoreRecord.load()).toBeNull();
+    expect(view.querySelector('.onboarding__stores-heading')?.textContent).toBe(copy.stores.heading);
+    const row = storeRows(view)[0];
+    expect(row?.querySelector('.onboarding__store-name')?.textContent).toBe('Abarrotes La Esquina');
+    expect(row?.querySelector('.at-badge')?.textContent).toBe(copy.stores.status.simulated);
+    const links = [...(row?.querySelectorAll('a') ?? [])];
+    expect(links.map((link) => link.textContent)).toEqual([
+      copy.stores.connectPayments,
+      copy.stores.openEntry,
+      copy.stores.metrics,
+    ]);
+    expect(links[0]?.getAttribute('href')).toBe(PATHS.merchantPayments('store-1'));
+    expect(links[1]?.getAttribute('href')).toBe('/s/abarrotes-la-esquina');
+    expect(links[2]?.getAttribute('href')).toBe(PATHS.merchantMetricsFor('store-1'));
+  });
+
+  it('lists every store of the account, oldest first, with its own links', async () => {
+    const { view } = await mount({
+      storeNames: ['Abarrotes La Esquina', 'Papelería Centro'],
+    });
+
+    await vi.waitFor(() => expect(storeRows(view)).toHaveLength(2));
+    expect(storeRows(view).map((row) => row.querySelector('.onboarding__store-name')?.textContent)).toEqual([
+      'Abarrotes La Esquina',
+      'Papelería Centro',
+    ]);
+    expect(storeRows(view)[1]?.querySelector<HTMLAnchorElement>('a')?.getAttribute('href')).toBe(
+      PATHS.merchantPayments('store-2'),
+    );
+  });
+
+  it('offers to review the payment account of a connected store', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const store = await createStore(merchantApi, setup.services);
+    const token = setup.services.merchantSession.token();
+    if (!token) throw new Error('The test merchant is not signed in');
+    await merchantApi.connectPaymentAccount(token, store.id, {
+      apiKey: 'pk_test_123456',
+      webhookSecret: 'whsec_123456',
+    });
+
+    const { view } = mountView(setup.services);
+    await vi.waitFor(() => expect(storeRows(view)).toHaveLength(1));
+    expect(storeRows(view)[0]?.querySelector('.at-badge')?.textContent).toBe(copy.stores.status.waiting);
+    expect(storeRows(view)[0]?.querySelector('a')?.textContent).toBe(copy.stores.reviewPayments);
+  });
+
+  it('shows the remembered store with an offline note when there is no network', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    await createStore(merchantApi, setup.services);
+    merchantApi.fail = 'network-unavailable';
+
+    const { view } = mountView(setup.services);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.onboarding__stores-error')?.textContent).toBe(copy.stores.offline),
+    );
+    expect(storeRows(view)).toHaveLength(1);
+    expect(storeRows(view)[0]?.querySelector('.onboarding__store-name')?.textContent).toBe(
+      'Abarrotes La Esquina',
+    );
+    expect(storeRows(view)[0]?.querySelector<HTMLAnchorElement>('a')?.getAttribute('href')).toBe(
+      PATHS.merchantPayments('store-1'),
+    );
+  });
+
+  it('explains the offline failure when not even the device remembers a store', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    merchantApi.fail = 'network-unavailable';
+
+    const { view } = mountView(setup.services);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.onboarding__stores-error')?.textContent).toBe(copy.stores.errors.offline),
+    );
+    expect(storeRows(view)).toHaveLength(0);
+    expect(view.querySelector('form')).not.toBeNull();
+  });
+
+  it('retries the store list without losing the form', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    await createStore(merchantApi, setup.services, 'Abarrotes La Esquina', false);
+    merchantApi.fail = 'network-unavailable';
+
+    const { view } = mountView(setup.services);
+    await vi.waitFor(() => expect(view.querySelector('.onboarding__stores-error')).not.toBeNull());
+    (view.querySelector('#onboarding-name') as HTMLInputElement).value = 'Mi tienda';
+
+    merchantApi.fail = null;
+    view.querySelector<HTMLButtonElement>('.onboarding__stores-retry')?.click();
+
+    await vi.waitFor(() => expect(storeRows(view)).toHaveLength(1));
+    expect((view.querySelector('#onboarding-name') as HTMLInputElement).value).toBe('Mi tienda');
+  });
+
+  it('sends the merchant back to sign in when the session expired, saying why', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const store = await createStore(merchantApi, setup.services);
+    if (store) merchantApi.unauthorized = true;
+
+    const { view, navigate } = mountView(setup.services);
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(`${PATHS.merchantAuth}?motivo=sesion`, {
+        replace: true,
+      }),
+    );
+    expect(setup.services.merchantSession.load()).toBeNull();
+    expect(view.querySelector('form')).toBeNull();
+  });
+
   it('shows the entry QR, offers the payment-account step and says payments are simulated', async () => {
     const { view, navigate } = await mount();
     submit(view, 'Abarrotes La Esquina', 'Centro');
@@ -147,9 +409,25 @@ describe('onboarding screen', () => {
     expect(view.querySelector<HTMLAnchorElement>('.onboarding__connect')?.getAttribute('href')).toBe(
       PATHS.merchantPayments('store-1'),
     );
+    expect(view.querySelector<HTMLAnchorElement>('.onboarding__metrics')?.getAttribute('href')).toBe(
+      PATHS.merchantMetricsFor('store-1'),
+    );
     expect(view.textContent).toContain(copy.done.demoNote);
     expect(document.activeElement).toBe(view.querySelector('h1'));
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('adds the new store to the list when the merchant goes back to the form', async () => {
+    const { view } = await mount();
+    submit(view, 'Abarrotes La Esquina');
+    await vi.waitFor(() => expect(view.querySelector('h1')?.textContent).toBe(copy.done.heading));
+
+    view.querySelector<HTMLButtonElement>('.onboarding__again')?.click();
+
+    await vi.waitFor(() => expect(storeRows(view)).toHaveLength(1));
+    expect(storeRows(view)[0]?.querySelector('.onboarding__store-name')?.textContent).toBe(
+      'Abarrotes La Esquina',
+    );
   });
 
   it('keeps the form and explains the failure', async () => {
@@ -161,10 +439,12 @@ describe('onboarding screen', () => {
       expect(view.querySelector('.onboarding__error')?.textContent).toBe(copy.errors.offline),
     );
     expect(view.querySelector('form')).not.toBeNull();
+    // The draft survives the re-render, so the merchant can fix it without retyping.
+    expect((view.querySelector('#onboarding-name') as HTMLInputElement).value).toBe('Abarrotes La Esquina');
     expect(document.activeElement).toBe(view.querySelector('.onboarding__error'));
   });
 
-  it('sends the merchant back to sign in when the session expired, saying why', async () => {
+  it('sends the merchant back to sign in when the session expired while creating, saying why', async () => {
     const { view, merchantApi, navigate, services } = await mount();
     merchantApi.unauthorized = true;
     submit(view, 'Abarrotes La Esquina');
@@ -198,23 +478,5 @@ describe('onboarding screen', () => {
 
     await vi.waitFor(() => expect(view.querySelector('h1')?.textContent).toBe(copy.heading));
     expect(EMPTY_FORM).toEqual({ kind: 'form', submitting: false, error: null });
-  });
-});
-
-describe('returning merchant', () => {
-  it('links to the dashboard from the store form when a store was already registered', async () => {
-    const merchantApi = new InMemoryMerchantApi();
-    const setup = setupServices(merchantApi);
-    await signInTestMerchant(merchantApi, setup.services);
-    const token = setup.services.merchantSession.token();
-    if (!token) throw new Error('The test merchant is not signed in');
-    const created = await merchantApi.createStore(token, { name: 'Abarrotes La Esquina' });
-    if (!created.ok) throw new Error(`Could not create the test store: ${created.error}`);
-    setup.services.merchantStoreRecord.save(created.value);
-
-    const { view } = mountView(setup.services);
-    expect(view.querySelector<HTMLAnchorElement>('.onboarding__metrics')?.getAttribute('href')).toBe(
-      PATHS.merchantMetrics,
-    );
   });
 });

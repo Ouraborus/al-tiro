@@ -1,10 +1,29 @@
+import type { MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { logoMarkSvg, renderQrSvg } from '../../ui';
-import { EMPTY_FORM, type FormState, type OnboardingState } from './merchant-onboarding-state';
+import {
+  EMPTY_FORM,
+  storeFromRecord,
+  storeStatus,
+  type FormState,
+  type OnboardingState,
+  type StoreStatus,
+  type StoresState,
+} from './merchant-onboarding-state';
 import { OnboardingService } from './merchant-onboarding.service';
 
 type Copy = ViewContext['strings']['merchantOnboarding'];
+
+/** Badge tone per payment state: waiting is cempasúchil, broken is chile, live is brand. */
+const STATUS_TONE: Readonly<Record<StoreStatus, string>> = {
+  simulated: 'at-badge',
+  waiting: 'at-badge at-badge--waiting',
+  processing: 'at-badge at-badge--waiting at-badge--live',
+  active: 'at-badge at-badge--brand',
+  suspended: 'at-badge at-badge--danger',
+  attention: 'at-badge at-badge--danger',
+};
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -24,10 +43,20 @@ function icon(name: string): HTMLElement {
   return node;
 }
 
+function link(className: string, label: string, href: string): HTMLAnchorElement {
+  const node = el('a', className, label);
+  node.href = href;
+  return node;
+}
+
 /**
- * Merchant onboarding (`/alta`): a signed-in store owner registers a store, gets an entry QR and
- * can be shopped from immediately. Payments are simulated until step 2 connects the merchant's
- * own pey account, which the screen says out loud and offers as the next step.
+ * Merchant onboarding (`/alta`): a signed-in store owner sees the stores their account already
+ * has, registers another one, gets its entry QR and can be shopped from immediately.
+ *
+ * The store list comes from the API on every visit, so a returning merchant signing in on a new
+ * phone finds their stores without the device record. That record is only used when there is no
+ * network, and the screen says so. Payments are simulated until step 2 connects the merchant's
+ * own pey account.
  *
  * Without a merchant session the screen sends the merchant to `/alta/acceso`; with an expired one
  * it does the same after explaining why.
@@ -36,7 +65,11 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
   context: ViewContext | null = null;
   private service: OnboardingService | null = null;
   private state: OnboardingState = EMPTY_FORM;
+  private stores: StoresState = { kind: 'loading' };
   private nameInput: HTMLInputElement | null = null;
+  /** The stores container is updated on its own so an async list never wipes the form draft. */
+  private storesSection: HTMLElement | null = null;
+  private draft = { name: '', branch: '' };
 
   connectedCallback(): void {
     const context = this.context;
@@ -50,6 +83,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       return;
     }
     this.render();
+    void this.loadStores();
   }
 
   private setState(next: OnboardingState): void {
@@ -58,14 +92,151 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     this.render();
   }
 
+  /** Reads the merchant's stores. The create form stays usable while this runs. */
+  private async loadStores(): Promise<void> {
+    const service = this.service;
+    if (!service) return;
+    this.stores = { kind: 'loading' };
+    this.renderStores();
+
+    const result = await service.listStores();
+    if (!this.isConnected) return;
+    if (!result.ok) {
+      if (result.error === 'session') {
+        // The session the screen was built on is gone: do not leave a form the API would reject.
+        this.replaceChildren();
+        void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
+        return;
+      }
+      this.stores =
+        result.error === 'offline' ? { kind: 'offline', record: result.record } : { kind: 'error' };
+      this.renderStores();
+      return;
+    }
+    this.stores = { kind: 'ready', stores: result.stores };
+    this.renderStores();
+  }
+
   private render(): void {
     const context = this.context;
     if (!context) return;
     const copy = context.strings.merchantOnboarding;
-    this.replaceChildren(
-      this.band(copy),
-      this.state.kind === 'done' ? this.done(copy, this.state) : this.form(copy),
+    this.storesSection = null;
+
+    if (this.state.kind === 'done') {
+      const content = el('div', 'onboarding__content');
+      content.append(this.done(copy, this.state));
+      this.replaceChildren(this.band(copy), content);
+      return;
+    }
+
+    const content = el('div', 'onboarding__content');
+    const stores = el('section', 'onboarding__stores');
+    stores.setAttribute('aria-labelledby', 'onboarding-stores-heading');
+    this.storesSection = stores;
+    content.append(stores, this.form(copy));
+    this.replaceChildren(this.band(copy), content);
+    this.renderStores();
+  }
+
+  /** Fills the stores section without touching the form the merchant may be typing in. */
+  private renderStores(): void {
+    const section = this.storesSection;
+    const copy = this.context?.strings.merchantOnboarding;
+    if (!section || !copy) return;
+    const stores = this.stores;
+
+    if (stores.kind === 'loading') {
+      section.hidden = false;
+      section.replaceChildren(this.storesHeading(copy), this.storesSkeleton(copy));
+      return;
+    }
+    if (stores.kind === 'ready') {
+      // No stores yet: the create form is the whole screen, as before.
+      section.hidden = stores.stores.length === 0;
+      if (stores.stores.length === 0) return;
+      section.replaceChildren(this.storesHeading(copy), this.storeList(copy, stores.stores));
+      return;
+    }
+    if (stores.kind === 'offline') {
+      section.hidden = false;
+      const children: HTMLElement[] = [this.storesHeading(copy)];
+      // With no record the screen does not pretend a store exists: it explains the failure.
+      children.push(this.storesNote(copy, stores.record ? copy.stores.offline : copy.stores.errors.offline));
+      if (stores.record) children.push(this.storeList(copy, [storeFromRecord(stores.record)]));
+      section.replaceChildren(...children);
+      return;
+    }
+    section.hidden = false;
+    section.replaceChildren(this.storesHeading(copy), this.storesNote(copy, copy.stores.errors.unavailable));
+  }
+
+  private storesHeading(copy: Copy): HTMLElement {
+    const heading = el('h2', 'onboarding__stores-heading', copy.stores.heading);
+    heading.id = 'onboarding-stores-heading';
+    return heading;
+  }
+
+  /** Loading reads as a card taking shape, not a spinner: no layout jump when it arrives. */
+  private storesSkeleton(copy: Copy): HTMLElement {
+    const wrapper = el('div', 'onboarding__stores-stack');
+    const label = el('p', 'onboarding__stores-loading', copy.stores.loading);
+    const card = el('div', 'at-surface onboarding__stores-skeleton');
+    card.setAttribute('aria-hidden', 'true');
+    card.append(
+      el('span', 'at-skeleton onboarding__skeleton-line'),
+      el('span', 'at-skeleton onboarding__skeleton-line onboarding__skeleton-line--short'),
     );
+    wrapper.append(label, card);
+    return wrapper;
+  }
+
+  private storesNote(copy: Copy, text: string): HTMLElement {
+    const wrapper = el('div', 'onboarding__stores-stack');
+    const note = el('p', 'onboarding__stores-error', text);
+    note.setAttribute('role', 'status');
+    const retry = el('button', 'at-button at-button--secondary onboarding__stores-retry', copy.stores.retry);
+    retry.type = 'button';
+    retry.addEventListener('click', () => void this.loadStores());
+    wrapper.append(note, retry);
+    return wrapper;
+  }
+
+  private storeList(copy: Copy, stores: readonly MerchantStoreDto[]): HTMLElement {
+    const list = el('ul', 'onboarding__store-list');
+    for (const store of stores) list.append(this.storeRow(copy, store));
+    return list;
+  }
+
+  private storeRow(copy: Copy, store: MerchantStoreDto): HTMLLIElement {
+    const item = el('li', 'at-surface onboarding__store');
+    const head = el('div', 'onboarding__store-head');
+    head.append(el('h3', 'onboarding__store-name', store.name));
+    const status = storeStatus(store);
+    head.append(el('span', STATUS_TONE[status], copy.stores.status[status]));
+    item.append(head);
+    if (store.branch) item.append(el('p', 'onboarding__store-meta', copy.stores.branch(store.branch)));
+
+    const actions = el('div', 'onboarding__store-actions');
+    actions.append(
+      link(
+        'at-button at-button--secondary onboarding__store-action',
+        store.connected ? copy.stores.reviewPayments : copy.stores.connectPayments,
+        PATHS.merchantPayments(store.id),
+      ),
+      link(
+        'at-button at-button--ghost onboarding__store-action',
+        copy.stores.openEntry,
+        PATHS.storeEntry(store.entryCode),
+      ),
+      link(
+        'at-button at-button--ghost onboarding__store-action',
+        copy.stores.metrics,
+        PATHS.merchantMetricsFor(store.id),
+      ),
+    );
+    item.append(actions);
+    return item;
   }
 
   private band(copy: Copy): HTMLElement {
@@ -93,7 +264,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
 
   private form(copy: Copy): HTMLElement {
     const state: FormState = this.state.kind === 'form' ? this.state : EMPTY_FORM;
-    const form = el('form', 'onboarding__content onboarding__form');
+    const form = el('form', 'onboarding__form');
     form.noValidate = true;
 
     const name = this.field(copy.name, copy.nameHint, {
@@ -102,6 +273,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       autocomplete: 'organization',
       enterKeyHint: 'next',
       maxLength: 80,
+      value: this.draft.name,
     });
     this.nameInput = name.input;
     const branch = this.field(copy.branch, copy.branchHint, {
@@ -110,6 +282,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       autocomplete: 'off',
       enterKeyHint: 'done',
       maxLength: 60,
+      value: this.draft.branch,
     });
 
     const error = el('p', 'onboarding__error');
@@ -130,17 +303,6 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
 
     form.append(name.field, branch.field, error, submit);
 
-    // A returning merchant already has a store: keep its dashboard one tap away.
-    if (this.service?.storeRecord()) {
-      const metrics = el(
-        'a',
-        'at-button at-button--ghost at-button--block onboarding__metrics',
-        copy.existingStore,
-      );
-      metrics.href = PATHS.merchantMetrics;
-      form.append(metrics);
-    }
-
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       void this.submit(name.input.value, branch.input.value);
@@ -157,6 +319,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       readonly autocomplete: AutoFill;
       readonly enterKeyHint: 'next' | 'done';
       readonly maxLength: number;
+      readonly value: string;
     },
   ): { field: HTMLElement; input: HTMLInputElement } {
     const field = el('div', 'onboarding__field');
@@ -170,6 +333,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     input.maxLength = options.maxLength;
     input.autocomplete = options.autocomplete;
     input.enterKeyHint = options.enterKeyHint;
+    input.value = options.value;
     input.setAttribute('aria-describedby', `${options.id}-hint`);
 
     const hintNode = el('p', 'onboarding__hint', hint);
@@ -180,6 +344,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
 
   private async submit(name: string, branch: string): Promise<void> {
     if (!this.service || this.state.kind !== 'form' || this.state.submitting) return;
+    this.draft = { name, branch };
     this.setState({ kind: 'form', submitting: true, error: null });
 
     const result = await this.service.create(name, branch);
@@ -193,6 +358,8 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       return;
     }
 
+    this.draft = { name: '', branch: '' };
+    this.rememberCreated(result.store);
     this.setState({
       kind: 'done',
       store: {
@@ -205,6 +372,16 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       },
     });
     this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+  }
+
+  /** Adds the just-created store to the rows so "dar de alta otra" shows it immediately. */
+  private rememberCreated(store: StoreProfileDto): void {
+    if (this.stores.kind === 'ready') {
+      if (this.stores.stores.some((existing) => existing.id === store.id)) return;
+      this.stores = { kind: 'ready', stores: [...this.stores.stores, storeFromRecord(store)] };
+    } else if (this.stores.kind === 'offline') {
+      this.stores = { kind: 'offline', record: store };
+    }
   }
 
   private signOut(): void {
@@ -223,7 +400,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
   }
 
   private done(copy: Copy, state: Extract<OnboardingState, { kind: 'done' }>): HTMLElement {
-    const content = el('div', 'onboarding__content onboarding__done onboarding__store');
+    const content = el('div', 'onboarding__done');
     const { store } = state;
     const entryUrl = `${window.location.origin}${store.entryPath}`;
 
@@ -256,7 +433,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       'at-button at-button--ghost at-button--block onboarding__metrics',
       copy.done.metrics,
     );
-    metrics.href = PATHS.merchantMetrics;
+    metrics.href = PATHS.merchantMetricsFor(store.id);
 
     const print = el(
       'button',

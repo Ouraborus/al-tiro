@@ -1,4 +1,4 @@
-import type { HourlySalesDto, StoreMetricsDto } from '@al-tiro/contracts';
+import type { HourlySalesDto, MerchantStoreDto, StoreMetricsDto } from '@al-tiro/contracts';
 import type { ApiErrorCode } from '../../services/api/shopper-api';
 
 /** The windows the dashboard offers, in local calendar days including today. */
@@ -55,6 +55,19 @@ export function peakHour(byHour: readonly HourlySalesDto[]): HourlySalesDto | nu
 
 export type MetricsError = 'offline' | 'unavailable' | 'storeNotFound';
 
+/** A failed store-list read. `storeNotFound` belongs to a metrics window, not to the list. */
+export type StoresError = 'offline' | 'unavailable';
+
+/**
+ * The store `/panel` opens: the one asked for in the URL (`?tienda=`) or remembered on this
+ * device when it is still in the API list, otherwise the first the API returns. A remembered or
+ * URL id that is not in the list is ignored: the list is the only truth about ownership.
+ */
+export const chooseStore = (
+  stores: readonly MerchantStoreDto[],
+  preferredId: string | null,
+): MerchantStoreDto | null => stores.find((store) => store.id === preferredId) ?? stores[0] ?? null;
+
 export type MetricsState =
   /** The window is being read from the API. */
   | { readonly kind: 'loading' }
@@ -66,7 +79,7 @@ export type MetricsState =
     }
   /** The dashboard itself could not be loaded. */
   | { readonly kind: 'error'; readonly error: MetricsError }
-  /** This device has no store record yet: nothing to measure. */
+  /** The account has no stores yet: nothing to measure. */
   | { readonly kind: 'noStore' };
 
 /** Maps a failed metrics read to what the screen tells the merchant. */

@@ -1,8 +1,9 @@
-import type { StoreMetricsDto } from '@al-tiro/contracts';
+import type { MerchantStoreDto, StoreMetricsDto } from '@al-tiro/contracts';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { formatMoney, logoMarkSvg } from '../../ui';
 import {
+  chooseStore,
   formatHour,
   peakHour,
   type MetricsError,
@@ -16,6 +17,7 @@ type Copy = ViewContext['strings']['merchantMetrics'];
 const PERIODS: readonly MetricsPeriod[] = ['today', 'week', 'month'];
 const HOUR_AXIS: readonly string[] = ['00:00', '06:00', '12:00', '18:00', '23:00'];
 const counts = new Intl.NumberFormat('es-MX');
+let METRICS_VIEWS = 0;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -40,6 +42,11 @@ function icon(name: string): HTMLElement {
  * window of local calendar days. Read-only, one request per period, computed by the API from the
  * receipts (issue #35) — the screen never computes or caches money itself.
  *
+ * The store is resolved from the API every visit: a merchant with one store sees it, a merchant
+ * with several gets a radio-group picker above the period selector, and an account with no store
+ * keeps the "Primero da de alta tu tienda" empty state. The choice is remembered on this device
+ * as a preference and always checked against the API list.
+ *
  * The bar chart is decorative (`aria-hidden`): the same numbers are available in the table inside
  * "Ver los datos por hora" and summarised in the figure caption, so the meaning does not depend
  * on seeing the bars (WCAG 1.1.1, 1.4.1).
@@ -49,11 +56,14 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
   private service: MetricsService | null = null;
   private state: MetricsState = { kind: 'loading' };
   private period: MetricsPeriod = 'week';
-  private storeName: string | null = null;
+  private stores: readonly MerchantStoreDto[] = [];
+  private selected: MerchantStoreDto | null = null;
   /** Polite live region: announces a finished reload without a visible focus ring. */
   private announcer: HTMLElement | null = null;
   /** Monotonic id so a slow response cannot overwrite a newer period's numbers. */
   private request = 0;
+  /** Unique per view instance: radio names and ids must not collide across mounted screens. */
+  private readonly instanceId = String(METRICS_VIEWS++);
 
   connectedCallback(): void {
     const context = this.context;
@@ -64,42 +74,74 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
       void context.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
       return;
     }
-    this.storeName = this.service.store()?.name ?? null;
-    if (!this.storeName) {
-      this.state = { kind: 'noStore' };
-      this.render();
+    this.render();
+    void this.start();
+  }
+
+  /** Resolves the stores the account owns, picks one and loads its numbers. */
+  private async start(): Promise<void> {
+    const service = this.service;
+    if (!service) return;
+    this.setState({ kind: 'loading' });
+
+    const result = await service.listStores();
+    if (!this.isConnected) return;
+    if (!result.ok) {
+      if (result.error === 'session') {
+        void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
+        return;
+      }
+      this.setState({ kind: 'error', error: result.error });
       return;
     }
-    this.render();
-    void this.load(this.period);
+    this.stores = result.stores;
+
+    // `?tienda=` (a link from `/alta`) wins over the preference; both are validated by chooseStore.
+    const preferred = this.context?.query.get('tienda') ?? service.selectedStoreId();
+    const selected = chooseStore(result.stores, preferred);
+    if (!selected) {
+      this.setState({ kind: 'noStore' });
+      this.announce(this.context?.strings.merchantMetrics.noStore.heading ?? '');
+      return;
+    }
+    this.select(selected);
+    await this.load(this.period);
+  }
+
+  /** Remembers the store as the device's preference; only called with ids from the API list. */
+  private select(store: MerchantStoreDto): void {
+    this.selected = store;
+    this.service?.rememberStore(store.id);
   }
 
   private async load(period: MetricsPeriod): Promise<void> {
     const service = this.service;
-    if (!service) return;
+    const store = this.selected;
+    if (!service || !store) return;
     const request = ++this.request;
     this.period = period;
     this.setState({ kind: 'loading' });
 
-    const result = await service.load(period);
+    const result = await service.load(period, store.id);
     if (!this.isConnected || request !== this.request) return;
     if (!result.ok) {
       if (result.error === 'session') {
         void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
         return;
       }
-      if (result.error === 'noStore') {
-        this.setState({ kind: 'noStore' });
-        this.announce(this.context?.strings.merchantMetrics.noStore.heading ?? '');
-        return;
-      }
       this.setState({ kind: 'error', error: result.error });
       this.focusTitle();
       return;
     }
-    this.storeName = result.metrics.storeName;
     this.setState({ kind: 'ready', period, metrics: result.metrics });
     this.announce(this.context?.strings.merchantMetrics.updated ?? '');
+  }
+
+  /** Switching stores is the same read with another id, so a slow response cannot win the race. */
+  private switchStore(store: MerchantStoreDto): void {
+    if (this.selected?.id === store.id) return;
+    this.select(store);
+    void this.load(this.period);
   }
 
   private setState(next: MetricsState): void {
@@ -115,12 +157,19 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
     // The period selector is re-rendered with everything else: keep the keyboard where it was.
     const active = document.activeElement as HTMLElement | null;
     const activePeriod = active && this.contains(active) ? active.dataset['period'] : undefined;
+    const hadPickerFocus =
+      active !== null && active.matches('.merchant-metrics__store-input') && this.contains(active);
     const announcer = el('p', 'at-visually-hidden');
     announcer.setAttribute('role', 'status');
     this.announcer = announcer;
     this.replaceChildren(this.band(copy), this.main(copy), announcer);
     if (activePeriod) {
       this.querySelector<HTMLElement>(`[data-period="${activePeriod}"]`)?.focus({ preventScroll: true });
+    }
+    if (hadPickerFocus) {
+      this.querySelector<HTMLInputElement>('.merchant-metrics__store-input:checked')?.focus({
+        preventScroll: true,
+      });
     }
   }
 
@@ -142,7 +191,7 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
     top.append(wordmark, back);
 
     const body = el('div', 'at-band__body');
-    if (this.storeName) body.append(el('p', 'merchant-metrics__store', this.storeName));
+    if (this.selected) body.append(el('p', 'merchant-metrics__store', this.selected.name));
     const h1 = el('h1', 'at-display', copy.heading);
     h1.tabIndex = -1;
     body.append(h1, el('p', 'at-band__lede', copy.lede));
@@ -156,6 +205,8 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
       content.append(this.noStoreBody(copy));
       return content;
     }
+    const picker = this.storePicker(copy);
+    if (picker) content.append(picker);
     content.append(this.periodSelector(copy));
     if (this.state.kind === 'loading') content.append(this.loadingBody(copy));
     else if (this.state.kind === 'error') content.append(this.errorBody(copy, this.state.error));
@@ -181,6 +232,43 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
       group.append(button);
     }
     return group;
+  }
+
+  /**
+   * Store switcher: a native radio group (2–5 exclusive choices read best as visible radios) in a
+   * segmented pill like the period selector. Radios keep the browser's arrow-key behavior and the
+   * group announces its legend; the visible store name is the accessible name.
+   */
+  private storePicker(copy: Copy): HTMLElement | null {
+    if (this.stores.length < 2) return null;
+    const fieldset = el('fieldset', 'merchant-metrics__stores');
+    fieldset.append(el('legend', 'merchant-metrics__stores-legend', copy.storePicker.label));
+    const options = el('div', 'merchant-metrics__store-options');
+
+    this.stores.forEach((store, index) => {
+      const checked = store.id === this.selected?.id;
+      const label = el('label', 'merchant-metrics__store-option');
+      const input = el('input', 'merchant-metrics__store-input at-visually-hidden');
+      input.type = 'radio';
+      input.name = `panel-store-${this.instanceId}`;
+      input.id = `panel-store-${this.instanceId}-${index}`;
+      input.value = store.id;
+      input.checked = checked;
+      input.addEventListener('change', () => {
+        if (input.checked) this.switchStore(store);
+      });
+      label.htmlFor = input.id;
+      const face = el(
+        'span',
+        'merchant-metrics__store-face',
+        store.branch ? `${store.name} · ${store.branch}` : store.name,
+      );
+      label.append(input, face);
+      options.append(label);
+    });
+
+    fieldset.append(options);
+    return fieldset;
   }
 
   private loadingBody(copy: Copy): HTMLElement {
@@ -382,7 +470,10 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
     const actions = el('div', 'merchant-metrics__actions');
     const retry = el('button', 'at-button at-button--primary at-button--block', copy.retry);
     retry.type = 'button';
-    retry.addEventListener('click', () => void this.load(this.period));
+    retry.addEventListener('click', () => {
+      if (this.selected) void this.load(this.period);
+      else void this.start();
+    });
     actions.append(retry);
     wrapper.append(card, actions);
     return wrapper;

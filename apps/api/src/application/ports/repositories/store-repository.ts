@@ -1,4 +1,4 @@
-import type { Store, StoreId } from '@al-tiro/domain';
+import type { MerchantId, Store, StoreId } from '@al-tiro/domain';
 
 /** Port: registered stores, the multi-tenant root. Every other aggregate is scoped to one. */
 export interface StoreRepository {
@@ -16,6 +16,12 @@ export interface StoreRepository {
    * known, so it is a second way to route a delivery to its store.
    */
   findByBankAccountId(bankAccountId: string): Promise<Store | null>;
+  /**
+   * Every store owned by `merchantId`, oldest first (`createdAt`, then id ascending as tiebreak).
+   * Another merchant's stores are never included; stores without an owner (the seeded demo
+   * stores) never match. This is the `/alta` and `/panel` list, so it gets no pagination yet.
+   */
+  findByMerchantId(merchantId: MerchantId): Promise<readonly Store[]>;
   /** Every store, oldest first. */
   list(): Promise<readonly Store[]>;
   /**

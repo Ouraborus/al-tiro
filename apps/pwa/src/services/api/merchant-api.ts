@@ -3,6 +3,7 @@ import {
   ErrorDto,
   MerchantDto,
   MerchantSessionDto,
+  MerchantStoresResponse,
   PaymentAccountDto,
   StoreMetricsDto,
   StoreProfileDto,
@@ -50,6 +51,12 @@ export interface MerchantApi {
   signIn(input: SignInInput): Promise<ApiResult<MerchantSessionDto>>;
   /** The signed-in merchant (catches a session the server revoked before its local expiry). */
   me(token: string): Promise<ApiResult<MerchantDto>>;
+  /**
+   * Every store the session owns, oldest first, with the payment-account summary `/alta` and
+   * `/panel` need. The server scopes it to the token: another merchant's stores are never in it.
+   * The list is not a cache — screens resolve the store each visit instead of trusting the device.
+   */
+  listStores(token: string): Promise<ApiResult<MerchantStoresResponse>>;
   createStore(token: string, input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>>;
   getPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
   connectPaymentAccount(
@@ -94,6 +101,10 @@ export class HttpMerchantApi implements MerchantApi {
 
   me(token: string) {
     return this.send(ENDPOINTS.merchantMe, MerchantDto, { token });
+  }
+
+  listStores(token: string) {
+    return this.send(ENDPOINTS.merchantStores, MerchantStoresResponse, { token });
   }
 
   createStore(token: string, input: CreateStoreInput) {

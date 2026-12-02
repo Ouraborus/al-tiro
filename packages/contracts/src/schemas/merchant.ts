@@ -57,6 +57,31 @@ export const ConnectPaymentAccountRequest = z.object({
 });
 export type ConnectPaymentAccountRequest = z.infer<typeof ConnectPaymentAccountRequest>;
 
+/**
+ * One store the signed-in merchant owns, as `/alta` and `/panel` list it. The payment-account
+ * summary is what lets the screen say which step is next; the credentials never leave the API.
+ */
+export const MerchantStoreDto = z.object({
+  id: Id,
+  name: z.string(),
+  branch: z.nullable(z.string()),
+  entryCode: z.string(),
+  paymentMode: PaymentModeDto,
+  /** A pey account is stored for this store (it may still be waiting for CoDi activation). */
+  connected: z.boolean(),
+  codiStatus: z.nullable(CodiStatusDto),
+  suspendedAt: z.nullable(Instant),
+  suspensionReason: z.nullable(SuspensionReasonDto),
+});
+export type MerchantStoreDto = z.infer<typeof MerchantStoreDto>;
+
+/**
+ * `GET /v1/merchant/stores`: every store the caller owns, oldest first. Another merchant's
+ * stores are never included, and there is no pagination yet (a chain is a later problem).
+ */
+export const MerchantStoresResponse = z.object({ stores: z.array(MerchantStoreDto) });
+export type MerchantStoresResponse = z.infer<typeof MerchantStoresResponse>;
+
 /** The connection state, never the credentials. */
 export const PaymentAccountDto = z.object({
   storeId: Id,

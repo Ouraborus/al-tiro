@@ -63,6 +63,64 @@
   outline-offset: 2px;
 }
 
+/* ---------- Store picker (only with more than one store) ---------- */
+
+.merchant-metrics__stores {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.merchant-metrics__stores-legend {
+  padding: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+/* Same segmented surface as the period selector, with one pill per store. */
+.merchant-metrics__store-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--color-sunken);
+}
+
+.merchant-metrics__store-option {
+  display: inline-flex;
+  min-inline-size: var(--tap-min);
+}
+
+.merchant-metrics__store-face {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.merchant-metrics__store-input:checked + .merchant-metrics__store-face {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-1);
+}
+
+.merchant-metrics__store-input:focus-visible + .merchant-metrics__store-face {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 /* ---------- Loading ---------- */
 
 .merchant-metrics__loading {

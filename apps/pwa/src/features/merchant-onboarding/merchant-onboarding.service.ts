@@ -1,4 +1,4 @@
-import type { MerchantSessionDto, StoreProfileDto } from '@al-tiro/contracts';
+import type { MerchantSessionDto, MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
 import type { AppServices } from '../../app/composition-root';
 import { isSessionInvalid } from '../../services/merchant-session';
 import { nameProblem, onboardingError, type OnboardingError } from './merchant-onboarding-state';
@@ -9,9 +9,23 @@ export type CreateStoreResult =
   /** The merchant's session is gone: the account screen has to be shown again. */
   | { readonly ok: false; readonly error: 'session' };
 
+/** Everything the stores section above the form can show. */
+export type ListStoresResult =
+  | { readonly ok: true; readonly stores: readonly MerchantStoreDto[] }
+  | { readonly ok: false; readonly error: 'session' }
+  /**
+   * No network. The device's remembered store is the only thing left, and it is explicitly a
+   * fallback: the screen labels it offline instead of pretending it is the account's list.
+   */
+  | { readonly ok: false; readonly error: 'offline'; readonly record: StoreProfileDto | null }
+  | { readonly ok: false; readonly error: 'unavailable' };
+
 /**
- * Registers a store under the signed-in merchant. The demo catalog is copied so the new store is
- * scannable the moment it is created; a real onboarding would import the merchant's own inventory.
+ * Registers a store under the signed-in merchant and reads the merchant's existing stores.
+ *
+ * The store list comes from the API, never from the device: `/alta` and `/panel` have to work on
+ * a phone that never created the store (a merchant signing in on a new phone). The demo catalog
+ * is copied so a new store is scannable the moment it is created.
  */
 export class OnboardingService {
   constructor(private readonly services: AppServices) {}
@@ -20,9 +34,23 @@ export class OnboardingService {
     return this.services.merchantSession.load();
   }
 
-  /** The store this device registered before, if any: its dashboard stays reachable. */
-  storeRecord(): StoreProfileDto | null {
-    return this.services.merchantStoreRecord.load();
+  /** The merchant's stores, oldest first, as the server scopes them to this session. */
+  async listStores(): Promise<ListStoresResult> {
+    const token = this.services.merchantSession.token();
+    if (!token) return { ok: false, error: 'session' };
+
+    const result = await this.services.merchantApi.listStores(token);
+    if (!result.ok) {
+      if (isSessionInvalid(result.error)) {
+        this.services.merchantSession.clear();
+        return { ok: false, error: 'session' };
+      }
+      if (result.error === 'network-unavailable') {
+        return { ok: false, error: 'offline', record: this.services.merchantStoreRecord.load() };
+      }
+      return { ok: false, error: 'unavailable' };
+    }
+    return { ok: true, stores: result.value.stores };
   }
 
   async create(name: string, branch: string): Promise<CreateStoreResult> {

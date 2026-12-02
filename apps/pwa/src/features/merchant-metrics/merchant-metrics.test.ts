@@ -7,7 +7,14 @@ import { signInTestMerchant, testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
 import { failure } from '../../services/api/shopper-api';
 import { InMemoryMerchantApi, type InMemoryMetricsScript } from '../../services/api/in-memory-merchant-api';
-import { formatHour, localMidnight, metricsError, metricsWindow, peakHour } from './merchant-metrics-state';
+import {
+  chooseStore,
+  formatHour,
+  localMidnight,
+  metricsError,
+  metricsWindow,
+  peakHour,
+} from './merchant-metrics-state';
 import { MetricsService } from './merchant-metrics.service';
 import { MerchantMetricsView } from './merchant-metrics-view';
 
@@ -29,42 +36,60 @@ const METRICS: InMemoryMetricsScript = {
   checkRate: 50,
 };
 
-const createStore = async (merchantApi: InMemoryMerchantApi, services: AppServices) => {
+const createStore = async (
+  merchantApi: InMemoryMerchantApi,
+  services: AppServices,
+  name = 'Abarrotes La Esquina',
+  saveRecord = true,
+) => {
   const token = services.merchantSession.token();
   if (!token) throw new Error('The test merchant is not signed in');
-  const created = await merchantApi.createStore(token, { name: 'Abarrotes La Esquina' });
+  const created = await merchantApi.createStore(token, { name });
   if (!created.ok) throw new Error(`Could not create the test store: ${created.error}`);
-  services.merchantStoreRecord.save(created.value);
+  if (saveRecord) services.merchantStoreRecord.save(created.value);
   return created.value;
 };
 
-const mount = async (
-  options: {
-    readonly metrics?: InMemoryMetricsScript;
-    readonly signedIn?: boolean;
-    readonly withStore?: boolean;
-    readonly beforeMount?: (merchantApi: InMemoryMerchantApi) => void;
-  } = {},
-) => {
-  const merchantApi = new InMemoryMerchantApi({ metrics: options.metrics ?? METRICS });
-  const { services } = testServices(true, 'granted', null, { merchantApi });
-  if (options.signedIn !== false) {
-    await signInTestMerchant(merchantApi, services);
-    if (options.withStore !== false) await createStore(merchantApi, services);
-  }
-  options.beforeMount?.(merchantApi);
-
+const mountView = (services: AppServices, query?: string) => {
   const view = document.createElement('at-merchant-metrics') as MerchantMetricsView;
   const navigate = vi.fn(() => Promise.resolve());
   const context: ViewContext = {
     params: {},
-    query: new URLSearchParams(),
+    query: new URLSearchParams(query ?? ''),
     strings: esMX,
     services,
     navigate,
   };
   view.context = context;
   document.body.replaceChildren(view);
+  return { view, navigate };
+};
+
+const mount = async (
+  options: {
+    readonly metrics?: InMemoryMetricsScript;
+    readonly signedIn?: boolean;
+    /** Store names to create server-side, oldest first. `[]` means an account with no stores. */
+    readonly storeNames?: readonly string[];
+    /** Whether the device remembers the last created store (default true). */
+    readonly saveRecord?: boolean;
+    readonly query?: string;
+    readonly services?: AppServices;
+    readonly beforeMount?: (merchantApi: InMemoryMerchantApi) => void;
+  } = {},
+) => {
+  const merchantApi = new InMemoryMerchantApi({ metrics: options.metrics ?? METRICS });
+  const services = options.services ?? testServices(true, 'granted', null, { merchantApi }).services;
+  const storeNames = options.storeNames ?? ['Abarrotes La Esquina'];
+  if (options.signedIn !== false) {
+    if (!options.services) await signInTestMerchant(merchantApi, services);
+    for (const name of storeNames) {
+      await createStore(merchantApi, services, name, options.saveRecord !== false);
+    }
+  }
+  options.beforeMount?.(merchantApi);
+
+  const { view, navigate } = mountView(services, options.query);
   return { view, merchantApi, navigate, services };
 };
 
@@ -115,6 +140,38 @@ describe('merchant metrics state', () => {
     expect(metricsError('store-not-found')).toBe('storeNotFound');
     expect(metricsError('internal-error')).toBe('unavailable');
   });
+
+  it('picks the preferred store only when the API list contains it', () => {
+    const stores = [
+      {
+        id: 'store-1',
+        name: 'A',
+        branch: null,
+        entryCode: 'a',
+        paymentMode: 'demo' as const,
+        connected: false,
+        codiStatus: null,
+        suspendedAt: null,
+        suspensionReason: null,
+      },
+      {
+        id: 'store-2',
+        name: 'B',
+        branch: null,
+        entryCode: 'b',
+        paymentMode: 'demo' as const,
+        connected: false,
+        codiStatus: null,
+        suspendedAt: null,
+        suspensionReason: null,
+      },
+    ];
+    expect(chooseStore(stores, 'store-2')?.id).toBe('store-2');
+    // A remembered or shared id from another account is ignored, never fetched.
+    expect(chooseStore(stores, 'store-9')?.id).toBe('store-1');
+    expect(chooseStore(stores, null)?.id).toBe('store-1');
+    expect(chooseStore([], 'store-1')).toBeNull();
+  });
 });
 
 describe('MetricsService', () => {
@@ -125,7 +182,7 @@ describe('MetricsService', () => {
     const store = await createStore(merchantApi, services);
     const service = new MetricsService(services, () => new Date('2026-12-03T05:30:00.000Z'));
 
-    const result = await service.load('week');
+    const result = await service.load('week', store.id);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.metrics.storeName).toBe(store.name);
@@ -139,28 +196,36 @@ describe('MetricsService', () => {
     ]);
   });
 
-  it('asks for another store when none was registered on this device', async () => {
+  it('lists the stores from the API even when this device never created one', async () => {
     const merchantApi = new InMemoryMerchantApi({ metrics: METRICS });
     const { services } = testServices(true, 'granted', null, { merchantApi });
     await signInTestMerchant(merchantApi, services);
-    expect(await new MetricsService(services).load('week')).toEqual({ ok: false, error: 'noStore' });
+    await createStore(merchantApi, services, 'Abarrotes La Esquina', false);
+    expect(services.merchantStoreRecord.load()).toBeNull();
+
+    const service = new MetricsService(services);
+    const stores = await service.listStores();
+    expect(stores.ok && stores.stores.map((store) => store.name)).toEqual(['Abarrotes La Esquina']);
+    if (!stores.ok) return;
+    expect((await service.load('week', stores.stores[0]?.id ?? '')).ok).toBe(true);
   });
 
   it('maps failures, and clears the session when the API rejects the token', async () => {
     const merchantApi = new InMemoryMerchantApi({ metrics: METRICS });
     const { services } = testServices(true, 'granted', null, { merchantApi });
     await signInTestMerchant(merchantApi, services);
-    await createStore(merchantApi, services);
+    const store = await createStore(merchantApi, services);
     const service = new MetricsService(services);
 
     merchantApi.fail = 'network-unavailable';
-    expect(await service.load('today')).toEqual({ ok: false, error: 'offline' });
+    expect(await service.load('today', store.id)).toEqual({ ok: false, error: 'offline' });
+    expect(await service.listStores()).toEqual({ ok: false, error: 'offline' });
     merchantApi.fail = 'store-not-found';
-    expect(await service.load('today')).toEqual({ ok: false, error: 'storeNotFound' });
+    expect(await service.load('today', store.id)).toEqual({ ok: false, error: 'storeNotFound' });
 
     merchantApi.fail = null;
     merchantApi.unauthorized = true;
-    expect(await service.load('today')).toEqual({ ok: false, error: 'session' });
+    expect(await service.load('today', store.id)).toEqual({ ok: false, error: 'session' });
     expect(services.merchantSession.token()).toBeNull();
   });
 });
@@ -189,6 +254,85 @@ describe('MerchantMetricsView', () => {
     expect(view.querySelector('.at-visually-hidden[role="status"]')?.textContent).toBe(copy.updated);
   });
 
+  it('reaches the store data on a device that never created it', async () => {
+    const { view, services } = await mount({ saveRecord: false });
+    await settle(view);
+
+    expect(services.merchantStoreRecord.load()).toBeNull();
+    expect(view.querySelector('.merchant-metrics__store')?.textContent).toBe('Abarrotes La Esquina');
+    expect(view.querySelector('.merchant-metrics__amount')?.textContent).toBe('$106.00');
+    // A single store needs no picker.
+    expect(view.querySelector('.merchant-metrics__stores')).toBeNull();
+  });
+
+  it('still reaches the store after the local record is cleared', async () => {
+    const { view, services } = await mount();
+    await settle(view);
+    services.merchantStoreRecord.clear();
+
+    const reloaded = mountView(services).view;
+    await settle(reloaded);
+    expect(reloaded.querySelector('.merchant-metrics__store')?.textContent).toBe('Abarrotes La Esquina');
+    expect(reloaded.querySelector('.merchant-metrics__amount')?.textContent).toBe('$106.00');
+  });
+
+  it('shows a keyboard-friendly picker for two stores and switches between them', async () => {
+    const { view, merchantApi, services } = await mount({
+      storeNames: ['Abarrotes La Esquina', 'Papelería Centro'],
+    });
+    await settle(view);
+
+    const fieldset = view.querySelector('.merchant-metrics__stores');
+    expect(fieldset).not.toBeNull();
+    expect(fieldset?.querySelector('legend')?.textContent).toBe(copy.storePicker.label);
+    const inputs = [...view.querySelectorAll<HTMLInputElement>('.merchant-metrics__store-input')];
+    expect(inputs).toHaveLength(2);
+    // The oldest store opens first: the list comes oldest first from the API.
+    expect(inputs[0]?.checked).toBe(true);
+    expect(merchantApi.metricsRequests.at(-1)?.storeId).toBe('store-1');
+    expect(inputs[0]?.closest('label')?.textContent).toContain('Abarrotes La Esquina');
+
+    inputs[1]?.click();
+
+    await vi.waitFor(() => {
+      expect(view.querySelector('.merchant-metrics__store')?.textContent).toBe('Papelería Centro');
+      expect(merchantApi.metricsRequests.at(-1)?.storeId).toBe('store-2');
+    });
+    expect(services.merchantStoreRecord.loadSelectedId()).toBe('store-2');
+    expect(view.querySelectorAll<HTMLInputElement>('.merchant-metrics__store-input')[1]?.checked).toBe(true);
+  });
+
+  it('keeps the picker choice after a reload', async () => {
+    const { view, services } = await mount({ storeNames: ['Abarrotes La Esquina', 'Papelería Centro'] });
+    await settle(view);
+    view.querySelectorAll<HTMLInputElement>('.merchant-metrics__store-input')[1]?.click();
+    await vi.waitFor(() => expect(services.merchantStoreRecord.loadSelectedId()).toBe('store-2'));
+
+    const reloaded = mountView(services).view;
+    await settle(reloaded);
+
+    const inputs = [...reloaded.querySelectorAll<HTMLInputElement>('.merchant-metrics__store-input')];
+    expect(inputs[1]?.checked).toBe(true);
+    expect(reloaded.querySelector('.merchant-metrics__store')?.textContent).toBe('Papelería Centro');
+  });
+
+  it('opens the store named in ?tienda= and ignores an id the API list does not have', async () => {
+    const { view } = await mount({
+      storeNames: ['Abarrotes La Esquina', 'Papelería Centro'],
+      query: 'tienda=store-2',
+    });
+    await settle(view);
+    expect(view.querySelector('.merchant-metrics__store')?.textContent).toBe('Papelería Centro');
+
+    const ignored = await mount({
+      storeNames: ['Abarrotes La Esquina'],
+      query: 'tienda=store-de-otra-cuenta',
+    });
+    await settle(ignored.view);
+    expect(ignored.merchantApi.metricsRequests.at(-1)?.storeId).toBe('store-1');
+    expect(ignored.view.querySelector('.merchant-metrics__store')?.textContent).toBe('Abarrotes La Esquina');
+  });
+
   it('shows the empty state, not an error, when the period had no sales', async () => {
     const { view } = await mount({
       metrics: { salesCentavos: 0, transactions: 0, averageTicketCentavos: 0 },
@@ -204,22 +348,13 @@ describe('MerchantMetricsView', () => {
     const { services } = testServices(true, 'granted', null, { merchantApi });
     await signInTestMerchant(merchantApi, services);
     await createStore(merchantApi, services);
-    const view = document.createElement('at-merchant-metrics') as MerchantMetricsView;
-    const context: ViewContext = {
-      params: {},
-      query: new URLSearchParams(),
-      strings: esMX,
-      services,
-      navigate: vi.fn(() => Promise.resolve()),
-    };
-    // Fail only the first read; the retry must succeed.
+    // Fail only the first metrics read; the retry must succeed.
     const original = merchantApi.getMetrics.bind(merchantApi);
     merchantApi.getMetrics = (token, window) => {
       if (failures-- > 0) return Promise.resolve(failure('network-unavailable', 0));
       return original(token, window);
     };
-    view.context = context;
-    document.body.replaceChildren(view);
+    const { view } = mountView(services);
     await settle(view);
     expect(view.querySelector('.merchant-metrics__error')?.textContent).toContain(copy.errors.offline);
 
@@ -249,9 +384,11 @@ describe('MerchantMetricsView', () => {
     }
   });
 
-  it('sends the merchant to create a store when the device has no store record', async () => {
-    const { view } = await mount({ withStore: false });
-    expect(view.querySelector('.merchant-metrics__empty')?.textContent).toContain(copy.noStore.heading);
+  it('sends the merchant to create a store when the account has none', async () => {
+    const { view } = await mount({ storeNames: [] });
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-metrics__empty')?.textContent).toContain(copy.noStore.heading),
+    );
     const link = view.querySelector<HTMLAnchorElement>('.merchant-metrics__actions a');
     expect(link?.getAttribute('href')).toBe(PATHS.merchantOnboarding);
   });

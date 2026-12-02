@@ -171,8 +171,8 @@ is part of the public contract, and they are never mounted with real adapters.
 ## Multi-tenancy and money flow
 
 - `Store` is the tenant root; every aggregate carries `storeId` and every repository
-  query is scoped by it. Stores are created from `/alta` and stored like any other
-  aggregate (a `Merchant` aggregate arrives with merchant accounts, #33).
+  query is scoped by it. Stores are created from `/alta` and owned by a `Merchant`
+  aggregate (#99), so a merchant only ever sees and manages their own tenants.
 - Each store links **its own** pey account. `PaymentGatewayResolver(storeId)`
   returns the gateway for that store, so CoDi Payment Requests are always created
   for, and paid into, the merchant's account. Al Tiro never holds, routes or splits
@@ -181,14 +181,30 @@ is part of the public contract, and they are never mounted with real adapters.
   a `secretRef`; its API key and `whsec_…` live in the `SecretStore`, encrypted at rest.
   `PeyGatewayFactory` builds one gateway per store from them; a live store without its own
   credentials is not connected, never charged through another account. The seeded `katia`
-  store reads its credentials from the environment. Until merchants can connect an account
-  (#99, #100), a store created from `/alta` runs in `demo` mode.
+  store reads its credentials from the environment; a store created from `/alta` starts in
+  `demo` and goes live only after the merchant connects their own account.
   The merchant-side process (who owns the pey account and the key) is specified in
   [`MERCHANT_ONBOARDING.md`](MERCHANT_ONBOARDING.md).
 - A store whose credentials stop working **never fails silently**: a rejected key or a CoDi
   `ERROR` suspends the account, checkout refuses with `store-not-connected` before calling pey,
   and the merchant reconnects from `/alta/pagos`. Offboarding deletes the secret refs and returns
   the store to `demo` ([ADR-0009](adr/0009-payment-account-suspension-and-offboarding.md)).
+
+## Merchant identity and store discovery
+
+Merchant accounts are `Merchant` aggregates with email + password (scrypt) and opaque 12 h
+sessions, described in [ADR-0008](adr/0008-merchant-auth.md); the bearer session is unrelated to
+the staff token. A store records its owning `merchantId`; the seeded demonstration stores have
+none and belong to no merchant.
+
+`GET /v1/merchant/stores` (`ListMerchantStores`, issue #107) is the list every merchant screen
+uses: scoped in the repository by `merchantId`, oldest first, with the payment-account summary
+(`connected`, `codiStatus`, `suspendedAt`, `suspensionReason`) and never a credential. The PWA
+does not depend on the device's `localStorage` record: `/alta` shows the account's stores and
+resumes onboarding, and `/panel` resolves the store from that list. The remembered store is a
+view preference validated against the API list, never a source of truth. There is no pagination
+yet: a chain is a later problem, and listing is the only endpoint that returns more than one
+tenant.
 
 ## Payment-account lifecycle (suspension and offboarding)
 

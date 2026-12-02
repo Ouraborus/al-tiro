@@ -70,6 +70,9 @@ Merchants authenticate with email + password and an opaque bearer session
 
 - `POST /v1/merchant/accounts` / `POST /v1/merchant/sessions` → `MerchantSessionDto`.
 - `GET /v1/merchant/me` → the signed-in merchant.
+- `GET /v1/merchant/stores` → every store the signed-in merchant owns, oldest first, with its
+  payment-account summary (`connected`, `codiStatus`, suspension); another merchant's stores are
+  never included and no credential is ever returned.
 - `POST /v1/stores` **requires** a merchant session and stamps the store's `merchantId`; a
   merchant only ever sees their own stores (another merchant's store is `store-not-found`).
 - `GET|PATCH /v1/merchant/stores/{storeId}/payment-account` and

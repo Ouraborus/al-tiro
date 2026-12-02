@@ -417,6 +417,49 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.stores.findById(storeId('store-b'))).toBeNull();
       });
 
+      it('lists the stores of one merchant oldest first, with the id as tiebreak', async () => {
+        const registered = (id: string, code: string, owner: string | null, now: Date) => {
+          const store = Store.register({
+            id: storeId(id),
+            name: `Tienda ${id}`,
+            branch: null,
+            entryCode: unwrapCode(code),
+            paymentMode: 'demo',
+            merchantId: owner === null ? null : merchantId(owner),
+            now,
+          });
+          if (!store.ok) throw new Error('setup');
+          return store.value;
+        };
+        // Same createdAt on purpose: the id decides, so both adapters answer the same order.
+        await repos.stores.save(
+          registered('store-b', 'tienda-b', 'merchant-a', new Date('2026-12-01T10:00:00.000Z')),
+        );
+        await repos.stores.save(
+          registered('store-a', 'tienda-a', 'merchant-a', new Date('2026-12-01T10:00:00.000Z')),
+        );
+        await repos.stores.save(
+          registered('store-c', 'tienda-c', 'merchant-a', new Date('2026-12-01T12:00:00.000Z')),
+        );
+        await repos.stores.save(
+          registered('store-other', 'tienda-otra', 'merchant-b', new Date('2026-12-01T09:00:00.000Z')),
+        );
+        // Seeded stores have no owner and must never match a merchant.
+        await repos.stores.save(
+          registered('store-demo', 'tienda-demo', null, new Date('2026-12-01T08:00:00.000Z')),
+        );
+
+        expect((await repos.stores.findByMerchantId(merchantId('merchant-a'))).map((s) => s.id)).toEqual([
+          'store-a',
+          'store-b',
+          'store-c',
+        ]);
+        expect((await repos.stores.findByMerchantId(merchantId('merchant-b'))).map((s) => s.id)).toEqual([
+          'store-other',
+        ]);
+        expect(await repos.stores.findByMerchantId(merchantId('nadie'))).toEqual([]);
+      });
+
       it('persists the owning merchant and the payment mode', async () => {
         const registered = Store.register({
           id: storeId('store-owned'),

@@ -370,6 +370,13 @@ export class SqliteStoreRepository implements StoreRepository {
     );
   }
 
+  async findByMerchantId(merchantId: MerchantId): Promise<readonly Store[]> {
+    const rows = this.db
+      .prepare('SELECT data FROM stores WHERE merchant_id = ? ORDER BY created_at ASC, id ASC')
+      .all(merchantId) as { data: string }[];
+    return rows.map((r) => Store.restore(decode<StoreSnapshot>(r.data)));
+  }
+
   async list(): Promise<readonly Store[]> {
     const rows = this.db.prepare('SELECT data FROM stores ORDER BY created_at ASC').all() as {
       data: string;

@@ -1,4 +1,4 @@
-/* Merchant onboarding — form and the entry QR the store prints. Tokens and primitives only. */
+/* Merchant onboarding — the merchant's stores, the create form and the entry QR. Tokens only. */
 
 .onboarding {
   display: grid;
@@ -28,13 +28,117 @@
 .onboarding__content {
   display: grid;
   align-content: start;
-  gap: var(--space-5);
+  gap: var(--space-6);
   padding: var(--space-6) var(--page-gutter) var(--space-8);
   padding-block-end: max(var(--space-8), env(safe-area-inset-bottom));
 }
 
+/* ---------- The merchant's stores ---------- */
+
+.onboarding__stores {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.onboarding__stores[hidden] {
+  display: none;
+}
+
+.onboarding__stores-heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.onboarding__stores-stack {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.onboarding__stores-loading,
+.onboarding__store-meta {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-ink-subtle);
+}
+
+.onboarding__stores-error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-size: var(--text-small);
+}
+
+.onboarding__stores-retry {
+  justify-self: start;
+}
+
+.onboarding__store-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding__store {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.onboarding__stores-skeleton {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.onboarding__skeleton-line {
+  block-size: 1.25rem;
+}
+
+.onboarding__skeleton-line--short {
+  inline-size: 60%;
+}
+
+.onboarding__store-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.onboarding__store-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* One primary action (the next step) and two quiet ones; they wrap at 200% text. */
+.onboarding__store-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.onboarding__store-action {
+  flex: 1 1 8rem;
+}
+
+/* ---------- Create form ---------- */
+
 .onboarding__form {
-  align-content: end;
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
 }
 
 .onboarding__field {
@@ -92,7 +196,9 @@
 }
 
 /* ---------- Done: the entry QR ---------- */
+
 .onboarding__done {
+  display: grid;
   gap: var(--space-4);
 }
 
@@ -112,8 +218,9 @@
   aspect-ratio: 1;
 }
 
-.onboarding__store-name {
-  margin: 0;
+.onboarding__qr-card .onboarding__store-name {
+  font-family: var(--font-text);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
 }
 
@@ -146,7 +253,7 @@
 @media print {
   .onboarding__band,
   .onboarding__note,
-  .onboarding__content > .at-button {
+  .onboarding__content > .onboarding__done > .at-button {
     display: none;
   }
 

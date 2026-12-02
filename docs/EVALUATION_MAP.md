@@ -22,7 +22,7 @@ purpose. Last reviewed: 2026-12-01.
 | The problem is sourced, not asserted | `docs/IMPACT.md` §1: 85% of purchases ≤ MXN 500 in cash (ENIF 2024), 22.1 M CoDi accounts vs 1,081 enrolled merchants (Banxico 2025) |
 | The merchant value is modelled with every assumption labelled | `docs/IMPACT.md` §3 (3,346 stores, MXN 94.9 ticket, MXN 315.04 minimum wage, 0.9 min per basket) and §4 (what we have **not** measured) |
 | The business does not need a commission | `docs/BUSINESS_MODEL.md` |
-| Measured merchant value | **Pending (#35)**: the metrics screen does not exist yet; the model's 0.9 minutes is a planning assumption to be replaced by measurements |
+| Measured merchant value | **Partial (#35/#108)**: `/panel` (`GET /v1/merchant/metrics`) reports the store's real sales, peak hours and exit-check rates from the receipts. The model's 0.9 minutes per basket is still a planning assumption, labelled in `docs/IMPACT.md` §4: no measured saving or conversion yet |
 
 ## Technical execution — 15%
 
@@ -32,7 +32,7 @@ purpose. Last reviewed: 2026-12-01.
 | Domain purity (no I/O, clock and randomness injected) | `packages/domain/src/shared/ports.ts`; the audit policy takes an injected `Random` (`packages/domain/src/audit/audit-policy.ts`) |
 | Payments are an explicit, idempotent state machine | `packages/domain/src/checkout/checkout.ts` (lifecycle comment and `confirmPayment`), tests in the same package |
 | Every port has a real and a fake adapter | pey / fake gateway, SQLite / in-memory repositories, camera / fake scanner, HTTP / in-memory staff API |
-| The suite is large and green | 477 Vitest tests (unit, pwa, integration, architecture) and 28 Playwright specs at 360×780; CI badge in `README.md`; domain coverage floor is 90% (`vitest.config.ts`) |
+| The suite is large and green | 925 Vitest tests (unit, pwa, integration, architecture) and 37 Playwright specs at 360×780; CI badge in `README.md`; domain coverage floor is 90% (`vitest.config.ts`) |
 | Contracts are shared, not duplicated | `packages/contracts` drives the Express routes, the PWA client and `docs/api/openapi.json` (regenerated in tests) |
 
 ## Experience and design — 15%
@@ -40,7 +40,7 @@ purpose. Last reviewed: 2026-12-01.
 | Claim | Evidence |
 |---|---|
 | A design system, followed on every screen | `DESIGN.md`, `apps/pwa/src/ui/` (tokens, primitives, icons) |
-| Every screen built at 360×780 first | `docs/screenshots/` (landing page, store entry simulated and real, scanner, cart, checkout, receipt, staff sign-in, staff home, staff verify; light and dark) |
+| Every screen built at 360×780 first | `docs/screenshots/` (landing page, store entry simulated and real, scanner, cart, checkout, receipt, staff sign-in, staff home, staff verify, merchant onboarding, payments, dashboard, store picker and store discovery; light and dark) |
 | Copy written against a glossary | `docs/UX_WRITING.md`, every string in `apps/pwa/src/i18n/es-MX.ts` |
 | Accessibility: semantic forms, focus moves, live regions, reduced motion | e.g. `staff-shell-view.ts` (focus to the error and to the new heading), `verify-pass.css` (`prefers-reduced-motion`) |
 | Measured performance and accessibility | `docs/PERFORMANCE.md`: Lighthouse 12 mobile, simulated Slow 4G — **99 performance, 100 accessibility, 100 best practices** on `/s/demo`, `/staff` and `/staff/verificar`; LCP 1.8–1.9 s, CLS 0, 24 KB gzip of initial JS. A physical-device pass is still pending (#26) |
@@ -51,6 +51,7 @@ purpose. Last reviewed: 2026-12-01.
 |---|---|
 | The shopper's phone becomes the till, with CoDi straight into the merchant's account | The whole shopper flow: `apps/pwa/src/features/` and `apps/api/src/application/use-cases/shopping/` |
 | A merchant can register a store and print its entry QR in two minutes | `/alta` (`apps/pwa/src/features/merchant-onboarding/`), `POST /v1/stores` (`register-store.ts`), demo-mode store (`StoreAwarePaymentGatewayResolver`), E2E `e2e/merchant-onboarding.spec.ts` |
+| A returning merchant finds their stores on a phone that never created them | `GET /v1/merchant/stores` (`list-merchant-stores.ts`), `/alta` and `/panel` read it instead of the device record, E2E `e2e/merchant-store-discovery.spec.ts` with a fresh browser context; the tenant boundary is tested in `apps/api/test/integration/merchant-stores.test.ts` |
 | Receipts are cryptographically verifiable and rotate, so a screenshot is useless | `packages/domain/src/receipt/receipt.ts`, `apps/api/src/application/services/receipt-qr-service.ts`, `apps/pwa/src/features/exit-pass/` |
 | Risk-based checks instead of checking every basket | `packages/domain/src/audit/audit-policy.ts` (strategy with an injected `Random`), decided **server-side** in `apps/api/src/application/use-cases/verify-receipt/verify-receipt.ts`, with per-product flags (`Product.requiresCheck`) and rendered by `apps/pwa/src/features/staff/verify-pass/` |
 | An MCP server so merchants connect inventory and AI assistants | **Pending (#34)**: planned, not built. Not claimed in the README until it exists |
@@ -59,6 +60,6 @@ purpose. Last reviewed: 2026-12-01.
 
 - No partnership with Tiendas 3B, pey or Banco de México; 3B is a public case study.
 - No measured savings, conversion or lost-sales figure.
-- No MCP server and no merchant metrics screen yet.
+- No MCP server yet.
 - No successful real-money CoDi charge yet; when it happens, the receipt and the
   reconciliation of that charge will be linked here.

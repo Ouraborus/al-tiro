@@ -7,6 +7,9 @@ import { expect, type Page } from '@playwright/test';
 export const uniqueSuffix = (): string =>
   `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
+/** The password every E2E merchant signs up with (`signUpMerchant` uses it too). */
+export const MERCHANT_PASSWORD = 'frijoles con pan';
+
 /** Signs a new merchant up (the way a first-time owner enters `/alta`) and lands on the store form. */
 export const signUpMerchant = async (page: Page, email: string): Promise<void> => {
   await page.goto('/alta');
@@ -17,7 +20,7 @@ export const signUpMerchant = async (page: Page, email: string): Promise<void> =
   await page.getByRole('button', { name: 'Todavía no tengo cuenta' }).click();
   await page.getByLabel('Tu nombre').fill('Katia López');
   await page.getByLabel('Correo electrónico').fill(email);
-  await page.getByLabel('Contraseña', { exact: true }).fill('frijoles con pan');
+  await page.getByLabel('Contraseña', { exact: true }).fill(MERCHANT_PASSWORD);
   await page.getByRole('button', { name: 'Crear mi cuenta' }).click();
 
   await expect(page).toHaveURL(/\/alta$/);
@@ -38,4 +41,21 @@ export const createStore = async (
   const code = await page.locator('.onboarding__code-value').innerText();
   await expect(page.locator('.onboarding__qr')).toHaveAttribute('role', 'img');
   return code;
+};
+
+/**
+ * Signs an existing merchant in from a device with no state (a fresh browser context): `/alta`
+ * gates the screens behind the account, so this is what a returning owner does on a new phone.
+ */
+export const signInMerchant = async (page: Page, email: string): Promise<void> => {
+  await page.goto('/alta');
+  await expect(page).toHaveURL(/\/alta\/acceso$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
+
+  await page.getByLabel('Correo electrónico').fill(email);
+  await page.getByLabel('Contraseña', { exact: true }).fill(MERCHANT_PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+
+  await expect(page).toHaveURL(/\/alta$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Da de alta tu tienda' })).toBeVisible();
 };

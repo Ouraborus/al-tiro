@@ -475,7 +475,8 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
   /** The dashboard is readable while the store is still simulated too: demo sales count. */
   private metricsAction(copy: Copy): HTMLAnchorElement {
     const metrics = el('a', 'at-button at-button--ghost at-button--block', copy.metrics);
-    metrics.href = PATHS.merchantMetrics;
+    // Preselect this store in `/panel`; the dashboard re-reads the list and ignores foreign ids.
+    metrics.href = PATHS.merchantMetricsFor(this.storeId);
     return metrics;
   }
 

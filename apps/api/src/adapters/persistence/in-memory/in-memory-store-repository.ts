@@ -1,4 +1,4 @@
-import type { Store, StoreId } from '@al-tiro/domain';
+import type { MerchantId, Store, StoreId } from '@al-tiro/domain';
 import {
   ApiKeyInUseError,
   type StoreRepository,
@@ -30,6 +30,12 @@ export class InMemoryStoreRepository implements StoreRepository {
       if (store.paymentAccount?.bankAccountId === bankAccountId) return store;
     }
     return null;
+  }
+
+  async findByMerchantId(merchantId: MerchantId): Promise<readonly Store[]> {
+    return [...this.stores.values()]
+      .filter((store) => store.ownedBy(merchantId))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
   }
 
   async list(): Promise<readonly Store[]> {

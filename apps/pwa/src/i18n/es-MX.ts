@@ -541,7 +541,33 @@ export const esMX = {
     branchHint: 'Solo si tienes varias del mismo negocio',
     submit: 'Crear mi tienda',
     submitting: 'Creando tu tienda',
-    existingStore: 'Ver mis métricas',
+    /**
+     * The merchant's existing stores, read from the API above the create form. The device record
+     * is only an offline fallback: a returning merchant on a new phone sees the same list.
+     */
+    stores: {
+      heading: 'Tus tiendas',
+      loading: 'Cargando tus tiendas',
+      branch: (branch: string) => `Sucursal: ${branch}`,
+      openEntry: 'Abrir la entrada',
+      connectPayments: 'Conectar mis cobros',
+      reviewPayments: 'Revisar mis cobros',
+      metrics: 'Ver mis métricas',
+      offline: 'Sin conexión. Esta es la última tienda que diste de alta en este teléfono.',
+      retry: 'Intentar de nuevo',
+      errors: {
+        offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+        unavailable: 'No pudimos cargar tus tiendas en este momento. Inténtalo de nuevo.',
+      },
+      status: {
+        simulated: 'Pagos simulados',
+        waiting: 'En espera de pey',
+        processing: 'En proceso',
+        active: 'Cobros activos',
+        suspended: 'Cobros en pausa',
+        attention: 'Necesita atención',
+      },
+    },
     errors: {
       name: 'Escribe un nombre de al menos 2 caracteres.',
       offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
@@ -670,6 +696,10 @@ export const esMX = {
     refresh: 'Actualizar métricas',
     refreshing: 'Actualizando tus métricas',
     updated: 'Métricas actualizadas',
+    /** Store switcher, shown only when the merchant owns more than one store. */
+    storePicker: {
+      label: 'Elige tu tienda',
+    },
     periods: {
       label: 'Periodo',
       today: 'Hoy',

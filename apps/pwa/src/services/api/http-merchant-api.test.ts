@@ -16,6 +16,17 @@ const store = {
   entryPath: '/s/abarrotes-la-esquina',
   copiedProducts: 3,
 };
+const merchantStore = {
+  id: 'store-1',
+  name: 'Abarrotes La Esquina',
+  branch: null,
+  entryCode: 'abarrotes-la-esquina',
+  paymentMode: 'demo' as const,
+  connected: false,
+  codiStatus: null,
+  suspendedAt: null,
+  suspensionReason: null,
+};
 const paymentAccount = {
   storeId: 'store-1',
   connected: false,
@@ -100,6 +111,27 @@ describe('HttpMerchantApi', () => {
     expect(init?.body).toBe(
       JSON.stringify({ name: 'Abarrotes La Esquina', branch: 'Centro', copyCatalogFrom: 'demo' }),
     );
+  });
+
+  it('lists the merchant stores through the shared endpoint', async () => {
+    const { api, fetch } = apiWith(() => json(200, { stores: [merchantStore] }));
+
+    const result = await api.listStores('token-1');
+
+    expect(result).toEqual({ ok: true, value: { stores: [merchantStore] }, status: 200 });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(String(url)).toBe('https://api.test/v1/merchant/stores');
+    expect(init?.method).toBe('GET');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer token-1' });
+    expect(init?.body).toBeUndefined();
+  });
+
+  it('rejects a store list that breaks the contract', async () => {
+    const { api } = apiWith(() => json(200, { stores: [{ ...merchantStore, paymentMode: 'free' }] }));
+    expect(await api.listStores('token-1')).toMatchObject({
+      ok: false,
+      error: 'invalid-response',
+    });
   });
 
   it('reads, connects, refreshes and disconnects the payment account of a store', async () => {

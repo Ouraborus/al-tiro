@@ -61,6 +61,7 @@ import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summ
 import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
 import { ConnectPaymentAccount } from '../application/use-cases/merchant/connect-payment-account.js';
 import { DisconnectPaymentAccount } from '../application/use-cases/merchant/disconnect-payment-account.js';
+import { ListMerchantStores } from '../application/use-cases/merchant/list-merchant-stores.js';
 import { ReadPaymentAccount } from '../application/use-cases/merchant/read-payment-account.js';
 import { RefreshPaymentAccount } from '../application/use-cases/merchant/refresh-payment-account.js';
 import { RegisterStore } from '../application/use-cases/merchant/register-store.js';
@@ -312,6 +313,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           clock,
         }),
         readPaymentAccount: new ReadPaymentAccount({ stores: repos.stores }),
+        listMerchantStores: new ListMerchantStores({ stores: repos.stores }),
         connectPaymentAccount: new ConnectPaymentAccount({
           stores: repos.stores,
           secrets,

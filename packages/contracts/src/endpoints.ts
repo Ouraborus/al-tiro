@@ -18,6 +18,7 @@ import {
   MerchantSessionDto,
   MerchantSignInRequest,
   MerchantSignUpRequest,
+  MerchantStoresResponse,
   PaymentAccountDto,
 } from './schemas/merchant.js';
 import { CreateStoreRequest, DemoStoresResponse, StoreProfileDto } from './schemas/store.js';
@@ -181,6 +182,14 @@ export const ENDPOINTS = {
     summary: 'The signed-in merchant',
     audience: 'merchant',
     response: MerchantDto,
+    errors: ['unauthorized'],
+  },
+  merchantStores: {
+    method: 'GET',
+    path: '/v1/merchant/stores',
+    summary: "List the signed-in merchant's stores with their payment-account summary",
+    audience: 'merchant',
+    response: MerchantStoresResponse,
     errors: ['unauthorized'],
   },
   createStore: {

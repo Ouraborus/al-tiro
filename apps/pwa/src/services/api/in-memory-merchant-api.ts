@@ -3,6 +3,8 @@ import type {
   HourlySalesDto,
   MerchantDto,
   MerchantSessionDto,
+  MerchantStoreDto,
+  MerchantStoresResponse,
   PaymentAccountDto,
   StoreMetricsDto,
   StoreProfileDto,
@@ -93,6 +95,8 @@ export class InMemoryMerchantApi implements MerchantApi {
   private readonly accounts = new Map<string, Account>();
   private readonly sessions = new Map<string, MerchantSessionDto>();
   private readonly stores = new Map<string, StoreProfileDto>();
+  /** Which merchant owns each store: the fake enforces the same tenant boundary as the API. */
+  private readonly storeOwners = new Map<string, string>();
   private readonly paymentAccounts = new Map<string, PaymentAccountDto>();
   private readonly now: () => Date;
   private merchantCount = 0;
@@ -142,7 +146,8 @@ export class InMemoryMerchantApi implements MerchantApi {
   createStore(token: string, input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>> {
     this.requests.push(input);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
+    const session = this.sessionOf(token);
+    if (!session) return Promise.resolve(failure('unauthorized', 401));
 
     const entryCode = entryCodeFor(input.name);
     if ([...this.stores.values()].some((store) => store.entryCode === entryCode)) {
@@ -160,13 +165,27 @@ export class InMemoryMerchantApi implements MerchantApi {
       copiedProducts: this.options.copiedProducts ?? 3,
     };
     this.stores.set(store.id, store);
+    this.storeOwners.set(store.id, session.merchant.id);
     return Promise.resolve(success(store, 201));
+  }
+
+  listStores(token: string): Promise<ApiResult<MerchantStoresResponse>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    const session = this.sessionOf(token);
+    if (!session) return Promise.resolve(failure('unauthorized', 401));
+
+    // Oldest first, like the API. Another merchant's stores are never included, and the list is
+    // computed from the live payment accounts so a connect/refresh/disconnect shows up next read.
+    const stores = [...this.stores.entries()]
+      .filter(([storeId]) => this.storeOwners.get(storeId) === session.merchant.id)
+      .map(([storeId, store]) => this.merchantStoreOf(storeId, store));
+    return Promise.resolve(success({ stores }, 200));
   }
 
   getPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>> {
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
     if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    if (!this.stores.has(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
     return Promise.resolve(success(this.accountOf(storeId), 200));
   }
 
@@ -178,7 +197,7 @@ export class InMemoryMerchantApi implements MerchantApi {
     this.connectRequests.push(input);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
     if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    if (!this.stores.has(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
     if (input.apiKey.trim().length < 8 || input.webhookSecret.trim().length < 8) {
       return Promise.resolve(failure('validation-failed', 400));
     }
@@ -204,7 +223,7 @@ export class InMemoryMerchantApi implements MerchantApi {
   refreshPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>> {
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
     if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    if (!this.stores.has(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
     const current = this.paymentAccounts.get(storeId);
     if (!current?.connected) return Promise.resolve(failure('store-not-connected', 409));
 
@@ -229,7 +248,7 @@ export class InMemoryMerchantApi implements MerchantApi {
     this.disconnectRequests.push(storeId);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
     if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    if (!this.stores.has(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
     // Offboarding is idempotent: deleting an account that is already gone is a success.
     this.paymentAccounts.delete(storeId);
     return Promise.resolve(success(this.accountOf(storeId), 200));
@@ -257,7 +276,7 @@ export class InMemoryMerchantApi implements MerchantApi {
     this.metricsRequests.push(window);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
     if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    const store = this.stores.get(window.storeId);
+    const store = this.ownedStore(token, window.storeId);
     if (!store) return Promise.resolve(failure('store-not-found', 404));
 
     const script = this.options.metrics;
@@ -284,6 +303,32 @@ export class InMemoryMerchantApi implements MerchantApi {
         200,
       ),
     );
+  }
+
+  /**
+   * The store when the session owns it. Another merchant's store answers `store-not-found`, the
+   * same as the API: the tenant boundary is a 404, never a hint that the store exists.
+   */
+  private ownedStore(token: string, storeId: string): StoreProfileDto | null {
+    const session = this.sessionOf(token);
+    if (!session || this.storeOwners.get(storeId) !== session.merchant.id) return null;
+    return this.stores.get(storeId) ?? null;
+  }
+
+  /** A store as the list reports it: the store record plus its live payment-account summary. */
+  private merchantStoreOf(storeId: string, store: StoreProfileDto): MerchantStoreDto {
+    const account = this.accountOf(storeId);
+    return {
+      id: store.id,
+      name: store.name,
+      branch: store.branch,
+      entryCode: store.entryCode,
+      paymentMode: account.paymentMode,
+      connected: account.connected,
+      codiStatus: account.codiStatus,
+      suspendedAt: account.suspendedAt,
+      suspensionReason: account.suspensionReason,
+    };
   }
 
   private openSession(merchant: MerchantDto): MerchantSessionDto {
