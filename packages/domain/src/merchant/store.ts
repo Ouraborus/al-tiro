@@ -32,12 +32,31 @@ export interface StoreSnapshot {
   readonly paymentAccount?: PaymentAccount | null;
 }
 
+/** Where a store's provider credentials live in the secret store, unless the account says otherwise. */
+export function defaultSecretRef(id: StoreId): string {
+  return `store/${id}/pey`;
+}
+
 /** A merchant's store: the tenant everything else is scoped to. */
 export class Store {
   private constructor(private readonly state: StoreSnapshot) {}
 
   static restore(snapshot: StoreSnapshot): Store {
-    return new Store({ ...snapshot, paymentAccount: snapshot.paymentAccount ?? null });
+    const account = snapshot.paymentAccount ?? null;
+    return new Store({
+      ...snapshot,
+      // Accounts saved before credentials were per store carry only the key ids.
+      paymentAccount:
+        account === null
+          ? null
+          : {
+              ...account,
+              apiKeyId: account.apiKeyId ?? null,
+              secretRef: account.secretRef ?? defaultSecretRef(snapshot.id),
+              webhookUrl: account.webhookUrl ?? null,
+              codiStatus: account.codiStatus ?? null,
+            },
+    });
   }
 
   static register(props: {

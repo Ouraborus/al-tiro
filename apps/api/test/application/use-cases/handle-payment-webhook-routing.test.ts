@@ -105,7 +105,9 @@ describe('HandlePaymentWebhook routing by provider account', () => {
       now: new Date(0),
     });
     if (!registered.ok) throw new Error('setup');
-    const account = apiKeyId && paymentAccount({ provider: 'pey', apiKeyId, connectedAt: new Date(0) });
+    const account =
+      apiKeyId &&
+      paymentAccount({ provider: 'pey', secretRef: 'store/test/pey', apiKeyId, connectedAt: new Date(0) });
     if (account && !account.ok) throw new Error('setup');
     await repos.stores.save(
       account ? registered.value.connectPaymentAccount(account.value) : registered.value,

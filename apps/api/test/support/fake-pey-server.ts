@@ -11,6 +11,7 @@ export interface RecordedCharge {
   readonly phone: string | null;
   readonly metadata: unknown;
   readonly auth: string | null;
+  readonly bankAccountId: string | null;
   readonly transactionId: string;
   paid: boolean;
   datePaid: number | null;
@@ -31,6 +32,10 @@ export interface RecordedCall {
  */
 export class FakePeyServer {
   private readonly charges = new Map<string, RecordedCharge>();
+  private readonly keys = new Map<
+    string,
+    { readonly apiKey: string; readonly apiKeyId: string; readonly webhookSecret: string }
+  >();
   private readonly events = { count: 0 };
   private readonly webhookSecretValue = `whsec_${Buffer.from('al-tiro-test-secret').toString('base64')}`;
   private failure: { status: number; times: number } | null = null;
@@ -59,6 +64,21 @@ export class FakePeyServer {
     return this.webhookSecretValue;
   }
 
+  /**
+   * Registers another merchant key (`Bearer <apiKey>`), with its own `apiKeyId` and webhook
+   * secret, so tests can run several stores' accounts against one server. Charges remember the
+   * key that created them; their webhooks carry that key's id and are signed with its secret.
+   * Unregistered keys use the default `key_test` id and secret.
+   */
+  addKey(key: { readonly apiKey: string; readonly apiKeyId: string; readonly webhookSecret: string }): void {
+    this.keys.set(key.apiKey, key);
+  }
+
+  private keyOf(auth: string | null): { readonly apiKeyId: string; readonly webhookSecret: string } {
+    const token = auth?.replace(/^Bearer /, '') ?? '';
+    return this.keys.get(token) ?? { apiKeyId: 'key_test', webhookSecret: this.webhookSecretValue };
+  }
+
   /** Makes the next `times` requests fail with `status` (used for retry and error mapping). */
   failNext(status: number, times = 1): void {
     this.failure = { status, times };
@@ -73,7 +93,7 @@ export class FakePeyServer {
 
     const payload: Record<string, unknown> = {
       amount: charge.amount,
-      apiKeyId: 'key_test',
+      apiKeyId: this.keyOf(charge.auth).apiKeyId,
       concept: charge.concept,
       datePaid: charge.datePaid,
       metadata: { externalMetadata: charge.metadata },
@@ -81,12 +101,13 @@ export class FakePeyServer {
       transactionId: charge.transactionId,
       type: charge.channel === 'push' ? 'codi.pn.payment_received' : 'codi.qr.payment_received',
       ...(charge.channel === 'qr' ? { codiQrId: charge.id } : {}),
+      ...(charge.bankAccountId ? { bankAccountId: charge.bankAccountId } : {}),
     };
-    return this.signedWebhook(JSON.stringify(payload));
+    return this.signedWebhook(JSON.stringify(payload), this.keyOf(charge.auth).webhookSecret);
   }
 
   /** A provider-authenticated webhook carrying `body`, with a fresh event id. */
-  signedWebhook(body: string): RawWebhook {
+  signedWebhook(body: string, secret: string = this.webhookSecretValue): RawWebhook {
     const id = `wh_${++this.events.count}`;
     const timestamp = Math.floor(this.now().getTime() / 1_000);
     return {
@@ -94,7 +115,7 @@ export class FakePeyServer {
         'webhook-id': id,
         'webhook-timestamp': String(timestamp),
         'webhook-signature': signStandardWebhook({
-          secret: this.webhookSecretValue,
+          secret,
           id,
           timestamp,
           body,
@@ -150,15 +171,17 @@ export class FakePeyServer {
       });
     }
 
+    const auth = req.headers.authorization ?? null;
     if (req.method === 'POST' && url.pathname === '/codi/pn') {
-      return this.createCharge(res, 'push', body);
+      return this.createCharge(res, 'push', body, auth);
     }
     if (req.method === 'POST' && url.pathname === '/codi/qr') {
-      return this.createCharge(res, 'qr', body);
+      return this.createCharge(res, 'qr', body, auth);
     }
     if (req.method === 'GET' && url.pathname === '/transaction/api-key') {
+      // Like pey: a key only sees its own transactions.
       const items = [...this.charges.values()]
-        .filter((charge) => charge.paid)
+        .filter((charge) => charge.paid && charge.auth === auth)
         .map((charge) => ({
           id: charge.transactionId,
           status: 'PAID',
@@ -193,7 +216,12 @@ export class FakePeyServer {
     json(res, 404, { error: { message: 'unknown route', type: 'NOT_FOUND', requestId: 'req_404' } });
   }
 
-  private createCharge(res: ServerResponse, channel: 'push' | 'qr', body: unknown): void {
+  private createCharge(
+    res: ServerResponse,
+    channel: 'push' | 'qr',
+    body: unknown,
+    auth: string | null,
+  ): void {
     const record = isRecord(body) ? body : {};
     this.counter += 1;
     const id = channel === 'push' ? `codi_${this.counter}` : `qr_${this.counter}`;
@@ -205,7 +233,8 @@ export class FakePeyServer {
       expiration: Number(record['expiration']),
       phone: typeof record['phoneNumber'] === 'string' ? record['phoneNumber'] : null,
       metadata: record['metadata'],
-      auth: null,
+      auth,
+      bankAccountId: typeof record['bankAccountId'] === 'string' ? record['bankAccountId'] : null,
       transactionId: `tx_${this.counter}`,
       paid: false,
       datePaid: null,

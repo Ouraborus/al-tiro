@@ -39,6 +39,11 @@ export interface PeyCodiGatewayOptions {
   readonly apiKey: string;
   /** `whsec_…` secret shown when the API key's webhook is created. */
   readonly webhookSecret: string;
+  /**
+   * The merchant's destination account at pey, sent on every charge when set. `null` or absent:
+   * the account linked to the key by default (correct while one key has one account).
+   */
+  readonly bankAccountId?: string | null;
   readonly clock: Clock;
   readonly ids: IdGenerator;
   readonly logger?: Logger;
@@ -201,6 +206,7 @@ export class PeyCodiGateway implements PaymentGateway {
       // pey only accepts primitive metadata values and echoes them back nested under
       // `externalMetadata`; sending our own nested object fails with INVALID_METADATA.
       metadata: { checkoutId: input.checkoutId, storeId: input.storeId },
+      ...(this.options.bankAccountId ? { bankAccountId: this.options.bankAccountId } : {}),
     };
     return input.channel.kind === 'push' ? { ...shared, phoneNumber: input.channel.phone } : shared;
   }

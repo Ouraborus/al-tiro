@@ -1,7 +1,7 @@
 # Merchant onboarding: connecting a merchant's own CoDi account
 
-Status: **design, not implemented.** Depends on #33 (per-store credentials) and on the legal
-answer in #31. Everything here is either quoted from pey's documentation (links inline) or
+Status: **runtime implemented (#96, #97, #98); merchant-facing connect step pending** (#99
+merchant accounts, #100 `/alta` step 2) and the legal answer in #31. Everything here is either quoted from pey's documentation (links inline) or
 explicitly marked as an assumption.
 
 Owner: the team representative. Read together with `docs/BUSINESS_MODEL.md` (money flow),
@@ -127,22 +127,30 @@ Design decisions behind the table:
 
 Store (tenant record) keeps the minimum needed to render and to reconcile:
 
+Implemented as `PaymentAccount` on the `Store` (`packages/domain/src/merchant/payment-account.ts`):
+
 | Field | Example | Why |
 |---|---|---|
-| `pey.bankAccountId` | ULID | Sent as `bankAccountId`, used for reconciliation |
-| `pey.keyId` | ULID | Which key owns the account (from `bank.account.updated`) |
-| `pey.codiStatus` | `PENDING` \| `PROCESSING` \| `ACTIVE` \| `ERROR` | Mirrored from pey |
-| `pey.alias`, `pey.bankName`, `pey.clabeLast4` | `Katia BBVA`, `BBVA`, `4567` | Support without storing the full CLABE |
-| `pey.holderName`, `pey.entity`, `pey.taxId` | | Fiscal/legal traceability |
-| `pey.secretRef` | handle into the secret store | Never the secret itself |
-| `pey.connectedAt` | timestamp | Audit |
+| `provider` | `pey` | Only CoDi provider wired |
+| `apiKeyId` | ULID or `null` | Which key owns the account; routes webhooks (#96). Unique per store |
+| `bankAccountId` | ULID or `null` | Sent as `bankAccountId` on every charge when set (#98) |
+| `secretRef` | `store/<storeId>/pey` | Prefix in the secret store: `<ref>/api-key`, `<ref>/webhook-secret`. Never the secret itself |
+| `webhookUrl` | `https://<host>/v1/webhooks/payments` | What we handed out, for support |
+| `codiStatus` | `PENDING` \| `PROCESSING` \| `ACTIVE` \| `ERROR` | Mirrored from pey (#101 keeps it fresh) |
+| `connectedAt` | timestamp | Audit |
+
+Not stored yet (support/fiscal, decided with #31): `alias`, `bankName`, `clabeLast4`,
+`holderName`, `entity`, `taxId`.
 
 Do **not** store the full CLABE, the API key or the webhook secret in the store record,
 logs, URLs or the client bundle (AGENTS.md §10). The secret store is a port:
 
-- `EnvSecretStore`: one deployment-wide secret, today's behaviour, `ADAPTERS=fake` and local dev.
-- `EncryptedDbSecretStore` / KMS: per-store entries, production. Chosen in #33.
-- Contract tests run the same suite against both, proving they are interchangeable.
+- `EncryptedSecretStore` (AES-256-GCM, ciphertext in SQLite, [ADR-0006](adr/0006-secret-store-encryption.md)):
+  every merchant's key and secret, production. In-memory without `SECRETS_MASTER_KEY`.
+- `EnvSecretStore`: read-only; serves the seeded `katia` store's credentials from
+  `PEY_API_KEY` / `PEY_WEBHOOK_SECRET`, layered in front of the encrypted store
+  (`LayeredSecretReader`).
+- Contract tests run the same suite against every adapter, proving they are interchangeable.
 
 Handoff of the key and secret happens once, over a temporary secret link or a password-manager
 share, never chat or email, and the merchant can rotate or revoke at any time from their pey
@@ -154,18 +162,19 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
    `apps/api/src/application/ports/payment-gateway-resolver.ts`) reads the store record and:
    - `demo` → the simulated provider;
    - `live` → a `PeyCodiGateway` built **for that store** from its decrypted key, secret and
-     base URL.
-2. The resolver caches gateways per store (they hold in-memory idempotency maps) and rebuilds
-   them when credentials change.
+     base URL (`PeyGatewayFactory`). There is no deployment-wide gateway: a live store without
+     its own usable credentials is `store-not-connected`, never charged through another account.
+2. The factory caches gateways per store (they hold in-memory idempotency maps), keyed by a
+   hash of the credentials and destination, so a rotated key, secret or bank account builds a
+   fresh gateway and the stale one is never used.
 3. Webhooks are routed by `apiKeyId` (#96): the key the delivery claims picks the store, that
    store's own gateway verifies the signature, and the verified event's `apiKeyId` must be the
    store's key, so one merchant's secret can never settle another merchant's checkout. One URL,
    `POST /v1/webhooks/payments`, serves every merchant; `/v1/webhooks/payments/{storeId}` stays
    as a fallback for deliveries without a known key. Both properties are under test
    (`handle-payment-webhook-routing.test.ts`, `webhook-routing.test.ts`).
-4. `bankAccountId`: the adapter does not send it today, which is only correct while one key is
-   linked to exactly one account. Once a merchant may have several accounts, send it
-   explicitly from the store record: pey accepts it on `/codi/qr` and `/codi/pn`.
+4. `bankAccountId`: sent on `/codi/qr` and `/codi/pn` when the store's account names one;
+   without it pey uses the key's default account (#98).
 5. One API key, one webhook per merchant: pey ties the webhook URL and signing secret to the
    key. That is the physical reason onboarding is per merchant and cannot be batched.
 6. Nothing in the browser: the key and the secret exist only in the API process.
@@ -174,19 +183,19 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 
 | Piece | Today | Missing |
 |---|---|---|
-| `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`), with a `PaymentAccount` reference (`apiKeyId`, `bankAccountId`; #96) | Secret ref, `codiStatus`, onboarding status (#98) |
+| `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`), with a `PaymentAccount` (§6; #96, #98) | Onboarding status |
 | Store registration from `/alta` | Done, always `demo` (`POST /v1/stores`) | Exposing the "connect your CoDi account" step |
-| Resolver by store | `StoreAwarePaymentGatewayResolver` | Per-store credentials (it resolves to one deployment-wide `live` gateway) |
-| Secret storage | Environment variables | `SecretStore` port + encrypted adapter |
-| Webhook per store | Routed by `apiKeyId` to the owning store (#96) | Per-store secrets (#98) |
+| Resolver by store | `StoreAwarePaymentGatewayResolver` + `PeyGatewayFactory`: one gateway per store from its own credentials (#98) | — |
+| Secret storage | `SecretStore` encrypted at rest (#97); `katia` from the environment | Connect endpoint that writes them (#100) |
+| Webhook per store | Routed by `apiKeyId`, verified with the store's own secret (#96, #98) | — |
 | Merchant authentication | Staff tokens/PIN only | Merchant accounts (#33) own their store |
 | Account status feedback | Manual (`GET /bank-account/{id}`) | Scheduled check + UI state |
 | Rotation / offboarding | None | Rotate key, revoke, suspend store |
 
-Because of the single `PEY_API_KEY`, today "onboarding" a second live merchant means editing
-environment variables and redeploying, and it would send both merchants' sales to the same
-account. **Until §7 lands, only the seeded `katia` store may be `live`**, together with the
-`demo` store that never moves money (matches `docs/HACKATHON_CONSTRAINTS.md`). The key's webhook
+The runtime supports several live merchants, each with its own key, secret and account (proved
+by `apps/api/test/integration/two-live-stores.test.ts`). There is no merchant-facing way to
+connect one yet (#99, #100), and during the hackathon only the seeded `katia` store charges real
+money, together with the `demo` store that never moves money (`docs/HACKATHON_CONSTRAINTS.md`). The key's webhook
 stays pointed at `store-demo`; with `PEY_API_KEY_ID` set, routing by `apiKeyId` still settles
 `katia` through the webhook (`docs/OPERATIONS.md`).
 

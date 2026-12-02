@@ -1,5 +1,6 @@
 import { createPublicKey } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import type { DatabaseSync } from 'node:sqlite';
 import {
   RiskBasedAuditPolicy,
   Store,
@@ -7,7 +8,9 @@ import {
   type Clock,
   type IdGenerator,
   type Random,
+  defaultSecretRef,
   paymentAccount,
+  paymentAccountSecretRefs,
   type PaymentAccount,
 } from '@al-tiro/domain';
 import type { Express } from 'express';
@@ -23,9 +26,16 @@ import { storeRoutes } from '../adapters/http/store-routes.js';
 import { webhookRoutes } from '../adapters/http/webhook-routes.js';
 import { JsonLogger } from '../adapters/logging/json-logger.js';
 import { FakePaymentGateway } from '../adapters/payments/fake-payment-gateway.js';
-import { PeyCodiGateway } from '../adapters/payments/pey-codi-gateway.js';
 import { StoreAwarePaymentGatewayResolver } from '../adapters/payments/store-aware-payment-gateway-resolver.js';
 import { PeyWebhookAccountHint } from '../adapters/payments/webhook-account-hints.js';
+import { PeyGatewayFactory } from '../adapters/payments/pey-gateway-factory.js';
+import { EncryptedSecretStore } from '../adapters/secrets/encrypted-secret-store.js';
+import { EnvSecretStore } from '../adapters/secrets/env-secret-store.js';
+import { InMemorySecretStore } from '../adapters/secrets/in-memory-secret-store.js';
+import { LayeredSecretReader } from '../adapters/secrets/layered-secret-reader.js';
+import { InMemorySecretRecords } from '../adapters/secrets/secret-records.js';
+import { SqliteSecretRecords } from '../adapters/secrets/sqlite-secret-records.js';
+import type { SecretReader, SecretStore } from '../application/ports/secret-store.js';
 import { inMemoryRepositories } from '../adapters/persistence/in-memory/in-memory-repositories.js';
 import { openSqliteDatabase } from '../adapters/persistence/sqlite/sqlite-database.js';
 import { sqliteRepositories } from '../adapters/persistence/sqlite/sqlite-repositories.js';
@@ -35,7 +45,6 @@ import { SecureIds } from '../adapters/system/secure-ids.js';
 import { SecureRandom } from '../adapters/system/secure-random.js';
 import { SystemClock } from '../adapters/system/system-clock.js';
 import type { Logger } from '../application/ports/logger.js';
-import type { PaymentGateway } from '../application/ports/payment-gateway.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
 import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
@@ -66,6 +75,11 @@ export interface CompositionOverrides {
   readonly sseHeartbeatMs?: number;
   /** Randomness for the exit check; scripted in tests so a decision is reproducible. */
   readonly random?: Random;
+  /**
+   * Test seam: pey API base URL, so integration tests can point live stores at a local fake
+   * (configuration only accepts HTTPS). Never set in production code.
+   */
+  readonly peyBaseUrl?: string;
 }
 
 export interface ComposedApp {
@@ -75,6 +89,8 @@ export interface ComposedApp {
   readonly reconcile: ReconcilePayments;
   /** The simulated provider (fake mode): lets tests and demos act as the shopper's bank. */
   readonly fakeGateway: FakePaymentGateway;
+  /** Per-store credentials, encrypted at rest when `SECRETS_MASTER_KEY` is set. */
+  readonly secrets: SecretStore;
   /** Resolves when startup work (demo catalog seed) is done. Await before serving traffic. */
   readonly ready: Promise<void>;
   close(): void;
@@ -97,20 +113,21 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const fixtures = fixtureStores({ realPayments: config.pey !== null });
 
   const fakeGateway = new FakePaymentGateway({ clock, ids, webhookSecret: config.fakeWebhookSecret });
-  const paymentGateway: PaymentGateway =
-    config.pey === null
-      ? fakeGateway
-      : new PeyCodiGateway({
-          baseUrl: config.pey.baseUrl,
-          apiKey: config.pey.apiKey,
-          webhookSecret: config.pey.webhookSecret,
-          clock,
-          ids,
-          logger,
-        });
+  const secrets = secretStore(config, database, logger);
+  // Each live store charges with its own credentials. The seeded `katia` store's come from the
+  // deployment's environment; every other store's from the (encrypted) secret store.
   const gateways = new StoreAwarePaymentGatewayResolver({
-    stores,
-    live: config.pey === null ? null : paymentGateway,
+    stores: repos.stores,
+    live:
+      config.pey === null
+        ? null
+        : new PeyGatewayFactory({
+            baseUrl: overrides.peyBaseUrl ?? config.pey.baseUrl,
+            secrets: new LayeredSecretReader([fixtureSecrets(config.pey), secrets]),
+            clock,
+            ids,
+            logger,
+          }),
     demo: fakeGateway,
   });
   const webhook = config.pey === null ? null : webhookSecretStatus(config.pey.webhookSecret);
@@ -223,7 +240,15 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     }
   });
 
-  return { app, repositories: repos, reconcile, fakeGateway, ready, close: () => database?.close() };
+  return {
+    app,
+    repositories: repos,
+    reconcile,
+    fakeGateway,
+    secrets,
+    ready,
+    close: () => database?.close(),
+  };
 }
 
 function pwaDist(path: string, logger: Logger): { distPath: string } | null {
@@ -295,20 +320,54 @@ async function seedFixtureStores(
 }
 
 /**
- * The real demonstration store's pey account comes from the deployment (`PEY_API_KEY_ID`) until
- * merchants connect their own accounts (#98). Every other fixture has none.
- * TODO(#98): once accounts are connected at runtime, stop overwriting `katia`'s account on boot.
+ * The real demonstration store's pey account is the deployment's (`PEY_API_KEY`,
+ * `PEY_WEBHOOK_SECRET`, optional `PEY_API_KEY_ID`). `katia` is a fixture, never a merchant
+ * tenant, so its account is rebuilt from the environment on every boot; merchants' accounts live
+ * only in their store records. Every other fixture has none.
  */
 function fixtureAccount(config: AppConfig, now: Date): (fixture: StoreProfile) => PaymentAccount | null {
-  const apiKeyId = config.pey?.apiKeyId ?? null;
   return (fixture) => {
-    if (fixture.id !== KATIA_STORE.id || fixture.paymentMode !== 'live' || apiKeyId === null) return null;
-    const account = paymentAccount({ provider: 'pey', apiKeyId, connectedAt: now });
+    if (fixture.id !== KATIA_STORE.id || fixture.paymentMode !== 'live' || config.pey === null) return null;
+    const account = paymentAccount({
+      provider: 'pey',
+      apiKeyId: config.pey.apiKeyId,
+      secretRef: defaultSecretRef(KATIA_STORE.id),
+      connectedAt: now,
+    });
     return account.ok ? account.value : null;
   };
 }
 
+/** `katia`'s credentials, read from the deployment's configuration under its account's refs. */
+function fixtureSecrets(pey: NonNullable<AppConfig['pey']>): SecretReader {
+  const refs = paymentAccountSecretRefs({ secretRef: defaultSecretRef(KATIA_STORE.id) });
+  return new EnvSecretStore(
+    { PEY_API_KEY: pey.apiKey, PEY_WEBHOOK_SECRET: pey.webhookSecret },
+    { [refs.apiKey]: 'PEY_API_KEY', [refs.webhookSecret]: 'PEY_WEBHOOK_SECRET' },
+  );
+}
+
+/**
+ * Encrypted at rest with the configured master key (ADR-0006), in the same database as the
+ * aggregates. Without a master key nothing can be stored durably: an in-memory store keeps the
+ * process working (fake mode, tests) and onboarding of real credentials is not possible.
+ */
+function secretStore(config: AppConfig, database: DatabaseSync | null, logger: Logger): SecretStore {
+  if (config.secrets === null) return new InMemorySecretStore();
+  return new EncryptedSecretStore({
+    records: database ? new SqliteSecretRecords(database) : new InMemorySecretRecords(),
+    activeKey: config.secrets.activeKey,
+    previousKeys: config.secrets.previousKeys,
+    logger,
+  });
+}
+
 function sameAccount(a: PaymentAccount | null, b: PaymentAccount | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.provider === b.provider && a.apiKeyId === b.apiKeyId && a.bankAccountId === b.bankAccountId;
+  return (
+    a.provider === b.provider &&
+    a.apiKeyId === b.apiKeyId &&
+    a.bankAccountId === b.bankAccountId &&
+    a.secretRef === b.secretRef
+  );
 }
