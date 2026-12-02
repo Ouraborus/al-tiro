@@ -1,0 +1,105 @@
+# Al Tiro — instrucciones de prueba
+
+Todo se puede probar desde un teléfono. La demo pública cobra **CoDi real** a la cuenta de la tienda
+de demostración (del equipo) y también se puede probar **sin mover dinero** en local.
+
+## 0. Antes de empezar
+
+| | |
+|---|---|
+| URL | https://al-tiro.onrender.com |
+| Navegador | Chrome o Safari en móvil; cámara con permiso |
+| Primera carga | La instancia gratuita duerme cuando no se usa: puede tardar hasta **30 segundos** |
+| Credenciales | Tienda demo, código `demo` · Personal, PIN `4821` |
+
+Si algo no responde, recarga una vez: el primer request despierta el servicio.
+
+## 1. Flujo del cliente (≈5 minutos)
+
+1. Abre **https://al-tiro.onrender.com/s/demo** (o escanea el QR de la entrada).
+2. Pulsa **“Empezar a escanear”** y permite la cámara. Si no quieres usar la cámara, elige
+   **“Escribir código”** y teclea el número del código de barras.
+3. Escanea **dos productos**. Puedes usar estos del catálogo de prueba:
+
+   | Código | Producto | Precio |
+   |---|---|---|
+   | `7501055901425` | Leche deslactosada alpura 1 L | $28.50 |
+   | `7501040095177` | Yogurt griego sin azúcar Yoplait 1 kg | $20.00 |
+
+   La hoja `docs/demo/barcodes.html` tiene todos los códigos listos para imprimir o mostrar en otra
+   pantalla. Para un cobro mínimo existe **`7509990000012`**: “Artículo de prueba”, **$1.00**.
+4. Abre **“Ver carrito”**, revisa el total y pulsa **“Pagar”**.
+5. Escribe un **celular de 10 dígitos** — es el número que recibirá la solicitud CoDi en su app
+   bancaria — y pulsa **“Pagar con CoDi”**.
+6. En la app del banco, **autoriza la solicitud**. El cobro llega a la cuenta de la tienda demo, no a
+   Al Tiro.
+7. Espera la confirmación. Cuando el webhook firmado de pey llega, la pantalla cambia a
+   **“¡Listo, al tiro!”** con el comprobante, el monto y un **QR que rota cada 15 segundos**.
+
+**Si no quieres mover dinero real**, salta a la sección 5: en modo local el checkout muestra
+**“Aprobar pago”**, que simula a tu banco y ejercita exactamente el mismo flujo.
+
+## 2. Personal de la tienda (≈2 minutos)
+
+1. Abre **https://al-tiro.onrender.com/staff**.
+2. Entra con el código de tienda **`demo`** y el PIN **`4821`**.
+3. Pulsa **“Verificar comprobante”** y apunta la cámara al QR del comprobante del cliente.
+4. El servidor responde con uno de estos resultados:
+   - **“Comprobante válido”**: puede pasar.
+   - **“Revisión rápida”**: muestra la lista de productos y el total para contar la bolsa; elige
+     **“Todo coincide”** o **“No coincide”** (queda registrado para las métricas).
+   - **“Este comprobante ya se escaneó”**: el mismo QR no se puede reutilizar, ni con una captura.
+5. Vuelve a escanear el mismo QR: verás el aviso de reutilización. Ese es el mecanismo que impide
+   compartir un comprobante.
+
+## 3. Alta de un comercio (≈2 minutos)
+
+1. Abre **https://al-tiro.onrender.com/alta** (también hay un enlace al pie de la pantalla de la
+   tienda).
+2. Escribe el nombre del negocio y, si quieres, la sucursal.
+3. Pulsa **“Crear mi tienda”**: obtienes el **QR de entrada**, el **código** y la liga para abrirla.
+4. Pulsa **“Abrir la entrada”**: la tienda nueva ya funciona, con el catálogo de demostración
+   copiado, en **modo demostración** (los pagos se simulan; no se mueve dinero real).
+
+## 4. Qué observar mientras pruebas
+
+- El **QR del comprobante cambia cada 15 segundos**: una foto deja de servir.
+- El pago **solo** aparece cuando el webhook firmado confirma; no hay botón de “marcar como pagado”
+  en el flujo del cliente.
+- La salida decide con **reglas de riesgo** (productos marcados, monto, azar) y registra lo que
+  encuentra.
+- `https://al-tiro.onrender.com/health` muestra el modo de adaptadores y el estado del webhook.
+
+## 5. Correr todo en local, sin dinero
+
+```bash
+cp .env.example .env      # ADAPTERS=fake por defecto
+npm install
+npm run dev               # API en :3000, PWA en :5173
+```
+
+Abre **http://localhost:5173/s/demo**. En este modo, el checkout muestra **“Aprobar pago”**: simula
+la respuesta del banco y permite recorrer el flujo completo (pago, recibo, verificación) sin CoDi.
+
+Para correr las pruebas del repositorio:
+
+```bash
+npm run build
+npm test                  # 522 pruebas de unidad, integración y arquitectura
+npm run test:e2e          # 30 pruebas de navegador a 360×780
+```
+
+## 6. Límites conocidos
+
+- La base de datos de la demo pública es **en memoria**: las tiendas creadas y las compras se pierden
+  al reiniciar el servicio.
+- Montos por debajo de **MXN 1.00** pueden ser rechazados por el banco del pagador (nos pasó con
+  Banamex y el código `0264`); usa MXN 1.00 o más.
+- La primera petición tras un rato sin uso tarda por el arranque en frío de la instancia gratuita.
+- El QR de entrada se imprime desde el navegador con el botón **“Imprimir el QR”**.
+
+## 7. Contacto
+
+Si algo falla durante la evaluación, escribe a **[pendiente: correo del equipo]** con la hora y la
+pantalla donde ocurrió; los registros del servicio permiten rastrear cada pago con su transacción de
+pey.
