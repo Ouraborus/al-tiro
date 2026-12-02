@@ -161,14 +161,14 @@ describe('HandlePaymentWebhook routing by provider account', () => {
     expect(settled).toHaveLength(0);
   });
 
-  it('refuses a delivery with no known key on the store-independent endpoint', async () => {
+  it('refuses a delivery with no known key on the store-independent endpoint, like a bad signature', async () => {
     expect(await handler().execute(null, delivery(SECRET_A))).toEqual({
       status: 'rejected',
-      reason: 'store-not-connected',
+      reason: 'invalid-webhook',
     });
     expect(await handler().execute(null, delivery(SECRET_A, { apiKeyId: 'key_unknown' }))).toEqual({
       status: 'rejected',
-      reason: 'store-not-connected',
+      reason: 'invalid-webhook',
     });
     expect(logs.find((l) => l.message === 'webhook for an unregistered payment account')?.context).toEqual({
       apiKeyId: 'key_unknown',

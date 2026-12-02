@@ -48,7 +48,9 @@ export class HandlePaymentWebhook {
   /** `pathStoreId` is the store named in the URL, or `null` on the store-independent endpoint. */
   async execute(pathStoreId: StoreId | null, webhook: RawWebhook): Promise<WebhookResult> {
     const route = await this.route(pathStoreId, webhook);
-    if (!route) return { status: 'rejected', reason: 'store-not-connected' };
+    // On the store-independent endpoint an unknown or missing key answers like a bad signature,
+    // so the endpoint does not reveal which provider keys are registered.
+    if (!route) return { status: 'rejected', reason: 'invalid-webhook' };
     const { storeId } = route;
 
     const gateway = await this.deps.gateways.forStore(storeId);

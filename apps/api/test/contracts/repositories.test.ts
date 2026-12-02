@@ -60,6 +60,29 @@ describe('SQLite database', () => {
     upgraded.close();
   });
 
+  it('applies a missing migration even when a later one is already recorded', () => {
+    const file = tempFile();
+    // A database that received migration 6 before migration 5 existed on its branch.
+    const skipped = MIGRATIONS.filter((m) => m.version !== 5);
+    const early = openSqliteDatabase(file, skipped);
+    expect(
+      early.prepare("SELECT name FROM sqlite_master WHERE name = 'secret_records'").get(),
+    ).toBeUndefined();
+    early.close();
+
+    const upgraded = openSqliteDatabase(file);
+    expect(upgraded.prepare("SELECT name FROM sqlite_master WHERE name = 'secret_records'").get()).toEqual({
+      name: 'secret_records',
+    });
+    const versions = (
+      upgraded.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as {
+        version: number;
+      }[]
+    ).map((r) => r.version);
+    expect(versions).toEqual(MIGRATIONS.map((m) => m.version));
+    upgraded.close();
+  });
+
   it('rolls back a failing migration and reports which one failed', () => {
     const broken = [...MIGRATIONS, { version: 999, name: 'broken', sql: 'CREATE TABLE products (id TEXT);' }];
     expect(() => openSqliteDatabase(':memory:', broken)).toThrow(/Migration 999 \(broken\) failed/);

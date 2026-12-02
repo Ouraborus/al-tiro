@@ -139,7 +139,9 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    `/v1/webhooks/payments/{storeId}` still works). The provider account the body claims
    (`apiKeyId`, read through the `WebhookAccountHint` port) selects the store, falling back to
    the store in the path; that store's gateway authenticates the delivery and the verified
-   account must be the store's own. Then `PaymentSettlement` applies the outcome idempotently: `paid` →
+   account must be the store's own. Only pey routes by account, so the composition root wires
+   `PeyWebhookAccountHint` in every mode; `FakeWebhookAccountHint` is the port's in-memory
+   adapter for tests (the simulated provider sends no account unless asked to). Then `PaymentSettlement` applies the outcome idempotently: `paid` →
    signed `Receipt` issued once and session completed; `expired` / `failed` → cart unlocked
    for a retry; anything inconsistent (e.g. a different amount) → logged as `needs-review`,
    never applied.

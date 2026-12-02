@@ -12,6 +12,18 @@ export interface StoreRepository {
   findByApiKeyId(apiKeyId: string): Promise<Store | null>;
   /** Every store, oldest first. */
   list(): Promise<readonly Store[]>;
-  /** Inserts or replaces by id. */
+  /**
+   * Inserts or replaces by id. A provider key belongs to one store: callers check
+   * `findByApiKeyId` first, and saving a second store with the same key throws
+   * `ApiKeyInUseError` (a programming error, not an expected outcome).
+   */
   save(store: Store): Promise<void>;
+}
+
+/** Thrown by `StoreRepository.save` when another store already owns the provider key. */
+export class ApiKeyInUseError extends Error {
+  constructor(readonly apiKeyId: string) {
+    super(`Provider key ${apiKeyId} already belongs to another store`);
+    this.name = 'ApiKeyInUseError';
+  }
 }

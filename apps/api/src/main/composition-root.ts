@@ -297,6 +297,7 @@ async function seedFixtureStores(
 /**
  * The real demonstration store's pey account comes from the deployment (`PEY_API_KEY_ID`) until
  * merchants connect their own accounts (#98). Every other fixture has none.
+ * TODO(#98): once accounts are connected at runtime, stop overwriting `katia`'s account on boot.
  */
 function fixtureAccount(config: AppConfig, now: Date): (fixture: StoreProfile) => PaymentAccount | null {
   const apiKeyId = config.pey?.apiKeyId ?? null;

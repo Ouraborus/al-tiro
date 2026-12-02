@@ -101,10 +101,11 @@ describe('pey webhook routing by apiKeyId', () => {
     expect([forged.status, errorCode(await forged.json())]).toEqual([401, 'invalid-webhook']);
 
     const anonymous = await post('/v1/webhooks/payments', peyDelivery(clock, {}));
-    expect([anonymous.status, errorCode(await anonymous.json())]).toEqual([409, 'store-not-connected']);
+    expect([anonymous.status, errorCode(await anonymous.json())]).toEqual([401, 'invalid-webhook']);
 
     const unknown = await post('/v1/webhooks/payments', peyDelivery(clock, { apiKeyId: '01JNOBODY' }));
-    expect([unknown.status, errorCode(await unknown.json())]).toEqual([409, 'store-not-connected']);
+    // Same answer as a forged one: the endpoint does not reveal which keys are registered.
+    expect([unknown.status, errorCode(await unknown.json())]).toEqual([401, 'invalid-webhook']);
   });
 
   it("keeps today's behaviour when the key id is not configured", async () => {

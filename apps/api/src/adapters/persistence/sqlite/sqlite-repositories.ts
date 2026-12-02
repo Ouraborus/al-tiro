@@ -23,7 +23,10 @@ import {
   type StoreId,
   type StoreSnapshot,
 } from '@al-tiro/domain';
-import type { StoreRepository } from '../../../application/ports/repositories/store-repository.js';
+import {
+  ApiKeyInUseError,
+  type StoreRepository,
+} from '../../../application/ports/repositories/store-repository.js';
 import type {
   AuditCheckRecord,
   AuditCheckRepository,
@@ -273,6 +276,13 @@ export class SqliteStoreRepository implements StoreRepository {
   }
 
   async save(store: Store): Promise<void> {
+    const apiKeyId = store.paymentAccount?.apiKeyId ?? null;
+    if (apiKeyId !== null) {
+      // Same answer as the in-memory adapter instead of a raw constraint error from the index.
+      const owner = this.db.prepare('SELECT id FROM stores WHERE api_key_id = ?').get(apiKeyId) as
+        { id: string } | undefined;
+      if (owner && owner.id !== store.id) throw new ApiKeyInUseError(apiKeyId);
+    }
     this.db
       .prepare(
         `INSERT INTO stores (id, entry_code, api_key_id, created_at, data) VALUES (?, ?, ?, ?, ?)

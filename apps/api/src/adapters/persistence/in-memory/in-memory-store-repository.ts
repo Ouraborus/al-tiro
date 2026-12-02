@@ -1,5 +1,8 @@
 import type { Store, StoreId } from '@al-tiro/domain';
-import type { StoreRepository } from '../../../application/ports/repositories/store-repository.js';
+import {
+  ApiKeyInUseError,
+  type StoreRepository,
+} from '../../../application/ports/repositories/store-repository.js';
 
 export class InMemoryStoreRepository implements StoreRepository {
   private readonly stores = new Map<StoreId, Store>();
@@ -27,6 +30,9 @@ export class InMemoryStoreRepository implements StoreRepository {
   }
 
   async save(store: Store): Promise<void> {
+    const apiKeyId = store.paymentAccount?.apiKeyId;
+    const owner = apiKeyId === undefined ? null : await this.findByApiKeyId(apiKeyId);
+    if (apiKeyId !== undefined && owner && owner.id !== store.id) throw new ApiKeyInUseError(apiKeyId);
     this.stores.set(store.id, store);
   }
 }

@@ -27,7 +27,7 @@ import {
   anOpenCart,
 } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Repositories } from '../../src/application/ports/repositories/index.js';
+import { ApiKeyInUseError, type Repositories } from '../../src/application/ports/repositories/index.js';
 
 const barcode = (raw: string): Barcode => {
   const parsed = Barcode.parse(raw);
@@ -327,6 +327,30 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
 
         await repos.stores.save(connected.disconnectPaymentAccount());
         expect(await repos.stores.findByApiKeyId('key_b')).toBeNull();
+      });
+
+      it('refuses to give one provider key to two stores', async () => {
+        const store = (id: string, code: string) => {
+          const registered = Store.register({
+            id: storeId(id),
+            name: `Tienda ${code}`,
+            branch: null,
+            entryCode: unwrapCode(code),
+            paymentMode: 'live',
+            now: new Date('2026-12-01T10:00:00.000Z'),
+          });
+          const key = paymentAccount({ provider: 'pey', apiKeyId: 'key_shared', connectedAt: new Date(0) });
+          if (!registered.ok || !key.ok) throw new Error('setup');
+          return registered.value.connectPaymentAccount(key.value);
+        };
+        await repos.stores.save(store('store-a', 'tienda-a'));
+        await repos.stores.save(store('store-a', 'tienda-a')); // the owner may save again
+
+        await expect(repos.stores.save(store('store-b', 'tienda-b'))).rejects.toBeInstanceOf(
+          ApiKeyInUseError,
+        );
+        expect((await repos.stores.findByApiKeyId('key_shared'))?.id).toBe('store-a');
+        expect(await repos.stores.findById(storeId('store-b'))).toBeNull();
       });
     });
 
