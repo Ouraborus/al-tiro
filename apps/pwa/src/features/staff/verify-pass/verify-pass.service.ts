@@ -15,7 +15,7 @@ export class VerifyPassService {
     if (!session) return { kind: 'unauthorized' };
 
     const result = await this.services.staffApi.verifyReceipt(session.token, qrToken);
-    if (result.ok) return resultState(result.value, this.services.audit);
+    if (result.ok) return resultState(result.value);
     return result.error === 'unauthorized' ? { kind: 'unauthorized' } : { kind: 'network' };
   }
 }

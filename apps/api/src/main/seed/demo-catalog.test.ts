@@ -19,6 +19,13 @@ describe('demo catalog (test data)', () => {
     }
   });
 
+  it('flags the products the exit always counts', () => {
+    const flagged = products.filter((p) => p.requiresCheck);
+    expect(flagged.length).toBeGreaterThan(0);
+    // Most products are not flagged: a targeted check is cheap only if it is rare.
+    expect(flagged.length).toBeLessThan(products.length / 4);
+  });
+
   it('has unique barcodes, item codes and ids', () => {
     const codes = products.map(
       (p) => p.barcode?.value ?? (p.pricing.kind === 'weighted' ? p.pricing.itemCode : ''),

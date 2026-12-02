@@ -1,6 +1,13 @@
 import { createPublicKey } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { Store, storeId, type Clock, type IdGenerator } from '@al-tiro/domain';
+import {
+  RiskBasedAuditPolicy,
+  Store,
+  storeId,
+  type Clock,
+  type IdGenerator,
+  type Random,
+} from '@al-tiro/domain';
 import type { Express } from 'express';
 import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenticator.js';
 import { StaticStaffCredentials } from '../adapters/auth/static-staff-credentials.js';
@@ -22,6 +29,7 @@ import { sqliteRepositories } from '../adapters/persistence/sqlite/sqlite-reposi
 import { InMemoryEventBus } from '../adapters/realtime/in-memory-event-bus.js';
 import { RepositoryStoreDirectory } from '../adapters/stores/repository-store-directory.js';
 import { SecureIds } from '../adapters/system/secure-ids.js';
+import { SecureRandom } from '../adapters/system/secure-random.js';
 import { SystemClock } from '../adapters/system/system-clock.js';
 import type { Logger } from '../application/ports/logger.js';
 import type { PaymentGateway } from '../application/ports/payment-gateway.js';
@@ -50,6 +58,8 @@ export interface CompositionOverrides {
   readonly logger?: Logger;
   readonly repositories?: Repositories;
   readonly sseHeartbeatMs?: number;
+  /** Randomness for the exit check; scripted in tests so a decision is reproducible. */
+  readonly random?: Random;
 }
 
 export interface ComposedApp {
@@ -157,6 +167,8 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           qr,
           receipts: repos.receipts,
           checkouts: repos.checkouts,
+          catalog: repos.catalog,
+          audit: new RiskBasedAuditPolicy(overrides.random ?? new SecureRandom()),
           clock,
           events: bus,
         }),

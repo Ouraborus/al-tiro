@@ -1,8 +1,10 @@
-import { Receipt, receiptId, type Checkout } from '@al-tiro/domain';
+import { Receipt, RiskBasedAuditPolicy, receiptId, type Checkout } from '@al-tiro/domain';
+import { ScriptedRandom } from '@al-tiro/testing';
 import { DEMO_STORE, FixedClock, OTHER_STORE, aPaidCheckout, aRequestedCheckout } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HmacReceiptSigner } from '../../../src/adapters/crypto/hmac-receipt-signer.js';
 import { RecordingEventPublisher } from '../../../src/adapters/events/recording-event-publisher.js';
+import { InMemoryCatalogRepository } from '../../../src/adapters/persistence/in-memory/in-memory-catalog-repository.js';
 import { InMemoryCheckoutRepository } from '../../../src/adapters/persistence/in-memory/in-memory-checkout-repository.js';
 import { InMemoryReceiptRepository } from '../../../src/adapters/persistence/in-memory/in-memory-receipt-repository.js';
 import { ReceiptQrService } from '../../../src/application/services/receipt-qr-service.js';
@@ -14,6 +16,7 @@ describe('VerifyReceipt', () => {
   let clock: FixedClock;
   let qr: ReceiptQrService;
   let receipts: InMemoryReceiptRepository;
+  let catalog: InMemoryCatalogRepository;
   let checkouts: InMemoryCheckoutRepository;
   let events: RecordingEventPublisher;
   let verify: VerifyReceipt;
@@ -33,8 +36,18 @@ describe('VerifyReceipt', () => {
     qr = new ReceiptQrService(new HmacReceiptSigner(new Map([['k1', 'secret']]), 'k1'));
     receipts = new InMemoryReceiptRepository();
     checkouts = new InMemoryCheckoutRepository();
+    catalog = new InMemoryCatalogRepository();
     events = new RecordingEventPublisher();
-    verify = new VerifyReceipt({ qr, receipts, checkouts, clock, events });
+    verify = new VerifyReceipt({
+      qr,
+      receipts,
+      checkouts,
+      catalog,
+      // 0.99: never a spot check, so these tests assert the verdict, not the draw.
+      audit: new RiskBasedAuditPolicy(new ScriptedRandom([0.99])),
+      clock,
+      events,
+    });
     receipt = await issueFor(aPaidCheckout());
   });
 
@@ -68,18 +81,23 @@ describe('VerifyReceipt', () => {
     expect(await scan(outsider.issue(receipt, clock.now()).token)).toEqual({
       verdict: 'forged',
       receipt: null,
+      check: null,
     });
-    expect(await scan('AT1.random.junk')).toEqual({ verdict: 'forged', receipt: null });
+    expect(await scan('AT1.random.junk')).toEqual({ verdict: 'forged', receipt: null, check: null });
   });
 
   it('stale-qr: an old rotating QR is refused', async () => {
     const token = qr.issue(receipt, clock.now()).token;
     clock.advance(31_000);
-    expect(await scan(token)).toEqual({ verdict: 'stale-qr', receipt: null });
+    expect(await scan(token)).toEqual({ verdict: 'stale-qr', receipt: null, check: null });
   });
 
   it('other-store: no purchase details are disclosed', async () => {
-    expect(await scan(undefined, OTHER_STORE)).toEqual({ verdict: 'other-store', receipt: null });
+    expect(await scan(undefined, OTHER_STORE)).toEqual({
+      verdict: 'other-store',
+      receipt: null,
+      check: null,
+    });
     expect(events.events).toHaveLength(0);
   });
 
@@ -89,12 +107,13 @@ describe('VerifyReceipt', () => {
     expect(await scan(qr.issue(ghost.value.receipt, clock.now()).token)).toEqual({
       verdict: 'not-found',
       receipt: null,
+      check: null,
     });
   });
 
   it('not-paid: the checkout behind the receipt has no confirmed payment', async () => {
     await checkouts.save(aRequestedCheckout()); // same checkout id, payment not confirmed
-    expect(await scan()).toEqual({ verdict: 'not-paid', receipt: null });
+    expect(await scan()).toEqual({ verdict: 'not-paid', receipt: null, check: null });
   });
 
   it('expired: genuine receipt scanned right at the end of its exit window', async () => {

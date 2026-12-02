@@ -194,7 +194,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
 
   private result(copy: Copy, state: Extract<VerifyState, { kind: 'result' }>): HTMLElement {
     const { verdict, receipt, decision } = state;
-    if (verdict === 'valid' && receipt !== null && decision !== null && decision.check) {
+    if (verdict === 'valid' && receipt !== null && decision !== null && decision.required) {
       return this.check(copy, receipt, decision.reason);
     }
     if (verdict === 'valid') return this.pass(copy, receipt);
@@ -222,7 +222,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
   private check(
     copy: Copy,
     receipt: NonNullable<Extract<VerifyState, { kind: 'result' }>['receipt']>,
-    reason: keyof Copy['check']['reasons'],
+    reason: NonNullable<Extract<VerifyState, { kind: 'result' }>['decision']>['reason'],
   ): HTMLElement {
     const panel = el('section', 'staff-verify__panel staff-verify__panel--check');
     const h2 = el('h2', 'staff-verify__panel-title', copy.check.title);
@@ -254,7 +254,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
         kind: 'result',
         verdict: 'valid',
         receipt,
-        decision: { check: false, reason: 'spot-check' },
+        decision: { required: false, reason },
       }),
     );
 

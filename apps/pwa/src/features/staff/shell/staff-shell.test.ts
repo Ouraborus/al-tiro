@@ -1,6 +1,4 @@
 import type { VerificationDto } from '@al-tiro/contracts';
-import { RiskBasedAuditPolicy } from '@al-tiro/domain';
-import { ScriptedRandom } from '@al-tiro/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewContext } from '../../../app/feature';
 import { testServices } from '../../../app/test-support';
@@ -109,15 +107,18 @@ describe('verify pass decision', () => {
       verificationCount: 0,
       firstVerifiedAt: null,
     },
+    check: { required: true, reason: 'high-risk-item' },
   } as VerificationDto;
 
-  it('asks the audit policy only for a genuine pass', async () => {
+  it('shows the decision the server took, and none for a pass that is not valid', async () => {
     const { resultState } = await import('../verify-pass/verify-pass-state');
-    const policy = new RiskBasedAuditPolicy(new ScriptedRandom([0.05]));
 
-    expect(resultState(valid, policy)).toMatchObject({ verdict: 'valid', decision: { check: true } });
+    expect(resultState(valid)).toMatchObject({
+      verdict: 'valid',
+      decision: { required: true, reason: 'high-risk-item' },
+    });
     for (const verdict of ['forged', 'already-verified', 'not-paid', 'expired'] as const) {
-      const state = resultState({ verdict, receipt: null }, policy);
+      const state = resultState({ verdict, receipt: null, check: null });
       expect(state).toMatchObject({ verdict, decision: null });
     }
   });

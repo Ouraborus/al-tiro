@@ -433,6 +433,7 @@ export const esMX = {
         title: 'Revisión rápida',
         reasons: {
           'new-shopper': 'Es su primera compra en la tienda.',
+          'high-risk-item': 'Lleva un producto que revisamos siempre.',
           'high-value': 'Es una compra de monto alto.',
           'large-basket': 'Es una compra con muchos productos.',
           'spot-check': 'Es una revisión al azar.',

@@ -2253,11 +2253,41 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "check": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "required": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "new-shopper",
+                                "high-risk-item",
+                                "high-value",
+                                "large-basket",
+                                "spot-check"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "required",
+                            "reason"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "verdict",
-                    "receipt"
+                    "receipt",
+                    "check"
                   ]
                 }
               }

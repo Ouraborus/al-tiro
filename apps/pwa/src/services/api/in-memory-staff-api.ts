@@ -41,6 +41,7 @@ const VALID_RECEIPT: VerificationDto = {
     verificationCount: 0,
     firstVerifiedAt: null,
   },
+  check: { required: true, reason: 'spot-check' },
 } as VerificationDto;
 
 /** Adapter: a scripted staff API. Signs in with one PIN and answers with one verdict. */

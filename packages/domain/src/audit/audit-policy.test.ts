@@ -59,6 +59,22 @@ describe('RiskBasedAuditPolicy', () => {
     expect(decision).toEqual({ check: true, reason: 'large-basket' });
   });
 
+  it('checks a basket that carries a flagged product before anything else', () => {
+    const check = new RiskBasedAuditPolicy(draws(0.5)).decide({
+      basketLines: 2,
+      total: total(3_000),
+      highRiskLines: 1,
+    });
+    const pass = new RiskBasedAuditPolicy(draws(0.95)).decide({
+      basketLines: 2,
+      total: total(3_000),
+      highRiskLines: 1,
+    });
+
+    expect(check).toEqual({ check: true, reason: 'high-risk-item' });
+    expect(pass).toEqual({ check: false, reason: 'high-risk-item' });
+  });
+
   it('prefers the first rule that applies', () => {
     const decision = new RiskBasedAuditPolicy(draws()).decide({
       basketLines: 20,

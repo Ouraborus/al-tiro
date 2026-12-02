@@ -9,15 +9,12 @@ import type { ScannerFailure } from '../services/scanner/barcode-scanner';
 import { FakeBarcodeScanner } from '../services/scanner/fake-barcode-scanner';
 import { FakeQrScanner } from '../services/scanner/fake-qr-scanner';
 import { MemoryStore } from '../services/storage/key-value-store';
-import type { AuditPolicy } from '@al-tiro/domain';
 import type { MerchantApi } from '../services/api/merchant-api';
 import type { StaffApi } from '../services/api/staff-api';
 import type { QrScanner } from '../services/scanner/qr-scanner';
 import { createAppServices } from './composition-root';
 
 export interface TestServicesOptions {
-  /** Replaces the audit policy, so a test decides between "go" and a quick check. */
-  readonly audit?: AuditPolicy;
   readonly staffApi?: StaffApi;
   readonly qr?: QrScanner;
   readonly merchantApi?: MerchantApi;
@@ -79,7 +76,6 @@ export function testServices(
       merchantApi,
       staffStore: new MemoryStore(),
       qr,
-      ...(options.audit ? { audit: options.audit } : {}),
     },
   );
   return { services, connectivity, api, store, camera, scanner, staffApi, staffRecorder, qr, fakeQr };
