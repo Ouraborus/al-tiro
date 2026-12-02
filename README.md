@@ -64,6 +64,7 @@ for the fictional store (a real deployment sets `STAFF_PINS`).
 | [`docs/IMPACT.md`](docs/IMPACT.md) | The sourced problem, the modelled merchant value and what we have not measured |
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | How Al Tiro sustains itself without touching merchants' money |
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring of the public demo |
+| [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Lighthouse results against the performance and accessibility budget |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
 | [`DECLARACION.md`](DECLARACION.md) | Prior and third-party components |
 
