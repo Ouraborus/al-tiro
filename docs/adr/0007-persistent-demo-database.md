@@ -18,16 +18,17 @@ hackathon demo with one merchant, and the persistence port keeps Postgres a swap
 
 ## Decision
 
-1. **Starter plan** for the `al-tiro` service: no sleep, and persistent disks are allowed (the
-   free plan cannot attach one). About $7/month.
+1. **The `0.5c-512mb` instance type** (legacy name *Starter*; $7/month) for the `al-tiro`
+   service: no sleep, and persistent disks are allowed (the free plan cannot attach one).
 2. **A 1 GB disk** mounted at `/var/data`, with `DATABASE_PATH=/var/data/al-tiro.db`. Same SQLite
    adapters, same migrations applied at boot; nothing in the code changes because of the disk.
 3. **`/health` reports `database: "file" | "memory"`**, so a deploy that forgot the variable is
    visible from outside instead of silently losing data.
-4. **Backups are a command, not a wish**: `npm run db:backup` runs `VACUUM INTO` to
-   `/var/data/backups/` while the API serves traffic, and keeps the last `BACKUP_KEEP` snapshots.
-   A snapshot on the same disk protects against a bad migration or a mistaken write; it does not
-   protect against losing the disk, so a copy is downloaded offsite periodically.
+4. **Render's automatic disk snapshots** (daily, kept 7 days, encrypted at rest) are the first
+   line of defence, restored from the service's Disk page. On top of them, `npm run db:backup`
+   runs `VACUUM INTO` to `/var/data/backups/` while the API serves traffic and keeps the last
+   `BACKUP_KEEP` snapshots: that copy can leave Render (SCP/Wormhole) and survive losing the
+   disk, which Render's own snapshots do not.
 5. **The secrets master key lives outside the deployment** with a copy, per ADR-0006. A database
    backup without the key cannot decrypt merchant credentials.
 6. **One instance, stated openly.** No horizontal scaling and no zero-downtime deploy while the
@@ -47,9 +48,9 @@ hackathon demo with one merchant, and the persistence port keeps Postgres a swap
 ## Consequences
 
 - Stores, encrypted secrets, checkouts and receipts survive deploys and restarts.
-- Losing the disk loses the data; losing `SECRETS_MASTER_KEY` makes stored secrets unreadable.
-  Both are recoverable only from the backups and the key copy, which is why they are documented
-  in `docs/OPERATIONS.md`.
+- Losing the disk loses the data unless it is restored from a Render snapshot (up to 24 h of
+  writes lost) or a portable one; losing `SECRETS_MASTER_KEY` makes stored secrets unreadable
+  even with the data. Both are documented in `docs/OPERATIONS.md`.
 - Shopper purchase data is now retained between visits, so #105 defines the retention windows and
   the purge; the privacy notice must describe them.
 - Deploys restart the single instance. A checkout in flight settles by its webhook or by

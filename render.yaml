@@ -10,8 +10,9 @@ services:
   - type: web
     name: al-tiro
     runtime: node
-    # Starter: no sleep (no cold start) and persistent disks are allowed. ~$7/month.
-    plan: starter
+    # Starter: 0.5 CPU / 512 MB, ~$7/month, no sleep and persistent disks allowed.
+    # (`0.5c-512mb` is the instance-type id; `starter` is its legacy alias.)
+    plan: 0.5c-512mb
     region: oregon
     buildCommand: npm ci && npm run build
     startCommand: node apps/api/dist/main/server.js

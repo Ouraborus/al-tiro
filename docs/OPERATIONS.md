@@ -75,10 +75,11 @@ single-origin setup the browser does not need CORS headers.
    published demo PINs (`4821` for `demo`, `4822` for `katia`) sign staff in. Generate the
    master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep a copy
    outside Render: without it every stored merchant secret is unreadable.
-3. Plan and disk (ADR-0007): the service must be **Starter** (Free cannot attach disks) with a
-   **1 GB disk mounted at `/var/data`** and `DATABASE_PATH=/var/data/al-tiro.db`. Apply it from
-   the dashboard or a blueprint sync after this repository is deployed once; pushing
-   `render.yaml` alone does not resize a running service.
+3. Plan and disk (ADR-0007): the service must be on **`0.5c-512mb`** (the $7/month Starter
+   instance type; Free cannot attach disks) with a **1 GB disk mounted at `/var/data`** and
+   `DATABASE_PATH=/var/data/al-tiro.db`. Apply it from the dashboard or a blueprint sync after
+   this repository is deployed once; pushing `render.yaml` alone does not resize a running
+   service.
 4. Render → service → **Settings → Deploy Hook** → copy the URL → GitHub → **Settings →
    Secrets and variables → Actions** → new secret `RENDER_DEPLOY_HOOK_URL`.
 5. Deploy once (Actions → **Deploy** → *Run workflow*). Wait for `/health` to answer and check
@@ -136,19 +137,28 @@ Constraints that come with it:
 
 ## Backups and restore
 
-A snapshot is consistent and does not stop the API (`VACUUM INTO`):
+There are two layers, and they answer different failures.
+
+**1. Render's automatic disk snapshots** (included, kept 7 days, encrypted at rest like the
+disk): service → **Disks** → snapshot → **Restore**. This is the first answer to a corrupted
+disk or a bad write. Restoring loses everything written after the snapshot, so it is a coarse
+tool. The page also shows disk usage.
+
+**2. Portable snapshots we control**, for a copy offsite, before a migration, or to move the
+data elsewhere:
 
 ```bash
-# Render → service → Shell
+# Render → service → Shell. The Shell runs on the instance with the disk; build commands,
+# pre-deploy commands and one-off jobs run on separate compute and cannot see it.
 cd /opt/render/project/src && npm run db:backup
 ```
 
 Snapshots land in `/var/data/backups/al-tiro-<timestamp>.db`; the last `BACKUP_KEEP` (14 by
-default) are kept. A snapshot on the same disk covers a bad migration or a mistaken write, not
-the loss of the disk: download one offsite now and then, together with
-`SECRETS_MASTER_KEY` (without the key the merchant secrets in the snapshot cannot be read).
+default) are kept. Download one offsite now and then with SCP or Magic Wormhole (Render docs),
+together with `SECRETS_MASTER_KEY` (without the key the merchant secrets in the snapshot cannot
+be read).
 
-Restore:
+Restore from a portable snapshot:
 
 1. Stop the service (suspend it or scale to zero) so nothing writes during the copy.
 2. `cp /var/data/backups/<snapshot>.db /var/data/al-tiro.db` (or `sqlite3 al-tiro.db ".restore ..."`).
