@@ -217,7 +217,8 @@ Still open:
 
 - [x] Create the account at <https://portal.pey.mx>
 - [x] Register the immediately-active test account to unblock the 0.01 charge today
-- [ ] Register the team's own CLABE in parallel (up to 5 business days)
+- [ ] Register the team's own CLABE in parallel (up to 5 business days); a merchant's own
+      account follows [`MERCHANT_ONBOARDING.md`](../MERCHANT_ONBOARDING.md)
 - [x] Create the API key linked to that payment account
 - [x] Configure the webhook URL and store the `whsec_…` secret in the deploy secret store
       (verified: the 2026-12-01 MXN 1.00 charge settled through the webhook)

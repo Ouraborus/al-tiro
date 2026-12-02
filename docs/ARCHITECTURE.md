@@ -164,6 +164,8 @@ is part of the public contract, and they are never mounted with real adapters.
 - Payment credentials today are **per deployment** (environment variables, never in
   logs). Per-store credentials, encrypted at rest behind a `SecretStore` port, are the
   remaining half of #33: a store created from `/alta` runs in `demo` mode until then.
+  The merchant-side process (who owns the pey account and the key) is specified in
+  [`MERCHANT_ONBOARDING.md`](MERCHANT_ONBOARDING.md).
 
 ## Digital receipt verification
 
