@@ -6,7 +6,7 @@ const cart = { id: 'cart-1', status: 'open', lines: [], itemCount: 0, totalCenta
 const session = {
   sessionId: 'abcdefghijklmnopqrstuv',
   expiresAt: '2026-12-01T00:00:00.000Z',
-  store: { id: 'store-demo', name: 'Súper Al Tiro Demo' },
+  store: { id: 'store-demo', name: 'Súper Al Tiro Demo', paymentMode: 'live' as const },
   cart,
 };
 

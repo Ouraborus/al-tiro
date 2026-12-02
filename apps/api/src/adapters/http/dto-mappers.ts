@@ -49,7 +49,11 @@ export const sessionToDto = ({ session, store, cart }: ShopperContext): SessionD
   cart: cartToDto(cart),
 });
 
-export const storeToDto = (store: StoreProfile) => ({ id: store.id, name: store.name });
+export const storeToDto = (store: StoreProfile) => ({
+  id: store.id,
+  name: store.name,
+  paymentMode: store.paymentMode,
+});
 
 export const checkoutToDto = (checkout: Checkout, receipt: Receipt | null): CheckoutDto => ({
   id: checkout.id,

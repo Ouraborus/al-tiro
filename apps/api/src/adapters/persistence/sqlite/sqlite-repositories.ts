@@ -4,6 +4,7 @@ import {
   Checkout,
   Receipt,
   ShoppingSession,
+  Store,
   err,
   ok,
   type Barcode,
@@ -20,7 +21,9 @@ import {
   type SessionId,
   type ShoppingSessionSnapshot,
   type StoreId,
+  type StoreSnapshot,
 } from '@al-tiro/domain';
+import type { StoreRepository } from '../../../application/ports/repositories/store-repository.js';
 import type {
   CartRepository,
   CatalogRepository,
@@ -230,5 +233,39 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     carts: new SqliteCartRepository(db),
     checkouts: new SqliteCheckoutRepository(db),
     receipts: new SqliteReceiptRepository(db),
+    stores: new SqliteStoreRepository(db),
   };
+}
+
+export class SqliteStoreRepository implements StoreRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async findById(id: StoreId): Promise<Store | null> {
+    return one(this.db.prepare('SELECT data FROM stores WHERE id = ?').get(id), (s: StoreSnapshot) =>
+      Store.restore(s),
+    );
+  }
+
+  async findByEntryCode(entryCode: string): Promise<Store | null> {
+    return one(
+      this.db.prepare('SELECT data FROM stores WHERE entry_code = ?').get(entryCode),
+      (s: StoreSnapshot) => Store.restore(s),
+    );
+  }
+
+  async list(): Promise<readonly Store[]> {
+    const rows = this.db.prepare('SELECT data FROM stores ORDER BY created_at ASC').all() as {
+      data: string;
+    }[];
+    return rows.map((r) => Store.restore(decode<StoreSnapshot>(r.data)));
+  }
+
+  async save(store: Store): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO stores (id, entry_code, created_at, data) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET entry_code = excluded.entry_code, data = excluded.data`,
+      )
+      .run(store.id, store.entryCode, store.createdAt.toISOString(), encode(store.toSnapshot()));
+  }
 }

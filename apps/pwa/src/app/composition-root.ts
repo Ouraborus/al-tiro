@@ -1,6 +1,7 @@
 import { RiskBasedAuditPolicy, type AuditPolicy } from '@al-tiro/domain';
 import { HttpShopperApi } from '../services/api/http-shopper-api';
 import type { ShopperApi } from '../services/api/shopper-api';
+import { HttpMerchantApi, type MerchantApi } from '../services/api/merchant-api';
 import { HttpStaffApi, type StaffApi } from '../services/api/staff-api';
 import { BrowserCameraPermission, type CameraPermission } from '../services/camera-permission';
 import { BrowserConnectivity, type Connectivity } from '../services/connectivity';
@@ -28,6 +29,8 @@ export interface AppServices {
   readonly api: ShopperApi;
   /** Staff side of the API: a separate credential, never the shopper's session. */
   readonly staffApi: StaffApi;
+  /** Merchant onboarding: the only port that creates stores. */
+  readonly merchantApi: MerchantApi;
   readonly staffSession: StaffSessionStore;
   /** Decides whether a basket gets a quick check at the exit. */
   readonly audit: AuditPolicy;
@@ -49,6 +52,7 @@ export interface AppServices {
 export interface AdapterOverrides {
   readonly api?: ShopperApi;
   readonly staffApi?: StaffApi;
+  readonly merchantApi?: MerchantApi;
   readonly staffStore?: KeyValueStore;
   readonly qr?: QrScanner;
   readonly audit?: AuditPolicy;
@@ -73,6 +77,7 @@ export function createAppServices(
   const now = overrides.now ?? (() => new Date());
   const api = overrides.api ?? new HttpShopperApi({ baseUrl: config.apiBaseUrl });
   const staffApi = overrides.staffApi ?? new HttpStaffApi({ baseUrl: config.apiBaseUrl });
+  const merchantApi = overrides.merchantApi ?? new HttpMerchantApi({ baseUrl: config.apiBaseUrl });
   const store = overrides.store ?? LocalStorageStore.fromWindow(win);
   const staffStore = overrides.staffStore ?? LocalStorageStore.fromSession(win);
   const connectivity = overrides.connectivity ?? new BrowserConnectivity(win);
@@ -81,6 +86,7 @@ export function createAppServices(
   return {
     api,
     staffApi,
+    merchantApi,
     staffSession: new StaffSessionStore(staffStore),
     audit: overrides.audit ?? new RiskBasedAuditPolicy(new SystemRandom()),
     session: new ShopperSessionStore(store, now),

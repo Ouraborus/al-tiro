@@ -3,12 +3,14 @@ export type { SessionRepository } from './session-repository.js';
 export type { CartRepository } from './cart-repository.js';
 export type { CheckoutRepository } from './checkout-repository.js';
 export type { ReceiptRepository } from './receipt-repository.js';
+export type { StoreRepository } from './store-repository.js';
 
 import type { CartRepository } from './cart-repository.js';
 import type { CatalogRepository } from './catalog-repository.js';
 import type { CheckoutRepository } from './checkout-repository.js';
 import type { ReceiptRepository } from './receipt-repository.js';
 import type { SessionRepository } from './session-repository.js';
+import type { StoreRepository } from './store-repository.js';
 
 /** Every repository, as wired by the composition root. */
 export interface Repositories {
@@ -17,4 +19,5 @@ export interface Repositories {
   readonly carts: CartRepository;
   readonly checkouts: CheckoutRepository;
   readonly receipts: ReceiptRepository;
+  readonly stores: StoreRepository;
 }

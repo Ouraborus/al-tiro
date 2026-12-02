@@ -51,7 +51,7 @@ export class CreateCheckout {
       return err('checkout-in-progress');
     }
 
-    const gateway = this.deps.gateways.forStore(store.id);
+    const gateway = await this.deps.gateways.forStore(store.id);
     if (!gateway.ok) return err('store-not-connected');
 
     const locked = cart.lock();

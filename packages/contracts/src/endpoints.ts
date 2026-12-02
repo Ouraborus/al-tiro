@@ -5,9 +5,10 @@ import type { ErrorCode } from './schemas/errors.js';
 import { ReceiptDto, ReceiptQrDto, VerificationDto, VerifyReceiptRequest } from './schemas/receipt.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
 import { StaffSessionDto, StaffSignInRequest } from './schemas/staff.js';
+import { CreateStoreRequest, StoreProfileDto } from './schemas/store.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
-export type Audience = 'shopper' | 'staff' | 'provider';
+export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant';
 
 export interface Endpoint {
   readonly method: HttpMethod;
@@ -126,6 +127,15 @@ export const ENDPOINTS = {
     audience: 'shopper',
     response: ReceiptQrDto,
     errors: ['session-not-found', 'receipt-not-ready'],
+  },
+  createStore: {
+    method: 'POST',
+    path: '/v1/stores',
+    summary: 'Register a store that collects with the simulated provider',
+    audience: 'merchant',
+    request: CreateStoreRequest,
+    response: StoreProfileDto,
+    errors: ['validation-failed', 'invalid-entry-code', 'entry-code-taken', 'store-not-found'],
   },
   staffSignIn: {
     method: 'POST',

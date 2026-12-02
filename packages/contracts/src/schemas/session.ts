@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { CartDto } from './cart.js';
 import { Id, Instant } from './primitives.js';
+import { PaymentModeDto } from './store.js';
 
 export const StartSessionRequest = z.object({
   /** Code printed in the store's entry QR. */
@@ -11,6 +12,8 @@ export type StartSessionRequest = z.infer<typeof StartSessionRequest>;
 export const StoreDto = z.object({
   id: Id,
   name: z.string(),
+  /** `demo`: payments are simulated, so the PWA may offer the simulated bank. */
+  paymentMode: PaymentModeDto,
 });
 export type StoreDto = z.infer<typeof StoreDto>;
 

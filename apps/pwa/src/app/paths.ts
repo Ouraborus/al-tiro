@@ -11,4 +11,5 @@ export const PATHS = {
   receipt: '/comprobante',
   staff: '/staff',
   staffVerify: '/staff/verificar',
+  merchantOnboarding: '/alta',
 } as const;

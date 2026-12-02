@@ -62,7 +62,11 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
 
   it('enter → scan → edit → pay with CoDi → live confirmation → receipt → staff verification', async () => {
     const { session, base } = await enter();
-    expect(session.store).toEqual({ id: 'store-demo', name: 'Súper Al Tiro Demo' });
+    expect(session.store).toEqual({
+      id: 'store-demo',
+      name: 'Súper Al Tiro Demo',
+      paymentMode: 'demo',
+    });
     expect(session.cart).toMatchObject({ status: 'open', itemCount: 0, totalCentavos: 0 });
 
     await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });

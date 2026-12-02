@@ -50,6 +50,7 @@ purpose. Last reviewed: 2026-12-01.
 | Claim | Evidence |
 |---|---|
 | The shopper's phone becomes the till, with CoDi straight into the merchant's account | The whole shopper flow: `apps/pwa/src/features/` and `apps/api/src/application/use-cases/shopping/` |
+| A merchant can register a store and print its entry QR in two minutes | `/alta` (`apps/pwa/src/features/merchant-onboarding/`), `POST /v1/stores` (`register-store.ts`), demo-mode store (`StoreAwarePaymentGatewayResolver`), E2E `e2e/merchant-onboarding.spec.ts` |
 | Receipts are cryptographically verifiable and rotate, so a screenshot is useless | `packages/domain/src/receipt/receipt.ts`, `apps/api/src/application/services/receipt-qr-service.ts`, `apps/pwa/src/features/exit-pass/` |
 | Risk-based checks instead of checking every basket | `packages/domain/src/audit/audit-policy.ts` and `apps/pwa/src/features/staff/verify-pass/` |
 | An MCP server so merchants connect inventory and AI assistants | **Pending (#34)**: planned, not built. Not claimed in the README until it exists |

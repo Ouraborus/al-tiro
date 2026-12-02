@@ -180,6 +180,11 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
       details.append(summary, steps);
       content.append(details);
     }
+
+    // Merchant discovery: a store owner who opens the shopper link can register their own store.
+    const merchant = el('a', 'store-entry__merchant-link', copy.merchantLink);
+    merchant.href = PATHS.merchantOnboarding;
+    content.append(merchant);
     return content;
   }
 

@@ -37,6 +37,10 @@ Open `http://localhost:5173/s/demo`, scan, and approve the simulated bank step. 
 **Staff:** `/staff` with the store code `demo` and the PIN `4821` — a published demo credential
 for the fictional store (a real deployment sets `STAFF_PINS`).
 
+**Merchants:** `/alta` (or the link at the bottom of the store screen) registers a new store,
+copies the demo catalog and prints its entry QR. New stores collect with the
+simulated provider until a pey account is connected, so nothing real is charged from them.
+
 ## How it works
 
 1. The shopper scans the store's entry QR → a shopping session starts.
@@ -47,7 +51,9 @@ for the fictional store (a real deployment sets `STAFF_PINS`).
 5. pey's webhook confirms the payment → Al Tiro issues a **signed digital receipt**.
 6. Staff scan the receipt QR: Al Tiro proves it is genuine and paid, shows what was
    bought, and a risk-based policy decides random quick checks.
-7. Next for merchants: a metrics screen and an **MCP server** to connect inventory and
+7. A store owner registers at `/alta`, gets an entry QR and can be shopped immediately
+   (in `demo` mode: simulated payments until their own pey account is connected).
+8. Next for merchants: a metrics screen and an **MCP server** to connect inventory and
    AI assistants (issues #35 and #34, not built yet).
 
 ## Documentation

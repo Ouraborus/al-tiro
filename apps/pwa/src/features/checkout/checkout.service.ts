@@ -88,8 +88,12 @@ export class CheckoutService {
     return result.ok ? result.value : null;
   }
 
-  demoAvailable(): Promise<boolean> {
-    return this.services.demoBank.isAvailable();
+  /**
+   * Whether to offer the simulated bank. It follows the store, not the deployment: a store in
+   * `demo` mode simulates payments even on the public instance, and a live store never does.
+   */
+  demoAvailable(): boolean {
+    return this.session()?.store.paymentMode === 'demo';
   }
 
   async demoSettle(outcome: PaymentOutcome): Promise<boolean> {

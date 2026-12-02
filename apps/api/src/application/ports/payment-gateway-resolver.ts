@@ -7,5 +7,9 @@ import type { PaymentGateway } from './payment-gateway.js';
  * §7.3(c); docs/BUSINESS_MODEL.md).
  */
 export interface PaymentGatewayResolver {
-  forStore(storeId: StoreId): Result<PaymentGateway, 'store-not-connected'>;
+  /**
+   * The gateway for this store, or `store-not-connected` when the store is unknown or has no
+   * payment account. Async because a store's mode lives in its record, not in a startup table.
+   */
+  forStore(storeId: StoreId): Promise<Result<PaymentGateway, 'store-not-connected'>>;
 }

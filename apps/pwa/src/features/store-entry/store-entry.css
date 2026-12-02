@@ -154,3 +154,14 @@
   padding: var(--space-4) var(--page-gutter) calc(var(--safe-bottom) + var(--space-4));
   background: linear-gradient(to top, var(--color-canvas) 75%, transparent);
 }
+
+/* Merchant discovery: quiet, below the shopper content. */
+.store-entry__merchant-link {
+  justify-self: start;
+  min-block-size: var(--tap-min);
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  text-underline-offset: 0.2em;
+}

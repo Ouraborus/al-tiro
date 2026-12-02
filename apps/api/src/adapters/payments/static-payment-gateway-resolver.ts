@@ -13,7 +13,7 @@ export class StaticPaymentGatewayResolver implements PaymentGatewayResolver {
     this.gateways = new Map(entries);
   }
 
-  forStore(storeId: StoreId): Result<PaymentGateway, 'store-not-connected'> {
+  async forStore(storeId: StoreId): Promise<Result<PaymentGateway, 'store-not-connected'>> {
     const gateway = this.gateways.get(storeId);
     return gateway ? ok(gateway) : err('store-not-connected');
   }

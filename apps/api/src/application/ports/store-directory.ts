@@ -1,4 +1,4 @@
-import type { EmbeddedValueKind, StoreId } from '@al-tiro/domain';
+import type { EmbeddedValueKind, PaymentMode, StoreId } from '@al-tiro/domain';
 
 /** What the shopping flow needs to know about a store. */
 export interface StoreProfile {
@@ -8,6 +8,8 @@ export interface StoreProfile {
   readonly entryCode: string;
   /** Whether the store's scale labels embed the weight or the price. */
   readonly scaleLabels: EmbeddedValueKind;
+  /** `live` charges the merchant's own pey account; `demo` uses the simulated provider. */
+  readonly paymentMode: PaymentMode;
 }
 
 /**

@@ -67,4 +67,17 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX checkouts_session_created ON checkouts (session_id, created_at);
     `,
   },
+  {
+    version: 3,
+    name: 'stores',
+    sql: `
+      CREATE TABLE stores (
+        id          TEXT PRIMARY KEY,
+        entry_code  TEXT NOT NULL UNIQUE,
+        created_at  TEXT NOT NULL,
+        data        TEXT NOT NULL
+      ) STRICT;
+      CREATE UNIQUE INDEX stores_entry_code ON stores (entry_code);
+    `,
+  },
 ];

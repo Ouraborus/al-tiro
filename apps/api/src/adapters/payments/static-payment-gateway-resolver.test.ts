@@ -11,11 +11,11 @@ describe('StaticPaymentGatewayResolver', () => {
   });
   const resolver = new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]]);
 
-  it('returns the gateway connected to the store', () => {
-    expect(resolver.forStore(DEMO_STORE)).toEqual({ ok: true, value: gateway });
+  it('returns the gateway connected to the store', async () => {
+    expect(await resolver.forStore(DEMO_STORE)).toEqual({ ok: true, value: gateway });
   });
 
-  it('refuses stores that have not connected a payment account', () => {
-    expect(resolver.forStore(OTHER_STORE)).toEqual({ ok: false, error: 'store-not-connected' });
+  it('refuses stores that have not connected a payment account', async () => {
+    expect(await resolver.forStore(OTHER_STORE)).toEqual({ ok: false, error: 'store-not-connected' });
   });
 });
