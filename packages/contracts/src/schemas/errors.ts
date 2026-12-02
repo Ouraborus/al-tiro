@@ -26,6 +26,7 @@ export const ERROR_CODES = [
   'invalid-webhook',
   'invalid-credentials',
   'entry-code-taken',
+  'email-taken',
   'invalid-entry-code',
   'unauthorized',
   'internal-error',

@@ -73,7 +73,10 @@ export function paymentAccount(props: {
   if (apiKeyId !== null && !isValidPaymentAccountId(apiKeyId)) return err('invalid-account-id');
   if (bankAccountId !== null && !isValidPaymentAccountId(bankAccountId)) return err('invalid-account-id');
   if (!SECRET_REF_PREFIX_PATTERN.test(props.secretRef)) return err('invalid-secret-ref');
-  if (webhookUrl !== null && !/^https:\/\/\S+$/.test(webhookUrl)) return err('invalid-webhook-url');
+  // The webhook URL is what we hand the merchant for their pey key (support copy, displayed by
+  // the console): pey requires a public HTTPS URL, while a local/dev deployment is served over
+  // HTTP and must still be able to show the URL it would receive.
+  if (webhookUrl !== null && !/^https?:\/\/\S+$/.test(webhookUrl)) return err('invalid-webhook-url');
   return ok({
     provider: props.provider,
     apiKeyId,

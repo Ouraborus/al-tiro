@@ -1,4 +1,4 @@
-import { Barcode, Money, Store, createProduct, productId, storeId } from '@al-tiro/domain';
+import { Barcode, Money, Store, createProduct, merchantId, productId, storeId } from '@al-tiro/domain';
 import { BARCODES, FixedClock, SequentialIds } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
@@ -7,6 +7,7 @@ import type { Repositories } from '../../../src/application/ports/repositories/i
 import { RegisterStore } from '../../../src/application/use-cases/merchant/register-store.js';
 
 const DEMO = storeId('store-demo');
+const MERCHANT = merchantId('merchant-1');
 
 const unwrap = <T>(result: { ok: true; value: T } | { ok: false; error: string }): T => {
   if (!result.ok) throw new Error(result.error);
@@ -54,7 +55,11 @@ describe('RegisterStore', () => {
   });
 
   it('registers a store in demo mode with a code derived from its name', async () => {
-    const result = await register.execute({ name: 'Abarrotes La Esquina', branch: null });
+    const result = await register.execute({
+      merchantId: MERCHANT,
+      name: 'Abarrotes La Esquina',
+      branch: null,
+    });
 
     if (!result.ok) throw new Error(result.error);
     expect(result.value.store).toMatchObject({
@@ -64,12 +69,14 @@ describe('RegisterStore', () => {
       branch: null,
     });
     expect(result.value.copiedProducts).toBe(0);
-    expect(await repos.stores.findByEntryCode('abarrotes-la-esquina')).not.toBeNull();
+    expect(result.value.store.merchantId).toBe(MERCHANT);
+    const stored = await repos.stores.findByEntryCode('abarrotes-la-esquina');
+    expect(stored?.ownedBy(MERCHANT)).toBe(true);
   });
 
   it('appends a suffix when the readable code is taken', async () => {
-    await register.execute({ name: 'Abarrotes', branch: null });
-    const second = await register.execute({ name: 'Abarrotes', branch: null });
+    await register.execute({ merchantId: MERCHANT, name: 'Abarrotes', branch: null });
+    const second = await register.execute({ merchantId: MERCHANT, name: 'Abarrotes', branch: null });
 
     if (!second.ok) throw new Error(second.error);
     expect(second.value.store.entryCode).toMatch(/^abarrotes-/);
@@ -77,26 +84,35 @@ describe('RegisterStore', () => {
   });
 
   it('honours a requested code and refuses a duplicate or an invalid one', async () => {
-    const explicit = await register.execute({ name: 'Papelería', branch: null, entryCode: 'centro' });
+    const explicit = await register.execute({
+      merchantId: MERCHANT,
+      name: 'Papelería',
+      branch: null,
+      entryCode: 'centro',
+    });
     if (!explicit.ok) throw new Error(explicit.error);
     expect(explicit.value.store.entryCode).toBe('centro');
 
-    expect(await register.execute({ name: 'Otra', branch: null, entryCode: 'centro' })).toEqual({
+    expect(
+      await register.execute({ merchantId: MERCHANT, name: 'Otra', branch: null, entryCode: 'centro' }),
+    ).toEqual({
       ok: false,
       error: 'entry-code-taken',
     });
-    expect(await register.execute({ name: 'Otra', branch: null, entryCode: 'Con Espacio' })).toEqual({
+    expect(
+      await register.execute({ merchantId: MERCHANT, name: 'Otra', branch: null, entryCode: 'Con Espacio' }),
+    ).toEqual({
       ok: false,
       error: 'invalid-entry-code',
     });
   });
 
   it('refuses a name that is empty or too long', async () => {
-    expect(await register.execute({ name: ' A ', branch: null })).toEqual({
+    expect(await register.execute({ merchantId: MERCHANT, name: ' A ', branch: null })).toEqual({
       ok: false,
       error: 'invalid-name',
     });
-    expect(await register.execute({ name: 'x'.repeat(81), branch: null })).toEqual({
+    expect(await register.execute({ merchantId: MERCHANT, name: 'x'.repeat(81), branch: null })).toEqual({
       ok: false,
       error: 'invalid-name',
     });
@@ -106,6 +122,7 @@ describe('RegisterStore', () => {
     await seedDemoStore();
 
     const result = await register.execute({
+      merchantId: MERCHANT,
       name: 'Sucursal Nueva',
       branch: 'Centro',
       copyCatalogFrom: 'demo',
@@ -122,7 +139,12 @@ describe('RegisterStore', () => {
 
   it('reports an unknown catalog source instead of creating a half-store', async () => {
     expect(
-      await register.execute({ name: 'Sucursal Nueva', branch: null, copyCatalogFrom: 'nadie' }),
+      await register.execute({
+        merchantId: MERCHANT,
+        name: 'Sucursal Nueva',
+        branch: null,
+        copyCatalogFrom: 'nadie',
+      }),
     ).toEqual({ ok: false, error: 'store-not-found' });
   });
 });

@@ -12,6 +12,14 @@ import {
 } from './schemas/receipt.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
 import { StaffSessionDto, StaffSignInRequest } from './schemas/staff.js';
+import {
+  ConnectPaymentAccountRequest,
+  MerchantDto,
+  MerchantSessionDto,
+  MerchantSignInRequest,
+  MerchantSignUpRequest,
+  PaymentAccountDto,
+} from './schemas/merchant.js';
 import { CreateStoreRequest, DemoStoresResponse, StoreProfileDto } from './schemas/store.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
@@ -143,14 +151,77 @@ export const ENDPOINTS = {
     response: DemoStoresResponse,
     errors: [],
   },
+  merchantSignUp: {
+    method: 'POST',
+    path: '/v1/merchant/accounts',
+    summary: 'Create a merchant account and open its first session',
+    audience: 'merchant',
+    request: MerchantSignUpRequest,
+    response: MerchantSessionDto,
+    errors: ['validation-failed', 'email-taken'],
+  },
+  merchantSignIn: {
+    method: 'POST',
+    path: '/v1/merchant/sessions',
+    summary: 'Sign a merchant in with email and password',
+    audience: 'merchant',
+    request: MerchantSignInRequest,
+    response: MerchantSessionDto,
+    errors: ['validation-failed', 'invalid-credentials'],
+  },
+  merchantMe: {
+    method: 'GET',
+    path: '/v1/merchant/me',
+    summary: 'The signed-in merchant',
+    audience: 'merchant',
+    response: MerchantDto,
+    errors: ['unauthorized'],
+  },
   createStore: {
     method: 'POST',
     path: '/v1/stores',
-    summary: 'Register a store that collects with the simulated provider',
+    summary: 'Register a store owned by the signed-in merchant (starts simulated)',
     audience: 'merchant',
     request: CreateStoreRequest,
     response: StoreProfileDto,
-    errors: ['validation-failed', 'invalid-entry-code', 'entry-code-taken', 'store-not-found'],
+    errors: [
+      'validation-failed',
+      'invalid-entry-code',
+      'entry-code-taken',
+      'store-not-found',
+      'unauthorized',
+    ],
+  },
+  getPaymentAccount: {
+    method: 'GET',
+    path: '/v1/merchant/stores/{storeId}/payment-account',
+    summary: "The store's payment-account state (never the credentials)",
+    audience: 'merchant',
+    response: PaymentAccountDto,
+    errors: ['unauthorized', 'store-not-found'],
+  },
+  connectPaymentAccount: {
+    method: 'PATCH',
+    path: '/v1/merchant/stores/{storeId}/payment-account',
+    summary: "Store the merchant's pey key and webhook secret, validated against pey",
+    audience: 'merchant',
+    request: ConnectPaymentAccountRequest,
+    response: PaymentAccountDto,
+    errors: [
+      'unauthorized',
+      'store-not-found',
+      'validation-failed',
+      'payment-provider-unavailable',
+      'payment-rejected',
+    ],
+  },
+  refreshPaymentAccount: {
+    method: 'POST',
+    path: '/v1/merchant/stores/{storeId}/payment-account/refresh',
+    summary: 'Re-read the CoDi account status at pey and go live when it can charge',
+    audience: 'merchant',
+    response: PaymentAccountDto,
+    errors: ['unauthorized', 'store-not-found', 'store-not-connected', 'payment-provider-unavailable'],
   },
   staffSignIn: {
     method: 'POST',

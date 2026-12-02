@@ -2,16 +2,39 @@ import type {
   CartDto,
   CartLineDto,
   CheckoutDto,
+  MerchantDto,
+  PaymentAccountDto,
   ReceiptDto,
   SessionDto,
   VerificationDto,
 } from '@al-tiro/contracts';
-import type { Cart, CartLine, Checkout, Receipt } from '@al-tiro/domain';
+import type { Cart, CartLine, Checkout, Merchant, Receipt, Store } from '@al-tiro/domain';
 import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { ShopperContext } from '../../application/use-cases/shopping/session-access.js';
 import type { VerifyReceiptOutput } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 
 /** Domain → public DTOs. The only place that knows both shapes. */
+
+export const merchantToDto = (merchant: Merchant): MerchantDto => ({
+  id: merchant.id,
+  name: merchant.name,
+  email: merchant.email,
+});
+
+/**
+ * The payment-account state. The credentials never leave the secret store, so this mapper only
+ * sees identifiers. `webhookUrl` falls back to the URL derived from the request even before the
+ * account exists: `/alta` step 2 shows it so the merchant can configure it in pey first.
+ */
+export const paymentAccountToDto = (store: Store, requestWebhookUrl: string): PaymentAccountDto => ({
+  storeId: store.id,
+  connected: store.paymentAccount !== null,
+  codiStatus: store.paymentAccount?.codiStatus ?? null,
+  apiKeyId: store.paymentAccount?.apiKeyId ?? null,
+  bankAccountId: store.paymentAccount?.bankAccountId ?? null,
+  webhookUrl: store.paymentAccount?.webhookUrl ?? requestWebhookUrl,
+  paymentMode: store.paymentMode,
+});
 
 export const lineToDto = (line: CartLine): CartLineDto =>
   line.kind === 'unit'

@@ -105,8 +105,9 @@ export function client(baseUrl: string) {
     get: (path: string, headers?: Record<string, string>) => call('GET', path, undefined, headers),
     post: (path: string, body?: unknown, headers?: Record<string, string>) =>
       call('POST', path, body ?? {}, headers),
-    patch: (path: string, body: unknown) => call('PATCH', path, body),
-    delete: (path: string) => call('DELETE', path),
+    patch: (path: string, body: unknown, headers?: Record<string, string>) =>
+      call('PATCH', path, body, headers),
+    delete: (path: string, headers?: Record<string, string>) => call('DELETE', path, undefined, headers),
   };
 }
 
@@ -157,4 +158,42 @@ export async function collectEvents(
     await reader.cancel().catch(() => undefined);
   }
   return events;
+}
+
+/** The bearer header merchant routes expect. */
+export const authorization = (token: string): Record<string, string> => ({
+  authorization: `Bearer ${token}`,
+});
+
+/** A merchant account created through the real sign-up endpoint, ready for authenticated calls. */
+export interface SignedUpMerchant {
+  readonly token: string;
+  readonly merchantId: string;
+  readonly email: string;
+  readonly expiresAt: string;
+}
+
+/**
+ * Signs a merchant up over HTTP. Every call goes through scrypt, so keep the number of sign-ups
+ * per test small. `email` defaults to a fresh address so two merchants never collide.
+ */
+export async function signUpMerchant(
+  http: ReturnType<typeof client>,
+  overrides: { name?: string; email?: string; password?: string } = {},
+): Promise<SignedUpMerchant> {
+  const email = overrides.email ?? `duena-${Math.random().toString(36).slice(2, 10)}@example.com`;
+  const response = await http.post('/v1/merchant/accounts', {
+    name: overrides.name ?? 'Abarrotes La Esquina',
+    email,
+    password: overrides.password ?? 'contrasena-segura',
+  });
+  if (response.status !== 200) {
+    throw new Error(`merchant sign-up failed (${response.status}): ${JSON.stringify(response.body)}`);
+  }
+  const session = response.body as {
+    token: string;
+    expiresAt: string;
+    merchant: { id: string };
+  };
+  return { token: session.token, merchantId: session.merchant.id, email, expiresAt: session.expiresAt };
 }

@@ -2,6 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   Cart,
   Checkout,
+  Merchant,
+  MerchantSession,
   Receipt,
   ShoppingSession,
   Store,
@@ -12,6 +14,9 @@ import {
   type CartSnapshot,
   type CheckoutId,
   type CheckoutSnapshot,
+  type MerchantId,
+  type MerchantSessionSnapshot,
+  type MerchantSnapshot,
   type PaymentRequestId,
   type Product,
   type ProductId,
@@ -23,6 +28,11 @@ import {
   type StoreId,
   type StoreSnapshot,
 } from '@al-tiro/domain';
+import {
+  EmailInUseError,
+  type MerchantRepository,
+  type MerchantSessionRepository,
+} from '../../../application/ports/repositories/index.js';
 import {
   ApiKeyInUseError,
   type StoreRepository,
@@ -232,6 +242,77 @@ export class SqliteReceiptRepository implements ReceiptRepository {
   }
 }
 
+export class SqliteMerchantRepository implements MerchantRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async findById(id: MerchantId): Promise<Merchant | null> {
+    return one(this.db.prepare('SELECT data FROM merchants WHERE id = ?').get(id), (s: MerchantSnapshot) =>
+      Merchant.restore(s),
+    );
+  }
+
+  async findByEmail(email: string): Promise<Merchant | null> {
+    return one(
+      this.db.prepare('SELECT data FROM merchants WHERE email = ?').get(email),
+      (s: MerchantSnapshot) => Merchant.restore(s),
+    );
+  }
+
+  async save(merchant: Merchant): Promise<void> {
+    // Same answer as the in-memory adapter instead of a raw constraint error from the index.
+    const owner = this.db.prepare('SELECT id FROM merchants WHERE email = ?').get(merchant.email) as
+      { id: string } | undefined;
+    if (owner && owner.id !== merchant.id) throw new EmailInUseError(merchant.email);
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO merchants (id, email, created_at, data) VALUES (?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET email = excluded.email, data = excluded.data`,
+        )
+        .run(merchant.id, merchant.email, merchant.createdAt.toISOString(), encode(merchant.toSnapshot()));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('merchants.email')) throw new EmailInUseError(merchant.email);
+      throw error;
+    }
+  }
+}
+
+export class SqliteMerchantSessionRepository implements MerchantSessionRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async findByTokenHash(tokenHash: string): Promise<MerchantSession | null> {
+    return one(
+      this.db.prepare('SELECT data FROM merchant_sessions WHERE token_hash = ?').get(tokenHash),
+      (s: MerchantSessionSnapshot) => MerchantSession.restore(s),
+    );
+  }
+
+  async save(session: MerchantSession): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO merchant_sessions (token_hash, merchant_id, expires_at, created_at, data)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (token_hash) DO UPDATE SET
+           merchant_id = excluded.merchant_id, expires_at = excluded.expires_at, data = excluded.data`,
+      )
+      .run(
+        session.tokenHash,
+        session.merchantId,
+        session.expiresAt.toISOString(),
+        session.createdAt.toISOString(),
+        encode(session.toSnapshot()),
+      );
+  }
+
+  async deleteExpired(now: Date): Promise<number> {
+    const result = this.db
+      .prepare('DELETE FROM merchant_sessions WHERE expires_at <= ?')
+      .run(now.toISOString());
+    return Number(result.changes);
+  }
+}
+
 /** All SQLite repositories over one database connection. */
 export function sqliteRepositories(db: DatabaseSync): Repositories {
   return {
@@ -242,6 +323,8 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     receipts: new SqliteReceiptRepository(db),
     stores: new SqliteStoreRepository(db),
     auditChecks: new SqliteAuditCheckRepository(db),
+    merchants: new SqliteMerchantRepository(db),
+    merchantSessions: new SqliteMerchantSessionRepository(db),
   };
 }
 
@@ -285,14 +368,17 @@ export class SqliteStoreRepository implements StoreRepository {
     }
     this.db
       .prepare(
-        `INSERT INTO stores (id, entry_code, api_key_id, created_at, data) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO stores (id, entry_code, api_key_id, merchant_id, created_at, data)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
-           entry_code = excluded.entry_code, api_key_id = excluded.api_key_id, data = excluded.data`,
+           entry_code = excluded.entry_code, api_key_id = excluded.api_key_id,
+           merchant_id = excluded.merchant_id, data = excluded.data`,
       )
       .run(
         store.id,
         store.entryCode,
         store.paymentAccount?.apiKeyId ?? null,
+        store.merchantId,
         store.createdAt.toISOString(),
         encode(store.toSnapshot()),
       );

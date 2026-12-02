@@ -37,6 +37,7 @@ export class FakePeyServer {
     { readonly apiKey: string; readonly apiKeyId: string; readonly webhookSecret: string }
   >();
   private readonly events = { count: 0 };
+  private readonly bankAccounts = new Map<string, { readonly apiKey: string; readonly codiStatus: string }>();
   private readonly webhookSecretValue = `whsec_${Buffer.from('al-tiro-test-secret').toString('base64')}`;
   private failure: { status: number; times: number } | null = null;
   private counter = 0;
@@ -77,6 +78,18 @@ export class FakePeyServer {
   private keyOf(auth: string | null): { readonly apiKeyId: string; readonly webhookSecret: string } {
     const token = auth?.replace(/^Bearer /, '') ?? '';
     return this.keys.get(token) ?? { apiKeyId: 'key_test', webhookSecret: this.webhookSecretValue };
+  }
+
+  /**
+   * Registers a CoDi bank account for `GET /bank-account/{id}`, owned by the given API key.
+   * An unknown account, or one asked for with another key, answers 404 like pey.
+   */
+  setBankAccount(account: {
+    readonly apiKey: string;
+    readonly id: string;
+    readonly codiStatus: 'PENDING' | 'PROCESSING' | 'ACTIVE' | 'ERROR';
+  }): void {
+    this.bankAccounts.set(account.id, { apiKey: account.apiKey, codiStatus: account.codiStatus });
   }
 
   /** Makes the next `times` requests fail with `status` (used for retry and error mapping). */
@@ -201,6 +214,23 @@ export class FakePeyServer {
         }));
       return json(res, 200, { items, nextToken: null });
     }
+    const bankMatch = /^\/bank-account\/(?<id>[^/]+)$/.exec(url.pathname);
+    if (req.method === 'GET' && bankMatch) {
+      const id = decodeURIComponent(bankMatch.groups?.['id'] ?? '');
+      const account = this.bankAccounts.get(id);
+      if (!account || account.apiKey !== (auth?.replace(/^Bearer /, '') ?? '')) {
+        return json(res, 404, {
+          error: { message: 'not found', type: 'NOT_FOUND', requestId: 'req_404' },
+        });
+      }
+      return json(res, 200, {
+        id,
+        alias: 'Cuenta CoDi de prueba',
+        codiStatus: account.codiStatus,
+        entity: 'PERSON',
+      });
+    }
+
     const qrMatch = /^\/transaction\/codi\/qr\/(?<id>[^/]+)$/.exec(url.pathname);
     if (req.method === 'GET' && qrMatch) {
       const id = decodeURIComponent(qrMatch.groups?.['id'] ?? '');

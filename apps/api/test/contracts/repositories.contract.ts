@@ -2,10 +2,13 @@ import {
   Barcode,
   Checkout,
   EntryCode,
+  Merchant,
+  MerchantSession,
   Store,
   Receipt,
   ShoppingSession,
   checkoutId,
+  merchantId,
   paymentRequestId,
   productId,
   receiptId,
@@ -27,7 +30,11 @@ import {
   anOpenCart,
 } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ApiKeyInUseError, type Repositories } from '../../src/application/ports/repositories/index.js';
+import {
+  ApiKeyInUseError,
+  EmailInUseError,
+  type Repositories,
+} from '../../src/application/ports/repositories/index.js';
 
 const barcode = (raw: string): Barcode => {
   const parsed = Barcode.parse(raw);
@@ -367,6 +374,29 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect((await repos.stores.findByApiKeyId('key_shared'))?.id).toBe('store-a');
         expect(await repos.stores.findById(storeId('store-b'))).toBeNull();
       });
+
+      it('persists the owning merchant and the payment mode', async () => {
+        const registered = Store.register({
+          id: storeId('store-owned'),
+          name: 'Abarrotes de Katia',
+          branch: null,
+          entryCode: unwrapCode('katia-tienda'),
+          paymentMode: 'demo',
+          merchantId: merchantId('merchant-a'),
+          now: new Date('2026-12-01T10:00:00.000Z'),
+        });
+        if (!registered.ok) throw new Error('setup');
+        await repos.stores.save(registered.value);
+
+        const found = await repos.stores.findById(storeId('store-owned'));
+        expect(found?.merchantId).toBe('merchant-a');
+        expect(found?.ownedBy(merchantId('merchant-a'))).toBe(true);
+        expect(found?.ownedBy(merchantId('merchant-b'))).toBe(false);
+
+        await repos.stores.save(found ? found.withPaymentMode('live') : registered.value);
+        expect((await repos.stores.findById(storeId('store-owned')))?.paymentMode).toBe('live');
+        expect((await repos.stores.findById(storeId('store-owned')))?.merchantId).toBe('merchant-a');
+      });
     });
 
     describe('audit checks', () => {
@@ -429,6 +459,83 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect((await repos.receipts.findById(receipt.id))?.verificationCount).toBe(1);
         expect(await repos.receipts.findById(receiptId('nope'))).toBeNull();
         expect(await repos.receipts.findByCheckoutId(checkoutId('nope'))).toBeNull();
+      });
+    });
+
+    describe('merchants', () => {
+      const aMerchant = (id: string, email: string) => {
+        const merchant = Merchant.register({
+          id: merchantId(id),
+          name: `Comercio ${id}`,
+          email,
+          password: { hash: 'a'.repeat(128), salt: 'b'.repeat(32) },
+          now: new Date('2026-12-01T10:00:00.000Z'),
+        });
+        if (!merchant.ok) throw new Error(`fixture: ${merchant.error}`);
+        return merchant.value;
+      };
+
+      it('saves, finds by id and by email, and updates', async () => {
+        const merchant = aMerchant('merchant-a', 'katia@example.com');
+        await repos.merchants.save(merchant);
+
+        expect((await repos.merchants.findById(merchantId('merchant-a')))?.toSnapshot()).toEqual(
+          merchant.toSnapshot(),
+        );
+        expect((await repos.merchants.findByEmail('katia@example.com'))?.id).toBe('merchant-a');
+        expect(await repos.merchants.findByEmail('otra@example.com')).toBeNull();
+        expect(await repos.merchants.findById(merchantId('nadie'))).toBeNull();
+
+        await repos.merchants.save(
+          Merchant.restore({ ...merchant.toSnapshot(), name: 'Comercio Renombrado' }),
+        );
+        expect((await repos.merchants.findById(merchant.id))?.name).toBe('Comercio Renombrado');
+      });
+
+      it('refuses to give one email to two accounts', async () => {
+        await repos.merchants.save(aMerchant('merchant-a', 'katia@example.com'));
+        await expect(
+          repos.merchants.save(aMerchant('merchant-b', 'katia@example.com')),
+        ).rejects.toBeInstanceOf(EmailInUseError);
+        expect(await repos.merchants.findById(merchantId('merchant-b'))).toBeNull();
+        // The owner may save itself again.
+        await expect(
+          repos.merchants.save(aMerchant('merchant-a', 'katia@example.com')),
+        ).resolves.toBeUndefined();
+      });
+    });
+
+    describe('merchant sessions', () => {
+      const aSession = (tokenHash: string, expiresAt: Date) => {
+        const session = MerchantSession.restore({
+          tokenHash,
+          merchantId: merchantId('merchant-a'),
+          createdAt: new Date('2026-12-01T10:00:00.000Z'),
+          expiresAt,
+        });
+        return session;
+      };
+      const digest = (character: string) => character.repeat(64);
+
+      it('saves and finds a session by token digest', async () => {
+        const session = aSession(digest('a'), new Date('2026-12-01T22:00:00.000Z'));
+        await repos.merchantSessions.save(session);
+
+        expect((await repos.merchantSessions.findByTokenHash(digest('a')))?.toSnapshot()).toEqual(
+          session.toSnapshot(),
+        );
+        expect(await repos.merchantSessions.findByTokenHash(digest('b'))).toBeNull();
+      });
+
+      it('deletes only the sessions that have expired at the given instant', async () => {
+        const expired = aSession(digest('c'), new Date('2026-12-01T11:00:00.000Z'));
+        const live = aSession(digest('d'), new Date('2026-12-02T00:00:00.000Z'));
+        await repos.merchantSessions.save(expired);
+        await repos.merchantSessions.save(live);
+
+        expect(await repos.merchantSessions.deleteExpired(new Date('2026-12-01T12:00:00.000Z'))).toBe(1);
+        expect(await repos.merchantSessions.findByTokenHash(digest('c'))).toBeNull();
+        expect((await repos.merchantSessions.findByTokenHash(digest('d')))?.merchantId).toBe('merchant-a');
       });
     });
   });

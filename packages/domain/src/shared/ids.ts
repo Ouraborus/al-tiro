@@ -4,6 +4,7 @@ declare const brand: unique symbol;
 export type Id<Name extends string> = string & { readonly [brand]: Name };
 
 export type StoreId = Id<'StoreId'>;
+export type MerchantId = Id<'MerchantId'>;
 export type ProductId = Id<'ProductId'>;
 export type SessionId = Id<'SessionId'>;
 export type CartId = Id<'CartId'>;
@@ -22,6 +23,7 @@ export function id<Name extends string>(value: string): Id<Name> {
 }
 
 export const storeId = (value: string): StoreId => id<'StoreId'>(value);
+export const merchantId = (value: string): MerchantId => id<'MerchantId'>(value);
 export const productId = (value: string): ProductId => id<'ProductId'>(value);
 export const sessionId = (value: string): SessionId => id<'SessionId'>(value);
 export const cartId = (value: string): CartId => id<'CartId'>(value);

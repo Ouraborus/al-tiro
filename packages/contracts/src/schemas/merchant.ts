@@ -1,0 +1,68 @@
+import * as z from 'zod/mini';
+import { Id, Instant } from './primitives.js';
+import { PaymentModeDto } from './store.js';
+
+/** The merchant account: the principal that owns one or more stores. */
+export const MerchantDto = z.object({
+  id: Id,
+  name: z.string(),
+  email: z.string(),
+});
+export type MerchantDto = z.infer<typeof MerchantDto>;
+
+/** A password is long, not decorated: length is what actually helps. */
+export const MerchantSignUpRequest = z.object({
+  name: z.string().check(z.minLength(2), z.maxLength(80)),
+  email: z.string().check(z.minLength(5), z.maxLength(254)),
+  password: z.string().check(z.minLength(10), z.maxLength(200)),
+});
+export type MerchantSignUpRequest = z.infer<typeof MerchantSignUpRequest>;
+
+export const MerchantSignInRequest = z.object({
+  email: z.string().check(z.minLength(5), z.maxLength(254)),
+  password: z.string().check(z.minLength(1), z.maxLength(200)),
+});
+export type MerchantSignInRequest = z.infer<typeof MerchantSignInRequest>;
+
+/** Opaque bearer session: `Authorization: Bearer <token>`. Short-lived and revocable. */
+export const MerchantSessionDto = z.object({
+  token: z.string(),
+  expiresAt: Instant,
+  merchant: MerchantDto,
+});
+export type MerchantSessionDto = z.infer<typeof MerchantSessionDto>;
+
+/** The merchant's CoDi registration state at pey (`GET /bank-account/{id}` → `codiStatus`). */
+export const CodiStatusDto = z.enum(['PENDING', 'PROCESSING', 'ACTIVE', 'ERROR']);
+export type CodiStatusDto = z.infer<typeof CodiStatusDto>;
+
+/**
+ * What `/alta` step 2 sends. The two secrets travel once, over TLS, and are never returned:
+ * they go to the `SecretStore`, and the store record keeps only their reference.
+ */
+export const ConnectPaymentAccountRequest = z.object({
+  apiKey: z.string().check(z.minLength(8), z.maxLength(512)),
+  webhookSecret: z.string().check(z.minLength(8), z.maxLength(512)),
+  /** pey's id for the key (the `apiKeyId` every webhook carries). Optional. */
+  apiKeyId: z.optional(z.string().check(z.maxLength(64))),
+  /** The merchant's CoDi account (ULID). When sent, its status decides when charges go live. */
+  bankAccountId: z.optional(z.string().check(z.maxLength(64))),
+});
+export type ConnectPaymentAccountRequest = z.infer<typeof ConnectPaymentAccountRequest>;
+
+/** The connection state, never the credentials. */
+export const PaymentAccountDto = z.object({
+  storeId: Id,
+  connected: z.boolean(),
+  codiStatus: z.nullable(CodiStatusDto),
+  apiKeyId: z.nullable(z.string()),
+  bankAccountId: z.nullable(z.string()),
+  /**
+   * The exact URL the merchant pastes into pey's portal (Developer → key → gear). Known from the
+   * store as soon as it is created, so it is returned even before the account is connected;
+   * `null` only for a response that has no request host to build it from.
+   */
+  webhookUrl: z.nullable(z.string()),
+  paymentMode: PaymentModeDto,
+});
+export type PaymentAccountDto = z.infer<typeof PaymentAccountDto>;

@@ -9,6 +9,7 @@ import {
   suggestEntryCode,
   type Clock,
   type IdGenerator,
+  type MerchantId,
   type Result,
 } from '@al-tiro/domain';
 import type { CatalogRepository } from '../../ports/repositories/catalog-repository.js';
@@ -16,6 +17,8 @@ import type { StoreRepository } from '../../ports/repositories/store-repository.
 import type { StoreDirectory } from '../../ports/store-directory.js';
 
 export interface RegisterStoreInput {
+  /** The signed-in merchant that will own the store (POST /v1/stores requires a session). */
+  readonly merchantId: MerchantId;
   readonly name: string;
   readonly branch: string | null;
   /** Requested code. When omitted, one is derived from the name and made unique. */
@@ -63,6 +66,7 @@ export class RegisterStore {
       branch: input.branch,
       entryCode: entryCode.value,
       paymentMode: 'demo',
+      merchantId: input.merchantId,
       now: this.deps.clock.now(),
     });
     if (!store.ok) return err(store.error);

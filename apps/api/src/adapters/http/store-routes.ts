@@ -1,10 +1,11 @@
 import { CreateStoreRequest, ENDPOINTS, type ErrorCode } from '@al-tiro/contracts';
 import { Router } from 'express';
+import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
 import type {
   RegisterStore,
   RegisterStoreError,
 } from '../../application/use-cases/merchant/register-store.js';
-import { body, route, sendError } from './http-support.js';
+import { body, merchantIdentity, route, sendError } from './http-support.js';
 
 const ERROR_CODES: Record<RegisterStoreError, ErrorCode> = {
   'invalid-name': 'validation-failed',
@@ -16,21 +17,25 @@ const ERROR_CODES: Record<RegisterStoreError, ErrorCode> = {
 
 export interface StoreRoutesDependencies {
   readonly registerStore: RegisterStore;
+  readonly merchantAuth: MerchantAuthenticator;
 }
 
 /**
- * Merchant onboarding. Open in this version because the hackathon demo has no merchant accounts
- * yet: every store created here collects with the simulated provider, so nothing real can be
- * charged from it. Authentication arrives with merchant accounts (#33).
+ * Store registration at `/alta`. Requires a merchant session: the new store is stamped with the
+ * signed-in merchant and only that merchant can read or manage it later. It always starts in
+ * `demo` mode, so nothing can be charged until the merchant connects an active CoDi account.
  */
 export function storeRoutes(deps: StoreRoutesDependencies): Router {
   const router = Router();
 
   router.post(route(ENDPOINTS.createStore), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.merchantAuth);
+    if (!merchant) return;
     const input = body(CreateStoreRequest, req, res);
     if (!input) return;
 
     const result = await deps.registerStore.execute({
+      merchantId: merchant.id,
       name: input.name,
       branch: input.branch ?? null,
       ...(input.entryCode ? { entryCode: input.entryCode } : {}),

@@ -1,5 +1,7 @@
 import type { Repositories } from '../../../application/ports/repositories/index.js';
 import { InMemoryAuditCheckRepository } from './in-memory-audit-check-repository.js';
+import { InMemoryMerchantRepository } from './in-memory-merchant-repository.js';
+import { InMemoryMerchantSessionRepository } from './in-memory-merchant-session-repository.js';
 import { InMemoryCartRepository } from './in-memory-cart-repository.js';
 import { InMemoryCatalogRepository } from './in-memory-catalog-repository.js';
 import { InMemoryCheckoutRepository } from './in-memory-checkout-repository.js';
@@ -17,5 +19,7 @@ export function inMemoryRepositories(): Repositories {
     receipts: new InMemoryReceiptRepository(),
     stores: new InMemoryStoreRepository(),
     auditChecks: new InMemoryAuditCheckRepository(),
+    merchants: new InMemoryMerchantRepository(),
+    merchantSessions: new InMemoryMerchantSessionRepository(),
   };
 }

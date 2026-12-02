@@ -119,4 +119,31 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE UNIQUE INDEX stores_api_key_id ON stores (api_key_id) WHERE api_key_id IS NOT NULL;
     `,
   },
+  {
+    version: 7,
+    name: 'merchant accounts and sessions',
+    // Stores gain an owner. Seeded demonstration stores keep `merchant_id` NULL: they are not
+    // merchant tenants. Sessions keep only the SHA-256 digest of the bearer token.
+    sql: `
+      CREATE TABLE merchants (
+        id          TEXT PRIMARY KEY,
+        email       TEXT NOT NULL UNIQUE,
+        created_at  TEXT NOT NULL,
+        data        TEXT NOT NULL
+      ) STRICT;
+
+      CREATE TABLE merchant_sessions (
+        token_hash  TEXT PRIMARY KEY,
+        merchant_id TEXT NOT NULL,
+        expires_at  TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        data        TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX merchant_sessions_merchant ON merchant_sessions (merchant_id);
+      CREATE INDEX merchant_sessions_expires ON merchant_sessions (expires_at);
+
+      ALTER TABLE stores ADD COLUMN merchant_id TEXT;
+      CREATE INDEX stores_merchant ON stores (merchant_id) WHERE merchant_id IS NOT NULL;
+    `,
+  },
 ];

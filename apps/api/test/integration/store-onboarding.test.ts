@@ -1,7 +1,15 @@
 import { SessionDto } from '@al-tiro/contracts';
+import { merchantId } from '@al-tiro/domain';
 import { BARCODES } from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
-import { client, errorCode, startTestServer, type TestServer } from './support.js';
+import {
+  authorization,
+  client,
+  errorCode,
+  signUpMerchant,
+  startTestServer,
+  type TestServer,
+} from './support.js';
 
 const NEW_STORE = { name: 'Abarrotes La Esquina', copyCatalogFrom: 'demo' };
 
@@ -20,7 +28,8 @@ describe('store onboarding over HTTP', () => {
 
   it('registers a store, copies the catalog and opens a session on its entry code', () =>
     withServer(async (http) => {
-      const created = await http.post('/v1/stores', NEW_STORE);
+      const merchant = await signUpMerchant(http);
+      const created = await http.post('/v1/stores', NEW_STORE, authorization(merchant.token));
 
       expect(created.status).toBe(200);
       expect(created.body).toMatchObject({
@@ -30,6 +39,10 @@ describe('store onboarding over HTTP', () => {
         entryPath: '/s/abarrotes-la-esquina',
         copiedProducts: 3,
       });
+
+      // The store is stamped with the signed-in merchant.
+      const stored = await server.repositories.stores.findByEntryCode('abarrotes-la-esquina');
+      expect(stored?.ownedBy(merchantId(merchant.merchantId))).toBe(true);
 
       const session = SessionDto.parse(
         (await http.post('/v1/sessions', { storeCode: 'abarrotes-la-esquina' })).body,
@@ -48,9 +61,19 @@ describe('store onboarding over HTTP', () => {
       expect(scanned.body).toMatchObject({ itemCount: 1 });
     }));
 
+  it('requires a merchant session and refuses a bogus token', () =>
+    withServer(async (http) => {
+      const anonymous = await http.post('/v1/stores', NEW_STORE);
+      expect([anonymous.status, errorCode(anonymous.body)]).toEqual([401, 'unauthorized']);
+
+      const bogus = await http.post('/v1/stores', NEW_STORE, authorization('not-a-real-token'));
+      expect([bogus.status, errorCode(bogus.body)]).toEqual([401, 'unauthorized']);
+    }));
+
   it('keeps two stores apart: same barcode, different products and carts', () =>
     withServer(async (http) => {
-      await http.post('/v1/stores', NEW_STORE);
+      const merchant = await signUpMerchant(http);
+      await http.post('/v1/stores', NEW_STORE, authorization(merchant.token));
       const first = SessionDto.parse((await http.post('/v1/sessions', { storeCode: 'demo' })).body);
       const second = SessionDto.parse(
         (await http.post('/v1/sessions', { storeCode: 'abarrotes-la-esquina' })).body,
@@ -76,28 +99,34 @@ describe('store onboarding over HTTP', () => {
 
   it('refuses a duplicate entry code and an invalid body', () =>
     withServer(async (http) => {
-      await http.post('/v1/stores', NEW_STORE);
+      const merchant = await signUpMerchant(http);
+      const headers = authorization(merchant.token);
+      await http.post('/v1/stores', NEW_STORE, headers);
 
-      const duplicate = await http.post('/v1/stores', {
-        name: 'Otra tienda',
-        entryCode: 'abarrotes-la-esquina',
-      });
+      const duplicate = await http.post(
+        '/v1/stores',
+        { name: 'Otra tienda', entryCode: 'abarrotes-la-esquina' },
+        headers,
+      );
       expect([duplicate.status, errorCode(duplicate.body)]).toEqual([409, 'entry-code-taken']);
 
-      const invalid = await http.post('/v1/stores', { name: '' });
+      const invalid = await http.post('/v1/stores', { name: '' }, headers);
       expect([invalid.status, errorCode(invalid.body)]).toEqual([400, 'validation-failed']);
 
-      const unknownSource = await http.post('/v1/stores', {
-        name: 'Sin catálogo',
-        copyCatalogFrom: 'nadie',
-      });
+      const unknownSource = await http.post(
+        '/v1/stores',
+        { name: 'Sin catálogo', copyCatalogFrom: 'nadie' },
+        headers,
+      );
       expect(unknownSource.status).toBe(404);
     }));
 
   it('gives a new store its own entry code when the name is already used', () =>
     withServer(async (http) => {
-      const first = await http.post('/v1/stores', NEW_STORE);
-      const second = await http.post('/v1/stores', NEW_STORE);
+      const merchant = await signUpMerchant(http);
+      const headers = authorization(merchant.token);
+      const first = await http.post('/v1/stores', NEW_STORE, headers);
+      const second = await http.post('/v1/stores', NEW_STORE, headers);
 
       const codes = [first.body, second.body].map((b) => (b as { entryCode: string }).entryCode);
       expect(codes[0]).toBe('abarrotes-la-esquina');

@@ -14,18 +14,24 @@ import {
   type PaymentAccount,
 } from '@al-tiro/domain';
 import type { Express } from 'express';
+import { HashedMerchantTokens } from '../adapters/auth/hashed-merchant-tokens.js';
+import { SessionMerchantAuthenticator } from '../adapters/auth/session-merchant-authenticator.js';
 import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenticator.js';
 import { StaticStaffCredentials } from '../adapters/auth/static-staff-credentials.js';
 import { Ed25519ReceiptSigner } from '../adapters/crypto/ed25519-receipt-signer.js';
 import { HmacReceiptSigner } from '../adapters/crypto/hmac-receipt-signer.js';
+import { ScryptPasswordHasher } from '../adapters/crypto/scrypt-password-hasher.js';
 import { createHttpApp } from '../adapters/http/create-http-app.js';
 import { devRoutes, type SimulatePayment, type SimulateSessionPayment } from '../adapters/http/dev-routes.js';
+import { merchantRoutes } from '../adapters/http/merchant-routes.js';
 import { shopperRoutes } from '../adapters/http/shopper-routes.js';
 import { staffRoutes } from '../adapters/http/staff-routes.js';
 import { storeRoutes } from '../adapters/http/store-routes.js';
 import { webhookRoutes } from '../adapters/http/webhook-routes.js';
 import { JsonLogger } from '../adapters/logging/json-logger.js';
+import { FakePaymentAccountVerifier } from '../adapters/payments/fake-payment-account-verifier.js';
 import { FakePaymentGateway } from '../adapters/payments/fake-payment-gateway.js';
+import { PeyPaymentAccountVerifier } from '../adapters/payments/pey-payment-account-verifier.js';
 import { StoreAwarePaymentGatewayResolver } from '../adapters/payments/store-aware-payment-gateway-resolver.js';
 import { PeyWebhookAccountHint } from '../adapters/payments/webhook-account-hints.js';
 import { PeyGatewayFactory } from '../adapters/payments/pey-gateway-factory.js';
@@ -35,6 +41,7 @@ import { InMemorySecretStore } from '../adapters/secrets/in-memory-secret-store.
 import { LayeredSecretReader } from '../adapters/secrets/layered-secret-reader.js';
 import { InMemorySecretRecords } from '../adapters/secrets/secret-records.js';
 import { SqliteSecretRecords } from '../adapters/secrets/sqlite-secret-records.js';
+import type { PaymentAccountVerifier } from '../application/ports/payment-account-verifier.js';
 import type { SecretReader, SecretStore } from '../application/ports/secret-store.js';
 import { inMemoryRepositories } from '../adapters/persistence/in-memory/in-memory-repositories.js';
 import { openSqliteDatabase } from '../adapters/persistence/sqlite/sqlite-database.js';
@@ -48,7 +55,12 @@ import type { Logger } from '../application/ports/logger.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
 import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
+import { ConnectPaymentAccount } from '../application/use-cases/merchant/connect-payment-account.js';
+import { ReadPaymentAccount } from '../application/use-cases/merchant/read-payment-account.js';
+import { RefreshPaymentAccount } from '../application/use-cases/merchant/refresh-payment-account.js';
 import { RegisterStore } from '../application/use-cases/merchant/register-store.js';
+import { SignInMerchant } from '../application/use-cases/merchant/sign-in-merchant.js';
+import { SignUpMerchant } from '../application/use-cases/merchant/sign-up-merchant.js';
 import { StaffSignIn } from '../application/use-cases/staff/staff-sign-in.js';
 import type { ReceiptSigner } from '../application/ports/receipt-signer.js';
 import type { Repositories } from '../application/ports/repositories/index.js';
@@ -89,6 +101,11 @@ export interface ComposedApp {
   readonly reconcile: ReconcilePayments;
   /** The simulated provider (fake mode): lets tests and demos act as the shopper's bank. */
   readonly fakeGateway: FakePaymentGateway;
+  /**
+   * The simulated pey account checker in fake mode, so integration tests can script the CoDi
+   * status (`PENDING` by default, `ACTIVE` to prove a store flips to live). `null` otherwise.
+   */
+  readonly fakePaymentAccountVerifier: FakePaymentAccountVerifier | null;
   /** Per-store credentials, encrypted at rest when `SECRETS_MASTER_KEY` is set. */
   readonly secrets: SecretStore;
   /** Resolves when startup work (demo catalog seed) is done. Await before serving traffic. */
@@ -147,6 +164,26 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     pins: config.staffPins.map((p) => ({ storeId: storeId(p.storeId), pin: p.pin })),
     tokens: config.staffTokens.map((t) => ({ storeId: storeId(t.storeId), token: t.token })),
   });
+
+  // Merchant accounts: scrypt password hashes and opaque database sessions, separate from the
+  // staff PIN/token path above.
+  const merchantTokens = new HashedMerchantTokens();
+  const passwords = new ScryptPasswordHasher();
+  const merchantAuth = new SessionMerchantAuthenticator({
+    merchants: repos.merchants,
+    sessions: repos.merchantSessions,
+    tokens: merchantTokens,
+    clock,
+  });
+  // Fake mode gets the scriptable stand-in; sandbox/production ask pey with the merchant's key.
+  const fakePaymentAccountVerifier =
+    config.adapters === 'fake' ? new FakePaymentAccountVerifier({ defaultCodiStatus: 'PENDING' }) : null;
+  const paymentAccountVerifier: PaymentAccountVerifier =
+    fakePaymentAccountVerifier ??
+    new PeyPaymentAccountVerifier({
+      baseUrl: overrides.peyBaseUrl ?? config.pey?.baseUrl ?? 'https://api.pey.mx',
+      logger,
+    });
 
   const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger });
   const qr = new ReceiptQrService(receiptSigner(config.receiptSigning));
@@ -227,7 +264,41 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
         readAuditSummary: new ReadAuditSummary({ checks: repos.auditChecks, clock }),
       }),
       devRoutes(simulatePayment, simulateSessionPayment),
+      merchantRoutes({
+        auth: merchantAuth,
+        signUp: new SignUpMerchant({
+          merchants: repos.merchants,
+          sessions: repos.merchantSessions,
+          passwords,
+          tokens: merchantTokens,
+          clock,
+          ids,
+        }),
+        signIn: new SignInMerchant({
+          merchants: repos.merchants,
+          sessions: repos.merchantSessions,
+          passwords,
+          tokens: merchantTokens,
+          clock,
+        }),
+        readPaymentAccount: new ReadPaymentAccount({ stores: repos.stores }),
+        connectPaymentAccount: new ConnectPaymentAccount({
+          stores: repos.stores,
+          secrets,
+          verifier: paymentAccountVerifier,
+          clock,
+          logger,
+        }),
+        refreshPaymentAccount: new RefreshPaymentAccount({
+          stores: repos.stores,
+          secrets,
+          verifier: paymentAccountVerifier,
+          clock,
+          logger,
+        }),
+      }),
       storeRoutes({
+        merchantAuth,
         registerStore: new RegisterStore({
           stores: repos.stores,
           catalog: repos.catalog,
@@ -252,6 +323,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     repositories: repos,
     reconcile,
     fakeGateway,
+    fakePaymentAccountVerifier,
     secrets,
     ready,
     close: () => database?.close(),

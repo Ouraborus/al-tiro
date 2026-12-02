@@ -5,7 +5,7 @@ import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { composeApp } from '../../src/main/composition-root.js';
 import { loadConfig } from '../../src/main/config.js';
-import { client, listen, startTestServer } from './support.js';
+import { authorization, client, listen, signUpMerchant, startTestServer } from './support.js';
 
 const PRODUCTION_ENV = {
   ADAPTERS: 'production',
@@ -73,7 +73,11 @@ describe('demo store directory', () => {
       ]);
 
       // A merchant's own store is never part of the demo directory.
-      expect((await http.post('/v1/stores', { name: 'Abarrotes La Esquina' })).status).toBe(200);
+      const merchant = await signUpMerchant(http);
+      expect(
+        (await http.post('/v1/stores', { name: 'Abarrotes La Esquina' }, authorization(merchant.token)))
+          .status,
+      ).toBe(200);
       const after = DemoStoresResponse.parse((await http.get('/v1/demo/stores')).body);
       expect(after.stores.map((s) => s.entryCode)).toEqual(['demo', 'katia']);
     } finally {

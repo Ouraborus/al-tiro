@@ -21,6 +21,11 @@ test/integration/ HTTP-level tests through the composition root
 | `ReceiptSigner` — sign/verify receipt QR tokens with key ids | `Ed25519ReceiptSigner` (production); `HmacReceiptSigner` (dev/tests) | `test/contracts/receipt-signer.contract.ts` |
 | Repositories — `CatalogRepository`, `SessionRepository`, `CartRepository`, `CheckoutRepository`, `ReceiptRepository` | In-memory; SQLite (`node:sqlite`, JSON snapshots, versioned migrations — ADR-0003) | `test/contracts/repositories.contract.ts` |
 | `SecretStore` / `SecretReader` — merchant secrets by opaque ref (`src/application/ports/secret-store.ts`) | `EncryptedSecretStore` (AES-256-GCM over `SecretRecords`: in-memory or SQLite); `EnvSecretStore` (read-only); `InMemorySecretStore` | `test/contracts/secret-store.contract.ts` |
+| `MerchantAuthenticator` — merchant bearer session → merchant (`src/application/ports/merchant-authenticator.ts`) | `SessionMerchantAuthenticator` (SHA-256 digest lookup, 12 h expiry); deterministic double in unit tests | unit tests |
+| `PasswordHasher` — scrypt password hashes (`src/application/ports/password-hasher.ts`) | `ScryptPasswordHasher` (per-account salt, constant-time compare) | `test/adapters/crypto/password-hasher.test.ts` |
+| `MerchantTokens` — issue opaque sessions, digest presented tokens (`src/application/ports/merchant-tokens.ts`) | `HashedMerchantTokens` (32 random bytes, SHA-256 at rest) | unit tests |
+| `PaymentAccountVerifier` — check the merchant's pey key and CoDi status (`src/application/ports/payment-account-verifier.ts`) | `PeyPaymentAccountVerifier` (`GET /transaction/api-key`, `GET /bank-account/{id}`); `FakePaymentAccountVerifier` (ADAPTERS=fake, PENDING by default, scriptable) | `test/contracts/payment-account-verifier.test.ts` |
+| Repositories — `MerchantRepository`, `MerchantSessionRepository` | In-memory; SQLite (migration 7) | `test/contracts/repositories.contract.ts` |
 | `EventPublisher` | `RecordingEventPublisher` (SSE in #10) | — |
 | `Clock` | `SystemClock`; `FixedClock` in tests | — |
 
@@ -57,6 +62,24 @@ curl localhost:3000/health
 In fake mode, `POST /v1/dev/payments/{paymentRequestId}/settle` with
 `{"outcome":"paid"}` plays the shopper's bank (development and demos only).
 
+## Merchant accounts and payment accounts
+
+Merchants authenticate with email + password and an opaque bearer session
+(`Authorization: Bearer <token>`, 12 h TTL, only its SHA-256 digest is stored). See
+[ADR-0008](../../docs/adr/0008-merchant-auth.md).
+
+- `POST /v1/merchant/accounts` / `POST /v1/merchant/sessions` → `MerchantSessionDto`.
+- `GET /v1/merchant/me` → the signed-in merchant.
+- `POST /v1/stores` **requires** a merchant session and stamps the store's `merchantId`; a
+  merchant only ever sees their own stores (another merchant's store is `store-not-found`).
+- `GET|PATCH /v1/merchant/stores/{storeId}/payment-account` and
+  `POST .../refresh` read and connect the merchant's own pey account. `PATCH` verifies the key
+  against pey, writes the API key and `whsec_…` secret to the `SecretStore` (never to the store
+  record, logs or responses) and returns identifiers plus the `webhookUrl` to paste into pey (one
+  URL per store: `/v1/webhooks/payments/{storeId}`). The store stays `demo` until the CoDi account
+  is `ACTIVE`; `/refresh` re-reads the status and flips it `live`, or degrades it to `demo` when
+  the key was revoked.
+
 ## Endpoints
 
 See `docs/api/openapi.json` (generated from `packages/contracts`). Shopper endpoints live under
@@ -65,6 +88,6 @@ See `docs/api/openapi.json` (generated from `packages/contracts`). Shopper endpo
 ## Test
 
 ```bash
-npm run test:unit          # unit tests next to the code
-npm run test:integration   # the whole shopping flow over HTTP with fake adapters
+npm run test:unit          # unit tests next to the code, including port contract suites
+npm run test:integration   # HTTP flows through the composition root (fake adapters), including merchant onboarding
 ```

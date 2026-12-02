@@ -1,5 +1,5 @@
 import { err, ok, type Result } from '../shared/result.js';
-import type { StoreId } from '../shared/ids.js';
+import type { MerchantId, StoreId } from '../shared/ids.js';
 import type { EntryCode } from './entry-code.js';
 import type { PaymentAccount } from './payment-account.js';
 
@@ -25,6 +25,11 @@ export interface StoreSnapshot {
   readonly entryCode: string;
   readonly paymentMode: PaymentMode;
   readonly createdAt: Date;
+  /**
+   * The merchant account that owns this store. Optional so snapshots written before merchant
+   * accounts existed (including the seeded demo stores) still restore; those are `null`.
+   */
+  readonly merchantId?: MerchantId | null;
   /**
    * The merchant's own provider account, when connected. Optional so snapshots written before
    * payment accounts existed still restore. Identifiers only, never credentials.
@@ -55,6 +60,8 @@ export class Store {
     const account = snapshot.paymentAccount ?? null;
     return new Store({
       ...snapshot,
+      // Stores seeded or saved before merchant accounts have no owner.
+      merchantId: snapshot.merchantId ?? null,
       // Accounts saved before credentials were per store carry only the key ids.
       paymentAccount:
         account === null
@@ -76,6 +83,8 @@ export class Store {
     readonly entryCode: EntryCode;
     readonly paymentMode: PaymentMode;
     readonly now: Date;
+    /** The owning merchant. Absent only for seeded demonstration stores. */
+    readonly merchantId?: MerchantId | null;
   }): Result<Store, StoreError> {
     const name = props.name.trim().replace(/\s+/g, ' ');
     if (name.length < 2 || name.length > MAX_STORE_NAME) return err('invalid-name');
@@ -91,6 +100,7 @@ export class Store {
         entryCode: props.entryCode.value,
         paymentMode: props.paymentMode,
         createdAt: props.now,
+        merchantId: props.merchantId ?? null,
         paymentAccount: null,
       }),
     );
@@ -117,6 +127,24 @@ export class Store {
 
   get paymentAccount(): PaymentAccount | null {
     return this.state.paymentAccount ?? null;
+  }
+
+  /** The merchant that owns this store; `null` for the seeded demonstration stores. */
+  get merchantId(): MerchantId | null {
+    return this.state.merchantId ?? null;
+  }
+
+  /** True only for the owning merchant: another merchant must see the store as not found. */
+  ownedBy(merchantId: MerchantId): boolean {
+    return this.state.merchantId === merchantId;
+  }
+
+  /**
+   * Changes how the store collects money. Going `live` is an explicit, verified step (the
+   * merchant connected an active account), never a side effect of storing a credential.
+   */
+  withPaymentMode(paymentMode: PaymentMode): Store {
+    return new Store({ ...this.state, paymentMode });
   }
 
   /**

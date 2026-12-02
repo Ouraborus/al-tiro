@@ -1,0 +1,157 @@
+import {
+  ConnectPaymentAccountRequest,
+  ENDPOINTS,
+  MerchantSignInRequest,
+  MerchantSignUpRequest,
+  type ErrorCode,
+} from '@al-tiro/contracts';
+import { Router } from 'express';
+import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
+import type {
+  ConnectPaymentAccount,
+  ConnectPaymentAccountError,
+} from '../../application/use-cases/merchant/connect-payment-account.js';
+import type { ReadPaymentAccount } from '../../application/use-cases/merchant/read-payment-account.js';
+import type {
+  RefreshPaymentAccount,
+  RefreshPaymentAccountError,
+} from '../../application/use-cases/merchant/refresh-payment-account.js';
+import type {
+  SignInMerchant,
+  SignInMerchantError,
+} from '../../application/use-cases/merchant/sign-in-merchant.js';
+import type {
+  SignUpMerchant,
+  SignUpMerchantError,
+} from '../../application/use-cases/merchant/sign-up-merchant.js';
+import { merchantToDto, paymentAccountToDto } from './dto-mappers.js';
+import { body, merchantIdentity, route, sendError, storeParam, webhookUrlFor } from './http-support.js';
+
+const SIGN_UP_ERRORS: Record<SignUpMerchantError, ErrorCode> = {
+  'validation-failed': 'validation-failed',
+  'email-taken': 'email-taken',
+};
+
+const SIGN_IN_ERRORS: Record<SignInMerchantError, ErrorCode> = {
+  'invalid-credentials': 'invalid-credentials',
+};
+
+const CONNECT_ERRORS: Record<ConnectPaymentAccountError, ErrorCode> = {
+  'store-not-found': 'store-not-found',
+  'validation-failed': 'validation-failed',
+  'payment-rejected': 'payment-rejected',
+  'payment-provider-unavailable': 'payment-provider-unavailable',
+  'internal-error': 'internal-error',
+};
+
+const REFRESH_ERRORS: Record<RefreshPaymentAccountError, ErrorCode> = {
+  'store-not-found': 'store-not-found',
+  'store-not-connected': 'store-not-connected',
+  'payment-provider-unavailable': 'payment-provider-unavailable',
+  'internal-error': 'internal-error',
+};
+
+export interface MerchantRoutesDependencies {
+  readonly auth: MerchantAuthenticator;
+  readonly signUp: SignUpMerchant;
+  readonly signIn: SignInMerchant;
+  readonly readPaymentAccount: ReadPaymentAccount;
+  readonly connectPaymentAccount: ConnectPaymentAccount;
+  readonly refreshPaymentAccount: RefreshPaymentAccount;
+}
+
+/**
+ * Merchant account and payment-account routes (`/alta` onboarding). Authenticated with the
+ * opaque merchant bearer session, which is unrelated to the staff token.
+ */
+export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
+  const router = Router();
+
+  router.post(route(ENDPOINTS.merchantSignUp), async (req, res) => {
+    const input = body(MerchantSignUpRequest, req, res);
+    if (!input) return;
+    const result = await deps.signUp.execute(input);
+    if (!result.ok) return sendError(res, SIGN_UP_ERRORS[result.error], 'Could not create the account');
+    res.set('cache-control', 'no-store').json({
+      token: result.value.token,
+      expiresAt: result.value.expiresAt.toISOString(),
+      merchant: merchantToDto(result.value.merchant),
+    });
+  });
+
+  router.post(route(ENDPOINTS.merchantSignIn), async (req, res) => {
+    const input = body(MerchantSignInRequest, req, res);
+    if (!input) return;
+    const result = await deps.signIn.execute(input);
+    if (!result.ok) return sendError(res, SIGN_IN_ERRORS[result.error], 'Wrong email or password');
+    res.set('cache-control', 'no-store').json({
+      token: result.value.token,
+      expiresAt: result.value.expiresAt.toISOString(),
+      merchant: merchantToDto(result.value.merchant),
+    });
+  });
+
+  router.get(route(ENDPOINTS.merchantMe), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    res.set('cache-control', 'no-store').json(merchantToDto(merchant));
+  });
+
+  router.get(route(ENDPOINTS.getPaymentAccount), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const result = await deps.readPaymentAccount.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+    });
+    if (!result.ok) return sendError(res, 'store-not-found', 'Unknown store for this merchant');
+    res
+      .set('cache-control', 'no-store')
+      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue)));
+  });
+
+  router.patch(route(ENDPOINTS.connectPaymentAccount), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const input = body(ConnectPaymentAccountRequest, req, res);
+    if (!input) return;
+    const result = await deps.connectPaymentAccount.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+      apiKey: input.apiKey,
+      webhookSecret: input.webhookSecret,
+      apiKeyId: input.apiKeyId ?? null,
+      bankAccountId: input.bankAccountId ?? null,
+      webhookUrl: webhookUrlFor(req, storeIdValue),
+    });
+    if (!result.ok) {
+      return sendError(res, CONNECT_ERRORS[result.error], 'Could not connect the payment account');
+    }
+    res
+      .set('cache-control', 'no-store')
+      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue)));
+  });
+
+  router.post(route(ENDPOINTS.refreshPaymentAccount), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const result = await deps.refreshPaymentAccount.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+    });
+    if (!result.ok) {
+      return sendError(res, REFRESH_ERRORS[result.error], 'Could not refresh the payment account');
+    }
+    res
+      .set('cache-control', 'no-store')
+      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue)));
+  });
+
+  return router;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { storeId } from '../shared/ids.js';
+import { merchantId, storeId } from '../shared/ids.js';
 import { EntryCode } from './entry-code.js';
 import {
   CODI_STATUSES,
@@ -49,6 +49,46 @@ describe('Store', () => {
     expect(register({ name: ' A ' })).toEqual({ ok: false, error: 'invalid-name' });
     expect(register({ name: 'x'.repeat(81) })).toEqual({ ok: false, error: 'invalid-name' });
     expect(register({ branch: 'x'.repeat(61) })).toEqual({ ok: false, error: 'invalid-branch' });
+  });
+});
+
+describe('Store ownership', () => {
+  const owner = merchantId('merchant-1');
+
+  it('is owned by the merchant that registered it', () => {
+    const registered = Store.register({
+      id: storeId('store-1'),
+      name: 'Abarrotes La Esquina',
+      branch: null,
+      entryCode: code.value,
+      paymentMode: 'demo',
+      now: new Date('2026-12-01T12:00:00.000Z'),
+      merchantId: owner,
+    });
+    if (!registered.ok) throw new Error('fixture');
+    expect(registered.value.merchantId).toBe(owner);
+    expect(registered.value.ownedBy(owner)).toBe(true);
+    expect(registered.value.ownedBy(merchantId('merchant-2'))).toBe(false);
+  });
+
+  it('restores seeded and pre-merchant snapshots without an owner', () => {
+    const registered = register();
+    if (!registered.ok) throw new Error('fixture');
+    const legacy = { ...registered.value.toSnapshot() };
+    delete (legacy as { merchantId?: unknown }).merchantId;
+    expect(Store.restore(legacy).merchantId).toBeNull();
+    expect(Store.restore(registered.value.toSnapshot()).merchantId).toBeNull();
+  });
+
+  it('changes the payment mode only through the explicit method', () => {
+    const registered = register();
+    if (!registered.ok) throw new Error('fixture');
+    expect(registered.value.paymentMode).toBe('demo');
+    const live = registered.value.withPaymentMode('live');
+    expect(live.paymentMode).toBe('live');
+    // Immutable: the original aggregate is untouched.
+    expect(registered.value.paymentMode).toBe('demo');
+    expect(Store.restore(live.toSnapshot()).paymentMode).toBe('live');
   });
 });
 
@@ -176,7 +216,16 @@ describe('paymentAccount', () => {
         provider: 'pey',
         secretRef: 'store/s/pey',
         apiKeyId: null,
-        webhookUrl: 'http://x',
+        webhookUrl: 'http://localhost:3000/v1/webhooks/payments/store-s',
+        connectedAt,
+      }).ok,
+    ).toBe(true);
+    expect(
+      paymentAccount({
+        provider: 'pey',
+        secretRef: 'store/s/pey',
+        apiKeyId: null,
+        webhookUrl: 'ftp://x',
         connectedAt,
       }),
     ).toEqual({ ok: false, error: 'invalid-webhook-url' });
