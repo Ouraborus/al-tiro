@@ -107,7 +107,8 @@
   display: flex;
   align-items: start;
   gap: var(--space-2);
-  margin: 0;
+  margin: 0 0 var(--space-1);
+  padding-inline: var(--space-2);
   font-size: var(--text-small);
   line-height: 1.4;
   color: var(--color-ink-muted);
@@ -161,7 +162,9 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-4) var(--page-gutter) calc(var(--safe-bottom) + var(--space-4));
-  background: linear-gradient(to top, var(--color-canvas) 75%, transparent);
+  /* Opaque, not a fade: the note explaining the camera prompt sits here, and text from the
+     scrolling content must not show through it. */
+  background: var(--color-canvas);
 }
 
 /* Merchant discovery: quiet, below the shopper content. */

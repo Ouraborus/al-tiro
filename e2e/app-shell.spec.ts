@@ -24,7 +24,7 @@ test('home: the landing explains how to start, with the heading focused', async 
   const heading = page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' });
   await expect(heading).toBeVisible();
   await expect(heading).toBeFocused();
-  await expect(page).toHaveTitle('Al Tiro');
+  await expect(page).toHaveTitle('Escanea el QR de la entrada · Al Tiro');
   await expect(page.locator('html')).toHaveAttribute('lang', 'es-MX');
   expect(errors).toEqual([]);
 });

@@ -96,7 +96,7 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
         this.replaceChildren(
           this.band(state.session.store.name, copy.heading, copy.lede),
           this.welcomeBody(copy, state),
-          this.actions(this.startButton(copy, state.askCamera)),
+          this.actions(...this.cameraNote(copy, state.askCamera), this.startButton(copy, state.askCamera)),
         );
         return;
       case 'resume': {
@@ -187,7 +187,7 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     // Merchant discovery: a store owner who opens the shopper link can register their own store.
     const merchant = el('a', 'store-entry__merchant-link', copy.merchantLink);
     merchant.href = PATHS.merchantOnboarding;
-    content.append(merchant, ...this.cameraNote(copy, state.askCamera));
+    content.append(merchant);
     return content;
   }
 
