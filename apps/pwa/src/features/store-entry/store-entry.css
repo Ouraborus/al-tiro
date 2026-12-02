@@ -32,6 +32,16 @@
   padding: var(--space-6) var(--page-gutter) var(--space-4);
 }
 
+/* Simulated payments: the badge carries the weight, the sentence says what it means. */
+.store-entry__demo-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
 /* ---------- How it works ---------- */
 .store-entry__how {
   display: grid;
@@ -97,8 +107,7 @@
   display: flex;
   align-items: start;
   gap: var(--space-2);
-  margin: 0 0 var(--space-1);
-  padding-inline: var(--space-2);
+  margin: 0;
   font-size: var(--text-small);
   line-height: 1.4;
   color: var(--color-ink-muted);

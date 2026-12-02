@@ -18,7 +18,8 @@ describe('App shell', () => {
     const root = document.getElementById('app') as HTMLElement;
     const shell = startShell({ root, strings: esMX, services: testServices().services, features: [] });
     await shell.ready;
-    expect(root.querySelector('.app-view [data-shell-message="home"]')).not.toBeNull();
+    // With no screens registered, `/` is simply an address nothing claims.
+    expect(root.querySelector('.app-view [data-shell-message="not-found"]')).not.toBeNull();
     expect(document.querySelector('at-toast-region')).toBe(shell.toasts);
     shell.stop();
   });

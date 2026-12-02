@@ -103,11 +103,19 @@ describe('store entry screen', () => {
     expect([...view.querySelectorAll('ol li .at-row__title')].map((n) => n.textContent)).toEqual(
       copy.steps.map((s) => s.title),
     );
+    const demoNote = view.querySelector('.store-entry__demo-note');
+    expect(demoNote?.textContent).toBe(`${copy.demoNote.badge}${copy.demoNote.body}`);
     const note = view.querySelector('.store-entry__camera-note');
     expect(note?.textContent).toBe(copy.cameraNote);
     expect(view.querySelector('.store-entry__actions button')?.getAttribute('aria-describedby')).toBe(
       note?.id,
     );
+  });
+
+  it('does not claim simulated payments in a store that charges real CoDi', async () => {
+    const { view } = mount('demo', testServices(true, 'prompt', null, { paymentMode: 'live' }));
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.heading));
+    expect(view.querySelector('.store-entry__demo-note')).toBeNull();
   });
 
   it('asks for the camera from the start button, then goes to the scanner', async () => {

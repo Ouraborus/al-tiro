@@ -2,6 +2,7 @@ import {
   CartDto,
   CheckoutDto,
   CheckoutEventDto,
+  DemoStoresResponse,
   ENDPOINTS,
   ErrorDto,
   ReceiptDto,
@@ -40,6 +41,10 @@ export class HttpShopperApi implements ShopperApi {
   constructor(private readonly options: HttpShopperApiOptions) {
     this.fetchFn = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
     this.timeoutMs = options.timeoutMs ?? 15_000;
+  }
+
+  listDemoStores() {
+    return this.call(ENDPOINTS.listDemoStores, {}, DemoStoresResponse);
   }
 
   startSession(storeCode: string) {

@@ -1,0 +1,101 @@
+/* Landing page (`/`). Tokens and primitives only (DESIGN.md). */
+
+.home {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100dvh;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+.home__band .at-display {
+  margin: 0;
+}
+
+.home__content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--page-gutter) var(--space-10);
+}
+
+.home__title {
+  font-size: var(--text-title-1);
+  outline: none;
+}
+
+.home__body,
+.home__section-lede {
+  max-inline-size: 36ch;
+  color: var(--color-ink-muted);
+}
+
+/* ---------- Demonstration stores ---------- */
+.home__stores {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* `display: grid` would override the user agent's `[hidden]`, so the attribute is honoured. */
+.home__stores[hidden] {
+  display: none;
+}
+
+.home__section-title {
+  font-family: var(--font-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+  color: var(--color-ink-subtle);
+}
+
+.home__store-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home__store {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--tap-min);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+  color: inherit;
+  text-decoration: none;
+}
+
+.home__store-text {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.home__store-name {
+  font-weight: var(--weight-semibold);
+}
+
+.home__store-trail {
+  display: grid;
+  place-items: center;
+  inline-size: var(--tap-min);
+  block-size: var(--tap-min);
+  color: var(--color-ink-subtle);
+  --icon-size: 1.1em;
+}
+
+.home__merchant-link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  text-underline-offset: 0.2em;
+}

@@ -34,6 +34,7 @@ al-tiro/
 │        ├─ i18n/           es-MX.ts (all visible strings)
 │        ├─ services/       API client, scanner port + adapters, storage
 │        └─ features/       one folder per screen (isolated)
+│           ├─ home/
 │           ├─ store-entry/
 │           ├─ scanner/
 │           ├─ cart/

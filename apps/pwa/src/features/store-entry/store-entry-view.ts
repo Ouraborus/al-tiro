@@ -95,8 +95,8 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
         this.removeAttribute('aria-busy');
         this.replaceChildren(
           this.band(state.session.store.name, copy.heading, copy.lede),
-          this.welcomeBody(copy, state.firstVisit),
-          this.actions(...this.cameraNote(copy, state.askCamera), this.startButton(copy, state.askCamera)),
+          this.welcomeBody(copy, state),
+          this.actions(this.startButton(copy, state.askCamera)),
         );
         return;
       case 'resume': {
@@ -161,11 +161,14 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     return content;
   }
 
-  private welcomeBody(copy: Copy, firstVisit: boolean): HTMLElement {
+  private welcomeBody(copy: Copy, state: Extract<EntryState, { kind: 'welcome' }>): HTMLElement {
     const content = el('div', 'store-entry__content');
     const steps = this.steps(copy);
 
-    if (firstVisit) {
+    // A simulated store says so before the shopper scans anything: nobody is charged here.
+    if (state.session.store.paymentMode === 'demo') content.append(this.demoNote(copy));
+
+    if (state.firstVisit) {
       const section = el('section', 'store-entry__how');
       const title = el('h2', 'store-entry__section-title', copy.howItWorks);
       title.id = 'store-entry-how';
@@ -184,7 +187,7 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     // Merchant discovery: a store owner who opens the shopper link can register their own store.
     const merchant = el('a', 'store-entry__merchant-link', copy.merchantLink);
     merchant.href = PATHS.merchantOnboarding;
-    content.append(merchant);
+    content.append(merchant, ...this.cameraNote(copy, state.askCamera));
     return content;
   }
 
@@ -198,6 +201,14 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     note.id = 'store-entry-camera-note';
     note.append(icon('scan'), el('span', '', copy.cameraNote));
     return [note];
+  }
+
+  private demoNote(copy: Copy): HTMLElement {
+    const note = el('p', 'store-entry__demo-note');
+    const badge = el('span', 'at-badge at-badge--waiting');
+    badge.append(icon('info'), copy.demoNote.badge);
+    note.append(badge, el('span', '', copy.demoNote.body));
+    return note;
   }
 
   /** The open visit's cart: one row, like the cart screen will show it. */

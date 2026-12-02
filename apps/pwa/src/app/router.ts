@@ -112,7 +112,7 @@ export class Router {
       const params = pattern.match(pathname);
       if (params) return { kind: 'feature', feature, params };
     }
-    return { kind: 'message', message: pathname === '/' ? 'home' : 'not-found' };
+    return { kind: 'message', message: 'not-found' };
   }
 
   private onLinkClick(event: MouseEvent): void {
@@ -152,10 +152,7 @@ export class Router {
     } else {
       order = 0;
       view = createShellMessage(resolution.message, this.options.strings);
-      title =
-        resolution.message === 'home'
-          ? this.options.strings.app.name
-          : `${this.options.strings.shell.notFound.title} · ${this.options.strings.app.name}`;
+      title = `${this.options.strings.shell.notFound.title} · ${this.options.strings.app.name}`;
     }
 
     // A newer navigation started while this screen's code was loading: let it win.

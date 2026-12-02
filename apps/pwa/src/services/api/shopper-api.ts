@@ -1,6 +1,7 @@
 import type {
   CartDto,
   CheckoutDto,
+  DemoStoresResponse,
   ErrorCode,
   PaymentChannelDto,
   ReceiptDto,
@@ -26,6 +27,11 @@ export type ApiResult<T> = Result<T, ApiErrorCode> & { readonly status: number }
  * the API (checkout #17, receipt #18), adding the method to every adapter.
  */
 export interface ShopperApi {
+  /**
+   * The demonstration stores seeded at boot, for the landing page. A merchant's own store is
+   * never listed here.
+   */
+  listDemoStores(): Promise<ApiResult<DemoStoresResponse>>;
   startSession(storeCode: string): Promise<ApiResult<SessionDto>>;
   getCart(sessionId: string): Promise<ApiResult<CartDto>>;
   scanItem(sessionId: string, barcode: string): Promise<ApiResult<CartDto>>;

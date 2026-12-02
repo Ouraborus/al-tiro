@@ -9,6 +9,7 @@ defineElements();
 
 const setup = (
   features: readonly FeatureDefinition[] = [
+    probeFeature('home', '/', 0),
     probeFeature('entry', '/s/:storeCode', 10),
     probeFeature('cart', '/carrito', 30),
   ],
@@ -26,11 +27,11 @@ describe('Router', () => {
     delete document.documentElement.dataset['navDirection'];
   });
 
-  it('shows the home message at / and a not-found message elsewhere', async () => {
+  it('mounts the screen that claims / and a not-found message elsewhere', async () => {
     const { router, outlet } = setup();
     await router.start();
-    expect(outlet.querySelector('[data-shell-message="home"] h1')?.textContent).toBe(esMX.shell.home.title);
-    expect(document.title).toBe('Al Tiro');
+    expect(outlet.querySelector('[data-feature="home"] h1')?.textContent).toBe('probe {}');
+    expect(document.title).toBe('home · Al Tiro');
 
     await router.navigate('/nada');
     expect(outlet.querySelector('[data-shell-message="not-found"] h1')?.textContent).toBe(

@@ -2,6 +2,8 @@ import type {
   CartDto,
   CartLineDto,
   CheckoutDto,
+  DemoStoreDto,
+  DemoStoresResponse,
   PaymentChannelDto,
   ReceiptDto,
   ReceiptQrDto,
@@ -31,6 +33,8 @@ export interface InMemoryStore {
   readonly id: string;
   readonly name: string;
   readonly entryCode: string;
+  /** Defaults to `demo`: a screen test plays a deployment with the simulated provider. */
+  readonly paymentMode?: 'live' | 'demo';
   readonly products: readonly Product[];
 }
 
@@ -67,7 +71,15 @@ export class InMemoryShopperApi implements ShopperApi {
   constructor(
     private readonly store: InMemoryStore,
     private readonly now: () => Date = () => new Date(),
+    /** What the landing page offers; one store by default, so a screen test sees itself. */
+    private readonly demoStores: readonly DemoStoreDto[] = [
+      { name: store.name, entryCode: store.entryCode, paymentMode: store.paymentMode ?? 'demo' },
+    ],
   ) {}
+
+  async listDemoStores(): Promise<ApiResult<DemoStoresResponse>> {
+    return success({ stores: [...this.demoStores] });
+  }
 
   async startSession(storeCode: string): Promise<ApiResult<SessionDto>> {
     if (storeCode !== this.store.entryCode) return failure('store-not-found', 404);
@@ -81,8 +93,11 @@ export class InMemoryShopperApi implements ShopperApi {
     this.carts.set(id, cart);
     const expiresAt = new Date(this.now().getTime() + SESSION_MINUTES * 60_000);
     this.expiries.set(id, expiresAt);
-    // The in-memory adapter plays a demo deployment: payments are simulated.
-    const store = { id: this.store.id, name: this.store.name, paymentMode: 'demo' as const };
+    const store = {
+      id: this.store.id,
+      name: this.store.name,
+      paymentMode: this.store.paymentMode ?? ('demo' as const),
+    };
     return success({ sessionId: id, expiresAt: expiresAt.toISOString(), store, cart: toDto(cart) }, 201);
   }
 

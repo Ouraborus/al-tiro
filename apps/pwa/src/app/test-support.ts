@@ -1,3 +1,4 @@
+import type { DemoStoreDto } from '@al-tiro/contracts';
 import { Barcode, Money, createProduct, productId, storeId } from '@al-tiro/domain';
 import { InMemoryShopperApi } from '../services/api/in-memory-shopper-api';
 import { InMemoryMerchantApi } from '../services/api/in-memory-merchant-api';
@@ -15,6 +16,10 @@ import type { QrScanner } from '../services/scanner/qr-scanner';
 import { createAppServices } from './composition-root';
 
 export interface TestServicesOptions {
+  /** Payment mode of the store the in-memory API serves (`demo` by default). */
+  readonly paymentMode?: 'live' | 'demo';
+  /** What the landing page lists; the store itself by default. */
+  readonly demoStores?: readonly DemoStoreDto[];
   readonly staffApi?: StaffApi;
   readonly qr?: QrScanner;
   readonly merchantApi?: MerchantApi;
@@ -50,12 +55,17 @@ export function testServices(
   const connectivity = new ManualConnectivity(online);
   const camera = new FakeCameraPermission(cameraAccess);
   const scanner = new FakeBarcodeScanner(scannerFailure);
-  const api = new InMemoryShopperApi({
-    id: 'store-demo',
-    name: 'Súper Al Tiro Demo',
-    entryCode: 'demo',
-    products: [milk],
-  });
+  const api = new InMemoryShopperApi(
+    {
+      id: 'store-demo',
+      name: 'Súper Al Tiro Demo',
+      entryCode: 'demo',
+      paymentMode: options.paymentMode ?? 'demo',
+      products: [milk],
+    },
+    undefined,
+    options.demoStores,
+  );
   const store = new MemoryStore();
   const staffApi = options.staffApi ?? new InMemoryStaffApi();
   const merchantApi = options.merchantApi ?? new InMemoryMerchantApi();

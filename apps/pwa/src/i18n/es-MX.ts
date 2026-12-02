@@ -8,6 +8,17 @@ export const esMX = {
     tagline: 'Escanea, paga y sal.',
   },
 
+  /** Landing page (`/`): scan the store's QR, or walk into one of the demonstration stores. */
+  home: {
+    title: 'Escanea el QR de la entrada',
+    body: 'Está en la entrada de la tienda. Ábrelo con la cámara de tu teléfono para empezar a comprar.',
+    storesTitle: 'Tiendas de demostración',
+    storesLede: 'Para probar aquí mismo: una cobra de verdad con CoDi y la otra simula el pago.',
+    simulated: 'Pagos simulados',
+    live: 'Pagos reales con CoDi',
+    merchantLink: '¿Tienes una tienda? Da de alta Al Tiro',
+  },
+
   /** Screen 1: entering the store from its QR (`/s/:storeCode`). */
   storeEntry: {
     title: 'Entrada',
@@ -32,6 +43,11 @@ export const esMX = {
     ],
     /** Shown right above the start button, before the browser asks for the camera. */
     cameraNote: 'Te pediremos permiso para usar la cámara. Solo la usamos para leer códigos de barras.',
+    /** Only for stores that collect with the simulated provider: nobody is charged here. */
+    demoNote: {
+      badge: 'Pago simulado',
+      body: 'No se te cobra nada.',
+    },
     start: 'Empezar a escanear',
     starting: 'Abriendo la cámara',
     resume: {
@@ -502,10 +518,6 @@ export const esMX = {
   shell: {
     /** Read by screen readers when a screen is still loading its code. */
     loading: 'Cargando',
-    home: {
-      title: 'Escanea el QR de la entrada',
-      body: 'Está en la entrada de la tienda. Ábrelo con la cámara de tu teléfono para empezar a comprar.',
-    },
     notFound: {
       title: 'No encontramos esta página',
       body: 'Puede que el enlace esté incompleto. Escanea de nuevo el QR de la entrada de la tienda.',

@@ -18,11 +18,17 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 
 ## Try it in two minutes
 
-**On your phone:** [al-tiro.onrender.com/s/demo](https://al-tiro.onrender.com/s/demo). The demo
-store has a printable test catalog in [`docs/demo/barcodes.html`](docs/demo/barcodes.html). The
-free instance sleeps when idle, so the first load can take up to 30 seconds.
+**On your phone:** [al-tiro.onrender.com](https://al-tiro.onrender.com) offers two stores:
 
-**Locally, without moving money:**
+| Store | Link | How it charges |
+|---|---|---|
+| **Tienda de Katia** | [/s/katia](https://al-tiro.onrender.com/s/katia) | Real CoDi into the store's own account |
+| **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Simulated bank: no money moves |
+
+Both carry the printable test catalog in [`docs/demo/barcodes.html`](docs/demo/barcodes.html).
+The free instance sleeps when idle, so the first load can take up to 30 seconds.
+
+**Locally:**
 
 ```bash
 cp .env.example .env   # ADAPTERS=fake by default
@@ -30,16 +36,17 @@ npm install
 npm run dev            # API on :3000, PWA on :5173
 ```
 
-Open `http://localhost:5173/s/demo`, scan, and approve the simulated bank step. With
-`ADAPTERS=fake` the API loads a **test** inventory into the fictional demo store (entry code
-`demo`); real stores load their own. See [`docs/demo/`](docs/demo/README.md).
+Open `http://localhost:5173`: the landing page lists both stores. Without pey credentials the
+real store falls back to the simulated bank too, and `ADAPTERS=fake` loads the **test** inventory
+into both (real stores load their own). See [`docs/demo/`](docs/demo/README.md).
 
-**Staff:** `/staff` with the store code `demo` and the PIN `4821` — a published demo credential
-for the fictional store (a real deployment sets `STAFF_PINS`).
+**Staff:** `/staff` with a store code and PIN: `demo` / `4821`, or `katia` / `4822` — published
+demo credentials; a real deployment sets `STAFF_PINS` and `STAFF_TOKENS`.
 
-**Merchants:** `/alta` (or the link at the bottom of the store screen) registers a new store,
-copies the demo catalog and prints its entry QR. New stores collect with the
-simulated provider until a pey account is connected, so nothing real is charged from them.
+**Merchants:** `/alta` (or the link on the landing page) registers a new store, copies the demo
+catalog and prints its entry QR. New stores collect with the simulated provider until the
+merchant connects their own pey account and the store is switched to `live`
+([merchant onboarding](docs/MERCHANT_ONBOARDING.md)).
 
 ## How it works
 
