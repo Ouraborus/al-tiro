@@ -72,14 +72,14 @@ describe('GET /health', () => {
 });
 
 describe('GET /health with the real payment provider', () => {
-  const production = (webhookSecret: string) =>
-    loadConfig({
-      ADAPTERS: 'production',
-      PEY_API_KEY: 'test-api-key-0123456789',
-      PEY_WEBHOOK_SECRET: webhookSecret,
-      RECEIPT_HMAC_SECRET: 'test-receipt-secret-0123456789-abcdef',
-      STAFF_TOKENS: 'store-demo:test-staff-token',
-    });
+  const productionEnv = (webhookSecret: string): NodeJS.ProcessEnv => ({
+    ADAPTERS: 'production',
+    PEY_API_KEY: 'test-api-key-0123456789',
+    PEY_WEBHOOK_SECRET: webhookSecret,
+    RECEIPT_HMAC_SECRET: 'test-receipt-secret-0123456789-abcdef',
+    STAFF_TOKENS: 'store-demo:test-staff-token',
+  });
+  const production = (webhookSecret: string) => loadConfig(productionEnv(webhookSecret));
 
   it('reports a placeholder webhook secret without leaking it', async () => {
     const logger = new MemoryLogger();
@@ -97,7 +97,7 @@ describe('GET /health with the real payment provider', () => {
   it('says when merchant credentials can be stored encrypted', async () => {
     const { app } = composeApp(
       loadConfig({
-        ...production('whsec_MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1u'),
+        ...productionEnv('whsec_MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1u'),
         SECRETS_MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),
         SECRETS_MASTER_KEY_ID: 'k1',
       }),
