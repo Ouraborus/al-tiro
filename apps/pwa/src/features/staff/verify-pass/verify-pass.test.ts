@@ -1,6 +1,4 @@
 import type { VerificationDto } from '@al-tiro/contracts';
-import { RiskBasedAuditPolicy } from '@al-tiro/domain';
-import { ScriptedRandom } from '@al-tiro/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewContext } from '../../../app/feature';
 import { testServices, type TestServicesOptions } from '../../../app/test-support';
@@ -16,8 +14,43 @@ if (!customElements.get('at-staff-verify-pass')) {
 }
 
 const copy = esMX.staff.verify;
-const APPROVE_POLICY = new RiskBasedAuditPolicy(new ScriptedRandom([0.01]));
-const PASS_POLICY = new RiskBasedAuditPolicy(new ScriptedRandom([0.9]));
+
+/** The receipt the fake staff API returns by default, with the exit decision overridden. */
+const withCheck = (required: boolean): InMemoryStaffApi =>
+  new InMemoryStaffApi({
+    verification: (): VerificationDto => ({
+      verdict: 'valid',
+      receipt: {
+        receiptId: 'r-demo',
+        lines: [
+          {
+            kind: 'unit',
+            key: 'p-leche',
+            productId: 'p-leche',
+            name: 'Leche entera 1 L',
+            unitPriceCentavos: 2_650,
+            quantity: 1,
+            totalCentavos: 2_650,
+          },
+          {
+            kind: 'unit',
+            key: 'p-pan',
+            productId: 'p-pan',
+            name: 'Pan de caja',
+            unitPriceCentavos: 4_200,
+            quantity: 1,
+            totalCentavos: 4_200,
+          },
+        ],
+        totalCentavos: 6_850,
+        paidAt: '2026-12-01T12:01:00.000Z',
+        paymentReference: 'SPEI-DEMO-1',
+        verificationCount: 1,
+        firstVerifiedAt: '2026-12-01T12:01:00.000Z',
+      },
+      check: { required, reason: 'spot-check' },
+    }),
+  });
 
 /** Signs staff in, then mounts the verify screen with the given scripts. */
 const mount = (options: TestServicesOptions = {}, signedIn = true) => {
@@ -63,7 +96,7 @@ describe('staff verify screen', () => {
   });
 
   it('scans a genuine pass and asks for the quick check the policy chose', async () => {
-    const { view, fakeQr } = mount({ audit: APPROVE_POLICY });
+    const { view, fakeQr } = mount({ staffApi: withCheck(true) });
     const qr = camera(fakeQr);
     await vi.waitFor(() => expect(qr.running).toBe(true));
     expect(view.querySelector('.staff-verify__status')?.textContent).toBe(copy.scanning);
@@ -77,7 +110,7 @@ describe('staff verify screen', () => {
   });
 
   it('turns the quick check into a pass once the count matches', async () => {
-    const { view, fakeQr } = mount({ audit: APPROVE_POLICY });
+    const { view, fakeQr } = mount({ staffApi: withCheck(true) });
     const qr = camera(fakeQr);
     await vi.waitFor(() => expect(qr.running).toBe(true));
     qr.read('AT1.signed-token');
@@ -90,7 +123,7 @@ describe('staff verify screen', () => {
   });
 
   it('lets the shopper go straight through when the policy clears the basket', async () => {
-    const { view, fakeQr } = mount({ audit: PASS_POLICY });
+    const { view, fakeQr } = mount({ staffApi: withCheck(false) });
     const qr = camera(fakeQr);
     await vi.waitFor(() => expect(qr.running).toBe(true));
     qr.read('AT1.signed-token');
@@ -99,12 +132,35 @@ describe('staff verify screen', () => {
     expect(view.querySelector('.staff-verify__panel--check')).toBeNull();
   });
 
+  it('records what the count found, so the store can tune its own rate', async () => {
+    const { view, fakeQr, staffRecorder } = mount();
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.check.title));
+
+    view.querySelector<HTMLButtonElement>('.at-button--primary')?.click();
+
+    await vi.waitFor(() => expect(staffRecorder?.checkOutcomes).toEqual(['r-demo:matched']));
+    expect(panelTitle(view)).toBe(copy.pass.title);
+  });
+
+  it('records a mismatch when the bag does not match', async () => {
+    const { view, fakeQr, staffRecorder } = mount();
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.check.title));
+
+    view.querySelectorAll<HTMLButtonElement>('.at-button')[1]?.click();
+
+    await vi.waitFor(() => expect(staffRecorder?.checkOutcomes).toEqual(['r-demo:mismatch']));
+    expect(view.textContent).toContain(copy.check.mismatchHelp);
+  });
+
   it('shows why a forged pass cannot be trusted, with no purchase details', async () => {
-    const forged: VerificationDto = { verdict: 'forged', receipt: null } as VerificationDto;
-    const { view, fakeQr } = mount({
-      audit: APPROVE_POLICY,
-      staffApi: new InMemoryStaffApi({ verification: forged }),
-    });
+    const forged: VerificationDto = { verdict: 'forged', receipt: null, check: null } as VerificationDto;
+    const { view, fakeQr } = mount({ staffApi: new InMemoryStaffApi({ verification: forged }) });
     const qr = camera(fakeQr);
     await vi.waitFor(() => expect(qr.running).toBe(true));
     qr.read('not-a-real-token');

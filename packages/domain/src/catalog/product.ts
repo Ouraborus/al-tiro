@@ -15,6 +15,12 @@ export interface Product {
   /** Present for packaged products; weighed products are identified by `itemCode` instead. */
   readonly barcode: Barcode | null;
   readonly pricing: Pricing;
+  /**
+   * Whether a basket containing this product gets a quick check at the exit even when the random
+   * draw says no. The store flags what is worth losing (alcohol, electronics, the expensive
+   * staples); a *targeted* check costs one bag, not every bag.
+   */
+  readonly requiresCheck: boolean;
 }
 
 export type ProductError = 'empty-name' | 'zero-price' | 'missing-barcode' | 'invalid-item-code';
@@ -25,6 +31,8 @@ export interface ProductProps {
   readonly name: string;
   readonly barcode: Barcode | null;
   readonly pricing: Pricing;
+  /** Defaults to `false`: most products are not worth a manual count. */
+  readonly requiresCheck?: boolean;
 }
 
 /** Validates and creates a product. Prices of zero are rejected: every item must be paid for. */
@@ -40,5 +48,5 @@ export function createProduct(props: ProductProps): Result<Product, ProductError
     if (!/^\d{5}$/.test(props.pricing.itemCode)) return err('invalid-item-code');
   }
 
-  return ok({ ...props, name });
+  return ok({ ...props, name, requiresCheck: props.requiresCheck ?? false });
 }

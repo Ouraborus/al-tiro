@@ -87,7 +87,7 @@ describe('response schemas', () => {
     expect(ReceiptQrDto.safeParse({ token: 'AT1.a.b', refreshAt: '2026-12-01T12:05:15.000Z' }).success).toBe(
       true,
     );
-    expect(VerificationDto.safeParse({ verdict: 'forged', receipt: null }).success).toBe(true);
+    expect(VerificationDto.safeParse({ verdict: 'forged', receipt: null, check: null }).success).toBe(true);
     expect(ErrorDto.safeParse({ error: { code: 'cart-locked', message: 'Cart is locked' } }).success).toBe(
       true,
     );

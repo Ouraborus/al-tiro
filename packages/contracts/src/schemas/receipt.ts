@@ -25,6 +25,30 @@ export type ReceiptQrDto = z.infer<typeof ReceiptQrDto>;
 export const VerifyReceiptRequest = z.object({ qrToken: z.string().check(z.minLength(1), z.maxLength(512)) });
 export type VerifyReceiptRequest = z.infer<typeof VerifyReceiptRequest>;
 
+/** Why the exit asks for a quick count. Copy is written per reason, so it never feels random. */
+export const CheckDecisionDto = z.object({
+  required: z.boolean(),
+  reason: z.enum(['new-shopper', 'high-risk-item', 'high-value', 'large-basket', 'spot-check']),
+});
+export type CheckDecisionDto = z.infer<typeof CheckDecisionDto>;
+
+/** What the staff member found when counting the bag against the receipt. */
+export const AuditOutcomeDto = z.enum(['matched', 'mismatch']);
+export type AuditOutcomeDto = z.infer<typeof AuditOutcomeDto>;
+
+export const RecordCheckRequest = z.object({
+  receiptId: Id,
+  outcome: AuditOutcomeDto,
+});
+export type RecordCheckRequest = z.infer<typeof RecordCheckRequest>;
+
+/** Checks performed recently at the store, and how many found a difference. */
+export const AuditSummaryDto = z.object({
+  checks: z.int().check(z.nonnegative()),
+  mismatches: z.int().check(z.nonnegative()),
+});
+export type AuditSummaryDto = z.infer<typeof AuditSummaryDto>;
+
 export const VerificationDto = z.object({
   verdict: z.enum([
     'valid',
@@ -47,5 +71,10 @@ export const VerificationDto = z.object({
       firstVerifiedAt: z.nullable(Instant),
     }),
   ),
+  /**
+   * The exit decision, computed by the server: a valid receipt may still need a quick count.
+   * `null` for every other verdict, which has an outcome of its own.
+   */
+  check: z.nullable(CheckDecisionDto),
 });
 export type VerificationDto = z.infer<typeof VerificationDto>;

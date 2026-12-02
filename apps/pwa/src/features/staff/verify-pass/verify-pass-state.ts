@@ -1,9 +1,10 @@
 import type { VerificationDto } from '@al-tiro/contracts';
-import { Money, type AuditDecision, type AuditPolicy } from '@al-tiro/domain';
 import type { ScannerFailure } from '../../../services/scanner/barcode-scanner';
 
 export type VerificationVerdict = VerificationDto['verdict'];
 export type VerifiedReceipt = NonNullable<VerificationDto['receipt']>;
+/** The exit decision the server computed for a valid receipt. */
+export type CheckDecision = NonNullable<VerificationDto['check']>;
 
 export type VerifyState =
   | { readonly kind: 'scanning' }
@@ -15,26 +16,16 @@ export type VerifyState =
       readonly kind: 'result';
       readonly verdict: VerificationVerdict;
       readonly receipt: VerifiedReceipt | null;
-      /** `null` unless the verdict is `valid`: only a genuine pass can be cleared. */
-      readonly decision: AuditDecision | null;
+      /** The check the server asked for, or `null` (never valid, or cleared). */
+      readonly decision: CheckDecision | null;
     };
 
 /**
- * Turns the server's verdict into what staff see. Only a `valid` verdict asks the audit policy: a
- * forged, used or expired pass has an outcome of its own and never "passes with a quick check".
+ * Maps the server's answer to the screen. The decision is not taken here: the server already
+ * weighed the basket and the store's risk policy, so a tampered client cannot skip a check.
  */
-export function resultState(verification: VerificationDto, policy: AuditPolicy): VerifyState {
-  const { verdict, receipt } = verification;
-  if (verdict !== 'valid' || receipt === null) {
-    return { kind: 'result', verdict, receipt, decision: null };
-  }
-  return {
-    kind: 'result',
-    verdict,
-    receipt,
-    decision: policy.decide({
-      basketLines: receipt.lines.length,
-      total: Money.of(receipt.totalCentavos),
-    }),
-  };
+export function resultState(verification: VerificationDto): VerifyState {
+  const { verdict, receipt, check } = verification;
+  const decision = verdict === 'valid' && receipt !== null ? check : null;
+  return { kind: 'result', verdict, receipt, decision };
 }

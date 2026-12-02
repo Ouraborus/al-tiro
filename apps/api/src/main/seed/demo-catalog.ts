@@ -11,8 +11,23 @@ import catalog from './demo-catalog.json' with { type: 'json' };
  * `scripts/import-open-food-facts.mjs`. Prices: demo assumptions, not any retailer's prices.
  */
 type CatalogEntry =
-  | { kind: 'unit'; id: string; name: string; barcode: string; priceCentavos: number }
-  | { kind: 'weighed'; id: string; name: string; itemCode: string; pricePerKgCentavos: number };
+  | {
+      kind: 'unit';
+      id: string;
+      name: string;
+      barcode: string;
+      priceCentavos: number;
+      /** The store counts this bag at the exit even when the random draw says no. */
+      requiresCheck?: boolean;
+    }
+  | {
+      kind: 'weighted';
+      id: string;
+      name: string;
+      itemCode: string;
+      pricePerKgCentavos: number;
+      requiresCheck?: boolean;
+    };
 
 export function demoCatalogProducts(storeId: StoreId): Product[] {
   return (catalog.products as CatalogEntry[]).map((entry) => {
@@ -27,6 +42,7 @@ export function demoCatalogProducts(storeId: StoreId): Product[] {
         entry.kind === 'unit'
           ? { kind: 'unit', price: Money.of(entry.priceCentavos) }
           : { kind: 'weighted', pricePerKg: Money.of(entry.pricePerKgCentavos), itemCode: entry.itemCode },
+      requiresCheck: entry.requiresCheck === true,
     });
     if (!product.ok) throw new Error(`Demo catalog: ${entry.id} is invalid (${product.error})`);
     return product.value;

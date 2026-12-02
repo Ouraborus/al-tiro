@@ -80,15 +80,19 @@ export const receiptToDto = (receipt: Receipt, checkout: Checkout): ReceiptDto =
   expiresAt: receipt.expiresAt.toISOString(),
 });
 
-export const verificationToDto = ({ verdict, receipt }: VerifyReceiptOutput): VerificationDto => ({
-  verdict,
-  receipt: receipt && {
-    receiptId: receipt.receiptId,
-    lines: receipt.lines.map(lineToDto),
-    totalCentavos: receipt.total.centavos,
-    paidAt: receipt.paidAt.toISOString(),
-    paymentReference: receipt.paymentReference,
-    verificationCount: receipt.verificationCount,
-    firstVerifiedAt: receipt.firstVerifiedAt?.toISOString() ?? null,
+export const verificationToDto = (verification: VerifyReceiptOutput): VerificationDto => ({
+  verdict: verification.verdict,
+  receipt: verification.receipt && {
+    receiptId: verification.receipt.receiptId,
+    lines: verification.receipt.lines.map(lineToDto),
+    totalCentavos: verification.receipt.total.centavos,
+    paidAt: verification.receipt.paidAt.toISOString(),
+    paymentReference: verification.receipt.paymentReference,
+    verificationCount: verification.receipt.verificationCount,
+    firstVerifiedAt: verification.receipt.firstVerifiedAt?.toISOString() ?? null,
+  },
+  check: verification.check && {
+    required: verification.check.check,
+    reason: verification.check.reason,
   },
 });

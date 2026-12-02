@@ -1,8 +1,11 @@
-import type { CartLine, Clock, Money, ReceiptId, StoreId } from '@al-tiro/domain';
+import type { AuditDecision, AuditPolicy, CartLine, Clock, Money, ReceiptId, StoreId } from '@al-tiro/domain';
 import type { EventPublisher } from '../../ports/event-publisher.js';
+import type { AuditCheckRepository } from '../../ports/repositories/audit-check-repository.js';
+import type { CatalogRepository } from '../../ports/repositories/catalog-repository.js';
 import type { CheckoutRepository } from '../../ports/repositories/checkout-repository.js';
 import type { ReceiptRepository } from '../../ports/repositories/receipt-repository.js';
 import type { ReceiptQrService } from '../../services/receipt-qr-service.js';
+import { auditWindowStart } from '../../services/audit-window.js';
 
 /**
  * What staff see after scanning a receipt QR.
@@ -38,17 +41,28 @@ export interface VerifyReceiptOutput {
   readonly verdict: VerificationVerdict;
   /** Purchase details, only for receipts of the staff member's own store with a confirmed payment. */
   readonly receipt: VerifiedReceiptView | null;
+  /** The exit decision for a `valid` receipt; `null` for every other verdict. */
+  readonly check: AuditDecision | null;
 }
 
 export interface VerifyReceiptDependencies {
   readonly qr: ReceiptQrService;
   readonly receipts: ReceiptRepository;
   readonly checkouts: CheckoutRepository;
+  readonly catalog: CatalogRepository;
+  /** What recent checks found, so the policy can tune the spot-check rate. */
+  readonly auditChecks: AuditCheckRepository;
+  /** The exit policy: the server decides, so a tampered client cannot skip a check. */
+  readonly audit: AuditPolicy;
   readonly clock: Clock;
   readonly events: EventPublisher;
 }
 
-const verdictOnly = (verdict: VerificationVerdict): VerifyReceiptOutput => ({ verdict, receipt: null });
+const verdictOnly = (verdict: VerificationVerdict): VerifyReceiptOutput => ({
+  verdict,
+  receipt: null,
+  check: null,
+});
 
 export class VerifyReceipt {
   constructor(private readonly deps: VerifyReceiptDependencies) {}
@@ -72,6 +86,19 @@ export class VerifyReceipt {
     if (scan.receipt !== receipt) await this.deps.receipts.save(scan.receipt);
     this.deps.events.publish(scan.event);
 
+    const check =
+      scan.verdict === 'valid'
+        ? this.deps.audit.decide({
+            basketLines: scan.receipt.lines.length,
+            total: scan.receipt.total,
+            highRiskLines: await this.highRiskLines(scan.receipt.lines),
+            recent: await this.deps.auditChecks.summary(
+              scan.receipt.storeId,
+              auditWindowStart(this.deps.clock),
+            ),
+          })
+        : null;
+
     return {
       verdict: scan.verdict,
       receipt: {
@@ -83,6 +110,13 @@ export class VerifyReceipt {
         verificationCount: scan.receipt.verificationCount,
         firstVerifiedAt: scan.receipt.firstVerifiedAt,
       },
+      check,
     };
+  }
+
+  /** How many lines carry a product the store flagged as worth checking. */
+  private async highRiskLines(lines: readonly CartLine[]): Promise<number> {
+    const products = await Promise.all(lines.map((line) => this.deps.catalog.findById(line.productId)));
+    return products.filter((product) => product?.requiresCheck === true).length;
   }
 }

@@ -87,6 +87,35 @@
 }
 
 /* ---------- Staff home ---------- */
+.staff-shell__checks {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+
+.staff-shell__checks-title {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-subtle);
+}
+
+.staff-shell__checks-body {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--color-ink-subtle);
+}
+
+.staff-shell__checks-line {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
 .staff-shell__action {
   display: flex;
   align-items: center;

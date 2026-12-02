@@ -299,6 +299,51 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
       });
     });
 
+    describe('audit checks', () => {
+      it('counts checks and mismatches inside the window, per store', async () => {
+        const at = (iso: string) => new Date(iso);
+        const current = { storeId: storeId('store-a'), receiptId: 'r-1' };
+        await repos.auditChecks.record({
+          ...current,
+          id: 'c-1',
+          outcome: 'matched',
+          checkedAt: at('2026-12-01T10:00:00.000Z'),
+        });
+        await repos.auditChecks.record({
+          ...current,
+          id: 'c-2',
+          outcome: 'mismatch',
+          checkedAt: at('2026-12-01T11:00:00.000Z'),
+        });
+        await repos.auditChecks.record({
+          ...current,
+          id: 'c-3',
+          outcome: 'mismatch',
+          checkedAt: at('2026-11-01T11:00:00.000Z'),
+        });
+        await repos.auditChecks.record({
+          storeId: storeId('store-b'),
+          receiptId: 'r-2',
+          id: 'c-4',
+          outcome: 'mismatch',
+          checkedAt: at('2026-12-01T11:00:00.000Z'),
+        });
+
+        expect(await repos.auditChecks.summary(storeId('store-a'), at('2026-11-15T00:00:00.000Z'))).toEqual({
+          checks: 2,
+          mismatches: 1,
+        });
+        expect(await repos.auditChecks.summary(storeId('store-b'), at('2026-11-15T00:00:00.000Z'))).toEqual({
+          checks: 1,
+          mismatches: 1,
+        });
+        expect(await repos.auditChecks.summary(storeId('store-a'), at('2026-12-02T00:00:00.000Z'))).toEqual({
+          checks: 0,
+          mismatches: 0,
+        });
+      });
+    });
+
     describe('receipts', () => {
       it('finds a receipt by id and by checkout, and persists verification count', async () => {
         const issued = Receipt.issue({ id: receiptId('r-1'), checkout: aPaidCheckout(), now: new Date() });

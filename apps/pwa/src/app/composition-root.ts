@@ -1,4 +1,3 @@
-import { RiskBasedAuditPolicy, type AuditPolicy } from '@al-tiro/domain';
 import { HttpShopperApi } from '../services/api/http-shopper-api';
 import type { ShopperApi } from '../services/api/shopper-api';
 import { HttpMerchantApi, type MerchantApi } from '../services/api/merchant-api';
@@ -12,7 +11,6 @@ import { CameraBarcodeScanner } from '../services/scanner/camera-barcode-scanner
 import { CameraQrScanner } from '../services/scanner/camera-qr-scanner';
 import type { QrScanner } from '../services/scanner/qr-scanner';
 import { ScanQueue } from '../services/scan-queue';
-import { SystemRandom } from '../services/random';
 import { ShopperSessionStore } from '../services/shopper-session-store';
 import { StaffSessionStore } from '../services/staff-session';
 import { LocalStorageStore, type KeyValueStore } from '../services/storage/key-value-store';
@@ -32,8 +30,6 @@ export interface AppServices {
   /** Merchant onboarding: the only port that creates stores. */
   readonly merchantApi: MerchantApi;
   readonly staffSession: StaffSessionStore;
-  /** Decides whether a basket gets a quick check at the exit. */
-  readonly audit: AuditPolicy;
   readonly session: ShopperSessionStore;
   readonly scans: ScanQueue;
   readonly connectivity: Connectivity;
@@ -55,7 +51,6 @@ export interface AdapterOverrides {
   readonly merchantApi?: MerchantApi;
   readonly staffStore?: KeyValueStore;
   readonly qr?: QrScanner;
-  readonly audit?: AuditPolicy;
   readonly store?: KeyValueStore;
   readonly connectivity?: Connectivity;
   readonly camera?: CameraPermission;
@@ -88,7 +83,6 @@ export function createAppServices(
     staffApi,
     merchantApi,
     staffSession: new StaffSessionStore(staffStore),
-    audit: overrides.audit ?? new RiskBasedAuditPolicy(new SystemRandom()),
     session: new ShopperSessionStore(store, now),
     scans: new ScanQueue({ api, store, connectivity, now }),
     connectivity,

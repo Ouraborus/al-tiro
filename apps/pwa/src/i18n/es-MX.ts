@@ -359,6 +359,15 @@ export const esMX = {
       verify: 'Verificar comprobante',
       verifyHint: 'Escanea el comprobante del cliente',
       signOut: 'Cerrar sesión',
+      checks: {
+        title: 'Tus revisiones',
+        body: 'Últimos 7 días',
+        none: 'Aún no has revisado ninguna bolsa.',
+        line: (checks: number, mismatches: number) =>
+          checks === 1
+            ? `1 revisión · ${mismatches === 1 ? '1 diferencia' : 'sin diferencias'}`
+            : `${checks} revisiones · ${mismatches === 1 ? '1 diferencia' : `${mismatches} diferencias`}`,
+      },
     },
     verify: {
       title: 'Verificar comprobante',
@@ -433,6 +442,7 @@ export const esMX = {
         title: 'Revisión rápida',
         reasons: {
           'new-shopper': 'Es su primera compra en la tienda.',
+          'high-risk-item': 'Lleva un producto que revisamos siempre.',
           'high-value': 'Es una compra de monto alto.',
           'large-basket': 'Es una compra con muchos productos.',
           'spot-check': 'Es una revisión al azar.',
