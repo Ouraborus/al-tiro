@@ -15,3 +15,4 @@ export * from './cart/cart.js';
 export * from './session/shopping-session.js';
 export * from './checkout/checkout.js';
 export * from './receipt/receipt.js';
+export * from './audit/audit-policy.js';

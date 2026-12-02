@@ -1,12 +1,24 @@
 import { Barcode, Money, createProduct, productId, storeId } from '@al-tiro/domain';
 import { InMemoryShopperApi } from '../services/api/in-memory-shopper-api';
+import { InMemoryStaffApi } from '../services/api/in-memory-staff-api';
 import { FakeCameraPermission, type CameraAccess } from '../services/camera-permission';
 import { InMemoryDemoBank } from '../services/demo-bank';
 import { ManualConnectivity } from '../services/connectivity';
 import type { ScannerFailure } from '../services/scanner/barcode-scanner';
 import { FakeBarcodeScanner } from '../services/scanner/fake-barcode-scanner';
+import { FakeQrScanner } from '../services/scanner/fake-qr-scanner';
 import { MemoryStore } from '../services/storage/key-value-store';
+import type { AuditPolicy } from '@al-tiro/domain';
+import type { StaffApi } from '../services/api/staff-api';
+import type { QrScanner } from '../services/scanner/qr-scanner';
 import { createAppServices } from './composition-root';
+
+export interface TestServicesOptions {
+  /** Replaces the audit policy, so a test decides between "go" and a quick check. */
+  readonly audit?: AuditPolicy;
+  readonly staffApi?: StaffApi;
+  readonly qr?: QrScanner;
+}
 import { defineView, type FeatureDefinition, type FeatureView, type ViewContext } from './feature';
 
 const unwrap = <T>(result: { ok: true; value: T } | { ok: false; error: string }): T => {
@@ -33,6 +45,7 @@ export function testServices(
   online = true,
   cameraAccess: CameraAccess = 'prompt',
   scannerFailure: ScannerFailure | null = null,
+  options: TestServicesOptions = {},
 ) {
   const connectivity = new ManualConnectivity(online);
   const camera = new FakeCameraPermission(cameraAccess);
@@ -44,6 +57,10 @@ export function testServices(
     products: [milk],
   });
   const store = new MemoryStore();
+  const staffApi = options.staffApi ?? new InMemoryStaffApi();
+  const staffRecorder = staffApi instanceof InMemoryStaffApi ? staffApi : null;
+  const qr = options.qr ?? new FakeQrScanner();
+  const fakeQr = qr instanceof FakeQrScanner ? qr : null;
   const services = createAppServices(
     window,
     { apiBaseUrl: '' },
@@ -54,9 +71,13 @@ export function testServices(
       camera,
       scanner,
       demoBank: new InMemoryDemoBank(api),
+      staffApi,
+      staffStore: new MemoryStore(),
+      qr,
+      ...(options.audit ? { audit: options.audit } : {}),
     },
   );
-  return { services, connectivity, api, store, camera, scanner };
+  return { services, connectivity, api, store, camera, scanner, staffApi, staffRecorder, qr, fakeQr };
 }
 
 /** A minimal screen that renders its params, for router tests. */

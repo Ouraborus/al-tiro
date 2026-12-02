@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HttpShopperApi, fillPath } from './http-shopper-api';
+import { fillPath } from './fill-path';
+import { HttpShopperApi } from './http-shopper-api';
 
 const cart = { id: 'cart-1', status: 'open', lines: [], itemCount: 0, totalCentavos: 0 };
 const session = {

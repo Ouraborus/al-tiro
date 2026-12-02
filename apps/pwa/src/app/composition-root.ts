@@ -1,13 +1,19 @@
+import { RiskBasedAuditPolicy, type AuditPolicy } from '@al-tiro/domain';
 import { HttpShopperApi } from '../services/api/http-shopper-api';
 import type { ShopperApi } from '../services/api/shopper-api';
+import { HttpStaffApi, type StaffApi } from '../services/api/staff-api';
 import { BrowserCameraPermission, type CameraPermission } from '../services/camera-permission';
 import { BrowserConnectivity, type Connectivity } from '../services/connectivity';
 import { HttpDemoBank, type DemoBank } from '../services/demo-bank';
 import { Preferences } from '../services/preferences';
 import type { BarcodeScanner } from '../services/scanner/barcode-scanner';
 import { CameraBarcodeScanner } from '../services/scanner/camera-barcode-scanner';
+import { CameraQrScanner } from '../services/scanner/camera-qr-scanner';
+import type { QrScanner } from '../services/scanner/qr-scanner';
 import { ScanQueue } from '../services/scan-queue';
+import { SystemRandom } from '../services/random';
 import { ShopperSessionStore } from '../services/shopper-session-store';
+import { StaffSessionStore } from '../services/staff-session';
 import { LocalStorageStore, type KeyValueStore } from '../services/storage/key-value-store';
 import { EventBus } from './event-bus';
 import { InstallController } from './install';
@@ -20,11 +26,18 @@ export interface AppConfig {
 /** Everything screens may use. Built once, here and only here (AGENTS.md §2.5). */
 export interface AppServices {
   readonly api: ShopperApi;
+  /** Staff side of the API: a separate credential, never the shopper's session. */
+  readonly staffApi: StaffApi;
+  readonly staffSession: StaffSessionStore;
+  /** Decides whether a basket gets a quick check at the exit. */
+  readonly audit: AuditPolicy;
   readonly session: ShopperSessionStore;
   readonly scans: ScanQueue;
   readonly connectivity: Connectivity;
   readonly camera: CameraPermission;
   readonly scanner: BarcodeScanner;
+  /** Rear camera reading QR codes (staff verify the exit pass with it). */
+  readonly qr: QrScanner;
   readonly preferences: Preferences;
   /** Answers CoDi requests in demo mode (simulated provider only). */
   readonly demoBank: DemoBank;
@@ -35,6 +48,10 @@ export interface AppServices {
 /** Adapters that can be swapped (tests, demos). Anything omitted gets the browser default. */
 export interface AdapterOverrides {
   readonly api?: ShopperApi;
+  readonly staffApi?: StaffApi;
+  readonly staffStore?: KeyValueStore;
+  readonly qr?: QrScanner;
+  readonly audit?: AuditPolicy;
   readonly store?: KeyValueStore;
   readonly connectivity?: Connectivity;
   readonly camera?: CameraPermission;
@@ -55,17 +72,23 @@ export function createAppServices(
 ): AppServices {
   const now = overrides.now ?? (() => new Date());
   const api = overrides.api ?? new HttpShopperApi({ baseUrl: config.apiBaseUrl });
+  const staffApi = overrides.staffApi ?? new HttpStaffApi({ baseUrl: config.apiBaseUrl });
   const store = overrides.store ?? LocalStorageStore.fromWindow(win);
+  const staffStore = overrides.staffStore ?? LocalStorageStore.fromSession(win);
   const connectivity = overrides.connectivity ?? new BrowserConnectivity(win);
   const bus = new EventBus();
 
   return {
     api,
+    staffApi,
+    staffSession: new StaffSessionStore(staffStore),
+    audit: overrides.audit ?? new RiskBasedAuditPolicy(new SystemRandom()),
     session: new ShopperSessionStore(store, now),
     scans: new ScanQueue({ api, store, connectivity, now }),
     connectivity,
     camera: overrides.camera ?? new BrowserCameraPermission(win.navigator),
     scanner: overrides.scanner ?? new CameraBarcodeScanner(win),
+    qr: overrides.qr ?? new CameraQrScanner(win),
     preferences: new Preferences(store),
     demoBank: overrides.demoBank ?? new HttpDemoBank(config.apiBaseUrl),
     bus,

@@ -1,0 +1,97 @@
+import { ENDPOINTS, ErrorDto, StaffSessionDto, VerificationDto } from '@al-tiro/contracts';
+import { fillPath } from './fill-path';
+import { failure, success, type ApiResult } from './shopper-api';
+
+/**
+ * Port: the staff side of the Al Tiro API. Separate from `ShopperApi` because it carries a
+ * different credential (a staff token, never the shopper's session) and because the shopper flow
+ * must never depend on staff code.
+ */
+export interface StaffApi {
+  /** Store code + counter PIN → the bearer token the staff endpoints accept. */
+  signIn(storeCode: string, pin: string): Promise<ApiResult<StaffSessionDto>>;
+  /** Asks the server whether a scanned receipt QR is genuine and paid. */
+  verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>>;
+}
+
+export interface HttpStaffApiOptions {
+  /** Origin of the API. Empty string: same origin as the PWA. */
+  readonly baseUrl: string;
+  readonly fetch?: typeof fetch;
+  readonly timeoutMs?: number;
+}
+
+const TIMEOUT_MS = 15_000;
+
+/** Adapter: the real API over HTTPS, validated against the shared contract. */
+export class HttpStaffApi implements StaffApi {
+  private readonly fetchFn: typeof fetch;
+  private readonly timeoutMs: number;
+
+  constructor(private readonly options: HttpStaffApiOptions) {
+    this.fetchFn = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+    this.timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  }
+
+  async signIn(storeCode: string, pin: string): Promise<ApiResult<StaffSessionDto>> {
+    const init: RequestInit = {
+      method: ENDPOINTS.staffSignIn.method,
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ storeCode, pin }),
+    };
+    if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(
+        `${this.options.baseUrl}${fillPath(ENDPOINTS.staffSignIn.path, {})}`,
+        init,
+      );
+    } catch {
+      return failure('network-unavailable', 0);
+    }
+
+    const json = await response.json().catch(() => undefined);
+    if (response.ok) {
+      const parsed = StaffSessionDto.safeParse(json);
+      return parsed.success
+        ? success(parsed.data, response.status)
+        : failure('invalid-response', response.status);
+    }
+    const error = ErrorDto.safeParse(json);
+    return failure(error.success ? error.data.error.code : 'invalid-response', response.status);
+  }
+
+  async verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>> {
+    const init: RequestInit = {
+      method: ENDPOINTS.verifyReceipt.method,
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ qrToken }),
+    };
+    if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(
+        `${this.options.baseUrl}${fillPath(ENDPOINTS.verifyReceipt.path, {})}`,
+        init,
+      );
+    } catch {
+      return failure('network-unavailable', 0);
+    }
+
+    const json = await response.json().catch(() => undefined);
+    if (response.ok) {
+      const parsed = VerificationDto.safeParse(json);
+      return parsed.success
+        ? success(parsed.data, response.status)
+        : failure('invalid-response', response.status);
+    }
+    const error = ErrorDto.safeParse(json);
+    return failure(error.success ? error.data.error.code : 'invalid-response', response.status);
+  }
+}

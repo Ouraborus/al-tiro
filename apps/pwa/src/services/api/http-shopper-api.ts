@@ -11,6 +11,7 @@ import {
   type PaymentChannelDto,
 } from '@al-tiro/contracts';
 import type * as z from 'zod/mini';
+import { fillPath } from './fill-path';
 import { failure, isSettled, success, type ApiResult, type ShopperApi } from './shopper-api';
 
 /** Catch-up interval when live updates are not available (no EventSource, dropped stream). */
@@ -158,13 +159,4 @@ export class HttpShopperApi implements ShopperApi {
     const error = ErrorDto.safeParse(json);
     return failure(error.success ? error.data.error.code : 'invalid-response', response.status);
   }
-}
-
-/** `/v1/sessions/{sessionId}/cart` + `{ sessionId: 'a b' }` → `/v1/sessions/a%20b/cart` */
-export function fillPath(path: string, params: Params): string {
-  return path.replace(/\{(\w+)\}/g, (_, name: string) => {
-    const value = params[name];
-    if (value === undefined) throw new Error(`Missing path parameter "${name}" for ${path}`);
-    return encodeURIComponent(value);
-  });
 }

@@ -10,7 +10,7 @@ export interface KeyValueStore {
 }
 
 /**
- * Adapter: `localStorage`, namespaced. Never throws: storage can be full, disabled (private
+ * Adapter: a Web Storage area, namespaced. Never throws: storage can be full, disabled (private
  * mode) or corrupted; the app then behaves as if nothing was stored.
  */
 export class LocalStorageStore implements KeyValueStore {
@@ -23,6 +23,18 @@ export class LocalStorageStore implements KeyValueStore {
   static fromWindow(win: Window): LocalStorageStore {
     try {
       return new LocalStorageStore(win.localStorage);
+    } catch {
+      return new LocalStorageStore(null);
+    }
+  }
+
+  /**
+   * `sessionStorage`: cleared when the tab closes. Used for credentials that must not outlive the
+   * tab they were entered in, such as the staff token.
+   */
+  static fromSession(win: Window): LocalStorageStore {
+    try {
+      return new LocalStorageStore(win.sessionStorage, 'al-tiro-staff');
     } catch {
       return new LocalStorageStore(null);
     }

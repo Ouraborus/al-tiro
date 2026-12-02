@@ -1,0 +1,135 @@
+/* Staff entry — sign in at the counter, then the staff home. Tokens and primitives only (DESIGN.md). */
+
+.staff-shell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100dvh;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+.staff-shell__band .at-display {
+  outline: none;
+}
+
+.staff-shell__band .at-button--small {
+  min-block-size: 2.5rem;
+  padding-inline: var(--space-3);
+  color: var(--color-on-band);
+}
+
+.staff-shell__content {
+  display: grid;
+  /* The form sits low: the primary button lands in the thumb zone, not mid-screen. */
+  align-content: end;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--page-gutter) var(--space-8);
+  padding-block-end: max(var(--space-8), env(safe-area-inset-bottom));
+}
+
+/* ---------- Sign in ---------- */
+.staff-shell__form {
+  gap: var(--space-5);
+}
+
+.staff-shell__field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.staff-shell__label {
+  font-weight: var(--weight-semibold);
+}
+
+.staff-shell__input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--tap-primary);
+  padding-inline: var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-text);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+}
+
+.staff-shell__input:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.staff-shell__input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.staff-shell__hint,
+.staff-shell__error {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-ink-subtle);
+}
+
+.staff-shell__error {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+  font-weight: var(--weight-semibold);
+}
+
+.staff-shell__error:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Staff home ---------- */
+.staff-shell__action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: var(--tap-primary);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  text-decoration: none;
+  --icon-size: 1.75rem;
+}
+
+.staff-shell__action:hover {
+  background: var(--color-brand-soft);
+  filter: brightness(0.97);
+}
+
+.staff-shell__action:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.staff-shell__action-text {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.staff-shell__action-title {
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+}
+
+.staff-shell__action-hint {
+  font-size: var(--text-small);
+  color: var(--color-ink-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .staff-shell__action {
+    transition: filter var(--duration-fast) var(--ease-out);
+  }
+}

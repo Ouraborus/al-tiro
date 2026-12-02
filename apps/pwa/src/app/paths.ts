@@ -9,4 +9,6 @@ export const PATHS = {
   cart: '/carrito',
   checkout: '/pagar',
   receipt: '/comprobante',
+  staff: '/staff',
+  staffVerify: '/staff/verificar',
 } as const;

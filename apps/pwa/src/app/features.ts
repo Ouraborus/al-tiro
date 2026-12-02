@@ -2,6 +2,8 @@ import { cartFeature } from '../features/cart';
 import { checkoutFeature } from '../features/checkout';
 import { exitPassFeature } from '../features/exit-pass';
 import { scannerFeature } from '../features/scanner';
+import { staffShellFeature } from '../features/staff/shell';
+import { staffVerifyFeature } from '../features/staff/verify-pass';
 import { storeEntryFeature } from '../features/store-entry';
 import type { FeatureDefinition } from './feature';
 
@@ -15,4 +17,6 @@ export const FEATURES: readonly FeatureDefinition[] = [
   cartFeature,
   checkoutFeature,
   exitPassFeature,
+  staffShellFeature,
+  staffVerifyFeature,
 ];
