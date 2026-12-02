@@ -50,6 +50,9 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `PEY_API_KEY` | from portal.pey.mx → Developer | The key of the real demonstration store (`katia`), linked to its own bank account |
 | `PEY_WEBHOOK_SECRET` | `whsec_…` from the webhook setup | Verifies deliveries |
 | `DATABASE_PATH` | optional, defaults to `:memory:` | Durable storage needs a Render disk and a single instance |
+| `SECRETS_MASTER_KEY` | optional; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable |
+| `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with every encrypted value; change it when rotating |
+| `SECRETS_PREVIOUS_MASTER_KEYS` | optional, `kid=base64;kid=base64` | Retired master keys, still accepted for decryption after a rotation |
 
 `ALLOWED_ORIGINS` is only needed if the PWA is served from another origin; with the
 single-origin setup the browser does not need CORS headers.
@@ -102,6 +105,21 @@ sessions, checkouts and receipts are lost on restart — including stores regist
 Attach a disk and set `DATABASE_PATH` to keep them. That is fine for a demo (the store is
 fictional). For durable data: attach a Render disk, set `DATABASE_PATH=/var/data/al-tiro.db`
 and keep **one** instance (SQLite is not shared).
+
+## Rotating the secrets master key
+
+Per-store secrets are encrypted with `SECRETS_MASTER_KEY` ([ADR-0006](adr/0006-secret-store-encryption.md)).
+Each stored value records the id of the key that encrypted it.
+
+1. Generate a new key (`openssl rand -base64 32`) and keep a copy outside Render.
+2. In Render, append the current key to `SECRETS_PREVIOUS_MASTER_KEYS` as `<old id>=<old key>`,
+   then set `SECRETS_MASTER_KEY` to the new key and `SECRETS_MASTER_KEY_ID` to a new id
+   (e.g. `k2`). Redeploy: old values still decrypt, new writes use the new key.
+3. Find the values still under the old key:
+   `SELECT ref FROM secret_records WHERE key_id = ?` (bind the old id), and write each one again
+   through the `SecretStore` to re-encrypt it. There is no CLI for this step yet.
+4. When that query returns no rows, remove the old key from `SECRETS_PREVIOUS_MASTER_KEYS` and
+   redeploy. A value left under a removed key reads as `unavailable`.
 
 ## Logs and incidents
 

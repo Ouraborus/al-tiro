@@ -44,3 +44,13 @@ services:
         sync: false
       - key: PEY_WEBHOOK_SECRET
         sync: false
+      # Encrypts per-store secrets at rest (ADR-0006). 32 bytes as base64
+      # (`openssl rand -base64 32`); kept by hand, with a copy outside Render, because losing it
+      # makes every stored secret unreadable. Optional until per-store accounts are wired (#98).
+      - key: SECRETS_MASTER_KEY_ID
+        value: k1
+      - key: SECRETS_MASTER_KEY
+        sync: false
+      # After a rotation: retired keys as kid=base64;kid=base64.
+      - key: SECRETS_PREVIOUS_MASTER_KEYS
+        sync: false
