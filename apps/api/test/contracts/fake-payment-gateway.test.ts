@@ -4,6 +4,7 @@ import {
   FAKE_SIGNATURE_HEADER,
   FakePaymentGateway,
 } from '../../src/adapters/payments/fake-payment-gateway.js';
+import { FakeWebhookAccountHint } from '../../src/adapters/payments/webhook-account-hints.js';
 import { describePaymentGatewayContract, validRequest } from './payment-gateway.contract.js';
 
 const newFake = (clock: FixedClock = new FixedClock()) =>
@@ -80,5 +81,36 @@ describe('FakePaymentGateway scripting', () => {
         signed({ id: 'e4', type: 'payment_request.paid', data: { ...data, amount_centavos: -1 } }),
       ),
     ).toEqual({ ok: false, error: 'malformed-payload' });
+  });
+});
+
+describe('FakePaymentGateway account routing', () => {
+  it('stamps the simulated merchant account on its webhooks, readable before verification', async () => {
+    const clock = new FixedClock();
+    const fake = new FakePaymentGateway({
+      clock,
+      ids: new SequentialIds(),
+      webhookSecret: 'test-secret',
+      accountId: 'key_fake',
+    });
+    const created = await fake.createRequest(validRequest());
+    if (!created.ok) throw new Error('setup');
+    const webhook = fake.settle(created.value.id, { type: 'paid' });
+
+    expect(new FakeWebhookAccountHint().accountOf(webhook)).toBe('key_fake');
+    const event = fake.parseWebhook(webhook);
+    expect(event.ok && event.value.accountId).toBe('key_fake');
+  });
+
+  it('sends no account by default, like the demo bank', async () => {
+    const fake = newFake();
+    const created = await fake.createRequest(validRequest());
+    if (!created.ok) throw new Error('setup');
+    const webhook = fake.settle(created.value.id, { type: 'paid' });
+
+    expect(new FakeWebhookAccountHint().accountOf(webhook)).toBeNull();
+    expect(new FakeWebhookAccountHint().accountOf({ headers: {}, body: '{"data":[]}' })).toBeNull();
+    const event = fake.parseWebhook(webhook);
+    expect(event.ok && event.value.accountId).toBeNull();
   });
 });

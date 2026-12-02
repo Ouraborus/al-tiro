@@ -44,6 +44,9 @@ services:
         sync: false
       - key: PEY_WEBHOOK_SECRET
         sync: false
+      # apiKeyId of the key above (not a secret): routes its webhooks to the katia store.
+      - key: PEY_API_KEY_ID
+        sync: false
       # Encrypts per-store secrets at rest (ADR-0006). 32 bytes as base64
       # (`openssl rand -base64 32`); kept by hand, with a copy outside Render, because losing it
       # makes every stored secret unreadable. Optional until per-store accounts are wired (#98).

@@ -13,6 +13,8 @@ import type { CheckoutId, Money, PaymentRequestId, Result, StoreId } from '@al-t
  * - An event carries our `checkoutId` when the provider echoes it back, and the provider's
  *   request id when it sends one. At least one must be present: pey's push webhook carries
  *   no request id at all, only the charge metadata we sent.
+ * - An event carries `accountId`, the provider account (pey: `apiKeyId`) it was delivered for,
+ *   when the provider sends one. It is read only after the signature is verified.
  * - `getStatus` is the source of truth used by reconciliation when a webhook is late.
  * - Network failures map to `provider-unavailable` or `timeout`; they never throw.
  */
@@ -67,6 +69,8 @@ export type PaymentWebhookEvent =
       readonly checkoutId: CheckoutId | null;
       /** The provider's request id, when the event carries one. */
       readonly paymentRequestId: PaymentRequestId | null;
+      /** The provider account the event belongs to (pey's `apiKeyId`), when sent. */
+      readonly accountId: string | null;
       readonly amount: Money;
       /** SPEI tracking key or provider reference, when available. */
       readonly reference: string | null;
@@ -77,6 +81,7 @@ export type PaymentWebhookEvent =
       readonly eventId: string;
       readonly checkoutId: CheckoutId | null;
       readonly paymentRequestId: PaymentRequestId | null;
+      readonly accountId: string | null;
       readonly reason: string | null;
       readonly occurredAt: Date;
     };

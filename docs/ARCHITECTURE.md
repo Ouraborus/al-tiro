@@ -135,8 +135,11 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    Payment Request (push to the shopper's banking app, link or QR). If the provider fails, the
    checkout is marked failed and the cart unlocked.
 2. The PWA subscribes to `GET /v1/sessions/{sessionId}/checkout/events` (Server-Sent Events).
-3. The provider calls `POST /v1/webhooks/payments/{storeId}` (raw body). The store's gateway
-   authenticates it, then `PaymentSettlement` applies the outcome idempotently: `paid` →
+3. The provider calls `POST /v1/webhooks/payments` (raw body; the older
+   `/v1/webhooks/payments/{storeId}` still works). The provider account the body claims
+   (`apiKeyId`, read through the `WebhookAccountHint` port) selects the store, falling back to
+   the store in the path; that store's gateway authenticates the delivery and the verified
+   account must be the store's own. Then `PaymentSettlement` applies the outcome idempotently: `paid` →
    signed `Receipt` issued once and session completed; `expired` / `failed` → cart unlocked
    for a retry; anything inconsistent (e.g. a different amount) → logged as `needs-review`,
    never applied.

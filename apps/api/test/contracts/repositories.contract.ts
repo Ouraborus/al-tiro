@@ -11,6 +11,7 @@ import {
   receiptId,
   sessionId,
   storeId,
+  paymentAccount,
   type Product,
 } from '@al-tiro/domain';
 import {
@@ -296,6 +297,36 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect((await repos.stores.findById(storeId('store-a')))?.displayName).toBe(
           'Abarrotes La Esquina · Norte',
         );
+      });
+
+      it('finds a store by its payment account key, and follows key changes', async () => {
+        const registered = Store.register({
+          id: storeId('store-a'),
+          name: 'Abarrotes',
+          branch: null,
+          entryCode: unwrapCode('abarrotes'),
+          paymentMode: 'live',
+          now: new Date('2026-12-01T10:00:00.000Z'),
+        });
+        const keyA = paymentAccount({ provider: 'pey', apiKeyId: 'key_a', connectedAt: new Date(0) });
+        const keyB = paymentAccount({ provider: 'pey', apiKeyId: 'key_b', connectedAt: new Date(0) });
+        if (!registered.ok || !keyA.ok || !keyB.ok) throw new Error('setup');
+
+        await repos.stores.save(registered.value);
+        expect(await repos.stores.findByApiKeyId('key_a')).toBeNull();
+
+        const connected = registered.value.connectPaymentAccount(keyA.value);
+        await repos.stores.save(connected);
+        const found = await repos.stores.findByApiKeyId('key_a');
+        expect(found?.id).toBe('store-a');
+        expect(found?.paymentAccount).toEqual(keyA.value);
+
+        await repos.stores.save(connected.connectPaymentAccount(keyB.value));
+        expect(await repos.stores.findByApiKeyId('key_a')).toBeNull();
+        expect((await repos.stores.findByApiKeyId('key_b'))?.id).toBe('store-a');
+
+        await repos.stores.save(connected.disconnectPaymentAccount());
+        expect(await repos.stores.findByApiKeyId('key_b')).toBeNull();
       });
     });
 

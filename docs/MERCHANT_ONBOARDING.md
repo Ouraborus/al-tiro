@@ -157,10 +157,12 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
      base URL.
 2. The resolver caches gateways per store (they hold in-memory idempotency maps) and rebuilds
    them when credentials change.
-3. `POST /v1/webhooks/payments/{storeId}` already routes by store; the store's own gateway
-   verifies the signature and checks that the event's `apiKeyId` is the store's key, so one
-   merchant's secret can never settle another merchant's checkout. Keep both properties under a
-   test (§9).
+3. Webhooks are routed by `apiKeyId` (#96): the key the delivery claims picks the store, that
+   store's own gateway verifies the signature, and the verified event's `apiKeyId` must be the
+   store's key, so one merchant's secret can never settle another merchant's checkout. One URL,
+   `POST /v1/webhooks/payments`, serves every merchant; `/v1/webhooks/payments/{storeId}` stays
+   as a fallback for deliveries without a known key. Both properties are under test
+   (`handle-payment-webhook-routing.test.ts`, `webhook-routing.test.ts`).
 4. `bankAccountId`: the adapter does not send it today, which is only correct while one key is
    linked to exactly one account. Once a merchant may have several accounts, send it
    explicitly from the store record: pey accepts it on `/codi/qr` and `/codi/pn`.
@@ -172,11 +174,11 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 
 | Piece | Today | Missing |
 |---|---|---|
-| `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`) | Payment-account fields (§6), onboarding status |
+| `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`), with a `PaymentAccount` reference (`apiKeyId`, `bankAccountId`; #96) | Secret ref, `codiStatus`, onboarding status (#98) |
 | Store registration from `/alta` | Done, always `demo` (`POST /v1/stores`) | Exposing the "connect your CoDi account" step |
 | Resolver by store | `StoreAwarePaymentGatewayResolver` | Per-store credentials (it resolves to one deployment-wide `live` gateway) |
 | Secret storage | Environment variables | `SecretStore` port + encrypted adapter |
-| Webhook per store | Path exists, single secret | Per-store secret lookup |
+| Webhook per store | Routed by `apiKeyId` to the owning store (#96) | Per-store secrets (#98) |
 | Merchant authentication | Staff tokens/PIN only | Merchant accounts (#33) own their store |
 | Account status feedback | Manual (`GET /bank-account/{id}`) | Scheduled check + UI state |
 | Rotation / offboarding | None | Rotate key, revoke, suspend store |
@@ -185,14 +187,14 @@ Because of the single `PEY_API_KEY`, today "onboarding" a second live merchant m
 environment variables and redeploying, and it would send both merchants' sales to the same
 account. **Until §7 lands, only the seeded `katia` store may be `live`**, together with the
 `demo` store that never moves money (matches `docs/HACKATHON_CONSTRAINTS.md`). The key's webhook
-stays pointed at `store-demo`, so `katia` settles through reconciliation for now: the accepted
-trade-off is documented in `docs/OPERATIONS.md`.
+stays pointed at `store-demo`; with `PEY_API_KEY_ID` set, routing by `apiKeyId` still settles
+`katia` through the webhook (`docs/OPERATIONS.md`).
 
 ## 9. Acceptance criteria and tests (#33)
 
 1. A new store can be registered at `/alta` and take simulated payments with no pey credentials.
 2. The merchant screen gives the exact webhook URL
-   (`https://<host>/v1/webhooks/payments/{storeId}`), the fields to fill in pey, and one field
+   (`https://<host>/v1/webhooks/payments`, the same for every merchant), the fields to fill in pey, and one field
    each for the API key and the `whsec_…` secret, with copy that explains the 5-day wait
    (es-MX, `docs/UX_WRITING.md`).
 3. Two `live` stores with different keys send charges to their own accounts; a webhook signed
@@ -238,7 +240,7 @@ Texto para el comercio, en español y sin jerga:
    registra tu CLABE. Tarda hasta 5 días hábiles en quedar activa.
 3. Cuando esté activa, en **Desarrollador** crea una API key y vincúlala a esa cuenta.
 4. En esa llave, abre la configuración de webhooks y pega esta URL:
-   `https://<host>/v1/webhooks/payments/<storeId>`. Copia el secreto que empieza con `whsec_…`
+   `https://<host>/v1/webhooks/payments`. Copia el secreto que empieza con `whsec_…`
    (solo se muestra una vez).
 5. Mándanos la API key y el secreto por el enlace seguro que te compartimos. No los pongas en
    WhatsApp ni en correo.

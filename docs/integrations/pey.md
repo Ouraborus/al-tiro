@@ -124,6 +124,12 @@ charge named one. The QR webhook additionally carries `codiQrId`. So Al Tiro sen
 `checkoutId` in the charge metadata and correlates on it; the provider's request id is a bonus,
 not the key. `apiKeyId` is what lets a store verify that a delivery belongs to its own key.
 
+`apiKeyId` is also how a delivery finds its store (#96). It is read from the body **before** the
+signature is checked, so it is only a routing claim: it selects the store, that store's
+`whsec_…` verifies the delivery, and the verified `apiKeyId` must equal the store's key. A forged
+claim fails verification with the claimed store's secret. See
+`apps/api/src/application/use-cases/payments/handle-payment-webhook.ts`.
+
 ## Mapping to the Al Tiro domain
 
 | pey | Al Tiro |
