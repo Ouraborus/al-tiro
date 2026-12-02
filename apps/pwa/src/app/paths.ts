@@ -15,4 +15,6 @@ export const PATHS = {
   merchantOnboarding: '/alta',
   /** `/alta` step 2: connect the store's payment account (pey). */
   merchantPayments: (storeId: string) => `/alta/pagos/${encodeURIComponent(storeId)}`,
+  /** Merchant dashboard: the store's sales, peak hours and exit-check numbers. */
+  merchantMetrics: '/panel',
 } as const;

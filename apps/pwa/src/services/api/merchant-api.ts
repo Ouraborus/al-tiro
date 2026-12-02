@@ -4,6 +4,7 @@ import {
   MerchantDto,
   MerchantSessionDto,
   PaymentAccountDto,
+  StoreMetricsDto,
   StoreProfileDto,
   type Endpoint,
 } from '@al-tiro/contracts';
@@ -26,6 +27,13 @@ export interface CreateStoreInput {
 export type SignUpInput = MerchantSignUpRequest;
 export type SignInInput = MerchantSignInRequest;
 export type ConnectPaymentAccountInput = ConnectPaymentAccountRequest;
+
+/** The window the dashboard asks for: a merchant store and two UTC instants, `[from, to)`. */
+export interface MetricsWindowInput {
+  readonly storeId: string;
+  readonly from: string;
+  readonly to: string;
+}
 
 /**
  * Port: the merchant side of the Al Tiro API. Separate from the shopper and staff ports because
@@ -50,6 +58,8 @@ export interface MerchantApi {
     input: ConnectPaymentAccountInput,
   ): Promise<ApiResult<PaymentAccountDto>>;
   refreshPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
+  /** Sales, peak hours and exit-check numbers of the store in the window. */
+  getMetrics(token: string, window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>>;
 }
 
 export interface HttpMerchantApiOptions {
@@ -117,12 +127,20 @@ export class HttpMerchantApi implements MerchantApi {
     });
   }
 
+  getMetrics(token: string, window: MetricsWindowInput) {
+    return this.send(ENDPOINTS.getMerchantMetrics, StoreMetricsDto, {
+      token,
+      query: { storeId: window.storeId, from: window.from, to: window.to },
+    });
+  }
+
   private async send<S extends z.ZodMiniType>(
     endpoint: Endpoint,
     schema: S,
     options: {
       readonly token?: string;
       readonly params?: Params;
+      readonly query?: Params;
       readonly body?: unknown;
     } = {},
   ): Promise<ApiResult<z.infer<S>>> {
@@ -135,12 +153,12 @@ export class HttpMerchantApi implements MerchantApi {
     }
     if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
 
+    const path = fillPath(endpoint.path, options.params ?? {});
+    const search = options.query === undefined ? '' : `?${new URLSearchParams(options.query).toString()}`;
+
     let response: Response;
     try {
-      response = await this.fetchFn(
-        `${this.options.baseUrl}${fillPath(endpoint.path, options.params ?? {})}`,
-        init,
-      );
+      response = await this.fetchFn(`${this.options.baseUrl}${path}${search}`, init);
     } catch {
       return failure('network-unavailable', 0);
     }

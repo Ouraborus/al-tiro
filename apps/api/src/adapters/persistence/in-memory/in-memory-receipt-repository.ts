@@ -18,4 +18,9 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   async save(receipt: Receipt): Promise<void> {
     this.receipts.set(receipt.id, receipt);
   }
+
+  /** Read-model seam: every stored receipt, newest last. Used by the metrics adapter. */
+  all(): readonly Receipt[] {
+    return [...this.receipts.values()];
+  }
 }

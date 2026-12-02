@@ -7,6 +7,7 @@ export { ApiKeyInUseError, type StoreRepository } from './store-repository.js';
 export type { AuditCheckRepository, AuditCheckRecord, AuditOutcome } from './audit-check-repository.js';
 export { EmailInUseError, type MerchantRepository } from './merchant-repository.js';
 export type { MerchantSessionRepository } from './merchant-session-repository.js';
+export type { HourlySales, MetricsRepository, MetricsSample, MetricsWindow } from './metrics-repository.js';
 
 import type { CartRepository } from './cart-repository.js';
 import type { CatalogRepository } from './catalog-repository.js';
@@ -16,6 +17,7 @@ import type { SessionRepository } from './session-repository.js';
 import type { AuditCheckRepository } from './audit-check-repository.js';
 import type { MerchantRepository } from './merchant-repository.js';
 import type { MerchantSessionRepository } from './merchant-session-repository.js';
+import type { MetricsRepository } from './metrics-repository.js';
 import type { StoreRepository } from './store-repository.js';
 
 /** Every repository, as wired by the composition root. */
@@ -29,4 +31,6 @@ export interface Repositories {
   readonly auditChecks: AuditCheckRepository;
   readonly merchants: MerchantRepository;
   readonly merchantSessions: MerchantSessionRepository;
+  /** Aggregated sales and check numbers, read from the other repositories' tables. */
+  readonly metrics: MetricsRepository;
 }

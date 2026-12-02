@@ -1,0 +1,94 @@
+import type { MerchantId, Result, StoreId } from '@al-tiro/domain';
+import type { MetricsRepository, MetricsSample } from '../../ports/repositories/metrics-repository.js';
+import type { StoreRepository } from '../../ports/repositories/store-repository.js';
+import { MAX_METRICS_WINDOW_MS, MEXICO_CITY_TIMEZONE } from '../../services/metrics-window.js';
+import { findOwnedStore } from '../merchant/store-access.js';
+
+export interface GetMerchantMetricsInput {
+  readonly merchantId: MerchantId;
+  /** The store whose metrics are read. It must belong to the signed-in merchant. */
+  readonly storeId: StoreId;
+  /** Inclusive start of the window. */
+  readonly from: Date;
+  /** Exclusive end of the window. */
+  readonly to: Date;
+}
+
+/** The merchant-facing dashboard payload. Every number is an integer (AGENTS.md §2.6). */
+export interface MerchantMetrics {
+  readonly storeId: StoreId;
+  readonly storeName: string;
+  /** Normalized window, half-open `[from, to)` and always in UTC instants. */
+  readonly from: Date;
+  readonly to: Date;
+  readonly timezone: typeof MEXICO_CITY_TIMEZONE;
+  readonly salesCentavos: number;
+  readonly transactions: number;
+  readonly averageTicketCentavos: number;
+  readonly byHour: MetricsSample['byHour'];
+  readonly checks: MetricsSample['checks'];
+  /** checks ÷ receipts as an integer percentage (0–100), never a float. */
+  readonly checkRate: number;
+}
+
+export type GetMerchantMetricsError = 'store-not-found' | 'validation-failed';
+
+export interface GetMerchantMetricsDependencies {
+  readonly stores: StoreRepository;
+  readonly metrics: MetricsRepository;
+}
+
+/** A window the API can answer, or `null` when the request would scan too much or too little. */
+export function metricsWindow(from: Date, to: Date): { from: Date; to: Date } | null {
+  const start = from.getTime();
+  const end = to.getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  if (end <= start) return null;
+  if (end - start > MAX_METRICS_WINDOW_MS) return null;
+  return { from, to };
+}
+
+/**
+ * The merchant's sales, average ticket, peak hours and exit-check results for one of its stores
+ * in a window. Sources (issue #35):
+ *
+ * - sales, transactions, by hour: `receipts` (a receipt only exists for a paid purchase);
+ * - exit checks: `audit_checks` of the same window;
+ * - consistency: the same window's paid `checkouts` sum to the receipts (tested at the
+ *   repository level), which is why there is no read model to reconcile.
+ *
+ * A store with no sales is not an error: it answers zeros, and the screen shows its empty state.
+ */
+export class GetMerchantMetrics {
+  constructor(private readonly deps: GetMerchantMetricsDependencies) {}
+
+  async execute(input: GetMerchantMetricsInput): Promise<Result<MerchantMetrics, GetMerchantMetricsError>> {
+    const window = metricsWindow(input.from, input.to);
+    if (!window) return { ok: false, error: 'validation-failed' };
+
+    const store = await findOwnedStore(this.deps.stores, input.merchantId, input.storeId);
+    if (!store.ok) return store;
+
+    const sample = await this.deps.metrics.read(store.value.id, window);
+    return {
+      ok: true,
+      value: {
+        storeId: store.value.id,
+        storeName: store.value.name,
+        from: window.from,
+        to: window.to,
+        timezone: MEXICO_CITY_TIMEZONE,
+        salesCentavos: sample.salesCentavos,
+        transactions: sample.transactions,
+        averageTicketCentavos:
+          sample.transactions === 0 ? 0 : Math.round(sample.salesCentavos / sample.transactions),
+        byHour: sample.byHour,
+        checks: sample.checks,
+        checkRate:
+          sample.transactions === 0
+            ? 0
+            : Math.min(100, Math.round((sample.checks.total / sample.transactions) * 100)),
+      },
+    };
+  }
+}

@@ -39,16 +39,36 @@ const schema = (type: z.ZodMiniType): Record<string, unknown> => {
   return json;
 };
 
+/**
+ * The query object schema as OpenAPI `in: query` parameters. Query values always travel as
+ * strings, so the JSON-Schema property (type, pattern, format, enum) is the correct shape.
+ */
+function queryParameters(query: z.ZodMiniType): Record<string, unknown>[] {
+  const json = schema(query) as {
+    properties?: Record<string, unknown>;
+    required?: string[];
+  };
+  return Object.entries(json.properties ?? {}).map(([name, property]) => ({
+    name,
+    in: 'query',
+    required: json.required?.includes(name) ?? false,
+    schema: property,
+  }));
+}
+
 /** Builds the OpenAPI 3.1 document from `ENDPOINTS`. Deterministic output. */
 export function buildOpenApiDocument(): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const [name, endpoint] of Object.entries(ENDPOINTS) as [string, Endpoint][]) {
-    const parameters = [...endpoint.path.matchAll(/\{(\w+)\}/g)].map(([, param]) => ({
-      name: param,
-      in: 'path',
-      required: true,
-      schema: { type: 'string' },
-    }));
+    const parameters = [
+      ...[...endpoint.path.matchAll(/\{(\w+)\}/g)].map(([, param]) => ({
+        name: param,
+        in: 'path',
+        required: true,
+        schema: { type: 'string' },
+      })),
+      ...(endpoint.query ? queryParameters(endpoint.query) : []),
+    ];
 
     const responses: Record<string, unknown> = {};
     if (endpoint.response) {
@@ -106,6 +126,10 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       { name: 'shopper', description: 'Used by the shopper PWA; the session id is the credential' },
       { name: 'staff', description: 'Used by store staff' },
       { name: 'provider', description: 'Called by the payment provider' },
+      {
+        name: 'merchant',
+        description: 'Used by the merchant dashboard; the bearer session is the credential',
+      },
     ],
     paths,
     components: { schemas: { Error: schema(ErrorDto) } },

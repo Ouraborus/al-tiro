@@ -1,8 +1,10 @@
 import type {
   CodiStatusDto,
+  HourlySalesDto,
   MerchantDto,
   MerchantSessionDto,
   PaymentAccountDto,
+  StoreMetricsDto,
   StoreProfileDto,
 } from '@al-tiro/contracts';
 import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
@@ -10,6 +12,7 @@ import type {
   ConnectPaymentAccountInput,
   CreateStoreInput,
   MerchantApi,
+  MetricsWindowInput,
   SignInInput,
   SignUpInput,
 } from './merchant-api';
@@ -27,6 +30,16 @@ export const entryCodeFor = (name: string): string => {
   return slug.length >= 2 ? slug : 'tienda';
 };
 
+/** What the fake dashboard reports. Missing pieces default to an empty store. */
+export interface InMemoryMetricsScript {
+  readonly salesCentavos: number;
+  readonly transactions: number;
+  readonly averageTicketCentavos: number;
+  readonly byHour?: readonly HourlySalesDto[];
+  readonly checks?: { readonly total: number; readonly matched: number; readonly mismatch: number };
+  readonly checkRate?: number;
+}
+
 export interface InMemoryMerchantApiOptions {
   /** What the fake verifier reports when a store connects (`PENDING` by default, like pey). */
   readonly codiStatus?: CodiStatusDto | null;
@@ -37,6 +50,8 @@ export interface InMemoryMerchantApiOptions {
   readonly webhookUrl?: string | null;
   /** Session lifetime in hours (12 by default, like the API). */
   readonly sessionHours?: number;
+  /** The metrics every owned store reports. Defaults to a store without sales. */
+  readonly metrics?: InMemoryMetricsScript;
   readonly now?: () => Date;
 }
 
@@ -69,6 +84,7 @@ export class InMemoryMerchantApi implements MerchantApi {
   readonly connectRequests: ConnectPaymentAccountInput[] = [];
   readonly signUpRequests: SignUpInput[] = [];
   readonly signInRequests: SignInInput[] = [];
+  readonly metricsRequests: MetricsWindowInput[] = [];
 
   private readonly accounts = new Map<string, Account>();
   private readonly sessions = new Map<string, MerchantSessionDto>();
@@ -201,6 +217,39 @@ export class InMemoryMerchantApi implements MerchantApi {
     for (const [token, session] of this.sessions) {
       this.sessions.set(token, { ...session, expiresAt: '2000-01-01T00:00:00.000Z' });
     }
+  }
+
+  getMetrics(token: string, window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>> {
+    this.metricsRequests.push(window);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
+    const store = this.stores.get(window.storeId);
+    if (!store) return Promise.resolve(failure('store-not-found', 404));
+
+    const script = this.options.metrics;
+    const salesByHour = new Map((script?.byHour ?? []).map((bucket) => [bucket.hour, bucket]));
+    const byHour = Array.from(
+      { length: 24 },
+      (_, hour) => salesByHour.get(hour) ?? { hour, transactions: 0, salesCentavos: 0 },
+    );
+    return Promise.resolve(
+      success(
+        {
+          storeId: store.id,
+          storeName: store.name,
+          from: window.from,
+          to: window.to,
+          timezone: 'America/Mexico_City',
+          salesCentavos: script?.salesCentavos ?? 0,
+          transactions: script?.transactions ?? 0,
+          averageTicketCentavos: script?.averageTicketCentavos ?? 0,
+          byHour,
+          checks: script?.checks ?? { total: 0, matched: 0, mismatch: 0 },
+          checkRate: script?.checkRate ?? 0,
+        },
+        200,
+      ),
+    );
   }
 
   private openSession(merchant: MerchantDto): MerchantSessionDto {

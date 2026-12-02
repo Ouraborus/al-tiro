@@ -541,6 +541,7 @@ export const esMX = {
     branchHint: 'Solo si tienes varias del mismo negocio',
     submit: 'Crear mi tienda',
     submitting: 'Creando tu tienda',
+    existingStore: 'Ver mis métricas',
     errors: {
       name: 'Escribe un nombre de al menos 2 caracteres.',
       offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
@@ -552,6 +553,7 @@ export const esMX = {
       codeLabel: 'Código de entrada',
       connect: 'Conectar mis cobros con pey',
       open: 'Abrir la entrada',
+      metrics: 'Ver mis métricas',
       print: 'Imprimir el QR',
       again: 'Dar de alta otra tienda',
       demoNote:
@@ -568,6 +570,7 @@ export const esMX = {
     heading: 'Conecta tu cuenta de pey',
     lede: 'Los pagos CoDi llegan a tu propia cuenta. Al Tiro nunca toca tu dinero.',
     back: 'Volver al alta',
+    metrics: 'Ver mis métricas',
     loading: 'Revisando tu cuenta de pey',
     refresh: 'Revisar de nuevo',
     refreshing: 'Revisando con pey',
@@ -637,6 +640,71 @@ export const esMX = {
       notConnected: 'Tu tienda todavía no tiene una cuenta conectada.',
       storeNotFound: 'No encontramos esta tienda en tu cuenta.',
     },
+  },
+
+  /** Merchant dashboard (`/panel`): sales, peak hours and exit-check stats of the store. */
+  merchantMetrics: {
+    title: 'Mis métricas',
+    heading: 'Cómo va tu tienda',
+    lede: 'Tus ventas, tus horas más fuertes y las revisiones de salida, sin hojas de cálculo.',
+    back: 'Volver al alta',
+    loading: 'Cargando tus métricas',
+    refresh: 'Actualizar métricas',
+    refreshing: 'Actualizando tus métricas',
+    updated: 'Métricas actualizadas',
+    periods: {
+      label: 'Periodo',
+      today: 'Hoy',
+      week: '7 días',
+      month: '30 días',
+    },
+    sales: {
+      heading: 'Ventas',
+      label: 'Vendiste',
+      count: 'Compras',
+      transactions: (count: number) =>
+        count === 1 ? '1 compra' : `${count.toLocaleString('es-MX')} compras`,
+      average: 'Compra promedio',
+      averageHint: 'Lo que gasta en promedio cada cliente.',
+    },
+    byHour: {
+      heading: 'Tus horas más fuertes',
+      caption: 'Ventas por hora, en horario de Ciudad de México.',
+      peak: (hourLabel: string) => `Tu hora más fuerte es a las ${hourLabel}.`,
+      details: 'Ver los datos por hora',
+      tableCaption: 'Ventas y compras por hora',
+      hour: 'Hora',
+      salesColumn: 'Ventas',
+      transactionsColumn: 'Compras',
+      missingHours: 'Las horas sin ventas no aparecen en la tabla.',
+    },
+    checks: {
+      heading: 'Revisiones en la salida',
+      lede: 'Cuando tu personal revisa una bolsa, registramos si coincidió con el comprobante.',
+      total: 'Revisiones',
+      matched: 'Coincidieron',
+      mismatch: 'No coincidieron',
+      rate: 'Tasa de revisión',
+      rateValue: (percent: number) => `${percent}%`,
+      rateHint: 'Revisiones por cada 100 compras.',
+      none: 'Todavía no hay revisiones en este periodo.',
+    },
+    empty: {
+      heading: 'Aún no hay ventas',
+      body: 'Cuando un cliente pague con CoDi, su compra aparecerá aquí. Prueba con otro periodo o comparte la entrada de tu tienda.',
+    },
+    noStore: {
+      heading: 'Primero da de alta tu tienda',
+      body: 'Las métricas aparecen cuando tu tienda ya vende. Crear tu tienda toma menos de un minuto.',
+      action: 'Dar de alta mi tienda',
+    },
+    errors: {
+      heading: 'No pudimos cargar tus métricas',
+      offline: 'No hay conexión. Revisa tu señal y vuelve a intentarlo.',
+      unavailable: 'Inténtalo de nuevo en un momento.',
+      storeNotFound: 'No encontramos esta tienda en tu cuenta.',
+    },
+    retry: 'Intentar de nuevo',
   },
 
   /** App shell: routing fallbacks, connectivity, updates. */

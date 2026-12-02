@@ -20,6 +20,11 @@ export class OnboardingService {
     return this.services.merchantSession.load();
   }
 
+  /** The store this device registered before, if any: its dashboard stays reachable. */
+  storeRecord(): StoreProfileDto | null {
+    return this.services.merchantStoreRecord.load();
+  }
+
   async create(name: string, branch: string): Promise<CreateStoreResult> {
     if (nameProblem(name)) return { ok: false, error: 'name' };
 

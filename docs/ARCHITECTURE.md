@@ -114,6 +114,7 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `SecretStore` / `SecretReader` (merchant pey keys and webhook secrets by opaque ref) | `EncryptedSecretStore`: AES-256-GCM, random 96-bit IV, AAD = ref, versioned master keys, ciphertext in SQLite ([ADR-0006](adr/0006-secret-store-encryption.md)); `EnvSecretStore` (read-only, environment variables) | `InMemorySecretStore` |
 | `PaymentAccountVerifier` (is this pey key valid? what is the CoDi status?) | `PeyPaymentAccountVerifier` (`GET /transaction/api-key`, `GET /bank-account/{id}`) | `FakePaymentAccountVerifier` (PENDING by default, scriptable) |
 | `MerchantRepository`, `MerchantSessionRepository` (merchant accounts and opaque sessions) | SQLite ([ADR-0008](adr/0008-merchant-auth.md)) | in-memory |
+| `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window) | `SqliteMetricsRepository`: aggregate SQL over `receipts`, `checkouts` and `audit_checks`, using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
 | `PasswordHasher`, `MerchantTokens`, `MerchantAuthenticator` | `ScryptPasswordHasher` (N=16384, per-account salt), `HashedMerchantTokens` (SHA-256 digest, 12 h TTL), `SessionMerchantAuthenticator` | scripted in tests |
 | `EventPublisher` (domain events) | `InMemoryEventBus` + Server-Sent Events to the PWA | in-memory recorder |
 | PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
@@ -204,6 +205,44 @@ breaking live receipts); `HmacReceiptSigner` for development. Use case:
 `apps/api/src/application/use-cases/verify-receipt/`. Verdicts: `valid`, `already-verified`,
 `expired`, `other-store`, `not-paid`, `forged`, `stale-qr`, `not-found`; purchase details are
 returned only to staff of the receipt's own store and only when the payment is confirmed.
+
+## Merchant metrics (analytics read path)
+
+`GET /v1/merchant/metrics?storeId&from&to` (`GetMerchantMetrics`, issue #35) answers the merchant
+dashboard: `salesCentavos`, `transactions`, `averageTicketCentavos`, `byHour` (24 buckets),
+`checks { total, matched, mismatch }` and `checkRate`. It is **queries over the persisted
+database at request time; there is no read model fed by domain events**. Domain events live in
+process memory, and a derived store would need a double write plus a reconciliation of its own.
+Querying cannot drift from what the checkouts and receipts actually say, which is the acceptance
+criterion. The store is resolved from the URL, then checked against the signed-in merchant
+(`findOwnedStore`): another merchant's store answers `store-not-found`.
+
+Sources and guarantees:
+
+- Sales, transactions, average ticket and the hourly series come from `receipts` (a receipt
+  exists only for a paid purchase). `checkRate` is `checks.total ÷ transactions` as an integer
+  percentage (0–100), so no metric is ever a float; money stays integer centavos.
+- Exit checks come from `audit_checks`, the same table the staff verify flow writes.
+- The window is half-open `[from, to)` in UTC instants and is capped at **366 days**, which is at
+  or below the receipt retention planned in #105 (12 months). A store with no sales answers
+  zeros and 24 empty buckets, never an error.
+- Hours are bucketed in **America/Mexico_City (UTC−6 all year: Mexico abolished DST in 2022)**.
+  SQLite shifts the stored instant by `-6 hours`; the PWA computes the local day boundaries with
+  the same fixed offset. The assumption is recorded in
+  `application/services/metrics-window.ts` and tested at 23:30 local and local midnight.
+- Migration 8 adds derived columns (`receipts.issued_at`, `receipts.total_centavos`,
+  `checkouts.paid_at`) backfilled from the snapshots and kept in sync on save, plus the indexes
+  `(store_id, issued_at)` and `(store_id, status, paid_at)`. The columns are copies, not a second
+  source of truth: the snapshot remains authoritative and the query plan is asserted with
+  `EXPLAIN QUERY PLAN` in the tests.
+- A repository consistency test proves, for the same window, `sum(receipts.total_centavos)`
+  equals the sum of paid `checkouts.amount` and the counts match. A paid checkout always has
+  exactly one receipt.
+- MCP (#34) will call `GetMerchantMetrics`; the queries stay in one place.
+
+`apps/pwa/src/features/merchant-metrics/` is the screen: period selector (today, 7 and 30 local
+days), totals, a CSS-only bar chart with an on-demand data table, check results, and
+loading/empty/error/offline states.
 
 ## Merchant integrations (MCP)
 

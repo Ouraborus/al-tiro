@@ -61,6 +61,7 @@ import { RefreshPaymentAccount } from '../application/use-cases/merchant/refresh
 import { RegisterStore } from '../application/use-cases/merchant/register-store.js';
 import { SignInMerchant } from '../application/use-cases/merchant/sign-in-merchant.js';
 import { SignUpMerchant } from '../application/use-cases/merchant/sign-up-merchant.js';
+import { GetMerchantMetrics } from '../application/use-cases/metrics/get-merchant-metrics.js';
 import { StaffSignIn } from '../application/use-cases/staff/staff-sign-in.js';
 import type { ReceiptSigner } from '../application/ports/receipt-signer.js';
 import type { Repositories } from '../application/ports/repositories/index.js';
@@ -295,6 +296,10 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           verifier: paymentAccountVerifier,
           clock,
           logger,
+        }),
+        getMerchantMetrics: new GetMerchantMetrics({
+          stores: repos.stores,
+          metrics: repos.metrics,
         }),
       }),
       storeRoutes({

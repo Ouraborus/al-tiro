@@ -25,6 +25,23 @@ const paymentAccount = {
   webhookUrl: 'https://api.test/v1/webhooks/payments',
   paymentMode: 'demo' as const,
 };
+const metrics = {
+  storeId: 'store-1',
+  storeName: 'Abarrotes La Esquina',
+  from: '2026-12-02T06:00:00.000Z',
+  to: '2026-12-03T06:00:00.000Z',
+  timezone: 'America/Mexico_City' as const,
+  salesCentavos: 10_600,
+  transactions: 2,
+  averageTicketCentavos: 5_300,
+  byHour: Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    transactions: hour === 6 ? 2 : 0,
+    salesCentavos: hour === 6 ? 10_600 : 0,
+  })),
+  checks: { total: 1, matched: 1, mismatch: 0 },
+  checkRate: 50,
+};
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -102,6 +119,25 @@ describe('HttpMerchantApi', () => {
     expect(fetch.mock.calls[1]?.[1]?.body).toBe(
       JSON.stringify({ apiKey: 'pk_live_123', webhookSecret: 'whsec_123', apiKeyId: 'key-1' }),
     );
+  });
+
+  it('reads the metrics of a store with the window as query parameters', async () => {
+    const { api, fetch } = apiWith(() => json(200, metrics));
+
+    const result = await api.getMetrics('token-1', {
+      storeId: 'store-1',
+      from: '2026-12-02T06:00:00.000Z',
+      to: '2026-12-03T06:00:00.000Z',
+    });
+
+    expect(result).toEqual({ ok: true, value: metrics, status: 200 });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(String(url)).toBe(
+      'https://api.test/v1/merchant/metrics?storeId=store-1&from=2026-12-02T06%3A00%3A00.000Z&to=2026-12-03T06%3A00%3A00.000Z',
+    );
+    expect(init?.method).toBe('GET');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer token-1' });
+    expect(init?.body).toBeUndefined();
   });
 
   it('returns the API error code as a value', async () => {

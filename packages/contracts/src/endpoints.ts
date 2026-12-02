@@ -21,6 +21,7 @@ import {
   PaymentAccountDto,
 } from './schemas/merchant.js';
 import { CreateStoreRequest, DemoStoresResponse, StoreProfileDto } from './schemas/store.js';
+import { MerchantMetricsQuery, StoreMetricsDto } from './schemas/metrics.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant';
@@ -32,6 +33,11 @@ export interface Endpoint {
   readonly summary: string;
   readonly audience: Audience;
   readonly request?: z.ZodMiniType;
+  /**
+   * Query-string parameters as one object schema (`?storeId=…&from=…`). Documented in OpenAPI as
+   * individual parameters and validated on both sides; never a parsed body.
+   */
+  readonly query?: z.ZodMiniType;
   readonly response?: z.ZodMiniType;
   /** `text/event-stream` instead of JSON. */
   readonly stream?: z.ZodMiniType;
@@ -222,6 +228,15 @@ export const ENDPOINTS = {
     audience: 'merchant',
     response: PaymentAccountDto,
     errors: ['unauthorized', 'store-not-found', 'store-not-connected', 'payment-provider-unavailable'],
+  },
+  getMerchantMetrics: {
+    method: 'GET',
+    path: '/v1/merchant/metrics',
+    summary: "The store's sales, peak hours and exit-check results for a window, computed from the receipts",
+    audience: 'merchant',
+    query: MerchantMetricsQuery,
+    response: StoreMetricsDto,
+    errors: ['validation-failed', 'unauthorized', 'store-not-found'],
   },
   staffSignIn: {
     method: 'POST',

@@ -6,10 +6,12 @@ import type {
   PaymentAccountDto,
   ReceiptDto,
   SessionDto,
+  StoreMetricsDto,
   VerificationDto,
 } from '@al-tiro/contracts';
 import type { Cart, CartLine, Checkout, Merchant, Receipt, Store } from '@al-tiro/domain';
 import type { StoreProfile } from '../../application/ports/store-directory.js';
+import type { MerchantMetrics } from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type { ShopperContext } from '../../application/use-cases/shopping/session-access.js';
 import type { VerifyReceiptOutput } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 
@@ -118,4 +120,27 @@ export const verificationToDto = (verification: VerifyReceiptOutput): Verificati
     required: verification.check.check,
     reason: verification.check.reason,
   },
+});
+
+/** The metrics use case works with Dates; the DTO travels as ISO instants, one level deep. */
+export const metricsToDto = (metrics: MerchantMetrics): StoreMetricsDto => ({
+  storeId: metrics.storeId,
+  storeName: metrics.storeName,
+  from: metrics.from.toISOString(),
+  to: metrics.to.toISOString(),
+  timezone: metrics.timezone,
+  salesCentavos: metrics.salesCentavos,
+  transactions: metrics.transactions,
+  averageTicketCentavos: metrics.averageTicketCentavos,
+  byHour: metrics.byHour.map((bucket) => ({
+    hour: bucket.hour,
+    transactions: bucket.transactions,
+    salesCentavos: bucket.salesCentavos,
+  })),
+  checks: {
+    total: metrics.checks.total,
+    matched: metrics.checks.matched,
+    mismatch: metrics.checks.mismatch,
+  },
+  checkRate: metrics.checkRate,
 });

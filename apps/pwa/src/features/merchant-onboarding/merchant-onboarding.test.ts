@@ -200,3 +200,21 @@ describe('onboarding screen', () => {
     expect(EMPTY_FORM).toEqual({ kind: 'form', submitting: false, error: null });
   });
 });
+
+describe('returning merchant', () => {
+  it('links to the dashboard from the store form when a store was already registered', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const token = setup.services.merchantSession.token();
+    if (!token) throw new Error('The test merchant is not signed in');
+    const created = await merchantApi.createStore(token, { name: 'Abarrotes La Esquina' });
+    if (!created.ok) throw new Error(`Could not create the test store: ${created.error}`);
+    setup.services.merchantStoreRecord.save(created.value);
+
+    const { view } = mountView(setup.services);
+    expect(view.querySelector<HTMLAnchorElement>('.onboarding__metrics')?.getAttribute('href')).toBe(
+      PATHS.merchantMetrics,
+    );
+  });
+});

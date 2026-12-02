@@ -28,6 +28,19 @@ describe('OpenAPI document', () => {
     for (const path of Object.keys(document.paths)) expect(path).toMatch(/^\/v1\//);
   });
 
+  it('documents the query parameters an endpoint declares', () => {
+    const metrics = (
+      document.paths['/v1/merchant/metrics'] as unknown as {
+        get: { parameters: { name: string; in: string; required: boolean }[] };
+      }
+    ).get;
+    expect(metrics.parameters).toEqual([
+      expect.objectContaining({ name: 'storeId', in: 'query', required: true }),
+      expect.objectContaining({ name: 'from', in: 'query', required: true }),
+      expect.objectContaining({ name: 'to', in: 'query', required: true }),
+    ]);
+  });
+
   it('maps every error code to a 4xx/5xx status', () => {
     for (const code of ERROR_CODES) {
       expect(statusForError(code)).toBeGreaterThanOrEqual(400);

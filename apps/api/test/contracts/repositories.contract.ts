@@ -538,5 +538,113 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect((await repos.merchantSessions.findByTokenHash(digest('d')))?.merchantId).toBe('merchant-a');
       });
     });
+
+    describe('metrics', () => {
+      /** A paid checkout with its own id and payment time (the builders share one id). */
+      const paidCheckoutWith = (id: string, paidAt: Date, store: typeof DEMO_STORE = DEMO_STORE) => {
+        const base = aPaidCheckout(paidAt);
+        return Checkout.restore({ ...base.toSnapshot(), id: checkoutId(id), storeId: store });
+      };
+      const receiptFor = (checkout: Checkout, id: string, issuedAt: Date) => {
+        const issued = Receipt.issue({ id: receiptId(id), checkout, now: issuedAt });
+        if (!issued.ok) throw new Error(issued.error);
+        return issued.value.receipt;
+      };
+
+      /** The local (America/Mexico_City) day of 2026-12-02, as UTC instants. */
+      const WINDOW = {
+        from: new Date('2026-12-02T06:00:00.000Z'),
+        to: new Date('2026-12-03T06:00:00.000Z'),
+      };
+      const emptyHours = Array.from({ length: 24 }, (_, hour) => ({
+        hour,
+        transactions: 0,
+        salesCentavos: 0,
+      }));
+
+      it('answers zeros and 24 empty hour buckets for a store without sales', async () => {
+        expect(await repos.metrics.read(DEMO_STORE, WINDOW)).toEqual({
+          salesCentavos: 0,
+          transactions: 0,
+          byHour: emptyHours,
+          checks: { total: 0, matched: 0, mismatch: 0 },
+        });
+      });
+
+      it('aggregates sales, local hour buckets and checks inside the half-open window, per store', async () => {
+        // 2026-12-03T05:30Z is 23:30 on Dec 2 in Mexico City; 18:15Z is 12:15.
+        const evening = receiptFor(
+          paidCheckoutWith('co-evening', new Date('2026-12-03T05:30:00.000Z')),
+          're-evening',
+          new Date('2026-12-03T05:30:00.000Z'),
+        );
+        const noon = receiptFor(
+          paidCheckoutWith('co-noon', new Date('2026-12-02T18:15:00.000Z')),
+          're-noon',
+          new Date('2026-12-02T18:15:00.000Z'),
+        );
+        // Exactly at the start (local midnight) counts; exactly at the end does not.
+        const midnight = receiptFor(
+          paidCheckoutWith('co-midnight', new Date('2026-12-02T06:00:00.000Z')),
+          're-midnight',
+          new Date('2026-12-02T06:00:00.000Z'),
+        );
+        const nextMidnight = receiptFor(
+          paidCheckoutWith('co-next-midnight', new Date('2026-12-03T06:00:00.000Z')),
+          're-next-midnight',
+          new Date('2026-12-03T06:00:00.000Z'),
+        );
+        const otherStore = receiptFor(
+          paidCheckoutWith('co-other', new Date('2026-12-02T18:00:00.000Z'), OTHER_STORE),
+          're-other',
+          new Date('2026-12-02T18:00:00.000Z'),
+        );
+        for (const receipt of [evening, noon, midnight, nextMidnight, otherStore]) {
+          await repos.receipts.save(receipt);
+        }
+        await repos.auditChecks.record({
+          id: 'check-1',
+          storeId: DEMO_STORE,
+          receiptId: midnight.id,
+          outcome: 'matched',
+          checkedAt: new Date('2026-12-02T20:00:00.000Z'),
+        });
+        await repos.auditChecks.record({
+          id: 'check-2',
+          storeId: DEMO_STORE,
+          receiptId: noon.id,
+          outcome: 'mismatch',
+          checkedAt: new Date('2026-12-02T21:00:00.000Z'),
+        });
+        await repos.auditChecks.record({
+          id: 'check-3',
+          storeId: DEMO_STORE,
+          receiptId: noon.id,
+          outcome: 'matched',
+          checkedAt: new Date('2026-12-03T06:00:00.000Z'),
+        });
+
+        const sample = await repos.metrics.read(DEMO_STORE, WINDOW);
+        expect(sample.transactions).toBe(3);
+        expect(sample.salesCentavos).toBe(5_300 * 3);
+        expect(sample.byHour[23]).toEqual({ hour: 23, transactions: 1, salesCentavos: 5_300 });
+        expect(sample.byHour[12]).toEqual({ hour: 12, transactions: 1, salesCentavos: 5_300 });
+        expect(sample.byHour[0]).toEqual({ hour: 0, transactions: 1, salesCentavos: 5_300 });
+        expect(sample.byHour.reduce((sum, bucket) => sum + bucket.transactions, 0)).toBe(3);
+        expect(sample.checks).toEqual({ total: 2, matched: 1, mismatch: 1 });
+      });
+
+      it('reconciles the receipts with the paid checkouts of the same window', async () => {
+        const checkout = paidCheckoutWith('co-reconcile', new Date('2026-12-02T18:10:00.000Z'));
+        await repos.checkouts.save(checkout);
+        await repos.receipts.save(receiptFor(checkout, 're-reconcile', new Date('2026-12-02T18:10:00.000Z')));
+
+        const sample = await repos.metrics.read(DEMO_STORE, WINDOW);
+        const stored = await repos.checkouts.findById(checkout.id);
+        expect(stored?.status).toBe('paid');
+        expect(sample.transactions).toBe(1);
+        expect(sample.salesCentavos).toBe(stored?.amount.centavos);
+      });
+    });
   });
 }

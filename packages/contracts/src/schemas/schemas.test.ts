@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CartDto, ScanItemRequest, UpdateQuantityRequest } from './cart.js';
 import { CheckoutDto, CreateCheckoutRequest } from './checkout.js';
 import { ErrorDto } from './errors.js';
+import { MERCHANT_METRICS_TIMEZONE, MerchantMetricsQuery, StoreMetricsDto } from './metrics.js';
 import { ReceiptQrDto, VerificationDto } from './receipt.js';
 import { SessionDto, StartSessionRequest } from './session.js';
 
@@ -96,5 +97,50 @@ describe('response schemas', () => {
   it('rejects floats for money and unknown error codes', () => {
     expect(CartDto.safeParse({ ...cart, totalCentavos: 69.45 }).success).toBe(false);
     expect(ErrorDto.safeParse({ error: { code: 'oops', message: '' } }).success).toBe(false);
+  });
+});
+
+describe('merchant metrics schemas', () => {
+  const metrics = {
+    storeId: 'store-katia',
+    storeName: 'Abarrotes de Katia',
+    from: '2026-12-02T06:00:00.000Z',
+    to: '2026-12-03T06:00:00.000Z',
+    timezone: MERCHANT_METRICS_TIMEZONE,
+    salesCentavos: 10_600,
+    transactions: 2,
+    averageTicketCentavos: 5_300,
+    byHour: Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      transactions: hour === 6 ? 2 : 0,
+      salesCentavos: hour === 6 ? 10_600 : 0,
+    })),
+    checks: { total: 1, matched: 1, mismatch: 0 },
+    checkRate: 50,
+  };
+
+  it('accepts a full metrics payload and requires the query window', () => {
+    expect(StoreMetricsDto.safeParse(metrics).success).toBe(true);
+    expect(
+      MerchantMetricsQuery.safeParse({
+        storeId: 'store-katia',
+        from: '2026-12-02T06:00:00.000Z',
+        to: '2026-12-03T06:00:00.000Z',
+      }).success,
+    ).toBe(true);
+    expect(MerchantMetricsQuery.safeParse({ storeId: 'store-katia' }).success).toBe(false);
+    expect(
+      MerchantMetricsQuery.safeParse({ storeId: 'store kátia', from: metrics.from, to: metrics.to }).success,
+    ).toBe(false);
+  });
+
+  it('rejects floats, wrong bucket counts and impossible rates', () => {
+    expect(StoreMetricsDto.safeParse({ ...metrics, salesCentavos: 106.5 }).success).toBe(false);
+    expect(StoreMetricsDto.safeParse({ ...metrics, byHour: metrics.byHour.slice(0, 23) }).success).toBe(
+      false,
+    );
+    expect(StoreMetricsDto.safeParse({ ...metrics, checkRate: 101 }).success).toBe(false);
+    // The zone is part of the contract until stores can choose one.
+    expect(StoreMetricsDto.safeParse({ ...metrics, timezone: 'UTC' }).success).toBe(false);
   });
 });

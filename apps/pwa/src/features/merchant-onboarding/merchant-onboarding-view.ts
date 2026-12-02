@@ -129,6 +129,18 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     if (state.error === 'name') name.input.setAttribute('aria-invalid', 'true');
 
     form.append(name.field, branch.field, error, submit);
+
+    // A returning merchant already has a store: keep its dashboard one tap away.
+    if (this.service?.storeRecord()) {
+      const metrics = el(
+        'a',
+        'at-button at-button--ghost at-button--block onboarding__metrics',
+        copy.existingStore,
+      );
+      metrics.href = PATHS.merchantMetrics;
+      form.append(metrics);
+    }
+
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       void this.submit(name.input.value, branch.input.value);
@@ -238,6 +250,14 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     const open = el('a', 'at-button at-button--secondary at-button--block onboarding__open', copy.done.open);
     open.href = store.entryPath;
 
+    // The dashboard is only useful once the store exists: offer it from the done screen.
+    const metrics = el(
+      'a',
+      'at-button at-button--ghost at-button--block onboarding__metrics',
+      copy.done.metrics,
+    );
+    metrics.href = PATHS.merchantMetrics;
+
     const print = el(
       'button',
       'at-button at-button--ghost at-button--block onboarding__print',
@@ -258,7 +278,15 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       this.nameInput?.focus();
     });
 
-    content.append(card, el('p', 'onboarding__note', copy.done.demoNote), connect, open, print, again);
+    content.append(
+      card,
+      el('p', 'onboarding__note', copy.done.demoNote),
+      connect,
+      open,
+      metrics,
+      print,
+      again,
+    );
     return content;
   }
 }

@@ -33,6 +33,22 @@ export function body<T>(schema: z.ZodMiniType<T>, req: Request, res: Response): 
   return null;
 }
 
+/**
+ * Validates the query string against a contract schema; sends `validation-failed` when it does
+ * not match. Express gives every value as a string (or an array when repeated), which is exactly
+ * what the schemas document in OpenAPI.
+ */
+export function query<T>(schema: z.ZodMiniType<T>, req: Request, res: Response): T | null {
+  const parsed = schema.safeParse(req.query);
+  if (parsed.success) return parsed.data;
+  sendError(
+    res,
+    'validation-failed',
+    parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+  );
+  return null;
+}
+
 /** Reads `:sessionId`; malformed ids are reported exactly like unknown ones. */
 export function sessionParam(req: Request, res: Response): SessionId | null {
   try {

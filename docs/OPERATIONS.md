@@ -133,6 +133,13 @@ Constraints that come with it:
   checkout it receives. Do not put real shopper traffic through the demo beyond what the
   evaluation needs, and do not treat the demo as a data store. #105 defines the purge windows
   and updates the privacy notice.
+- **Metrics windows are capped at 366 days** (`GetMerchantMetrics`), at or below the 12-month
+  receipt retention that #105 will implement. If that purge ships, receipts and their paid
+  checkouts must stay for the full 12 months: shortening retention below the dashboard's largest
+  window would silently truncate the numbers. The derived columns from migration 8
+  (`receipts.issued_at`, `receipts.total_centavos`, `checkouts.paid_at`) are copies of values
+  already in the snapshots, so they need no separate backup and no analytics store exists to
+  restore.
 - **Disk loss is data loss.** Backups below are the only answer; the secrets master key is part
   of the backup set.
 

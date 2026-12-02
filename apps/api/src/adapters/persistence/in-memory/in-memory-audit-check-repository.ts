@@ -20,4 +20,9 @@ export class InMemoryAuditCheckRepository implements AuditCheckRepository {
       mismatches: window.filter((c) => c.outcome === 'mismatch').length,
     };
   }
+
+  /** Read-model seam: every recorded check, in recording order. Used by the metrics adapter. */
+  all(): readonly AuditCheckRecord[] {
+    return [...this.checks];
+  }
 }

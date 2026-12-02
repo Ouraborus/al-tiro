@@ -1,0 +1,362 @@
+/* Merchant dashboard (`/panel`). Tokens and primitives only (DESIGN.md). */
+
+.merchant-metrics {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100dvh;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+.merchant-metrics__band .at-display {
+  outline: none;
+}
+
+.merchant-metrics__store {
+  margin: 0;
+  color: var(--color-on-band-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.merchant-metrics__content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--page-gutter) var(--space-8);
+  padding-block-end: max(var(--space-8), env(safe-area-inset-bottom));
+}
+
+/* ---------- Period selector ---------- */
+
+.merchant-metrics__periods {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-sunken);
+}
+
+.merchant-metrics__period {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  font-family: var(--font-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.merchant-metrics__period--active {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-1);
+}
+
+.merchant-metrics__period:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Loading ---------- */
+
+.merchant-metrics__loading {
+  margin: 0;
+  padding-block: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.merchant-metrics__skeleton {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.merchant-metrics__skeleton-line {
+  block-size: 1.25rem;
+}
+
+/* ---------- Cards ---------- */
+
+.merchant-metrics__stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.merchant-metrics__sales {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-5);
+}
+
+.merchant-metrics__section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  text-wrap: balance;
+  outline: none;
+}
+
+.merchant-metrics__section-title:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-md);
+}
+
+.merchant-metrics__section-body {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+.merchant-metrics__eyebrow {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.merchant-metrics__amount {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 9vw, 2.75rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 760;
+  line-height: 1.05;
+}
+
+.merchant-metrics__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.merchant-metrics__fact {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.merchant-metrics__fact dt {
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+}
+
+.merchant-metrics__fact dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-title-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.merchant-metrics__hint,
+.merchant-metrics__note {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+.merchant-metrics__note {
+  margin-block-start: var(--space-2);
+}
+
+/* ---------- Peak hours ---------- */
+
+.merchant-metrics__chart {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-5);
+}
+
+.merchant-metrics__chart-caption {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+.merchant-metrics__peak {
+  color: var(--color-brand-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* A simple CSS bar chart: no library, tokens only. */
+.merchant-metrics__bars {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  align-items: end;
+  gap: 2px;
+  block-size: 7rem;
+  padding-block-start: var(--space-2);
+  border-block-end: 1px solid var(--color-line);
+}
+
+.merchant-metrics__bar-slot {
+  display: flex;
+  align-items: end;
+  block-size: 100%;
+}
+
+.merchant-metrics__bar {
+  inline-size: 100%;
+  block-size: var(--bar-height, 0%);
+  min-block-size: 0.5rem;
+  border-radius: var(--space-1) var(--space-1) 0 0;
+  background: var(--color-brand);
+}
+
+.merchant-metrics__bar--empty {
+  block-size: 2px;
+  min-block-size: 2px;
+  border-radius: 0;
+  background: var(--color-line);
+}
+
+.merchant-metrics__axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- The data table behind the chart ---------- */
+
+.merchant-metrics__details-toggle {
+  min-block-size: var(--tap-min);
+  padding: var(--space-2) 0;
+  color: var(--color-brand-text);
+  cursor: pointer;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.merchant-metrics__details-toggle:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-md);
+}
+
+.merchant-metrics__table {
+  inline-size: 100%;
+  margin-block-start: var(--space-2);
+  border-collapse: collapse;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.merchant-metrics__table-caption {
+  padding-block-end: var(--space-2);
+  color: var(--color-ink-subtle);
+  font-size: var(--text-caption);
+  text-align: start;
+}
+
+.merchant-metrics__table th,
+.merchant-metrics__table td {
+  padding: var(--space-2) var(--space-1);
+  border-block-end: 1px solid var(--color-line);
+  text-align: start;
+}
+
+.merchant-metrics__table thead th {
+  color: var(--color-ink-subtle);
+  font-weight: var(--weight-semibold);
+}
+
+.merchant-metrics__table tbody th {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- Exit checks ---------- */
+
+.merchant-metrics__checks {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-5);
+}
+
+/* On a phone, three side-by-side columns squeeze the labels: the check counts read better as rows. */
+.merchant-metrics__checks .merchant-metrics__facts {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.merchant-metrics__checks .merchant-metrics__fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-line);
+}
+
+.merchant-metrics__checks .merchant-metrics__fact dd {
+  font-family: var(--font-text);
+  font-size: var(--text-body);
+}
+
+.merchant-metrics__rate {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin-block-start: var(--space-3);
+}
+
+.merchant-metrics__rate-value {
+  color: var(--color-brand-text);
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+}
+
+.merchant-metrics__rate-label {
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+/* ---------- Empty and error states ---------- */
+
+.merchant-metrics__empty {
+  justify-items: start;
+  padding-inline: 0;
+  text-align: start;
+}
+
+.merchant-metrics__empty .at-empty__icon {
+  margin-inline: 0;
+}
+
+.merchant-metrics__error .merchant-metrics__section-title {
+  color: var(--color-danger);
+}
+
+/* ---------- Actions ---------- */
+
+.merchant-metrics__actions {
+  display: grid;
+  gap: var(--space-3);
+}

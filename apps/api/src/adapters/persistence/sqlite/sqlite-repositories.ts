@@ -51,6 +51,7 @@ import type {
   SessionRepository,
 } from '../../../application/ports/repositories/index.js';
 import { decode, encode } from './json-codec.js';
+import { SqliteMetricsRepository } from './sqlite-metrics-repository.js';
 
 /** Decodes a `data` column and rebuilds the aggregate, or returns null when there is no row. */
 function one<Snapshot, T>(row: unknown, restore: (snapshot: Snapshot) => T): T | null {
@@ -199,16 +200,17 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
   async save(checkout: Checkout): Promise<void> {
     this.db
       .prepare(
-        `INSERT INTO checkouts (id, store_id, session_id, created_at, payment_request_id, status, data)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO checkouts (id, store_id, session_id, created_at, paid_at, payment_request_id, status, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
-           status = excluded.status, data = excluded.data`,
+           status = excluded.status, paid_at = excluded.paid_at, data = excluded.data`,
       )
       .run(
         checkout.id,
         checkout.storeId,
         checkout.sessionId,
         checkout.createdAt.toISOString(),
+        checkout.payment?.paidAt.toISOString() ?? null,
         checkout.paymentRequest?.id ?? null,
         checkout.status,
         encode(checkout.toSnapshot()),
@@ -235,10 +237,19 @@ export class SqliteReceiptRepository implements ReceiptRepository {
   async save(receipt: Receipt): Promise<void> {
     this.db
       .prepare(
-        `INSERT INTO receipts (id, store_id, checkout_id, data) VALUES (?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET data = excluded.data`,
+        `INSERT INTO receipts (id, store_id, checkout_id, issued_at, total_centavos, data)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET data = excluded.data,
+           issued_at = excluded.issued_at, total_centavos = excluded.total_centavos`,
       )
-      .run(receipt.id, receipt.storeId, receipt.checkoutId, encode(receipt.toSnapshot()));
+      .run(
+        receipt.id,
+        receipt.storeId,
+        receipt.checkoutId,
+        receipt.issuedAt.toISOString(),
+        receipt.total.centavos,
+        encode(receipt.toSnapshot()),
+      );
   }
 }
 
@@ -325,6 +336,7 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     auditChecks: new SqliteAuditCheckRepository(db),
     merchants: new SqliteMerchantRepository(db),
     merchantSessions: new SqliteMerchantSessionRepository(db),
+    metrics: new SqliteMetricsRepository(db),
   };
 }
 

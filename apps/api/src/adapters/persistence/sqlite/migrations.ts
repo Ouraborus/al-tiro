@@ -146,4 +146,26 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX stores_merchant ON stores (merchant_id) WHERE merchant_id IS NOT NULL;
     `,
   },
+  {
+    version: 8,
+    name: 'derived metric columns',
+    // Metrics are queries over the snapshots at request time (issue #35, no read model). The
+    // columns are copies of values already inside `data`, kept next to the row so the sales and
+    // check queries can use an index instead of decoding every snapshot. Value objects are
+    // tagged by `json-codec` (`{"$date": …}`, `{"$money": …}`), hence the paths below.
+    // Forward-only: keep both copies in sync on save (`sqlite-repositories.ts`).
+    sql: `
+      ALTER TABLE receipts ADD COLUMN issued_at TEXT;
+      ALTER TABLE receipts ADD COLUMN total_centavos INTEGER;
+      UPDATE receipts SET
+        issued_at = json_extract(data, '$.issuedAt."$date"'),
+        total_centavos = json_extract(data, '$.total."$money"');
+      CREATE INDEX receipts_store_issued ON receipts (store_id, issued_at);
+
+      ALTER TABLE checkouts ADD COLUMN paid_at TEXT;
+      UPDATE checkouts SET paid_at = json_extract(data, '$.payment.paidAt."$date"')
+      WHERE status = 'paid';
+      CREATE INDEX checkouts_store_status_paid ON checkouts (store_id, status, paid_at);
+    `,
+  },
 ];

@@ -341,6 +341,7 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
         back.href = PATHS.merchantOnboarding;
         actions.append(back);
       }
+      actions.append(this.metricsAction(copy));
       content.append(actions);
       return content;
     }
@@ -372,8 +373,16 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
       entry.href = store.entryPath;
       actions.append(entry);
     }
+    actions.append(this.metricsAction(copy));
     content.append(actions);
     return content;
+  }
+
+  /** The dashboard is readable while the store is still simulated too: demo sales count. */
+  private metricsAction(copy: Copy): HTMLAnchorElement {
+    const metrics = el('a', 'at-button at-button--ghost at-button--block', copy.metrics);
+    metrics.href = PATHS.merchantMetrics;
+    return metrics;
   }
 
   private activationNote(copy: Copy): HTMLElement {

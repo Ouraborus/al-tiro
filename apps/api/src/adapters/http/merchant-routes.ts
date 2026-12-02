@@ -1,16 +1,22 @@
 import {
   ConnectPaymentAccountRequest,
   ENDPOINTS,
+  MerchantMetricsQuery,
   MerchantSignInRequest,
   MerchantSignUpRequest,
   type ErrorCode,
 } from '@al-tiro/contracts';
+import { storeId as toStoreId } from '@al-tiro/domain';
 import { Router } from 'express';
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
 import type {
   ConnectPaymentAccount,
   ConnectPaymentAccountError,
 } from '../../application/use-cases/merchant/connect-payment-account.js';
+import type {
+  GetMerchantMetrics,
+  GetMerchantMetricsError,
+} from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type { ReadPaymentAccount } from '../../application/use-cases/merchant/read-payment-account.js';
 import type {
   RefreshPaymentAccount,
@@ -24,8 +30,16 @@ import type {
   SignUpMerchant,
   SignUpMerchantError,
 } from '../../application/use-cases/merchant/sign-up-merchant.js';
-import { merchantToDto, paymentAccountToDto } from './dto-mappers.js';
-import { body, merchantIdentity, route, sendError, storeParam, webhookUrlFor } from './http-support.js';
+import { merchantToDto, metricsToDto, paymentAccountToDto } from './dto-mappers.js';
+import {
+  body,
+  merchantIdentity,
+  query,
+  route,
+  sendError,
+  storeParam,
+  webhookUrlFor,
+} from './http-support.js';
 
 const SIGN_UP_ERRORS: Record<SignUpMerchantError, ErrorCode> = {
   'validation-failed': 'validation-failed',
@@ -51,6 +65,11 @@ const REFRESH_ERRORS: Record<RefreshPaymentAccountError, ErrorCode> = {
   'internal-error': 'internal-error',
 };
 
+const METRICS_ERRORS: Record<GetMerchantMetricsError, ErrorCode> = {
+  'store-not-found': 'store-not-found',
+  'validation-failed': 'validation-failed',
+};
+
 export interface MerchantRoutesDependencies {
   readonly auth: MerchantAuthenticator;
   readonly signUp: SignUpMerchant;
@@ -58,6 +77,7 @@ export interface MerchantRoutesDependencies {
   readonly readPaymentAccount: ReadPaymentAccount;
   readonly connectPaymentAccount: ConnectPaymentAccount;
   readonly refreshPaymentAccount: RefreshPaymentAccount;
+  readonly getMerchantMetrics: GetMerchantMetrics;
 }
 
 /**
@@ -151,6 +171,35 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     res
       .set('cache-control', 'no-store')
       .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue)));
+  });
+
+  router.get(route(ENDPOINTS.getMerchantMetrics), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const input = query(MerchantMetricsQuery, req, res);
+    if (!input) return;
+    let storeIdValue;
+    try {
+      storeIdValue = toStoreId(input.storeId);
+    } catch {
+      return sendError(res, 'validation-failed', 'storeId is not a valid store id');
+    }
+    const result = await deps.getMerchantMetrics.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+      from: new Date(input.from),
+      to: new Date(input.to),
+    });
+    if (!result.ok) {
+      return sendError(
+        res,
+        METRICS_ERRORS[result.error],
+        result.error === 'store-not-found'
+          ? 'Unknown store for this merchant'
+          : 'from must be before to and the window cannot exceed 366 days',
+      );
+    }
+    res.set('cache-control', 'no-store').json(metricsToDto(result.value));
   });
 
   return router;
