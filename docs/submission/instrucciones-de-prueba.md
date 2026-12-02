@@ -35,8 +35,9 @@ Si algo no responde, recarga una vez: el primer request despierta el servicio.
    bancaria — y pulsa **“Pagar con CoDi”**.
 6. En la app del banco, **autoriza la solicitud**. El cobro llega a la cuenta de la tienda, no a
    Al Tiro.
-7. Espera la confirmación. Cuando el webhook firmado de pey llega, la pantalla cambia a
-   **“¡Listo, al tiro!”** con el comprobante, el monto y un **QR que rota cada 15 segundos**.
+7. Espera la confirmación: normalmente llega en segundos y, si tarda, el servidor también
+   consulta el estado del cobro (hasta ~30 segundos). La pantalla cambia a **“¡Listo, al tiro!”**
+   con el comprobante, el monto y un **QR que rota cada 15 segundos**.
 
 **Si no quieres mover dinero real**, usa la tienda **`/s/demo`** o salta a la sección 5: ahí el
 checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exactamente el mismo flujo.

@@ -13,8 +13,17 @@ the same origin:
 https://<service>.onrender.com/            → PWA (SPA fallback)
 https://<service>.onrender.com/health      → liveness, JSON
 https://<service>.onrender.com/v1/…        → API
-https://<service>.onrender.com/v1/webhooks/payments/store-katia → pey webhook
+https://<service>.onrender.com/v1/webhooks/payments/store-demo → pey webhook
 ```
+
+> **Temporary until #33.** The deployment has one API key and pey allows one webhook per key,
+> so the URL stays pointed at `store-demo`. Deliveries are rejected there (that store uses the
+> simulated gateway and a different secret), so a real charge in `katia` settles through
+> reconciliation instead: `ReconcilePayments` asks pey for the request status every 15 s, which
+> works only while the process that created the charge is alive. Expect ~15–35 s instead of a
+> few seconds, and never demo a real charge right after a restart. `/health` reports
+> `"webhook":"ok"` when the secret parses, not when the URL is right. #33 gives each merchant
+> its own key and webhook, which removes this compromise.
 
 Two demonstration stores are seeded at boot: `katia` (real CoDi into its own account when
 `PEY_API_KEY` is set) and `demo` (always the simulated bank). The `/` landing page lists both,
@@ -56,10 +65,11 @@ single-origin setup the browser does not need CORS headers.
    Secrets and variables → Actions** → new secret `RENDER_DEPLOY_HOOK_URL`.
 4. Deploy once (Actions → **Deploy** → *Run workflow*). Wait for `/health` to answer.
 5. In portal.pey.mx → Developer → the API key → gear → webhook URL:
-   `https://<service>.onrender.com/v1/webhooks/payments/store-katia`. Save the `whsec_…`
-   it shows as `PEY_WEBHOOK_SECRET` and redeploy. Then check `/health`: `"webhook":"ok"`
-   means the deployed secret passes the sanity check; `placeholder` or `malformed` means
-   every real webhook will be rejected and payments will never settle.
+   `https://<service>.onrender.com/v1/webhooks/payments/store-demo` (the key's webhook stays
+   here until #33; see the note above). Save the `whsec_…` it shows as `PEY_WEBHOOK_SECRET` and
+   redeploy. Then check `/health`: `"webhook":"ok"` means the deployed secret passes the sanity
+   check; `placeholder` or `malformed` means every real webhook will be rejected. The shop still
+   settles by reconciliation, but the fast, auditable path is gone.
 6. Create an uptime check (UptimeRobot free tier, 5 minutes) on
    `https://<service>.onrender.com/health`.
 

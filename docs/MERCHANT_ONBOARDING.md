@@ -184,7 +184,9 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 Because of the single `PEY_API_KEY`, today "onboarding" a second live merchant means editing
 environment variables and redeploying, and it would send both merchants' sales to the same
 account. **Until §7 lands, only the seeded `katia` store may be `live`**, together with the
-`demo` store that never moves money (matches `docs/HACKATHON_CONSTRAINTS.md`).
+`demo` store that never moves money (matches `docs/HACKATHON_CONSTRAINTS.md`). The key's webhook
+stays pointed at `store-demo`, so `katia` settles through reconciliation for now: the accepted
+trade-off is documented in `docs/OPERATIONS.md`.
 
 ## 9. Acceptance criteria and tests (#33)
 
