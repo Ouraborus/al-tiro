@@ -558,11 +558,11 @@
       "aisle": "Frutas y verduras"
     },
     {
-      "id": "test-1-centavo",
+      "id": "test-1-peso",
       "kind": "unit",
-      "name": "Artículo de prueba (1 centavo)",
+      "name": "Artículo de prueba ($1)",
       "barcode": "7509990000012",
-      "priceCentavos": 1,
+      "priceCentavos": 100,
       "aisle": "Pruebas",
       "source": "https://github.com/Ouraborus/al-tiro"
     }
