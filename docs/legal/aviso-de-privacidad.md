@@ -1,6 +1,6 @@
 # Aviso de privacidad — Al Tiro
 
-> **Borrador.** Versión 0.1, 2 de diciembre de 2026. Pendiente de revisión por un abogado y de
+> **Borrador.** Versión 0.2, 2 de diciembre de 2026. Pendiente de revisión por un abogado y de
 > completar los datos del responsable. **No usar en producción hasta entonces.**
 >
 > Este texto es el que vería el cliente. La explicación técnica está en
@@ -20,9 +20,21 @@ tienda es quien vende**; Al Tiro no vende los productos ni recibe el dinero de l
 | Dato | Para qué | Cómo se guarda |
 |---|---|---|
 | Tu número de celular | Enviar el cobro CoDi a tu banco y reconocerte como cliente de la tienda | **Nunca en claro**: se guarda un identificador cifrado (HMAC) que no se puede revertir sin la llave del servidor |
-| Tus comprobantes de compra | Que puedas consultarlos y aclararlos después | Artículos, montos, fecha y tienda; sin datos bancarios |
+| Tus comprobantes de compra | Que puedas consultarlos y aclararlos después, en todas las tiendas donde compras | Artículos, montos, fecha y tienda; sin datos bancarios |
 | Un identificador de tu dispositivo | Que puedas ver tu historial sin contraseña | Un token aleatorio que se guarda en tu teléfono |
 | Tus datos fiscales (RFC, razón social, régimen fiscal, código postal) | Solo si pides factura | Se usan únicamente para emitir esa factura |
+
+### Tu cuenta es única, pero cada tienda ve solo lo suyo
+
+Al Tiro te reconoce con **una sola cuenta**, aunque compres en varias tiendas, para que puedas ver
+todos tus comprobantes en un solo lugar.
+
+Cada tienda recibe un **identificador distinto** para ti. Eso significa que **ninguna tienda puede
+saber que compras en otra**, ni comparando datos con otro comerciante: para la tienda A eres una
+referencia, y para la tienda B eres otra completamente distinta.
+
+Los avisos por diferencias en la salida (punto 4) **no se comparten entre tiendas**: si tuviste una
+diferencia en una tienda, eso no afecta cómo te revisan en otra.
 
 ## 3. Qué datos NO recabamos
 
@@ -83,8 +95,10 @@ oposición (ARCO)**, y revocar tu consentimiento, escribiendo a **[pendiente: pr
 Responderemos en un plazo máximo de **20 días hábiles**. Si no quedas conforme, puedes acudir a la
 autoridad de protección de datos competente.
 
-**Si pides la cancelación del identificador, este se borra y vuelves a empezar sin historial**: las
-compras futuras se revisan como las de un cliente nuevo, que es la opción más favorable para ti.
+**Si pides la cancelación del identificador, este se borra en todas las tiendas a la vez** y vuelves
+a empezar sin historial: las compras futuras se revisan como las de un cliente nuevo, que es la
+opción más favorable para ti. Cada tienda conserva su registro contable de la venta, sin datos
+personales.
 
 ## 9. Cómo protegemos los datos
 
@@ -106,5 +120,5 @@ acuerdo, puedes pagar en la caja de la tienda, que sigue disponible.
 
 ---
 
-**Contacto:** [pendiente: privacidad@…] · **Versión:** 0.1 · **Última actualización:** 2 de diciembre
+**Contacto:** [pendiente: privacidad@…] · **Versión:** 0.2 · **Última actualización:** 2 de diciembre
 de 2026.
