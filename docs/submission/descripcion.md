@@ -48,7 +48,7 @@ la bolsa.
 ## Evidencia real
 
 El **1 de diciembre de 2026, 19:31**, se cobraron **MXN 1.00** con CoDi en producción, en la cuenta
-propia de la tienda demo: pey reporta `PAID` (transacción `01M8T6177G9W1T1TE7DBQ2Q2NV`) y el
+propia de la tienda (no de Al Tiro): pey reporta `PAID` (transacción `01M8T6177G9W1T1TE7DBQ2Q2NV`) y el
 comprobante se emitió **27 segundos** después, por la vía del webhook.
 
 ## Impacto
@@ -59,4 +59,5 @@ suscripción de MXN 499 al mes. Supuestos y pendientes en `docs/IMPACT.md`.
 
 ## Enlaces
 
-Demo: https://al-tiro.onrender.com/s/demo · Código: https://github.com/Ouraborus/al-tiro
+Demo: https://al-tiro.onrender.com · Tienda real: `/s/katia` · Tienda simulada: `/s/demo` ·
+Código: https://github.com/Ouraborus/al-tiro

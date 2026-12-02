@@ -5,12 +5,12 @@ portal are in **Spanish** (they are read by the judges); this index is for the t
 
 | Deliverable | File | Limit | Status |
 |---|---|---|---|
-| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **479 words** (strict count) |
-| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **710 words** (strict count) |
+| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **487 words** (strict count) |
+| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **739 words** (strict count) |
 | Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, tooling |
 | Team list and contact | [`equipo.md`](equipo.md) | — | **Pending: names and contact** |
 | Repository access for judges | GitHub → Settings → Collaborators | — | Pending (invite the judges' accounts) |
-| Public demo | <https://al-tiro.onrender.com/s/demo> | — | Live |
+| Public demo | <https://al-tiro.onrender.com> (real: `/s/katia`, simulated: `/s/demo`) | — | Live |
 | Video ≤ 3 min | — | ≤ 3 min | Pending (#29) |
 | Real CoDi charge | [`../evidence/production-test.md`](../evidence/production-test.md) | — | 1 of 3 (#23) |
 

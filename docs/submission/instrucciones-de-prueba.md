@@ -1,7 +1,8 @@
 # Al Tiro — instrucciones de prueba
 
-Todo se puede probar desde un teléfono. La demo pública cobra **CoDi real** a la cuenta de la tienda
-de demostración (del equipo) y también se puede probar **sin mover dinero** en local.
+Todo se puede probar desde un teléfono. La demo pública tiene dos tiendas: **`katia`** cobra **CoDi
+real** a la cuenta de la tienda (del equipo) y **`demo`** simula el banco, sin mover dinero. La
+pantalla de inicio (https://al-tiro.onrender.com) enlaza a las dos.
 
 ## 0. Antes de empezar
 
@@ -10,13 +11,14 @@ de demostración (del equipo) y también se puede probar **sin mover dinero** en
 | URL | https://al-tiro.onrender.com |
 | Navegador | Chrome o Safari en móvil; cámara con permiso |
 | Primera carga | La instancia gratuita duerme cuando no se usa: puede tardar hasta **30 segundos** |
-| Credenciales | Tienda demo, código `demo` · Personal, PIN `4821` |
+| Credenciales | Código `katia` (real) o `demo` (simulada) · Personal, PIN `4822` o `4821` |
 
 Si algo no responde, recarga una vez: el primer request despierta el servicio.
 
 ## 1. Flujo del cliente (≈5 minutos)
 
-1. Abre **https://al-tiro.onrender.com/s/demo** (o escanea el QR de la entrada).
+1. Abre **https://al-tiro.onrender.com/s/katia** para el cobro real, o **/s/demo** para probar sin
+   mover dinero (o escanea el QR de la entrada).
 2. Pulsa **“Empezar a escanear”** y permite la cámara. Si no quieres usar la cámara, elige
    **“Escribir código”** y teclea el número del código de barras.
 3. Escanea **dos productos**. Puedes usar estos del catálogo de prueba:
@@ -31,18 +33,19 @@ Si algo no responde, recarga una vez: el primer request despierta el servicio.
 4. Abre **“Ver carrito”**, revisa el total y pulsa **“Pagar”**.
 5. Escribe un **celular de 10 dígitos** — es el número que recibirá la solicitud CoDi en su app
    bancaria — y pulsa **“Pagar con CoDi”**.
-6. En la app del banco, **autoriza la solicitud**. El cobro llega a la cuenta de la tienda demo, no a
+6. En la app del banco, **autoriza la solicitud**. El cobro llega a la cuenta de la tienda, no a
    Al Tiro.
 7. Espera la confirmación. Cuando el webhook firmado de pey llega, la pantalla cambia a
    **“¡Listo, al tiro!”** con el comprobante, el monto y un **QR que rota cada 15 segundos**.
 
-**Si no quieres mover dinero real**, salta a la sección 5: en modo local el checkout muestra
-**“Aprobar pago”**, que simula a tu banco y ejercita exactamente el mismo flujo.
+**Si no quieres mover dinero real**, usa la tienda **`/s/demo`** o salta a la sección 5: ahí el
+checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exactamente el mismo flujo.
 
 ## 2. Personal de la tienda (≈2 minutos)
 
 1. Abre **https://al-tiro.onrender.com/staff**.
-2. Entra con el código de tienda **`demo`** y el PIN **`4821`**.
+2. Entra con el código de tienda **`katia`** y el PIN **`4822`** (o **`demo`** / **`4821`** para la
+   tienda simulada).
 3. Pulsa **“Verificar comprobante”** y apunta la cámara al QR del comprobante del cliente.
 4. El servidor responde con uno de estos resultados:
    - **“Comprobante válido”**: puede pasar.
@@ -78,14 +81,15 @@ npm install
 npm run dev               # API en :3000, PWA en :5173
 ```
 
-Abre **http://localhost:5173/s/demo**. En este modo, el checkout muestra **“Aprobar pago”**: simula
-la respuesta del banco y permite recorrer el flujo completo (pago, recibo, verificación) sin CoDi.
+Abre **http://localhost:5173**: el inicio lista las dos tiendas. En este modo el checkout muestra
+**“Aprobar pago”**: simula la respuesta del banco y permite recorrer el flujo completo (pago, recibo,
+verificación) sin CoDi.
 
 Para correr las pruebas del repositorio:
 
 ```bash
 npm run build
-npm test                  # 522 pruebas de unidad, integración y arquitectura
+npm test                  # 529 pruebas de unidad, integración y arquitectura
 npm run test:e2e          # 30 pruebas de navegador a 360×780
 ```
 
