@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '../shared/result.js';
 import type { StoreId } from '../shared/ids.js';
 import type { EntryCode } from './entry-code.js';
+import type { PaymentAccount } from './payment-account.js';
 
 /**
  * How a store collects money.
@@ -24,6 +25,11 @@ export interface StoreSnapshot {
   readonly entryCode: string;
   readonly paymentMode: PaymentMode;
   readonly createdAt: Date;
+  /**
+   * The merchant's own provider account, when connected. Optional so snapshots written before
+   * payment accounts existed still restore. Identifiers only, never credentials.
+   */
+  readonly paymentAccount?: PaymentAccount | null;
 }
 
 /** A merchant's store: the tenant everything else is scoped to. */
@@ -31,7 +37,7 @@ export class Store {
   private constructor(private readonly state: StoreSnapshot) {}
 
   static restore(snapshot: StoreSnapshot): Store {
-    return new Store(snapshot);
+    return new Store({ ...snapshot, paymentAccount: snapshot.paymentAccount ?? null });
   }
 
   static register(props: {
@@ -56,6 +62,7 @@ export class Store {
         entryCode: props.entryCode.value,
         paymentMode: props.paymentMode,
         createdAt: props.now,
+        paymentAccount: null,
       }),
     );
   }
@@ -77,6 +84,23 @@ export class Store {
   }
   get createdAt(): Date {
     return this.state.createdAt;
+  }
+
+  get paymentAccount(): PaymentAccount | null {
+    return this.state.paymentAccount ?? null;
+  }
+
+  /**
+   * Links the merchant's provider account. Replacing an existing one is allowed (a new key);
+   * the payment mode does not change here: going `live` is a separate, verified step.
+   */
+  connectPaymentAccount(account: PaymentAccount): Store {
+    return new Store({ ...this.state, paymentAccount: account });
+  }
+
+  /** Forgets the provider account (offboarding or a revoked key). */
+  disconnectPaymentAccount(): Store {
+    return new Store({ ...this.state, paymentAccount: null });
   }
 
   /** "Súper Al Tiro Demo · Centro" for screens that need one line. */

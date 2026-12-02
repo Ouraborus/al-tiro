@@ -12,6 +12,7 @@ import { DEMO_STORE, aRequestedCheckout } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { StaticPaymentGatewayResolver } from '../../../src/adapters/payments/static-payment-gateway-resolver.js';
+import { FakeWebhookAccountHint } from '../../../src/adapters/payments/webhook-account-hints.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
 import type { PaymentGateway, PaymentWebhookEvent } from '../../../src/application/ports/payment-gateway.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
@@ -35,6 +36,7 @@ const aPaidEvent = (overrides: {
   amount: Money.of(5_300),
   reference: 'SPEI-1',
   occurredAt: new Date('2026-12-01T12:01:00.000Z'),
+  accountId: null,
   ...overrides,
 });
 
@@ -65,6 +67,7 @@ describe('HandlePaymentWebhook', () => {
       gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, gatewayReturning(event)]]),
       settlement,
       logger: silent,
+      accountHint: new FakeWebhookAccountHint(),
     });
 
   const buildWith = (gateway: PaymentGateway): HandlePaymentWebhook =>
@@ -73,6 +76,7 @@ describe('HandlePaymentWebhook', () => {
       gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]]),
       settlement,
       logger: silent,
+      accountHint: new FakeWebhookAccountHint(),
     });
 
   beforeEach(async () => {

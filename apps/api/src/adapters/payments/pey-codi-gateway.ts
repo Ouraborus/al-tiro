@@ -160,11 +160,15 @@ export class PeyCodiGateway implements PaymentGateway {
     const money = Money.fromCentavos(Math.round(amount * 100));
     if (!money.ok) return err('malformed-payload');
 
+    const apiKeyId = payload['apiKeyId'];
+    if (apiKeyId !== undefined && typeof apiKeyId !== 'string') return err('malformed-payload');
+
     return ok({
       type: 'paid',
       eventId,
       checkoutId: eventCheckout,
       paymentRequestId: requestId,
+      accountId: apiKeyId ?? null,
       amount: money.value,
       reference: typeof transactionId === 'string' ? transactionId : null,
       occurredAt: new Date(paidAtSeconds * 1_000),

@@ -7,6 +7,8 @@ import {
   type Clock,
   type IdGenerator,
   type Random,
+  paymentAccount,
+  type PaymentAccount,
 } from '@al-tiro/domain';
 import type { Express } from 'express';
 import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenticator.js';
@@ -23,6 +25,7 @@ import { JsonLogger } from '../adapters/logging/json-logger.js';
 import { FakePaymentGateway } from '../adapters/payments/fake-payment-gateway.js';
 import { PeyCodiGateway } from '../adapters/payments/pey-codi-gateway.js';
 import { StoreAwarePaymentGatewayResolver } from '../adapters/payments/store-aware-payment-gateway-resolver.js';
+import { PeyWebhookAccountHint } from '../adapters/payments/webhook-account-hints.js';
 import { inMemoryRepositories } from '../adapters/persistence/in-memory/in-memory-repositories.js';
 import { openSqliteDatabase } from '../adapters/persistence/sqlite/sqlite-database.js';
 import { sqliteRepositories } from '../adapters/persistence/sqlite/sqlite-repositories.js';
@@ -51,7 +54,7 @@ import { ShopperCart } from '../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../application/use-cases/shopping/start-session.js';
 import { VerifyReceipt } from '../application/use-cases/verify-receipt/verify-receipt.js';
 import type { AppConfig, ReceiptSigningConfig } from './config.js';
-import { fixtureStores } from './demo-store.js';
+import { KATIA_STORE, fixtureStores } from './demo-store.js';
 import { seedDemoCatalog } from './seed/demo-catalog.js';
 
 /** Optional overrides so tests can swap any adapter without touching the rest of the wiring. */
@@ -125,7 +128,15 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
 
   const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger });
   const qr = new ReceiptQrService(receiptSigner(config.receiptSigning));
-  const handleWebhook = new HandlePaymentWebhook({ repos, gateways, settlement, logger });
+  const handleWebhook = new HandlePaymentWebhook({
+    repos,
+    gateways,
+    settlement,
+    logger,
+    // Only pey routes by account; the simulated provider's payloads carry none and fall back to
+    // the store in the URL.
+    accountHint: new PeyWebhookAccountHint(),
+  });
   const reconcile = new ReconcilePayments({ repos, gateways, settlement, clock, logger });
 
   /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
@@ -204,7 +215,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     ],
   });
 
-  const ready = seedFixtureStores(repos, fixtures).then(async () => {
+  const ready = seedFixtureStores(repos, fixtures, fixtureAccount(config, clock.now())).then(async () => {
     if (!config.seedDemoCatalog) return;
     for (const store of fixtures) {
       const count = await seedDemoCatalog(repos, store.id);
@@ -245,14 +256,28 @@ function receiptSigner(config: ReceiptSigningConfig): ReceiptSigner {
  * stored like any other store, so the same code path serves them; their payment mode is fixed
  * by the fixture (`demo` is always simulated, `katia` is real when pey credentials exist).
  */
-async function seedFixtureStores(repos: Repositories, fixtures: readonly StoreProfile[]): Promise<void> {
+async function seedFixtureStores(
+  repos: Repositories,
+  fixtures: readonly StoreProfile[],
+  accountOf: (fixture: StoreProfile) => PaymentAccount | null,
+): Promise<void> {
   for (const fixture of fixtures) {
+    const account = accountOf(fixture);
     const existing = await repos.stores.findById(fixture.id);
-    // A durable database may hold the mode from an earlier boot (the real store used to be the
-    // `demo` one): keep the store and its catalog, but bring its payment mode up to date.
+    // A durable database may hold the mode or account from an earlier boot (the real store used
+    // to be the `demo` one; the key id may have been added since): keep the store and its
+    // catalog, but bring its payment mode and account up to date with the deployment.
     if (existing) {
-      if (existing.paymentMode === fixture.paymentMode) continue;
-      await repos.stores.save(Store.restore({ ...existing.toSnapshot(), paymentMode: fixture.paymentMode }));
+      if (existing.paymentMode === fixture.paymentMode && sameAccount(existing.paymentAccount, account)) {
+        continue;
+      }
+      await repos.stores.save(
+        Store.restore({
+          ...existing.toSnapshot(),
+          paymentMode: fixture.paymentMode,
+          paymentAccount: account,
+        }),
+      );
       continue;
     }
     await repos.stores.save(
@@ -263,7 +288,27 @@ async function seedFixtureStores(repos: Repositories, fixtures: readonly StorePr
         entryCode: fixture.entryCode,
         paymentMode: fixture.paymentMode,
         createdAt: new Date(0),
+        paymentAccount: account,
       }),
     );
   }
+}
+
+/**
+ * The real demonstration store's pey account comes from the deployment (`PEY_API_KEY_ID`) until
+ * merchants connect their own accounts (#98). Every other fixture has none.
+ * TODO(#98): once accounts are connected at runtime, stop overwriting `katia`'s account on boot.
+ */
+function fixtureAccount(config: AppConfig, now: Date): (fixture: StoreProfile) => PaymentAccount | null {
+  const apiKeyId = config.pey?.apiKeyId ?? null;
+  return (fixture) => {
+    if (fixture.id !== KATIA_STORE.id || fixture.paymentMode !== 'live' || apiKeyId === null) return null;
+    const account = paymentAccount({ provider: 'pey', apiKeyId, connectedAt: now });
+    return account.ok ? account.value : null;
+  };
+}
+
+function sameAccount(a: PaymentAccount | null, b: PaymentAccount | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.provider === b.provider && a.apiKeyId === b.apiKeyId && a.bankAccountId === b.bankAccountId;
 }

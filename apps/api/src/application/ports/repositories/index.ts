@@ -3,7 +3,7 @@ export type { SessionRepository } from './session-repository.js';
 export type { CartRepository } from './cart-repository.js';
 export type { CheckoutRepository } from './checkout-repository.js';
 export type { ReceiptRepository } from './receipt-repository.js';
-export type { StoreRepository } from './store-repository.js';
+export { ApiKeyInUseError, type StoreRepository } from './store-repository.js';
 export type { AuditCheckRepository, AuditCheckRecord, AuditOutcome } from './audit-check-repository.js';
 
 import type { CartRepository } from './cart-repository.js';

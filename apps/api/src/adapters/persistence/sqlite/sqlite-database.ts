@@ -32,9 +32,15 @@ function migrate(db: DatabaseSync, migrations: readonly Migration[]): void {
     applied_at  TEXT NOT NULL
   ) STRICT;`);
 
-  const current = schemaVersion(db);
+  // Apply every migration not recorded yet, not only those above the highest one: branches that
+  // merge in a different order than they were numbered must not skip a migration forever.
+  const applied = new Set(
+    (db.prepare('SELECT version FROM schema_migrations').all() as { version: number }[]).map(
+      (row) => row.version,
+    ),
+  );
   for (const migration of [...migrations].sort((a, b) => a.version - b.version)) {
-    if (migration.version <= current) continue;
+    if (applied.has(migration.version)) continue;
     db.exec('BEGIN');
     try {
       db.exec(migration.sql);

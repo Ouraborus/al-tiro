@@ -5,6 +5,7 @@ import {
   PeyCodiGateway,
   type PeyCodiGatewayOptions,
 } from '../../../../src/adapters/payments/pey-codi-gateway.js';
+import { PeyWebhookAccountHint } from '../../../../src/adapters/payments/webhook-account-hints.js';
 import type { Logger } from '../../../../src/application/ports/logger.js';
 import {
   CONTRACT_CHECKOUT,
@@ -182,10 +183,39 @@ describe('PeyCodiGateway', () => {
       type: 'paid',
       checkoutId: CONTRACT_CHECKOUT,
       paymentRequestId: null,
+      accountId: 'key_test',
       reference: expect.any(String),
       occurredAt: new Date('2026-12-01T12:00:00.000Z'),
     });
     expect(event.ok && event.value.type === 'paid' && event.value.amount.centavos).toBe(5_300);
+  });
+
+  it('reads the account a delivery claims before verification, and only plausible ids', async () => {
+    const gateway = makeGateway();
+    const created = await gateway.createRequest(validRequest());
+    if (!created.ok) throw new Error('setup');
+    const hint = new PeyWebhookAccountHint();
+
+    expect(hint.accountOf(server.settle(created.value.id))).toBe('key_test');
+    expect(hint.accountOf({ headers: {}, body: 'not json' })).toBeNull();
+    expect(hint.accountOf({ headers: {}, body: '[]' })).toBeNull();
+    expect(hint.accountOf({ headers: {}, body: JSON.stringify({ apiKeyId: 42 }) })).toBeNull();
+    expect(hint.accountOf({ headers: {}, body: JSON.stringify({ apiKeyId: '../../etc' }) })).toBeNull();
+  });
+
+  it('rejects a verified delivery whose apiKeyId is not a string', () => {
+    const gateway = makeGateway();
+    const body = JSON.stringify({
+      type: 'codi.pn.payment_received',
+      amount: 1,
+      datePaid: 1,
+      apiKeyId: 7,
+      metadata: { externalMetadata: { checkoutId: 'co-1' } },
+    });
+    expect(gateway.parseWebhook(server.signedWebhook(body))).toEqual({
+      ok: false,
+      error: 'malformed-payload',
+    });
   });
 
   it('rejects a replayed delivery whose timestamp is outside the tolerance', async () => {

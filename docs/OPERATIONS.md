@@ -13,17 +13,25 @@ the same origin:
 https://<service>.onrender.com/            → PWA (SPA fallback)
 https://<service>.onrender.com/health      → liveness, JSON
 https://<service>.onrender.com/v1/…        → API
-https://<service>.onrender.com/v1/webhooks/payments/store-demo → pey webhook
+https://<service>.onrender.com/v1/webhooks/payments        → pey webhook (every merchant)
 ```
 
-> **Temporary until #33.** The deployment has one API key and pey allows one webhook per key,
-> so the URL stays pointed at `store-demo`. Deliveries are rejected there (that store uses the
-> simulated gateway and a different secret), so a real charge in `katia` settles through
-> reconciliation instead: `ReconcilePayments` asks pey for the request status every 15 s, which
-> works only while the process that created the charge is alive. Expect ~15–35 s instead of a
-> few seconds, and never demo a real charge right after a restart. `/health` reports
-> `"webhook":"ok"` when the secret parses, not when the URL is right. #33 gives each merchant
-> its own key and webhook, which removes this compromise.
+**Webhook routing (#96).** pey allows one webhook per API key, and every CoDi delivery carries
+the key's `apiKeyId`. The API finds the store that owns that key and verifies the signature with
+**that store's** secret, whatever URL the delivery reached; the verified event must carry the
+same `apiKeyId`. So one URL, `/v1/webhooks/payments`, serves every merchant, and the older
+per-store URL (`/v1/webhooks/payments/{storeId}`) keeps working.
+
+> **The live key still points at `/v1/webhooks/payments/store-demo`** (decision of 2026-12-02 on
+> #33: the pey portal is not touched). With `PEY_API_KEY_ID` set, those deliveries carry
+> `katia`'s key id, are verified with `katia`'s secret and settle `katia`'s checkouts through the
+> webhook again. Without it, they are rejected there (that store uses the simulated gateway and
+> another secret) and a real charge in `katia` settles only through reconciliation:
+> `ReconcilePayments` asks pey every 15 s, which works only while the process that created the
+> charge is alive (~15–35 s; never demo a real charge right after a restart). The API logs
+> `webhook for an unregistered payment account` with the `apiKeyId` it saw, so the value to set
+> can be read from the logs or from the portal's *Webhook Logs*. `/health` reports
+> `"webhook":"ok"` when the secret parses, not when the URL is right.
 
 Two demonstration stores are seeded at boot: `katia` (real CoDi into its own account when
 `PEY_API_KEY` is set) and `demo` (always the simulated bank). The `/` landing page lists both,
@@ -49,6 +57,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `STAFF_PINS` | `store-katia:4822,store-demo:4821` (defaults) | Counter PIN staff type to obtain their store's token |
 | `PEY_API_KEY` | from portal.pey.mx → Developer | The key of the real demonstration store (`katia`), linked to its own bank account |
 | `PEY_WEBHOOK_SECRET` | `whsec_…` from the webhook setup | Verifies deliveries |
+| `PEY_API_KEY_ID` | the key's `apiKeyId` (not a secret; in every webhook payload) | Routes deliveries to `katia` whatever URL the key's webhook points at. Optional: without it the URL decides |
 | `DATABASE_PATH` | optional, defaults to `:memory:` | Durable storage needs a Render disk and a single instance |
 | `SECRETS_MASTER_KEY` | optional; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable |
 | `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with every encrypted value; change it when rotating |
@@ -68,9 +77,9 @@ single-origin setup the browser does not need CORS headers.
    Secrets and variables → Actions** → new secret `RENDER_DEPLOY_HOOK_URL`.
 4. Deploy once (Actions → **Deploy** → *Run workflow*). Wait for `/health` to answer.
 5. In portal.pey.mx → Developer → the API key → gear → webhook URL:
-   `https://<service>.onrender.com/v1/webhooks/payments/store-demo` (the key's webhook stays
-   here until #33; see the note above). Save the `whsec_…` it shows as `PEY_WEBHOOK_SECRET` and
-   redeploy. Then check `/health`: `"webhook":"ok"` means the deployed secret passes the sanity
+   `https://<service>.onrender.com/v1/webhooks/payments` for a new key. (The current key stays
+   on `/v1/webhooks/payments/store-demo`; see the note above.) Save the `whsec_…` it shows as
+   `PEY_WEBHOOK_SECRET`, set the key's `apiKeyId` as `PEY_API_KEY_ID`, and redeploy. Then check `/health`: `"webhook":"ok"` means the deployed secret passes the sanity
    check; `placeholder` or `malformed` means every real webhook will be rejected. The shop still
    settles by reconciliation, but the fast, auditable path is gone.
 6. Create an uptime check (UptimeRobot free tier, 5 minutes) on

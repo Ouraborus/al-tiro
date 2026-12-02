@@ -2507,10 +2507,44 @@
         }
       }
     },
+    "/v1/webhooks/payments": {
+      "post": {
+        "operationId": "paymentWebhook",
+        "summary": "Payment provider webhook (signed), one URL for every merchant: the store is found from the provider account in the payload",
+        "tags": [
+          "provider"
+        ],
+        "responses": {
+          "204": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Error: invalid-webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: store-not-connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/webhooks/payments/{storeId}": {
       "post": {
         "operationId": "peyWebhook",
-        "summary": "Payment provider webhook (signed). Settles the checkout and issues the receipt",
+        "summary": "Payment provider webhook (signed) addressed to a store. A known provider account in the payload takes precedence over the path",
         "tags": [
           "provider"
         ],

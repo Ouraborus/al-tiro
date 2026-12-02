@@ -110,4 +110,13 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX secret_records_key_id ON secret_records (key_id);
     `,
   },
+  {
+    version: 6,
+    name: 'stores by payment account key',
+    sql: `
+      ALTER TABLE stores ADD COLUMN api_key_id TEXT;
+      UPDATE stores SET api_key_id = json_extract(data, '$.paymentAccount.apiKeyId');
+      CREATE UNIQUE INDEX stores_api_key_id ON stores (api_key_id) WHERE api_key_id IS NOT NULL;
+    `,
+  },
 ];

@@ -17,4 +17,5 @@ export * from './checkout/checkout.js';
 export * from './receipt/receipt.js';
 export * from './audit/audit-policy.js';
 export * from './merchant/entry-code.js';
+export * from './merchant/payment-account.js';
 export * from './merchant/store.js';

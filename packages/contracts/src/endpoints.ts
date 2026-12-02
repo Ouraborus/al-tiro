@@ -187,10 +187,19 @@ export const ENDPOINTS = {
     response: AuditSummaryDto,
     errors: ['unauthorized'],
   },
+  paymentWebhook: {
+    method: 'POST',
+    path: '/v1/webhooks/payments',
+    summary:
+      'Payment provider webhook (signed), one URL for every merchant: the store is found from the provider account in the payload',
+    audience: 'provider',
+    errors: ['invalid-webhook', 'store-not-connected'],
+  },
   peyWebhook: {
     method: 'POST',
     path: '/v1/webhooks/payments/{storeId}',
-    summary: 'Payment provider webhook (signed). Settles the checkout and issues the receipt',
+    summary:
+      'Payment provider webhook (signed) addressed to a store. A known provider account in the payload takes precedence over the path',
     audience: 'provider',
     errors: ['invalid-webhook', 'store-not-connected'],
   },

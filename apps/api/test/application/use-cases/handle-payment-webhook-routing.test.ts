@@ -1,0 +1,204 @@
+import {
+  EntryCode,
+  Money,
+  Store,
+  checkoutId,
+  err,
+  ok,
+  paymentAccount,
+  storeId,
+  type Checkout,
+  type StoreId,
+} from '@al-tiro/domain';
+import { DEMO_STORE, aRequestedCheckout } from '@al-tiro/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
+import { StaticPaymentGatewayResolver } from '../../../src/adapters/payments/static-payment-gateway-resolver.js';
+import { PeyWebhookAccountHint } from '../../../src/adapters/payments/webhook-account-hints.js';
+import type { Logger } from '../../../src/application/ports/logger.js';
+import type { PaymentGateway, RawWebhook } from '../../../src/application/ports/payment-gateway.js';
+import type { Repositories } from '../../../src/application/ports/repositories/index.js';
+import type {
+  PaymentOutcome,
+  PaymentSettlement,
+} from '../../../src/application/services/payment-settlement.js';
+import { HandlePaymentWebhook } from '../../../src/application/use-cases/payments/handle-payment-webhook.js';
+
+/**
+ * Routing by the provider account (pey's `apiKeyId`): the claim in the body picks whose secret
+ * verifies the delivery; only a verified event for the store's own key settles its checkout.
+ * The checkout under test belongs to `STORE_A` (`DEMO_STORE` in the builders).
+ */
+const STORE_A = DEMO_STORE;
+const STORE_B = storeId('store-b');
+const SECRET_A = 'secret-a';
+const SECRET_B = 'secret-b';
+
+/** A stand-in provider: the "signature" is the secret itself, the event carries `accountId`. */
+const gatewaySignedWith = (secret: string): PaymentGateway => ({
+  createRequest: () => {
+    throw new Error('not used');
+  },
+  getStatus: () => {
+    throw new Error('not used');
+  },
+  parseWebhook: (webhook) => {
+    if (webhook.headers['x-signature'] !== secret) return err('invalid-signature');
+    const body = JSON.parse(webhook.body) as { apiKeyId?: string; verifiedAccount?: string };
+    return ok({
+      type: 'paid',
+      eventId: 'evt-1',
+      checkoutId: checkoutId('co-1'),
+      paymentRequestId: null,
+      accountId: body.verifiedAccount ?? body.apiKeyId ?? null,
+      amount: Money.of(5_300),
+      reference: 'SPEI-1',
+      occurredAt: new Date('2026-12-01T12:01:00.000Z'),
+    });
+  },
+});
+
+const delivery = (
+  signedWith: string,
+  body: { apiKeyId?: string; verifiedAccount?: string } = {},
+): RawWebhook => ({ headers: { 'x-signature': signedWith }, body: JSON.stringify(body) });
+
+describe('HandlePaymentWebhook routing by provider account', () => {
+  let repos: Repositories;
+  let settled: { store: StoreId; outcome: PaymentOutcome }[];
+  let logs: { message: string; context: Record<string, unknown> }[];
+
+  const logger: Logger = {
+    info: (message, context = {}) => logs.push({ message, context }),
+    warn: (message, context = {}) => logs.push({ message, context }),
+    error: (message, context = {}) => logs.push({ message, context }),
+  };
+
+  const settlement = {
+    apply: async (checkout: Checkout, outcome: PaymentOutcome) => {
+      settled.push({ store: checkout.storeId, outcome });
+      return 'applied' as const;
+    },
+  } as unknown as PaymentSettlement;
+
+  const handler = () =>
+    new HandlePaymentWebhook({
+      repos,
+      gateways: new StaticPaymentGatewayResolver([
+        [STORE_A, gatewaySignedWith(SECRET_A)],
+        [STORE_B, gatewaySignedWith(SECRET_B)],
+      ]),
+      settlement,
+      logger,
+      accountHint: new PeyWebhookAccountHint(),
+    });
+
+  const saveStore = async (id: StoreId, code: string, apiKeyId: string | null) => {
+    const entryCode = EntryCode.parse(code);
+    if (!entryCode.ok) throw new Error('setup');
+    const registered = Store.register({
+      id,
+      name: `Tienda ${code}`,
+      branch: null,
+      entryCode: entryCode.value,
+      paymentMode: 'live',
+      now: new Date(0),
+    });
+    if (!registered.ok) throw new Error('setup');
+    const account = apiKeyId && paymentAccount({ provider: 'pey', apiKeyId, connectedAt: new Date(0) });
+    if (account && !account.ok) throw new Error('setup');
+    await repos.stores.save(
+      account ? registered.value.connectPaymentAccount(account.value) : registered.value,
+    );
+  };
+
+  beforeEach(async () => {
+    repos = inMemoryRepositories();
+    settled = [];
+    logs = [];
+    await repos.checkouts.save(aRequestedCheckout());
+    await saveStore(STORE_A, 'tienda-a', 'key_a');
+    await saveStore(STORE_B, 'tienda-b', 'key_b');
+  });
+
+  it('settles on the store-independent endpoint by the key the delivery carries', async () => {
+    expect(await handler().execute(null, delivery(SECRET_A, { apiKeyId: 'key_a' }))).toEqual({
+      status: 'applied',
+    });
+    expect(settled.map((s) => s.store)).toEqual([STORE_A]);
+  });
+
+  it("follows the key over the URL: the key's webhook may point at another store's path", async () => {
+    expect(await handler().execute(STORE_B, delivery(SECRET_A, { apiKeyId: 'key_a' }))).toEqual({
+      status: 'applied',
+    });
+    expect(settled.map((s) => s.store)).toEqual([STORE_A]);
+    expect(logs.map((l) => l.message)).toContain('webhook routed by payment account');
+  });
+
+  it("rejects a claim of store A's key signed with store B's secret", async () => {
+    expect(await handler().execute(STORE_B, delivery(SECRET_B, { apiKeyId: 'key_a' }))).toEqual({
+      status: 'rejected',
+      reason: 'invalid-webhook',
+    });
+    expect(settled).toHaveLength(0);
+  });
+
+  it("rejects a verified event that belongs to another key than the store's", async () => {
+    const result = await handler().execute(
+      null,
+      delivery(SECRET_A, { apiKeyId: 'key_a', verifiedAccount: 'key_b' }),
+    );
+    expect(result).toEqual({ status: 'rejected', reason: 'invalid-webhook' });
+    expect(logs.find((l) => l.message === 'webhook rejected')?.context['reason']).toBe('account-mismatch');
+    expect(settled).toHaveLength(0);
+  });
+
+  it("never settles a checkout of another store, even with that store's valid delivery", async () => {
+    expect(await handler().execute(null, delivery(SECRET_B, { apiKeyId: 'key_b' }))).toEqual({
+      status: 'ignored',
+    });
+    expect(settled).toHaveLength(0);
+  });
+
+  it('refuses a delivery with no known key on the store-independent endpoint, like a bad signature', async () => {
+    expect(await handler().execute(null, delivery(SECRET_A))).toEqual({
+      status: 'rejected',
+      reason: 'invalid-webhook',
+    });
+    expect(await handler().execute(null, delivery(SECRET_A, { apiKeyId: 'key_unknown' }))).toEqual({
+      status: 'rejected',
+      reason: 'invalid-webhook',
+    });
+    expect(logs.find((l) => l.message === 'webhook for an unregistered payment account')?.context).toEqual({
+      apiKeyId: 'key_unknown',
+      pathStoreId: null,
+    });
+  });
+
+  it('falls back to the store in the URL, which still requires its own key', async () => {
+    // Unknown key on a store that has one: verified with the path store's secret, then refused.
+    expect(await handler().execute(STORE_A, delivery(SECRET_A, { apiKeyId: 'key_unknown' }))).toEqual({
+      status: 'rejected',
+      reason: 'invalid-webhook',
+    });
+    // No key at all (the simulated provider): the path decides, exactly as before.
+    expect(await handler().execute(STORE_A, delivery(SECRET_A, { verifiedAccount: 'key_a' }))).toEqual({
+      status: 'applied',
+    });
+  });
+
+  it('keeps the legacy behaviour for a store without a linked account', async () => {
+    await saveStore(STORE_A, 'tienda-a', null);
+    expect(await handler().execute(STORE_A, delivery(SECRET_A))).toEqual({ status: 'applied' });
+    expect(settled.map((s) => s.store)).toEqual([STORE_A]);
+  });
+
+  it('ignores claims that are not plausible provider ids', async () => {
+    await saveStore(STORE_A, 'tienda-a', null);
+    // A non-id claim is not a lookup key: the path decides.
+    expect(await handler().execute(STORE_A, delivery(SECRET_A, { apiKeyId: "x' OR 1=1 --" }))).toEqual({
+      status: 'applied',
+    });
+  });
+});

@@ -1,3 +1,5 @@
+import { isValidPaymentAccountId } from '@al-tiro/domain';
+
 /** Which adapter family the composition root wires. See docs/ARCHITECTURE.md. */
 export const ADAPTER_MODES = ['fake', 'sandbox', 'production'] as const;
 export type AdapterMode = (typeof ADAPTER_MODES)[number];
@@ -19,6 +21,12 @@ export interface PeyConfig {
   readonly baseUrl: string;
   /** `whsec_…` secret the key's webhook signs with. */
   readonly webhookSecret: string;
+  /**
+   * The key's id at pey (`apiKeyId` on every webhook; not a secret). Lets deliveries find the
+   * real demonstration store whatever URL the key's webhook points at. `null` when unset: the
+   * store in the webhook URL decides, as before.
+   */
+  readonly apiKeyId: string | null;
 }
 
 /** A 256-bit master key for encrypting secrets at rest, and the id stored with each value. */
@@ -107,6 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           apiKey: required('PEY_API_KEY', ''),
           baseUrl: peyBaseUrl(env['PEY_API_BASE_URL']),
           webhookSecret: required('PEY_WEBHOOK_SECRET', ''),
+          apiKeyId: peyApiKeyId(env['PEY_API_KEY_ID']),
         },
     secrets: secretsConfig(env),
   };
@@ -169,6 +178,14 @@ function seedDemoCatalog(env: NodeJS.ProcessEnv, dev: boolean): boolean {
   if (flag === 'true') return true;
   if (flag === 'false') return false;
   return dev;
+}
+
+function peyApiKeyId(raw: string | undefined): string | null {
+  const value = raw?.trim() || null;
+  if (value !== null && !isValidPaymentAccountId(value)) {
+    throw new Error('PEY_API_KEY_ID must be the key id pey sends as apiKeyId (letters, digits, _ or -)');
+  }
+  return value;
 }
 
 const PRODUCTION_PEY_BASE_URL = 'https://api.pey.mx';

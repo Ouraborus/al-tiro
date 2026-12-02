@@ -30,6 +30,11 @@ export interface FakePaymentGatewayOptions {
   readonly clock: Clock;
   readonly ids: IdGenerator;
   readonly webhookSecret: string;
+  /**
+   * The simulated merchant account (pey's `apiKeyId`) stamped on every webhook, so tests can
+   * route deliveries by account. `null` (default) sends none, like the demo bank.
+   */
+  readonly accountId?: string | null;
 }
 
 /** What the simulated shopper/bank does with a payment request. */
@@ -176,6 +181,7 @@ export class FakePaymentGateway implements PaymentGateway {
         reference: request.reference,
         reason: outcome.type === 'failed' ? (outcome.reason ?? 'rejected-by-bank') : null,
         occurred_at: now.toISOString(),
+        ...(this.options.accountId ? { account_id: this.options.accountId } : {}),
       },
     });
     request.settlement = { headers: { [FAKE_SIGNATURE_HEADER]: this.sign(body) }, body };
@@ -216,10 +222,14 @@ function toEvent(payload: unknown): Result<PaymentWebhookEvent, WebhookError> {
     }
   }
 
+  const accountId = data['account_id'];
+  if (accountId !== undefined && typeof accountId !== 'string') return err('malformed-payload');
+
   const base = {
     eventId,
     checkoutId: checkoutIdValue,
     paymentRequestId: requestIdValue,
+    accountId: accountId ?? null,
     occurredAt,
   };
   switch (type) {
