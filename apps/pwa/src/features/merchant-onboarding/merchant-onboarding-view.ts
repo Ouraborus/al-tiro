@@ -1,4 +1,5 @@
 import type { FeatureView, ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
 import { logoMarkSvg, renderQrSvg } from '../../ui';
 import { EMPTY_FORM, type FormState, type OnboardingState } from './merchant-onboarding-state';
 import { OnboardingService } from './merchant-onboarding.service';
@@ -24,9 +25,12 @@ function icon(name: string): HTMLElement {
 }
 
 /**
- * Merchant onboarding (`/alta`): a store owner registers, gets an entry QR and can be shopped from
- * immediately. Payments are simulated until the merchant connects their own pey account, which
- * the screen says out loud.
+ * Merchant onboarding (`/alta`): a signed-in store owner registers a store, gets an entry QR and
+ * can be shopped from immediately. Payments are simulated until step 2 connects the merchant's
+ * own pey account, which the screen says out loud and offers as the next step.
+ *
+ * Without a merchant session the screen sends the merchant to `/alta/acceso`; with an expired one
+ * it does the same after explaining why.
  */
 export class MerchantOnboardingView extends HTMLElement implements FeatureView {
   context: ViewContext | null = null;
@@ -39,6 +43,12 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     if (!context) return;
     this.classList.add('onboarding');
     this.service = new OnboardingService(context.services);
+    if (!this.service.session()) {
+      // Stores belong to a merchant: sign-up/sign-in comes first, and the form is never shown
+      // to someone the API would reject.
+      void context.navigate(PATHS.merchantAuth, { replace: true });
+      return;
+    }
     this.render();
   }
 
@@ -65,6 +75,11 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     wordmark.innerHTML = logoMarkSvg;
     wordmark.append(this.context?.strings.app.name ?? '');
     top.append(wordmark);
+
+    const signOut = el('button', 'at-button at-button--ghost at-button--small', copy.signOut);
+    signOut.type = 'button';
+    signOut.addEventListener('click', () => this.signOut());
+    top.append(signOut);
     band.append(top);
 
     const body = el('div', 'at-band__body');
@@ -109,6 +124,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     );
     submit.type = 'submit';
     submit.disabled = state.submitting;
+    if (state.submitting) submit.setAttribute('aria-busy', 'true');
 
     if (state.error === 'name') name.input.setAttribute('aria-invalid', 'true');
 
@@ -156,6 +172,10 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
 
     const result = await this.service.create(name, branch);
     if (!result.ok) {
+      if (result.error === 'session') {
+        void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
+        return;
+      }
       this.setState({ kind: 'form', submitting: false, error: result.error });
       this.announceError();
       return;
@@ -164,6 +184,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     this.setState({
       kind: 'done',
       store: {
+        id: result.store.id,
         name: result.store.name,
         branch: result.store.branch,
         entryCode: result.store.entryCode,
@@ -172,6 +193,11 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       },
     });
     this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+  }
+
+  private signOut(): void {
+    this.service?.signOut();
+    void this.context?.navigate(PATHS.merchantAuth, { replace: true });
   }
 
   private announceError(): void {
@@ -185,7 +211,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
   }
 
   private done(copy: Copy, state: Extract<OnboardingState, { kind: 'done' }>): HTMLElement {
-    const content = el('div', 'onboarding__content onboarding__done');
+    const content = el('div', 'onboarding__content onboarding__done onboarding__store');
     const { store } = state;
     const entryUrl = `${window.location.origin}${store.entryPath}`;
 
@@ -199,22 +225,40 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     code.append(el('code', 'onboarding__code-value', store.entryCode));
     card.append(code);
 
-    const open = el('a', 'at-button at-button--primary at-button--block', copy.done.open);
+    // Step 2 is the next thing a merchant does; opening the store is the alternative.
+    const connect = el(
+      'a',
+      'at-button at-button--primary at-button--block onboarding__connect',
+      copy.done.connect,
+    );
+    connect.href = PATHS.merchantPayments(store.id);
+    const trail = el('span', 'at-button__trail');
+    trail.append(icon('arrow-right'));
+    connect.append(trail);
+    const open = el('a', 'at-button at-button--secondary at-button--block onboarding__open', copy.done.open);
     open.href = store.entryPath;
 
-    const print = el('button', 'at-button at-button--secondary at-button--block', copy.done.print);
+    const print = el(
+      'button',
+      'at-button at-button--ghost at-button--block onboarding__print',
+      copy.done.print,
+    );
     print.type = 'button';
     print.append(icon('receipt'));
     print.addEventListener('click', () => window.print());
 
-    const again = el('button', 'at-button at-button--ghost at-button--block', copy.done.again);
+    const again = el(
+      'button',
+      'at-button at-button--ghost at-button--block onboarding__again',
+      copy.done.again,
+    );
     again.type = 'button';
     again.addEventListener('click', () => {
       this.setState(EMPTY_FORM);
       this.nameInput?.focus();
     });
 
-    content.append(card, el('p', 'onboarding__note', copy.done.demoNote), open, print, again);
+    content.append(card, el('p', 'onboarding__note', copy.done.demoNote), connect, open, print, again);
     return content;
   }
 }

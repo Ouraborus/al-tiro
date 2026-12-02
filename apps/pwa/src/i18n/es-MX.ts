@@ -484,13 +484,57 @@ export const esMX = {
   },
 
   /**
-   * Merchant onboarding (`/alta`): a store owner registers, gets an entry QR and can be shopped
-   * from immediately. Payments are simulated until a pey account is connected.
+   * Merchant account (`/alta/acceso`): create the account or sign in before managing a store.
+   * A merchant session is one credential per device; it is not the shopper's session.
+   */
+  merchantAuth: {
+    title: 'Entra a tu cuenta',
+    signIn: {
+      heading: 'Entra a tu cuenta',
+      lede: 'Administra tus tiendas y conecta tus cobros con CoDi.',
+      submit: 'Entrar',
+      submitting: 'Entrando',
+    },
+    signUp: {
+      heading: 'Crea tu cuenta',
+      lede: 'Con tu cuenta das de alta tu tienda y conectas tus cobros.',
+      submit: 'Crear mi cuenta',
+      submitting: 'Creando tu cuenta',
+    },
+    switchToSignUp: 'Todavía no tengo cuenta',
+    switchToSignIn: 'Ya tengo cuenta',
+    sessionEnded: 'Tu sesión terminó. Entra de nuevo para seguir con tu tienda.',
+    fields: {
+      name: 'Tu nombre',
+      nameHint: 'Como quieres que te llamemos',
+      email: 'Correo electrónico',
+      emailHint: 'Con este correo entras a tu cuenta',
+      password: 'Contraseña',
+      passwordHint: 'Al menos 10 caracteres. Una frase que recuerdes sirve.',
+      showPassword: 'Mostrar la contraseña',
+      hidePassword: 'Ocultar la contraseña',
+    },
+    errors: {
+      name: 'Escribe tu nombre (al menos 2 caracteres).',
+      email: 'Escribe un correo como nombre@dominio.com.',
+      password: 'Escribe tu contraseña.',
+      newPassword: 'Tu contraseña necesita al menos 10 caracteres.',
+      emailTaken: 'Ese correo ya tiene una cuenta. Entra con él o usa otro correo.',
+      invalidCredentials: 'Ese correo o esa contraseña no coinciden. Revísalos y vuelve a intentar.',
+      offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+      unavailable: 'No pudimos abrir tu cuenta en este momento. Inténtalo de nuevo.',
+    },
+  },
+
+  /**
+   * Merchant onboarding (`/alta`): a signed-in store owner registers a store, gets an entry QR
+   * and can be shopped from immediately. Payments are simulated until step 2 connects pey.
    */
   merchantOnboarding: {
     title: 'Alta de tienda',
     heading: 'Da de alta tu tienda',
     lede: 'En dos minutos tienes tu QR de entrada y tus clientes pueden comprar solos.',
+    signOut: 'Cerrar sesión',
     name: 'Nombre de la tienda',
     nameHint: 'Como aparece en tu fachada. Por ejemplo: Abarrotes La Esquina',
     branch: 'Sucursal (opcional)',
@@ -506,11 +550,92 @@ export const esMX = {
       heading: 'Tu tienda está lista',
       body: 'Imprime este QR y ponlo en la entrada. Tus clientes lo escanean y empiezan a comprar.',
       codeLabel: 'Código de entrada',
+      connect: 'Conectar mis cobros con pey',
       open: 'Abrir la entrada',
       print: 'Imprimir el QR',
       again: 'Dar de alta otra tienda',
       demoNote:
-        'Los cobros están en modo demostración: no se mueve dinero real hasta conectar tu cuenta de pey.',
+        'Tu tienda ya cobra en modo simulado. Conecta tu cuenta de pey para cobrar con CoDi de verdad.',
+    },
+  },
+
+  /**
+   * `/alta` step 2 (`/alta/pagos/:storeId`): hand Al Tiro the merchant's own pey key and webhook
+   * secret once, then follow pey's CoDi activation until the store charges for real.
+   */
+  merchantPayments: {
+    title: 'Conecta tus cobros',
+    heading: 'Conecta tu cuenta de pey',
+    lede: 'Los pagos CoDi llegan a tu propia cuenta. Al Tiro nunca toca tu dinero.',
+    back: 'Volver al alta',
+    loading: 'Revisando tu cuenta de pey',
+    refresh: 'Revisar de nuevo',
+    refreshing: 'Revisando con pey',
+    entry: 'Abrir la entrada de mi tienda',
+    webhook: {
+      heading: 'Pega esta URL en pey',
+      body: 'En pey abre Developer, elige tu llave y toca el engrane para configurar el webhook. Pega ahí esta URL:',
+      label: 'URL del webhook',
+      copy: 'Copiar la URL',
+      copied: 'URL copiada',
+      copyFailed: 'No pudimos copiar la URL. Mantén presionada la URL para copiarla a mano.',
+    },
+    fields: {
+      apiKey: 'Llave de API de pey',
+      apiKeyHint: 'Está en Developer, dentro de tu llave de producción. Solo la pedimos una vez.',
+      webhookSecret: 'Secreto del webhook',
+      webhookSecretHint:
+        'Empieza con whsec_ y aparece al configurar el webhook en pey. Solo lo pedimos una vez.',
+      apiKeyId: 'ID de la llave (opcional)',
+      apiKeyIdHint: 'El identificador que pey manda en cada webhook. Si no lo tienes, déjalo vacío.',
+      bankAccountId: 'Cuenta CoDi (opcional)',
+      bankAccountIdHint:
+        'El ID de tu cuenta CoDi en pey (empieza con 01…). Sin él no podemos confirmar la activación y tu tienda sigue en modo simulado.',
+    },
+    submit: 'Guardar y revisar',
+    submitting: 'Guardando tus llaves',
+    edit: 'Actualizar datos de cobro',
+    editNotice:
+      'Por seguridad, vuelve a escribir tu llave y el secreto. El ID de la llave y el de tu cuenta CoDi sí se conservan.',
+    saved: 'Guardamos tus llaves de forma segura. Ya no las mostramos.',
+    checked: 'Revisamos tu cuenta con pey.',
+    errorHeading: 'No pudimos revisar tu cuenta',
+    activation: {
+      heading: 'La activación de CoDi tarda hasta 5 días hábiles',
+      body: 'Mientras pey activa tu cuenta, tu tienda cobra en modo simulado. Ningún cliente paga de verdad en ese tiempo.',
+    },
+    states: {
+      pending: {
+        badge: 'En espera de pey',
+        heading: 'Pey está revisando tu cuenta',
+        body: 'Cuando pey active tu cuenta CoDi, tus cobros pasan a modo real. Revisa de nuevo en uno o dos días.',
+      },
+      processing: {
+        badge: 'En proceso',
+        heading: 'Pey está procesando tu cuenta',
+        body: 'La cuenta CoDi todavía no está activa. Revisa de nuevo más tarde.',
+      },
+      error: {
+        badge: 'Necesita atención',
+        heading: 'Pey no pudo activar tu cuenta',
+        body: 'Revisa en pey que tu cuenta CoDi esté completa y al día. Cuando la corrijas, toca Revisar de nuevo.',
+      },
+      live: {
+        badge: 'Cobros activos',
+        heading: 'Ya cobras con CoDi',
+        body: 'Tus clientes pagan con CoDi directo a tu cuenta. Los cobros reales ya están encendidos.',
+      },
+    },
+    errors: {
+      webhook: 'No pudimos obtener la URL de tu webhook. Vuelve a intentarlo.',
+      apiKey: 'Escribe la llave de API que te dio pey.',
+      webhookSecret: 'Escribe el secreto del webhook (empieza con whsec_).',
+      offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+      unavailable: 'No pudimos conectar tu cuenta en este momento. Inténtalo de nuevo.',
+      rejected: 'Pey no aceptó esa llave. Revísala en tu portal de pey y vuelve a intentar.',
+      provider: 'Pey no está respondiendo. Inténtalo de nuevo en un momento.',
+      notConnected: 'Tu tienda todavía no tiene una cuenta conectada.',
+      storeNotFound: 'No encontramos esta tienda en tu cuenta.',
     },
   },
 

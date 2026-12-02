@@ -1,0 +1,544 @@
+import type { PaymentAccountDto } from '@al-tiro/contracts';
+import type { FeatureView, ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
+import { logoMarkSvg } from '../../ui';
+import {
+  accountPhase,
+  fieldsProblem,
+  type ConnectFields,
+  type PaymentsError,
+  type PaymentsState,
+} from './merchant-payments-state';
+import { PaymentsService } from './merchant-payments.service';
+
+type Copy = ViewContext['strings']['merchantPayments'];
+type Phase = 'pending' | 'processing' | 'error' | 'live';
+type FieldName = keyof ConnectFields;
+
+const EMPTY_FIELDS: ConnectFields = {
+  apiKey: '',
+  webhookSecret: '',
+  apiKeyId: '',
+  bankAccountId: '',
+};
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = '',
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function icon(name: string): HTMLElement {
+  const node = el('span', 'at-icon');
+  node.style.setProperty('--icon', `var(--icon-${name})`);
+  node.setAttribute('aria-hidden', 'true');
+  return node;
+}
+
+const BADGE_TONES: Record<Phase, string> = {
+  pending: 'at-badge at-badge--waiting at-badge--live',
+  processing: 'at-badge at-badge--waiting at-badge--live',
+  error: 'at-badge at-badge--danger',
+  live: 'at-badge at-badge--brand',
+};
+
+/**
+ * `/alta` step 2 (`/alta/pagos/:storeId`): the merchant pastes Al Tiro's webhook URL into pey,
+ * hands over the key and the signing secret once, and follows pey's CoDi activation.
+ *
+ * After the credentials are stored the screen never shows them again: it only mirrors the state
+ * `PaymentAccountDto` reports. `paymentMode: 'live'` is the only "charges are real" signal.
+ */
+export class MerchantPaymentsView extends HTMLElement implements FeatureView {
+  context: ViewContext | null = null;
+  private service: PaymentsService | null = null;
+  private state: PaymentsState = { kind: 'loading' };
+  private fields: ConnectFields = EMPTY_FIELDS;
+  private copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+  connectedCallback(): void {
+    const context = this.context;
+    if (!context) return;
+    this.classList.add('merchant-payments');
+    this.service = new PaymentsService(context.services);
+    if (!this.service.session()) {
+      void context.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
+      return;
+    }
+    this.render();
+    void this.load();
+  }
+
+  disconnectedCallback(): void {
+    clearTimeout(this.copyTimer);
+  }
+
+  private get storeId(): string {
+    return this.context?.params['storeId'] ?? '';
+  }
+
+  private async load(): Promise<void> {
+    const service = this.service;
+    if (!service) return;
+    this.setState({ kind: 'loading' });
+
+    const result = await service.load(this.storeId);
+    if (!this.isConnected) return;
+    if (!result.ok) {
+      this.fail(result.error);
+      return;
+    }
+    this.setState(this.stateFor(result.account));
+  }
+
+  /** An account that exists but is not connected starts on the credentials form. */
+  private stateFor(account: PaymentAccountDto): PaymentsState {
+    if (account.connected) {
+      return { kind: 'status', account, refreshing: false, error: null, checked: false, saved: false };
+    }
+    // The webhook URL is derivable from the store and shown before connecting; without it the
+    // merchant cannot configure pey, so this is a real error, not a blank step.
+    if (account.webhookUrl === null) return { kind: 'error', error: 'webhook' };
+    return { kind: 'form', account, submitting: false, error: null };
+  }
+
+  private fail(error: PaymentsError | 'session'): void {
+    if (error === 'session') {
+      void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
+      return;
+    }
+    this.setState({ kind: 'error', error });
+  }
+
+  private setState(next: PaymentsState): void {
+    const before = this.state;
+    this.state = next;
+    if (!this.isConnected) return;
+    this.render();
+    this.announce(before, next);
+  }
+
+  private render(): void {
+    const context = this.context;
+    if (!context) return;
+    const copy = context.strings.merchantPayments;
+    this.replaceChildren(this.band(copy), this.body(copy));
+  }
+
+  private band(copy: Copy): HTMLElement {
+    const band = el('header', 'at-band merchant-payments__band');
+    const top = el('div', 'at-band__top');
+    const wordmark = el('span', 'at-wordmark');
+    wordmark.innerHTML = logoMarkSvg;
+    wordmark.append(this.context?.strings.app.name ?? '');
+    const back = el('a', 'at-icon-button merchant-payments__back');
+    back.href = PATHS.merchantOnboarding;
+    back.setAttribute('aria-label', copy.back);
+    back.append(icon('arrow-left'));
+    top.append(wordmark, back);
+    band.append(top);
+
+    const body = el('div', 'at-band__body');
+    const h1 = el('h1', 'at-display', copy.heading);
+    h1.tabIndex = -1;
+    body.append(h1, el('p', 'at-band__lede', copy.lede));
+    band.append(body);
+    return band;
+  }
+
+  private body(copy: Copy): HTMLElement {
+    if (this.state.kind === 'loading') {
+      const content = el('div', 'merchant-payments__content');
+      content.setAttribute('aria-busy', 'true');
+      const title = el('p', 'merchant-payments__loading', copy.loading);
+      title.setAttribute('role', 'status');
+      const skeleton = el('div', 'at-surface merchant-payments__skeleton');
+      skeleton.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 3; i++) skeleton.append(el('span', 'at-skeleton merchant-payments__skeleton-line'));
+      content.append(title, skeleton);
+      return content;
+    }
+    if (this.state.kind === 'error') return this.errorBody(copy, this.state.error);
+    if (this.state.kind === 'form') return this.formBody(copy, this.state);
+    return this.statusBody(copy, this.state);
+  }
+
+  /* ---------- Not connected: webhook URL + one-time credentials ---------- */
+
+  private formBody(copy: Copy, state: Extract<PaymentsState, { kind: 'form' }>): HTMLElement {
+    const content = el('div', 'merchant-payments__content merchant-payments__form');
+    content.append(this.webhookSection(copy, state.account.webhookUrl ?? ''), this.activationNote(copy));
+    // Editing an existing account: the secrets cannot be read back, so they are typed again.
+    if (state.account.connected) content.append(el('p', 'merchant-payments__note', copy.editNotice));
+
+    const error = el('p', 'merchant-payments__error');
+    error.setAttribute('role', 'status');
+    error.hidden = state.error === null;
+    if (state.error !== null) error.textContent = this.errorText(copy, state.error);
+
+    const submit = el(
+      'button',
+      'at-button at-button--primary at-button--block merchant-payments__submit',
+      state.submitting ? copy.submitting : copy.submit,
+    );
+    submit.type = 'submit';
+    submit.disabled = state.submitting;
+    if (state.submitting) submit.setAttribute('aria-busy', 'true');
+
+    const form = el('form', 'merchant-payments__form-fields');
+    form.noValidate = true;
+    form.append(...this.fieldsNodes(copy), error, submit);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void this.connect();
+    });
+    content.append(form);
+    return content;
+  }
+
+  private fieldsNodes(copy: Copy): HTMLElement[] {
+    const nodes: HTMLElement[] = [];
+    const add = (
+      name: FieldName,
+      label: string,
+      hint: string,
+      type: 'text' | 'password',
+      autocomplete: 'off',
+    ) => {
+      nodes.push(this.secretField(name, label, hint, type, autocomplete));
+    };
+    add('apiKey', copy.fields.apiKey, copy.fields.apiKeyHint, 'text', 'off');
+    add('webhookSecret', copy.fields.webhookSecret, copy.fields.webhookSecretHint, 'password', 'off');
+    add('apiKeyId', copy.fields.apiKeyId, copy.fields.apiKeyIdHint, 'text', 'off');
+    add('bankAccountId', copy.fields.bankAccountId, copy.fields.bankAccountIdHint, 'text', 'off');
+    return nodes;
+  }
+
+  private secretField(
+    name: FieldName,
+    label: string,
+    hint: string,
+    type: 'text' | 'password',
+    autocomplete: 'off',
+  ): HTMLElement {
+    const field = el('div', 'merchant-payments__field');
+    const id = `merchant-payments-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+    const labelNode = el('label', 'merchant-payments__label', label);
+    labelNode.htmlFor = id;
+    const hintNode = el('p', 'merchant-payments__hint', hint);
+    hintNode.id = `${id}-hint`;
+    const input = el('input', 'merchant-payments__input');
+    input.id = id;
+    input.name = name;
+    input.type = type;
+    input.autocomplete = autocomplete;
+    input.maxLength = 512;
+    input.value = this.fields[name];
+    input.setAttribute('aria-describedby', hintNode.id);
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'none');
+    input.spellcheck = false;
+    input.addEventListener('input', () => {
+      this.fields = { ...this.fields, [name]: input.value };
+    });
+    field.append(labelNode, hintNode, input);
+    return field;
+  }
+
+  private webhookSection(copy: Copy, url: string): HTMLElement {
+    const section = el('section', 'merchant-payments__webhook at-surface');
+    section.append(el('h2', 'merchant-payments__section-title', copy.webhook.heading));
+    section.append(el('p', 'merchant-payments__section-body', copy.webhook.body));
+
+    const urlRow = el('div', 'merchant-payments__url-row');
+    const urlNode = el('code', 'merchant-payments__url', url);
+    urlRow.append(urlNode);
+    section.append(urlRow);
+
+    const feedback = el('span', 'merchant-payments__copy-feedback');
+    feedback.id = 'merchant-payments-copy-feedback';
+    feedback.setAttribute('role', 'status');
+    const copyButton = el(
+      'button',
+      'at-button at-button--secondary merchant-payments__copy',
+      copy.webhook.copy,
+    );
+    copyButton.type = 'button';
+    copyButton.setAttribute('aria-describedby', feedback.id);
+    copyButton.addEventListener('click', () => void this.copyWebhook(url, copy, feedback));
+    section.append(copyButton, feedback);
+    return section;
+  }
+
+  private async copyWebhook(url: string, copy: Copy, feedback: HTMLElement): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(url);
+      feedback.textContent = copy.webhook.copied;
+    } catch {
+      // Clipboard can be denied or unavailable (insecure context): say how to copy it by hand.
+      feedback.textContent = copy.webhook.copyFailed;
+    }
+    clearTimeout(this.copyTimer);
+    this.copyTimer = setTimeout(() => {
+      feedback.textContent = '';
+    }, 2_500);
+  }
+
+  /* ---------- Connected: follow the CoDi activation ---------- */
+
+  private statusBody(copy: Copy, state: Extract<PaymentsState, { kind: 'status' }>): HTMLElement {
+    const phase = accountPhase(state.account);
+    const status = copy.states[phase === 'demo' ? 'pending' : phase];
+    const content = el('div', 'merchant-payments__content merchant-payments__status');
+    content.dataset['phase'] = phase;
+
+    const card = el('section', 'at-surface merchant-payments__status-card');
+    if (phase === 'live') {
+      const celebrate = el('span', 'merchant-payments__celebrate');
+      celebrate.append(icon('check-circle'));
+      card.append(celebrate);
+    }
+    const badge = el('span', BADGE_TONES[phase === 'demo' ? 'pending' : phase], status.badge);
+    card.append(badge);
+    const heading = el('h2', 'merchant-payments__status-title', status.heading);
+    heading.tabIndex = -1;
+    card.append(heading, el('p', 'merchant-payments__section-body', status.body));
+    if (state.saved) card.append(el('p', 'merchant-payments__note', copy.saved));
+    if (state.checked) {
+      const checked = el('p', 'merchant-payments__checked', copy.checked);
+      checked.setAttribute('role', 'status');
+      checked.tabIndex = -1;
+      card.append(checked);
+    }
+    const error = el('p', 'merchant-payments__error');
+    error.setAttribute('role', 'status');
+    error.hidden = state.error === null;
+    if (state.error !== null) error.textContent = this.errorText(copy, state.error);
+    card.append(error);
+
+    if (phase === 'pending' || phase === 'processing' || phase === 'demo') {
+      card.append(this.activationNote(copy));
+    }
+    content.append(card);
+
+    const actions = el('div', 'merchant-payments__actions');
+    const record = this.service?.storeRecord() ?? null;
+    const store = record && record.id === this.storeId ? record : null;
+
+    if (phase === 'live') {
+      if (store) {
+        const entry = el('a', 'at-button at-button--primary at-button--block', copy.entry);
+        entry.href = store.entryPath;
+        actions.append(entry);
+      } else {
+        // The device does not remember which store this was: the way on is the store form.
+        const back = el('a', 'at-button at-button--primary at-button--block', copy.back);
+        back.href = PATHS.merchantOnboarding;
+        actions.append(back);
+      }
+      content.append(actions);
+      return content;
+    }
+
+    const refresh = el(
+      'button',
+      'at-button at-button--primary at-button--block merchant-payments__refresh',
+      state.refreshing ? copy.refreshing : copy.refresh,
+    );
+    refresh.type = 'button';
+    refresh.disabled = state.refreshing;
+    if (state.refreshing) refresh.setAttribute('aria-busy', 'true');
+    refresh.addEventListener('click', () => void this.refresh());
+    actions.append(refresh);
+
+    // Without the CoDi account id the activation cannot be confirmed, and the secrets cannot be
+    // read back: let the merchant reopen the form and complete or rotate the data.
+    const edit = el(
+      'button',
+      'at-button at-button--secondary at-button--block merchant-payments__edit',
+      copy.edit,
+    );
+    edit.type = 'button';
+    edit.addEventListener('click', () => this.startEdit(state.account));
+    actions.append(edit);
+
+    if (store) {
+      const entry = el('a', 'at-button at-button--secondary at-button--block', copy.entry);
+      entry.href = store.entryPath;
+      actions.append(entry);
+    }
+    content.append(actions);
+    return content;
+  }
+
+  private activationNote(copy: Copy): HTMLElement {
+    const note = el('section', 'merchant-payments__activation');
+    note.append(el('h2', 'merchant-payments__section-title', copy.activation.heading));
+    note.append(el('p', 'merchant-payments__section-body', copy.activation.body));
+    return note;
+  }
+
+  /* ---------- Errors ---------- */
+
+  private errorBody(copy: Copy, error: PaymentsError): HTMLElement {
+    const content = el('div', 'merchant-payments__content merchant-payments__form');
+    const card = el('div', 'at-empty merchant-payments__empty');
+    const iconNode = el('span', 'at-empty__icon');
+    iconNode.append(icon(error === 'offline' ? 'offline' : 'warning'));
+    const heading = el('h2', 'merchant-payments__status-title', copy.errorHeading);
+    heading.tabIndex = -1;
+    card.append(iconNode, heading, el('p', 'at-empty__body', this.errorText(copy, error)));
+
+    const actions = el('div', 'merchant-payments__actions');
+    if (error !== 'storeNotFound') {
+      const retry = el(
+        'button',
+        'at-button at-button--primary at-button--block merchant-payments__retry',
+        copy.refresh,
+      );
+      retry.type = 'button';
+      retry.addEventListener('click', () => void this.load());
+      actions.append(retry);
+    }
+    const back = el('a', 'at-button at-button--ghost at-button--block', copy.back);
+    back.href = PATHS.merchantOnboarding;
+    actions.append(back);
+
+    content.append(card, actions);
+    return content;
+  }
+
+  private async connect(): Promise<void> {
+    const service = this.service;
+    if (!service || this.state.kind !== 'form' || this.state.submitting) return;
+    this.syncFieldsFromDom();
+
+    const problem = fieldsProblem(this.fields);
+    if (problem) {
+      this.setState({ ...this.state, error: problem, submitting: false });
+      this.focusField(problem);
+      return;
+    }
+    this.setState({ ...this.state, submitting: true, error: null });
+
+    const result = await service.connect(this.storeId, this.fields);
+    if (!this.isConnected) return;
+    if (!result.ok) {
+      if (result.error === 'session') {
+        this.fail('session');
+        return;
+      }
+      // Keep the form (and what was typed) so the merchant can fix it and retry.
+      this.setState({ ...this.state, submitting: false, error: result.error });
+      return;
+    }
+    // The secrets are no longer needed: forget them before rendering the stored state.
+    this.fields = EMPTY_FIELDS;
+    this.setState({
+      kind: 'status',
+      account: result.account,
+      refreshing: false,
+      error: null,
+      checked: false,
+      saved: true,
+    });
+  }
+
+  private startEdit(account: PaymentAccountDto): void {
+    this.fields = {
+      apiKey: '',
+      webhookSecret: '',
+      apiKeyId: account.apiKeyId ?? '',
+      bankAccountId: account.bankAccountId ?? '',
+    };
+    this.setState({ kind: 'form', account, submitting: false, error: null });
+  }
+
+  private async refresh(): Promise<void> {
+    const service = this.service;
+    if (!service || this.state.kind !== 'status' || this.state.refreshing) return;
+    const before = accountPhase(this.state.account);
+    this.setState({ ...this.state, refreshing: true, error: null });
+
+    const result = await service.refresh(this.storeId);
+    if (!this.isConnected) return;
+    if (!result.ok) {
+      if (result.error === 'session') {
+        this.fail('session');
+        return;
+      }
+      // A refresh that failed keeps the last known state on screen with the failure inline.
+      this.setState({ ...this.state, refreshing: false, error: result.error });
+      return;
+    }
+    const after = accountPhase(result.account);
+    this.setState({
+      kind: 'status',
+      account: result.account,
+      refreshing: false,
+      error: null,
+      checked: after === before,
+      saved: false,
+    });
+  }
+
+  private syncFieldsFromDom(): void {
+    for (const name of Object.keys(EMPTY_FIELDS) as FieldName[]) {
+      const input = this.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+      if (input) this.fields = { ...this.fields, [name]: input.value };
+    }
+  }
+
+  private focusField(name: FieldName): void {
+    const input = this.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+    if (!input) return;
+    for (const marked of this.querySelectorAll<HTMLInputElement>('[aria-invalid="true"]')) {
+      marked.removeAttribute('aria-invalid');
+    }
+    input.setAttribute('aria-invalid', 'true');
+    input.focus({ preventScroll: true });
+  }
+
+  private announce(before: PaymentsState, next: PaymentsState): void {
+    if (next.kind === 'status') {
+      const phase = accountPhase(next.account);
+      const previousPhase = before.kind === 'status' ? accountPhase(before.account) : null;
+      // A new phase is a real state change: move focus to its heading so it is announced.
+      if (previousPhase !== phase) {
+        this.focusStatusTitle();
+        return;
+      }
+      if (next.checked) {
+        this.querySelector<HTMLElement>('.merchant-payments__checked')?.focus({ preventScroll: true });
+        return;
+      }
+      if (next.error !== null && before.kind === 'status' && before.error === null) {
+        this.querySelector<HTMLElement>('.merchant-payments__error')?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (next.kind === 'error' && before.kind !== 'error') {
+      this.focusStatusTitle();
+      return;
+    }
+    if (next.kind === 'form' && next.error !== null && before.kind === 'form' && before.error === null) {
+      const field = this.querySelector<HTMLElement>('[aria-invalid="true"]');
+      (field ?? this.querySelector<HTMLElement>('.merchant-payments__error'))?.focus({
+        preventScroll: true,
+      });
+    }
+  }
+
+  private focusStatusTitle(): void {
+    this.querySelector<HTMLElement>('.merchant-payments__status-title')?.focus({ preventScroll: true });
+  }
+
+  private errorText(copy: Copy, error: PaymentsError): string {
+    return copy.errors[error];
+  }
+}

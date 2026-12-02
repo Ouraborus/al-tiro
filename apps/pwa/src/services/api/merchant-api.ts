@@ -1,4 +1,18 @@
-import { ENDPOINTS, ErrorDto, StoreProfileDto } from '@al-tiro/contracts';
+import {
+  ENDPOINTS,
+  ErrorDto,
+  MerchantDto,
+  MerchantSessionDto,
+  PaymentAccountDto,
+  StoreProfileDto,
+  type Endpoint,
+} from '@al-tiro/contracts';
+import type {
+  ConnectPaymentAccountRequest,
+  MerchantSignInRequest,
+  MerchantSignUpRequest,
+} from '@al-tiro/contracts';
+import type * as z from 'zod/mini';
 import { fillPath } from './fill-path';
 import { failure, success, type ApiResult } from './shopper-api';
 
@@ -9,12 +23,33 @@ export interface CreateStoreInput {
   readonly copyCatalogFrom?: string;
 }
 
+export type SignUpInput = MerchantSignUpRequest;
+export type SignInInput = MerchantSignInRequest;
+export type ConnectPaymentAccountInput = ConnectPaymentAccountRequest;
+
 /**
- * Port: merchant onboarding. Separate from the shopper and staff ports because it is the only
- * one that creates tenants, and it will need its own credential once merchant accounts exist.
+ * Port: the merchant side of the Al Tiro API. Separate from the shopper and staff ports because
+ * it carries a third credential (the merchant's opaque session) and it is the only one that
+ * creates tenants.
+ *
+ * Every merchant call takes the bearer token explicitly: the session's lifecycle lives in
+ * `MerchantSessionStore` and the screens decide what a rejected token means, so the adapter stays
+ * stateless and the same test suite proves every adapter interchangeable.
  */
 export interface MerchantApi {
-  createStore(input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>>;
+  /** Creates the account and opens its first session. */
+  signUp(input: SignUpInput): Promise<ApiResult<MerchantSessionDto>>;
+  signIn(input: SignInInput): Promise<ApiResult<MerchantSessionDto>>;
+  /** The signed-in merchant (catches a session the server revoked before its local expiry). */
+  me(token: string): Promise<ApiResult<MerchantDto>>;
+  createStore(token: string, input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>>;
+  getPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
+  connectPaymentAccount(
+    token: string,
+    storeId: string,
+    input: ConnectPaymentAccountInput,
+  ): Promise<ApiResult<PaymentAccountDto>>;
+  refreshPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
 }
 
 export interface HttpMerchantApiOptions {
@@ -24,6 +59,8 @@ export interface HttpMerchantApiOptions {
 }
 
 const TIMEOUT_MS = 15_000;
+
+type Params = Readonly<Record<string, string>>;
 
 /** Adapter: the real API over HTTPS, validated against the shared contract. */
 export class HttpMerchantApi implements MerchantApi {
@@ -35,22 +72,73 @@ export class HttpMerchantApi implements MerchantApi {
     this.timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   }
 
-  async createStore(input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>> {
-    const init: RequestInit = {
-      method: ENDPOINTS.createStore.method,
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify({
+  signUp(input: SignUpInput) {
+    return this.send(ENDPOINTS.merchantSignUp, MerchantSessionDto, { body: input });
+  }
+
+  signIn(input: SignInInput) {
+    return this.send(ENDPOINTS.merchantSignIn, MerchantSessionDto, { body: input });
+  }
+
+  me(token: string) {
+    return this.send(ENDPOINTS.merchantMe, MerchantDto, { token });
+  }
+
+  createStore(token: string, input: CreateStoreInput) {
+    return this.send(ENDPOINTS.createStore, StoreProfileDto, {
+      token,
+      body: {
         name: input.name,
         ...(input.branch ? { branch: input.branch } : {}),
         ...(input.copyCatalogFrom ? { copyCatalogFrom: input.copyCatalogFrom } : {}),
-      }),
-    };
+      },
+    });
+  }
+
+  getPaymentAccount(token: string, storeId: string) {
+    return this.send(ENDPOINTS.getPaymentAccount, PaymentAccountDto, {
+      token,
+      params: { storeId },
+    });
+  }
+
+  connectPaymentAccount(token: string, storeId: string, input: ConnectPaymentAccountInput) {
+    return this.send(ENDPOINTS.connectPaymentAccount, PaymentAccountDto, {
+      token,
+      params: { storeId },
+      body: input,
+    });
+  }
+
+  refreshPaymentAccount(token: string, storeId: string) {
+    return this.send(ENDPOINTS.refreshPaymentAccount, PaymentAccountDto, {
+      token,
+      params: { storeId },
+    });
+  }
+
+  private async send<S extends z.ZodMiniType>(
+    endpoint: Endpoint,
+    schema: S,
+    options: {
+      readonly token?: string;
+      readonly params?: Params;
+      readonly body?: unknown;
+    } = {},
+  ): Promise<ApiResult<z.infer<S>>> {
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (options.token !== undefined) headers['authorization'] = `Bearer ${options.token}`;
+    const init: RequestInit = { method: endpoint.method, headers };
+    if (options.body !== undefined) {
+      headers['content-type'] = 'application/json';
+      init.body = JSON.stringify(options.body);
+    }
     if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
 
     let response: Response;
     try {
       response = await this.fetchFn(
-        `${this.options.baseUrl}${fillPath(ENDPOINTS.createStore.path, {})}`,
+        `${this.options.baseUrl}${fillPath(endpoint.path, options.params ?? {})}`,
         init,
       );
     } catch {
@@ -59,9 +147,9 @@ export class HttpMerchantApi implements MerchantApi {
 
     const json = await response.json().catch(() => undefined);
     if (response.ok) {
-      const parsed = StoreProfileDto.safeParse(json);
+      const parsed = schema.safeParse(json);
       return parsed.success
-        ? success(parsed.data, response.status)
+        ? success(parsed.data as z.infer<S>, response.status)
         : failure('invalid-response', response.status);
     }
     const error = ErrorDto.safeParse(json);

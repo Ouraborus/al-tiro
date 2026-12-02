@@ -187,12 +187,13 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 
 | Piece | Today | Missing |
 |---|---|---|
-| `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`), with a `PaymentAccount` (§6; #96, #98) | Onboarding status |
-| Store registration from `/alta` | Done, always `demo` (`POST /v1/stores`) | Exposing the "connect your CoDi account" step |
+| `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`), with `merchantId` and a `PaymentAccount` (#96, #98, #99) | — |
+| Store registration from `/alta` | Done, requires a merchant session, starts `demo` (#99) | — |
 | Resolver by store | `StoreAwarePaymentGatewayResolver` + `PeyGatewayFactory`: one gateway per store from its own credentials (#98) | — |
-| Secret storage | `SecretStore` encrypted at rest (#97); `katia` from the environment | Connect endpoint that writes them (#100) |
+| Secret storage | `SecretStore` encrypted at rest (#97); the connect endpoint writes the merchant's key and secret (#100) | — |
 | Webhook per store | Routed by `apiKeyId`, verified with the store's own secret (#96, #98) | — |
-| Merchant authentication | Staff tokens/PIN only | Merchant accounts (#33) own their store |
+| Merchant authentication | Email + password (scrypt) and opaque 12 h sessions (#99, [ADR-0008](adr/0008-merchant-auth.md)) | Rate limiting, email verification and password reset are follow-ups |
+| Connect step in `/alta` | Step 2 shows the webhook URL, stores the credentials and follows the CoDi activation (#100) | An automated MXN 0.01 verification charge before going live (#101) |
 | Account status feedback | Manual (`GET /bank-account/{id}`) | Scheduled check + UI state |
 | Rotation / offboarding | None | Rotate key, revoke, suspend store |
 

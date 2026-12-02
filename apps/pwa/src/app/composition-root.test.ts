@@ -16,6 +16,8 @@ describe('composition root', () => {
     expect(services.api).toBeInstanceOf(HttpShopperApi);
     expect(services.connectivity).toBeInstanceOf(BrowserConnectivity);
     expect(services.session.load()).toBeNull();
+    expect(services.merchantSession.load()).toBeNull();
+    expect(services.merchantStoreRecord.load()).toBeNull();
     expect(services.scans.pending()).toBe(0);
   });
 });

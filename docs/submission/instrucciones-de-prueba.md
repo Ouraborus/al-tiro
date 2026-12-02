@@ -60,10 +60,15 @@ checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exacta
 
 1. Abre **https://al-tiro.onrender.com/alta** (también hay un enlace al pie de la pantalla de la
    tienda).
-2. Escribe el nombre del negocio y, si quieres, la sucursal.
-3. Pulsa **“Crear mi tienda”**: obtienes el **QR de entrada**, el **código** y la liga para abrirla.
-4. Pulsa **“Abrir la entrada”**: la tienda nueva ya funciona, con el catálogo de demostración
-   copiado, en **modo demostración** (los pagos se simulan; no se mueve dinero real).
+2. Crea tu cuenta de comercio (nombre, correo y una contraseña de al menos 10 caracteres) o entra
+   si ya la tienes.
+3. Escribe el nombre del negocio y, si quieres, la sucursal.
+4. Pulsa **“Crear mi tienda”**: obtienes el **QR de entrada**, el **código** y la liga para abrirla.
+5. Pulsa **“Conectar mis cobros con pey”** si tienes llaves de pey: la pantalla te da la URL exacta
+   del webhook y pide tu API key y el secreto `whsec_…`. Sin llaves puedes omitirlo: la tienda
+   funciona en **modo demostración** y los pagos se simulan.
+6. Vuelve a **“Abrir la entrada”**: la tienda nueva ya funciona con el catálogo de demostración
+   copiado.
 
 ## 4. Qué observar mientras pruebas
 

@@ -118,8 +118,9 @@ to answer; that is no longer the plan we deploy.)
 ## Data
 
 The database is a SQLite file on the persistent disk (`/var/data/al-tiro.db`, ADR-0007), so
-stores, encrypted payment accounts, carts, checkouts, receipts and audit checks survive deploys
-and restarts. Migrations run in order at boot and are additive: rolling the code back to an
+stores, merchant accounts (passwords are scrypt hashes, never plaintext), opaque merchant
+sessions, encrypted payment accounts, carts, checkouts, receipts and audit checks survive
+deploys and restarts. Migrations run in order at boot and are additive: rolling the code back to an
 older release keeps the data (the older code ignores newer tables and columns).
 
 Constraints that come with it:

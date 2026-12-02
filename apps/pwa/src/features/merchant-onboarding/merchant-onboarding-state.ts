@@ -18,6 +18,7 @@ export type OnboardingState = FormState | DoneState;
 
 /** The part of the created store the screen shows. */
 export interface StoreView {
+  readonly id: string;
   readonly name: string;
   readonly branch: string | null;
   readonly entryCode: string;

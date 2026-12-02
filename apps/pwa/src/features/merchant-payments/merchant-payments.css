@@ -1,0 +1,246 @@
+/* `/alta` step 2 — connect the merchant's pey account. Tokens and primitives only (DESIGN.md). */
+
+.merchant-payments {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100dvh;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+.merchant-payments__band .at-display {
+  outline: none;
+}
+
+.merchant-payments__content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--page-gutter) var(--space-8);
+  padding-block-end: max(var(--space-8), env(safe-area-inset-bottom));
+}
+
+.merchant-payments__loading {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.merchant-payments__skeleton {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.merchant-payments__skeleton-line {
+  block-size: 1.25rem;
+}
+
+/* ---------- The webhook URL the merchant pastes into pey ---------- */
+.merchant-payments__webhook {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.merchant-payments__section-title {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-semibold);
+  text-wrap: balance;
+}
+
+.merchant-payments__section-body {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+.merchant-payments__url-row {
+  display: block;
+  min-inline-size: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-sunken);
+}
+
+.merchant-payments__url {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--color-ink);
+  font-family: var(--font-text);
+  font-size: var(--text-small);
+  user-select: all;
+}
+
+.merchant-payments__copy {
+  justify-self: start;
+}
+
+.merchant-payments__copy-feedback {
+  min-block-size: 1.25rem;
+  color: var(--color-brand-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- The one-time credential fields ---------- */
+.merchant-payments__form-fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.merchant-payments__field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.merchant-payments__label {
+  font-weight: var(--weight-semibold);
+}
+
+.merchant-payments__hint {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+}
+
+.merchant-payments__input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--tap-primary);
+  padding-inline: var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.merchant-payments__input:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.merchant-payments__input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+/* ---------- The CoDi activation wait ---------- */
+.merchant-payments__activation {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+.merchant-payments__activation .merchant-payments__section-body {
+  color: inherit;
+}
+
+/* ---------- After the credentials are stored ---------- */
+.merchant-payments__status-card {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5);
+}
+
+.merchant-payments__status-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  text-wrap: balance;
+  outline: none;
+}
+
+.merchant-payments__celebrate {
+  display: grid;
+  place-items: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  --icon-size: 1.75rem;
+  animation: at-celebrate var(--duration-slow) var(--ease-out);
+}
+
+@keyframes at-celebrate {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.merchant-payments__note,
+.merchant-payments__checked {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--text-small);
+}
+
+.merchant-payments__note {
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+}
+
+.merchant-payments__checked {
+  background: var(--color-sunken);
+  color: var(--color-ink-muted);
+}
+
+.merchant-payments__checked:focus-visible,
+.merchant-payments__status-title:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.merchant-payments__error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.merchant-payments__error:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.merchant-payments__actions {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.merchant-payments__empty {
+  justify-items: start;
+  text-align: start;
+  padding-inline: 0;
+}
+
+.merchant-payments__empty .at-empty__icon {
+  margin-inline: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .merchant-payments__celebrate {
+    animation: none;
+  }
+}

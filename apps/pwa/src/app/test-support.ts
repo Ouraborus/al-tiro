@@ -1,4 +1,4 @@
-import type { DemoStoreDto } from '@al-tiro/contracts';
+import type { DemoStoreDto, MerchantSessionDto } from '@al-tiro/contracts';
 import { Barcode, Money, createProduct, productId, storeId } from '@al-tiro/domain';
 import { InMemoryShopperApi } from '../services/api/in-memory-shopper-api';
 import { InMemoryMerchantApi } from '../services/api/in-memory-merchant-api';
@@ -13,6 +13,7 @@ import { MemoryStore } from '../services/storage/key-value-store';
 import type { MerchantApi } from '../services/api/merchant-api';
 import type { StaffApi } from '../services/api/staff-api';
 import type { QrScanner } from '../services/scanner/qr-scanner';
+import type { AppServices } from './composition-root';
 import { createAppServices } from './composition-root';
 
 export interface TestServicesOptions {
@@ -114,3 +115,25 @@ export const probeFeature = (
   title: () => id,
   load: () => Promise.resolve(defineView(tag, class extends ProbeView {})),
 });
+
+/** Credentials the in-memory merchant API answers for. */
+export const TEST_MERCHANT = {
+  name: 'Katia López',
+  email: 'katia@ejemplo.mx',
+  password: 'frijoles con pan',
+} as const;
+
+/**
+ * Creates a merchant through the in-memory adapter and stores its session, i.e. the state a
+ * merchant is in right after signing up. Screens that require a session mount after this.
+ */
+export async function signInTestMerchant(
+  merchantApi: InMemoryMerchantApi,
+  services: AppServices,
+  overrides: Partial<{ name: string; email: string; password: string }> = {},
+): Promise<MerchantSessionDto> {
+  const result = await merchantApi.signUp({ ...TEST_MERCHANT, ...overrides });
+  if (!result.ok) throw new Error(`Could not create the test merchant: ${result.error}`);
+  services.merchantSession.save(result.value);
+  return result.value;
+}

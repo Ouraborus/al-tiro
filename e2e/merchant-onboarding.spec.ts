@@ -1,31 +1,78 @@
 import { expect, test } from '@playwright/test';
+import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
 
-test('a merchant registers a store and gets an entry QR that works immediately', async ({ page }) => {
-  await page.goto('/alta');
-  await expect(page.getByRole('heading', { level: 1, name: 'Da de alta tu tienda' })).toBeVisible();
+const merchantEmail = (tag: string): string => `alta-${tag}-${uniqueSuffix()}@ejemplo.mx`;
+const storeName = (tag: string): string => `Abarrotes E2E ${tag} ${uniqueSuffix()}`;
 
-  await page.getByLabel('Nombre de la tienda').fill('Abarrotes La Esquina');
-  await page.getByLabel('Sucursal (opcional)').fill('Centro');
-  await page.getByRole('button', { name: 'Crear mi tienda' }).click();
+test('a merchant signs up, registers a store and gets an entry QR that works immediately', async ({
+  page,
+}) => {
+  await signUpMerchant(page, merchantEmail('qr'));
+  const code = await createStore(page, storeName('qr'));
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Tu tienda está lista' })).toBeFocused();
-  await expect(page.getByText('abarrotes-la-esquina')).toBeVisible();
-  // The QR is drawn as an SVG with an accessible name, not as an image file.
-  await expect(page.locator('.onboarding__qr')).toHaveAttribute('role', 'img');
-  await expect(page.getByText(/modo demostración/)).toBeVisible();
+  await expect(page.locator('.onboarding__qr')).toBeVisible();
+  await expect(page.getByText(code)).toBeVisible();
+  await expect(page.getByText(/modo simulado/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Conectar mis cobros con pey' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Abrir la entrada' }).click();
 
-  await expect(page).toHaveURL(/\/s\/abarrotes-la-esquina$/);
+  await expect(page).toHaveURL(new RegExp(`/s/${code}$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeVisible();
-  await expect(page.getByText('Abarrotes La Esquina')).toBeVisible();
 });
 
-test('the store entry screen offers the merchant path', async ({ page }) => {
+test('step 1 links to connecting the pey account', async ({ page }) => {
+  await signUpMerchant(page, merchantEmail('link'));
+  await createStore(page, storeName('link'));
+
+  const connect = page.getByRole('link', { name: 'Conectar mis cobros con pey' });
+  await expect(connect).toHaveAttribute('href', /^\/alta\/pagos\/[\w-]+$/);
+  await connect.click();
+
+  await expect(page).toHaveURL(/\/alta\/pagos\/[\w-]+$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Conecta tu cuenta de pey' })).toBeVisible();
+  await expect(page.getByText('Pega esta URL en pey')).toBeVisible();
+  await expect(page.locator('.merchant-payments__url')).toContainText('/v1/webhooks/payments');
+});
+
+test('the store entry screen offers the merchant path, gated by an account', async ({ page }) => {
   await page.goto('/s/demo');
 
   await page.getByRole('link', { name: '¿Tienes una tienda? Da de alta Al Tiro' }).click();
 
+  // A store belongs to a merchant, so the account screen comes before the store form.
+  await expect(page).toHaveURL(/\/alta\/acceso$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
+});
+
+test('a merchant signs out and back in with the account created on the device', async ({ page }) => {
+  const email = merchantEmail('signin');
+  await signUpMerchant(page, email);
+  await createStore(page, storeName('signin'));
+
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page).toHaveURL(/\/alta\/acceso$/);
+
+  await page.getByLabel('Correo electrónico').fill(email);
+  await page.getByLabel('Contraseña', { exact: true }).fill('otra frase larga');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(
+    page.getByText('Ese correo o esa contraseña no coinciden. Revísalos y vuelve a intentar.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entrar' })).toBeEnabled();
+
+  await page.getByLabel('Contraseña', { exact: true }).fill('frijoles con pan');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+
   await expect(page).toHaveURL(/\/alta$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Da de alta tu tienda' })).toBeVisible();
+});
+
+test('a merchant session survives a reload', async ({ page }) => {
+  await signUpMerchant(page, merchantEmail('reload'));
+  await createStore(page, storeName('reload'));
+
+  await page.reload();
+
   await expect(page.getByRole('heading', { level: 1, name: 'Da de alta tu tienda' })).toBeVisible();
 });

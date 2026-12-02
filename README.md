@@ -44,10 +44,10 @@ into both (real stores load their own). See [`docs/demo/`](docs/demo/README.md).
 **Staff:** `/staff` with a store code and PIN: `demo` / `4821`, or `katia` / `4822` — published
 demo credentials; a real deployment sets `STAFF_PINS` and `STAFF_TOKENS`.
 
-**Merchants:** `/alta` (or the link on the landing page) registers a new store, copies the demo
-catalog and prints its entry QR. New stores collect with the simulated provider until the
-merchant connects their own pey account and the store is switched to `live`
-([merchant onboarding](docs/MERCHANT_ONBOARDING.md)).
+**Merchants:** `/alta` (or the link on the landing page) creates a merchant account, registers a
+store, copies the demo catalog and prints its entry QR. Step 2 shows the exact webhook URL to
+paste in pey, takes the merchant's own API key and webhook secret, and keeps the store simulated
+until pey reports the CoDi account `ACTIVE` ([merchant onboarding](docs/MERCHANT_ONBOARDING.md)).
 
 ## How it works
 

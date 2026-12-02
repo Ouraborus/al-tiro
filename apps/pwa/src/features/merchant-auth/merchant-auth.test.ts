@@ -1,0 +1,259 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
+import { signInTestMerchant, testServices } from '../../app/test-support';
+import { esMX } from '../../i18n/es-MX';
+import { InMemoryMerchantApi } from '../../services/api/in-memory-merchant-api';
+import { defineElements } from '../../ui';
+import { authError, emailProblem, fieldError, nameProblem, passwordProblem } from './merchant-auth-state';
+import { MerchantAuthService } from './merchant-auth.service';
+import { MerchantAuthView } from './merchant-auth-view';
+
+defineElements();
+if (!customElements.get('at-merchant-auth')) {
+  customElements.define('at-merchant-auth', MerchantAuthView);
+}
+
+const copy = esMX.merchantAuth;
+
+const mount = (options: { readonly merchantApi?: InMemoryMerchantApi; readonly query?: string } = {}) => {
+  const merchantApi = options.merchantApi ?? new InMemoryMerchantApi();
+  const setup = testServices(true, 'granted', null, { merchantApi });
+  const view = document.createElement('at-merchant-auth') as MerchantAuthView;
+  const navigate = vi.fn(() => Promise.resolve());
+  const context: ViewContext = {
+    params: {},
+    query: new URLSearchParams(options.query ?? ''),
+    strings: esMX,
+    services: setup.services,
+    navigate,
+  };
+  view.context = context;
+  document.body.replaceChildren(view);
+  return { view, merchantApi, navigate, ...setup };
+};
+
+const setValue = (view: HTMLElement, name: string, value: string): void => {
+  const input = view.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  if (!input) throw new Error(`Missing field ${name}`);
+  input.value = value;
+};
+
+const submit = (view: HTMLElement): void => {
+  view.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+};
+
+const switchMode = (view: HTMLElement): void => {
+  view.querySelector<HTMLButtonElement>('.merchant-auth__switch')?.click();
+};
+
+describe('merchant auth state', () => {
+  it('validates what the form can check before spending a request', () => {
+    expect(nameProblem(' A ')).toBe(true);
+    expect(nameProblem('Katia López')).toBe(false);
+    expect(emailProblem('katia@ejemplo.mx')).toBe(false);
+    expect(emailProblem('katia@ejemplo')).toBe(true);
+    expect(passwordProblem('corta')).toBe(true);
+    expect(passwordProblem('frijoles con pan')).toBe(false);
+  });
+
+  it('maps API failures to what the form shows and which fields they mark', () => {
+    expect(authError('email-taken')).toBe('emailTaken');
+    expect(authError('invalid-credentials')).toBe('invalidCredentials');
+    expect(authError('network-unavailable')).toBe('offline');
+    expect(authError('internal-error')).toBe('unavailable');
+    expect(fieldError('email')).toBe(true);
+    expect(fieldError('emailTaken')).toBe(false);
+  });
+});
+
+describe('merchant auth service', () => {
+  it('keeps the session the API returns on sign up', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const service = new MerchantAuthService(testServices(true, 'granted', null, { merchantApi }).services);
+
+    const result = await service.signUp('Katia López', 'katia@ejemplo.mx', 'frijoles con pan');
+
+    expect(result.ok).toBe(true);
+    expect(service.session()?.merchant.email).toBe('katia@ejemplo.mx');
+    expect(merchantApi.signUpRequests).toEqual([
+      { name: 'Katia López', email: 'katia@ejemplo.mx', password: 'frijoles con pan' },
+    ]);
+  });
+
+  it('does not call the API for a short password or bad email', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const service = new MerchantAuthService(testServices(true, 'granted', null, { merchantApi }).services);
+
+    expect(await service.signUp('Katia', 'katia@ejemplo.mx', 'corta')).toEqual({
+      ok: false,
+      error: 'newPassword',
+    });
+    expect(await service.signIn('katia@ejemplo', 'frijoles con pan')).toEqual({
+      ok: false,
+      error: 'email',
+    });
+    expect(merchantApi.signUpRequests).toEqual([]);
+    expect(merchantApi.signInRequests).toEqual([]);
+  });
+});
+
+describe('merchant auth screen', () => {
+  it('starts on sign in and offers creating an account', () => {
+    const { view } = mount();
+
+    expect(view.querySelector('h1')?.textContent).toBe(copy.signIn.heading);
+    expect(view.querySelector('label[for="merchant-auth-email"]')?.textContent).toBe(copy.fields.email);
+    expect(view.querySelector('label[for="merchant-auth-password"]')?.textContent).toBe(copy.fields.password);
+    expect(view.querySelector('.merchant-auth__submit, .at-button--primary')?.textContent).toBe(
+      copy.signIn.submit,
+    );
+    expect(view.querySelector('.merchant-auth__switch')?.textContent).toBe(copy.switchToSignUp);
+  });
+
+  it('switches to sign up with the name field and the longer password hint', () => {
+    const { view } = mount();
+
+    switchMode(view);
+
+    expect(view.querySelector('h1')?.textContent).toBe(copy.signUp.heading);
+    expect(view.querySelector('input[name="name"]')).not.toBeNull();
+    expect(view.textContent).toContain(copy.fields.passwordHint);
+    expect(view.querySelector('.at-button--primary')?.textContent).toBe(copy.signUp.submit);
+  });
+
+  it('marks the field and keeps the API untouched when the email is wrong', async () => {
+    const { view, merchantApi } = mount();
+    setValue(view, 'email', 'katia@ejemplo');
+    setValue(view, 'password', 'frijoles con pan');
+
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.email),
+    );
+    expect(view.querySelector('input[name="email"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(view.querySelector('input[name="email"]'));
+    expect(merchantApi.signInRequests).toEqual([]);
+  });
+
+  it('signs in and continues to the store form', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({ name: 'Katia', email: 'katia@ejemplo.mx', password: 'frijoles con pan' });
+    const { view, navigate, services } = mount({ merchantApi });
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(PATHS.merchantOnboarding, { replace: true }),
+    );
+    expect(services.merchantSession.load()?.merchant.email).toBe('katia@ejemplo.mx');
+  });
+
+  it('creates the account and stores the session', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const { view, navigate, services } = mount({ merchantApi });
+    switchMode(view);
+
+    setValue(view, 'name', 'Katia López');
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(PATHS.merchantOnboarding, { replace: true }),
+    );
+    expect(services.merchantSession.load()?.merchant.name).toBe('Katia López');
+    expect(merchantApi.signUpRequests).toHaveLength(1);
+  });
+
+  it('explains a taken email and focuses it', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({ name: 'Katia', email: 'katia@ejemplo.mx', password: 'frijoles con pan' });
+    const { view } = mount({ merchantApi });
+    switchMode(view);
+
+    setValue(view, 'name', 'Otra Katia');
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'otra frase larga');
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.emailTaken),
+    );
+    expect(view.querySelector('input[name="email"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(view.querySelector('input[name="email"]'));
+  });
+
+  it('never says which half of a wrong sign-in was wrong', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({ name: 'Katia', email: 'katia@ejemplo.mx', password: 'frijoles con pan' });
+    const { view, navigate } = mount({ merchantApi });
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'otra frase larga');
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.invalidCredentials),
+    );
+    expect(view.querySelector('input[name="email"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(view.querySelector('input[name="password"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('reports no connection without losing the typed values', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({ name: 'Katia', email: 'katia@ejemplo.mx', password: 'frijoles con pan' });
+    const { view } = mount({ merchantApi });
+    merchantApi.fail = 'network-unavailable';
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.offline),
+    );
+    expect(view.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('katia@ejemplo.mx');
+  });
+
+  it('says why the merchant is signing in again after an expired session', () => {
+    const { view } = mount({ query: 'motivo=sesion' });
+    expect(view.textContent).toContain(copy.sessionEnded);
+  });
+
+  it('continues straight to the store form when a session already exists', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = testServices(true, 'granted', null, { merchantApi });
+    await signInTestMerchant(merchantApi, setup.services);
+    const view = document.createElement('at-merchant-auth') as MerchantAuthView;
+    const navigate = vi.fn(() => Promise.resolve());
+    view.context = {
+      params: {},
+      query: new URLSearchParams(),
+      strings: esMX,
+      services: setup.services,
+      navigate,
+    };
+    document.body.replaceChildren(view);
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(PATHS.merchantOnboarding, { replace: true }),
+    );
+  });
+
+  it('can show the password to help someone typing it on a phone', () => {
+    const { view } = mount();
+    const input = view.querySelector<HTMLInputElement>('input[name="password"]');
+    expect(input?.type).toBe('password');
+
+    view.querySelector<HTMLButtonElement>('.merchant-auth__reveal')?.click();
+
+    expect(input?.type).toBe('text');
+    expect(view.querySelector('.merchant-auth__reveal')?.getAttribute('aria-pressed')).toBe('true');
+    expect(view.querySelector('.merchant-auth__reveal')?.textContent).toBe(copy.fields.hidePassword);
+  });
+});

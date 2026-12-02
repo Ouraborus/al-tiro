@@ -5,6 +5,8 @@ import { HttpStaffApi, type StaffApi } from '../services/api/staff-api';
 import { BrowserCameraPermission, type CameraPermission } from '../services/camera-permission';
 import { BrowserConnectivity, type Connectivity } from '../services/connectivity';
 import { HttpDemoBank, type DemoBank } from '../services/demo-bank';
+import { MerchantSessionStore } from '../services/merchant-session';
+import { MerchantStoreRecord } from '../services/merchant-store-record';
 import { Preferences } from '../services/preferences';
 import type { BarcodeScanner } from '../services/scanner/barcode-scanner';
 import { CameraBarcodeScanner } from '../services/scanner/camera-barcode-scanner';
@@ -27,8 +29,12 @@ export interface AppServices {
   readonly api: ShopperApi;
   /** Staff side of the API: a separate credential, never the shopper's session. */
   readonly staffApi: StaffApi;
-  /** Merchant onboarding: the only port that creates stores. */
+  /** Merchant onboarding: the only port that creates stores and connects payment accounts. */
   readonly merchantApi: MerchantApi;
+  /** The merchant's signed-in session (bearer token, merchant, expiry), kept on the device. */
+  readonly merchantSession: MerchantSessionStore;
+  /** The last store this device created, so `/alta` keeps its QR and connect step after a reload. */
+  readonly merchantStoreRecord: MerchantStoreRecord;
   readonly staffSession: StaffSessionStore;
   readonly session: ShopperSessionStore;
   readonly scans: ScanQueue;
@@ -82,6 +88,8 @@ export function createAppServices(
     api,
     staffApi,
     merchantApi,
+    merchantSession: new MerchantSessionStore(store, now),
+    merchantStoreRecord: new MerchantStoreRecord(store),
     staffSession: new StaffSessionStore(staffStore),
     session: new ShopperSessionStore(store, now),
     scans: new ScanQueue({ api, store, connectivity, now }),

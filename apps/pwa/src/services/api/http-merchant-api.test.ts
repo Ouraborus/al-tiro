@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from 'vitest';
+import { HttpMerchantApi } from './merchant-api';
+
+const merchant = { id: 'merchant-1', name: 'Katia', email: 'katia@ejemplo.mx' };
+const session = {
+  token: 'opaque-merchant-token',
+  expiresAt: '2026-12-02T23:00:00.000Z',
+  merchant,
+};
+const store = {
+  id: 'store-1',
+  name: 'Abarrotes La Esquina',
+  branch: null,
+  entryCode: 'abarrotes-la-esquina',
+  paymentMode: 'demo' as const,
+  entryPath: '/s/abarrotes-la-esquina',
+  copiedProducts: 3,
+};
+const paymentAccount = {
+  storeId: 'store-1',
+  connected: false,
+  codiStatus: null,
+  apiKeyId: null,
+  bankAccountId: null,
+  webhookUrl: 'https://api.test/v1/webhooks/payments',
+  paymentMode: 'demo' as const,
+};
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const apiWith = (respond: (url: string, init: RequestInit) => Response | Promise<Response>) => {
+  const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+    Promise.resolve(respond(String(input), init ?? {})),
+  );
+  return { api: new HttpMerchantApi({ baseUrl: 'https://api.test', fetch }), fetch };
+};
+
+describe('HttpMerchantApi', () => {
+  it('creates an account and opens a session through the shared endpoints', async () => {
+    const { api, fetch } = apiWith(() => json(201, session));
+
+    const result = await api.signUp({
+      name: 'Katia',
+      email: 'katia@ejemplo.mx',
+      password: 'una frase larga',
+    });
+
+    expect(result).toEqual({ ok: true, value: session, status: 201 });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('https://api.test/v1/merchant/accounts');
+    expect(init).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify({ name: 'Katia', email: 'katia@ejemplo.mx', password: 'una frase larga' }),
+    });
+  });
+
+  it('signs in and reads the merchant behind the token', async () => {
+    const { api, fetch } = apiWith(() => json(200, session));
+    await api.signIn({ email: 'katia@ejemplo.mx', password: 'una frase larga' });
+    expect(String(fetch.mock.calls[0]?.[0])).toBe('https://api.test/v1/merchant/sessions');
+
+    const me = apiWith(() => json(200, merchant));
+    expect(await me.api.me('token-1')).toEqual({ ok: true, value: merchant, status: 200 });
+    expect(me.fetch.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: 'Bearer token-1' });
+  });
+
+  it('creates a store with the merchant bearer token', async () => {
+    const { api, fetch } = apiWith(() => json(201, store));
+
+    const result = await api.createStore('token-1', {
+      name: 'Abarrotes La Esquina',
+      branch: 'Centro',
+      copyCatalogFrom: 'demo',
+    });
+
+    expect(result).toEqual({ ok: true, value: store, status: 201 });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('https://api.test/v1/stores');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer token-1' });
+    expect(init?.body).toBe(
+      JSON.stringify({ name: 'Abarrotes La Esquina', branch: 'Centro', copyCatalogFrom: 'demo' }),
+    );
+  });
+
+  it('reads, connects and refreshes the payment account of a store', async () => {
+    const { api, fetch } = apiWith(() => json(200, paymentAccount));
+
+    await api.getPaymentAccount('token-1', 'store 1');
+    await api.connectPaymentAccount('token-1', 'store-1', {
+      apiKey: 'pk_live_123',
+      webhookSecret: 'whsec_123',
+      apiKeyId: 'key-1',
+    });
+    await api.refreshPaymentAccount('token-1', 'store-1');
+
+    expect(fetch.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`)).toEqual([
+      'GET https://api.test/v1/merchant/stores/store%201/payment-account',
+      'PATCH https://api.test/v1/merchant/stores/store-1/payment-account',
+      'POST https://api.test/v1/merchant/stores/store-1/payment-account/refresh',
+    ]);
+    expect(fetch.mock.calls[1]?.[1]?.body).toBe(
+      JSON.stringify({ apiKey: 'pk_live_123', webhookSecret: 'whsec_123', apiKeyId: 'key-1' }),
+    );
+  });
+
+  it('returns the API error code as a value', async () => {
+    const { api } = apiWith(() => json(409, { error: { code: 'email-taken', message: 'x' } }));
+    expect(
+      await api.signUp({ name: 'Katia', email: 'katia@ejemplo.mx', password: 'una frase larga' }),
+    ).toEqual({
+      ok: false,
+      error: 'email-taken',
+      status: 409,
+    });
+  });
+
+  it('reports network failures as network-unavailable, never by throwing', async () => {
+    const { api } = apiWith(() => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await api.getPaymentAccount('token-1', 'store-1')).toEqual({
+      ok: false,
+      error: 'network-unavailable',
+      status: 0,
+    });
+  });
+
+  it('rejects responses that break the contract', async () => {
+    const { api } = apiWith(() => json(200, { ...paymentAccount, paymentMode: 'free' }));
+    expect(await api.getPaymentAccount('token-1', 'store-1')).toMatchObject({
+      ok: false,
+      error: 'invalid-response',
+    });
+  });
+});

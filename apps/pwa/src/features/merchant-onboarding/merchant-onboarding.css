@@ -12,6 +12,19 @@
   outline: none;
 }
 
+/* Sign out sits in the band, out of the way of the form and the thumb zone. */
+.onboarding__band .at-button--small {
+  min-block-size: var(--tap-min);
+  margin-inline-start: auto;
+  padding-inline: var(--space-3);
+  color: var(--color-on-band-muted);
+  font-size: var(--text-small);
+}
+
+.onboarding__band .at-button--small:hover {
+  color: var(--color-on-band);
+}
+
 .onboarding__content {
   display: grid;
   align-content: start;

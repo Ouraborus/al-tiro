@@ -1,0 +1,86 @@
+import type { MerchantSessionDto, PaymentAccountDto, StoreProfileDto } from '@al-tiro/contracts';
+import type { AppServices } from '../../app/composition-root';
+import type { ApiErrorCode } from '../../services/api/shopper-api';
+import { isSessionInvalid } from '../../services/merchant-session';
+import {
+  connectError,
+  fieldsProblem,
+  loadError,
+  type ConnectFields,
+  type PaymentsError,
+} from './merchant-payments-state';
+
+export type PaymentsResult =
+  | { readonly ok: true; readonly account: PaymentAccountDto }
+  | { readonly ok: false; readonly error: PaymentsError }
+  /** The merchant's session is gone: the account screen has to be shown again. */
+  | { readonly ok: false; readonly error: 'session' };
+
+/**
+ * `/alta` step 2: read the store's payment account, hand the merchant's own pey credentials over
+ * once, and re-read pey's CoDi status. Secrets are sent to the API and never stored or rendered
+ * again; the service also forgets them as soon as the call is over.
+ */
+export class PaymentsService {
+  constructor(private readonly services: AppServices) {}
+
+  session(): MerchantSessionDto | null {
+    return this.services.merchantSession.load();
+  }
+
+  async load(storeId: string): Promise<PaymentsResult> {
+    const token = this.token();
+    if (!token) return { ok: false, error: 'session' };
+
+    const result = await this.services.merchantApi.getPaymentAccount(token, storeId);
+    if (!result.ok) return this.failure(result.error, loadError);
+    return { ok: true, account: result.value };
+  }
+
+  async connect(storeId: string, fields: ConnectFields): Promise<PaymentsResult> {
+    const problem = fieldsProblem(fields);
+    if (problem) return { ok: false, error: problem };
+
+    const token = this.token();
+    if (!token) return { ok: false, error: 'session' };
+
+    const apiKey = fields.apiKey.trim();
+    const webhookSecret = fields.webhookSecret.trim();
+    const apiKeyId = fields.apiKeyId.trim();
+    const bankAccountId = fields.bankAccountId.trim();
+    const result = await this.services.merchantApi.connectPaymentAccount(token, storeId, {
+      apiKey,
+      webhookSecret,
+      ...(apiKeyId ? { apiKeyId } : {}),
+      ...(bankAccountId ? { bankAccountId } : {}),
+    });
+    if (!result.ok) return this.failure(result.error, connectError);
+    return { ok: true, account: result.value };
+  }
+
+  async refresh(storeId: string): Promise<PaymentsResult> {
+    const token = this.token();
+    if (!token) return { ok: false, error: 'session' };
+
+    const result = await this.services.merchantApi.refreshPaymentAccount(token, storeId);
+    if (!result.ok) return this.failure(result.error, connectError);
+    return { ok: true, account: result.value };
+  }
+
+  /** The store this device created, for the entry link once charges are live. */
+  storeRecord(): StoreProfileDto | null {
+    return this.services.merchantStoreRecord.load();
+  }
+
+  private token(): string | null {
+    return this.services.merchantSession.token();
+  }
+
+  private failure(code: ApiErrorCode, map: (code: ApiErrorCode) => PaymentsError): PaymentsResult {
+    if (isSessionInvalid(code)) {
+      this.services.merchantSession.clear();
+      return { ok: false, error: 'session' };
+    }
+    return { ok: false, error: map(code) };
+  }
+}

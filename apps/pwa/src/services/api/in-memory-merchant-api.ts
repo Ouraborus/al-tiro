@@ -1,6 +1,18 @@
-import type { StoreProfileDto } from '@al-tiro/contracts';
+import type {
+  CodiStatusDto,
+  MerchantDto,
+  MerchantSessionDto,
+  PaymentAccountDto,
+  StoreProfileDto,
+} from '@al-tiro/contracts';
 import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
-import type { CreateStoreInput, MerchantApi } from './merchant-api';
+import type {
+  ConnectPaymentAccountInput,
+  CreateStoreInput,
+  MerchantApi,
+  SignInInput,
+  SignUpInput,
+} from './merchant-api';
 
 /** `Abarrotes La Esquina` → `abarrotes-la-esquina` (same rule the API uses). */
 export const entryCodeFor = (name: string): string => {
@@ -16,33 +28,221 @@ export const entryCodeFor = (name: string): string => {
 };
 
 export interface InMemoryMerchantApiOptions {
-  /** When set, every call fails with this code (tests for the error states). */
-  readonly fail?: ApiErrorCode;
+  /** What the fake verifier reports when a store connects (`PENDING` by default, like pey). */
+  readonly codiStatus?: CodiStatusDto | null;
+  /** What a refresh does: `live` activates the CoDi account, `error` marks it failed. */
+  readonly refreshTo?: 'live' | 'error';
   readonly copiedProducts?: number;
+  /** The webhook URL the fake API reports (`null` scripts the missing-URL error state). */
+  readonly webhookUrl?: string | null;
+  /** Session lifetime in hours (12 by default, like the API). */
+  readonly sessionHours?: number;
+  readonly now?: () => Date;
 }
 
-/** Adapter: a scripted onboarding API for tests and demos. */
+interface Account {
+  readonly merchant: MerchantDto;
+  readonly password: string;
+}
+
+const SESSION_HOURS = 12;
+const DEFAULT_WEBHOOK_BASE = 'https://api.altiro.mx';
+
+/** How many stores a single test can register before the fake runs out of ids. */
+const MAX_STORES = 100;
+
+/**
+ * Adapter: a scripted merchant API for tests and demos. It keeps accounts, sessions, stores and
+ * payment accounts in memory and mirrors the API's status codes, so screens can be exercised
+ * through every state (signed out, email taken, waiting for pey, live) without a server.
+ *
+ * Two knobs are public and mutable so a test can change the world between steps: `fail` makes
+ * calls fail with a code, `unauthorized` makes merchant calls answer 401.
+ */
 export class InMemoryMerchantApi implements MerchantApi {
+  /** When set, every call fails with this code (switch it between steps in a test). */
+  fail: ApiErrorCode | null;
+  /** When true, merchant calls answer 401: the stored session is no longer valid. */
+  unauthorized: boolean;
+
   readonly requests: CreateStoreInput[] = [];
+  readonly connectRequests: ConnectPaymentAccountInput[] = [];
+  readonly signUpRequests: SignUpInput[] = [];
+  readonly signInRequests: SignInInput[] = [];
 
-  constructor(private readonly options: InMemoryMerchantApiOptions = {}) {}
+  private readonly accounts = new Map<string, Account>();
+  private readonly sessions = new Map<string, MerchantSessionDto>();
+  private readonly stores = new Map<string, StoreProfileDto>();
+  private readonly paymentAccounts = new Map<string, PaymentAccountDto>();
+  private readonly now: () => Date;
+  private merchantCount = 0;
+  private storeCount = 0;
+  private sessionCount = 0;
 
-  async createStore(input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>> {
+  constructor(private readonly options: InMemoryMerchantApiOptions = {}) {
+    this.fail = null;
+    this.unauthorized = false;
+    this.now = options.now ?? (() => new Date());
+  }
+
+  signUp(input: SignUpInput): Promise<ApiResult<MerchantSessionDto>> {
+    this.signUpRequests.push(input);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (input.password.length < 10) return Promise.resolve(failure('validation-failed', 400));
+
+    const email = input.email.trim().toLowerCase();
+    if (this.accounts.has(email)) return Promise.resolve(failure('email-taken', 409));
+
+    const merchant: MerchantDto = {
+      id: `merchant-${++this.merchantCount}`,
+      name: input.name.trim(),
+      email,
+    };
+    this.accounts.set(email, { merchant, password: input.password });
+    return Promise.resolve(success(this.openSession(merchant), 201));
+  }
+
+  signIn(input: SignInInput): Promise<ApiResult<MerchantSessionDto>> {
+    this.signInRequests.push(input);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    const account = this.accounts.get(input.email.trim().toLowerCase());
+    // Same answer for an unknown email and a wrong password: no account enumeration.
+    if (!account || account.password !== input.password) {
+      return Promise.resolve(failure('invalid-credentials', 401));
+    }
+    return Promise.resolve(success(this.openSession(account.merchant), 200));
+  }
+
+  me(token: string): Promise<ApiResult<MerchantDto>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    const session = this.sessionOf(token);
+    return Promise.resolve(session ? success(session.merchant, 200) : failure('unauthorized', 401));
+  }
+
+  createStore(token: string, input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>> {
     this.requests.push(input);
-    if (this.options.fail) return failure(this.options.fail, 400);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
 
     const entryCode = entryCodeFor(input.name);
-    return success(
-      {
-        id: `store-${this.requests.length}`,
-        name: input.name.trim(),
-        branch: input.branch ?? null,
-        entryCode,
+    if ([...this.stores.values()].some((store) => store.entryCode === entryCode)) {
+      return Promise.resolve(failure('entry-code-taken', 409));
+    }
+    if (this.storeCount >= MAX_STORES) return Promise.resolve(failure('internal-error', 500));
+
+    const store: StoreProfileDto = {
+      id: `store-${++this.storeCount}`,
+      name: input.name.trim(),
+      branch: input.branch?.trim() || null,
+      entryCode,
+      paymentMode: 'demo',
+      entryPath: `/s/${entryCode}`,
+      copiedProducts: this.options.copiedProducts ?? 3,
+    };
+    this.stores.set(store.id, store);
+    return Promise.resolve(success(store, 201));
+  }
+
+  getPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.stores.has(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    return Promise.resolve(success(this.accountOf(storeId), 200));
+  }
+
+  connectPaymentAccount(
+    token: string,
+    storeId: string,
+    input: ConnectPaymentAccountInput,
+  ): Promise<ApiResult<PaymentAccountDto>> {
+    this.connectRequests.push(input);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.stores.has(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (input.apiKey.trim().length < 8 || input.webhookSecret.trim().length < 8) {
+      return Promise.resolve(failure('validation-failed', 400));
+    }
+
+    // The fake verifier answers like pey's `bank-account` read: PENDING unless scripted.
+    const codiStatus = this.options.codiStatus ?? 'PENDING';
+    const account: PaymentAccountDto = {
+      storeId,
+      connected: true,
+      codiStatus,
+      apiKeyId: input.apiKeyId?.trim() || null,
+      bankAccountId: input.bankAccountId?.trim() || null,
+      webhookUrl: this.webhookUrl(),
+      paymentMode: codiStatus === 'ACTIVE' ? 'live' : 'demo',
+    };
+    this.paymentAccounts.set(storeId, account);
+    return Promise.resolve(success(account, 200));
+  }
+
+  refreshPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.stores.has(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    const current = this.paymentAccounts.get(storeId);
+    if (!current?.connected) return Promise.resolve(failure('store-not-connected', 409));
+
+    // `refreshTo` is how a test walks the pey activation: PENDING → ACTIVE, or → ERROR.
+    const next: PaymentAccountDto =
+      this.options.refreshTo === 'live'
+        ? { ...current, codiStatus: 'ACTIVE', paymentMode: 'live' }
+        : this.options.refreshTo === 'error'
+          ? { ...current, codiStatus: 'ERROR', paymentMode: 'demo' }
+          : current;
+    this.paymentAccounts.set(storeId, next);
+    return Promise.resolve(success(next, 200));
+  }
+
+  /** Expires every open session, as if its 12 hours had passed. */
+  expireSessions(): void {
+    for (const [token, session] of this.sessions) {
+      this.sessions.set(token, { ...session, expiresAt: '2000-01-01T00:00:00.000Z' });
+    }
+  }
+
+  private openSession(merchant: MerchantDto): MerchantSessionDto {
+    const token = `merchant-token-${++this.sessionCount}`;
+    const session: MerchantSessionDto = {
+      token,
+      expiresAt: new Date(this.now().getTime() + SESSION_HOURS * 60 * 60 * 1000).toISOString(),
+      merchant,
+    };
+    this.sessions.set(token, session);
+    return session;
+  }
+
+  private sessionOf(token: string): MerchantSessionDto | null {
+    if (this.unauthorized || !token) return null;
+    const session = this.sessions.get(token);
+    if (!session) return null;
+    if (new Date(session.expiresAt) <= this.now()) {
+      this.sessions.delete(token);
+      return null;
+    }
+    return session;
+  }
+
+  private accountOf(storeId: string): PaymentAccountDto {
+    return (
+      this.paymentAccounts.get(storeId) ?? {
+        storeId,
+        connected: false,
+        codiStatus: null,
+        apiKeyId: null,
+        bankAccountId: null,
+        // The webhook URL exists before the merchant connects: they paste it into pey first.
+        webhookUrl: this.webhookUrl(),
         paymentMode: 'demo',
-        entryPath: `/s/${entryCode}`,
-        copiedProducts: this.options.copiedProducts ?? 3,
-      },
-      200,
+      }
     );
+  }
+
+  private webhookUrl(): string | null {
+    return this.options.webhookUrl === undefined
+      ? `${DEFAULT_WEBHOOK_BASE}/v1/webhooks/payments`
+      : this.options.webhookUrl;
   }
 }

@@ -2,7 +2,9 @@ import { cartFeature } from '../features/cart';
 import { checkoutFeature } from '../features/checkout';
 import { exitPassFeature } from '../features/exit-pass';
 import { homeFeature } from '../features/home';
+import { merchantAuthFeature } from '../features/merchant-auth';
 import { merchantOnboardingFeature } from '../features/merchant-onboarding';
+import { merchantPaymentsFeature } from '../features/merchant-payments';
 import { scannerFeature } from '../features/scanner';
 import { staffShellFeature } from '../features/staff/shell';
 import { staffVerifyFeature } from '../features/staff/verify-pass';
@@ -15,7 +17,9 @@ import type { FeatureDefinition } from './feature';
  */
 export const FEATURES: readonly FeatureDefinition[] = [
   homeFeature,
+  merchantAuthFeature,
   merchantOnboardingFeature,
+  merchantPaymentsFeature,
   storeEntryFeature,
   scannerFeature,
   cartFeature,

@@ -11,5 +11,8 @@ export const PATHS = {
   receipt: '/comprobante',
   staff: '/staff',
   staffVerify: '/staff/verificar',
+  merchantAuth: '/alta/acceso',
   merchantOnboarding: '/alta',
+  /** `/alta` step 2: connect the store's payment account (pey). */
+  merchantPayments: (storeId: string) => `/alta/pagos/${encodeURIComponent(storeId)}`,
 } as const;
