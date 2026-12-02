@@ -10,13 +10,20 @@ services:
   - type: web
     name: al-tiro
     runtime: node
-    plan: free
+    # Starter: no sleep (no cold start) and persistent disks are allowed. ~$7/month.
+    plan: starter
     region: oregon
     buildCommand: npm ci && npm run build
     startCommand: node apps/api/dist/main/server.js
     healthCheckPath: /health
     # Deploys go through .github/workflows/deploy.yml after CI is green.
     autoDeploy: false
+    # SQLite lives here so stores, payment accounts and receipts survive deploys. One instance
+    # only: a disk cannot be shared (see docs/adr/0007-persistent-demo-database.md).
+    disk:
+      name: al-tiro-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: '22'
@@ -27,6 +34,9 @@ services:
         value: 'true'
       - key: PWA_DIST_PATH
         value: apps/pwa/dist
+      # SQLite file on the persistent disk. Without it the API falls back to :memory:.
+      - key: DATABASE_PATH
+        value: /var/data/al-tiro.db
       - key: RECEIPT_KEY_ID
         value: k1
       # Generated once by Render and kept across deploys.

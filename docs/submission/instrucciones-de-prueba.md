@@ -10,10 +10,10 @@ pantalla de inicio (https://al-tiro.onrender.com) enlaza a las dos.
 |---|---|
 | URL | https://al-tiro.onrender.com |
 | Navegador | Chrome o Safari en móvil; cámara con permiso |
-| Primera carga | La instancia gratuita duerme cuando no se usa: puede tardar hasta **30 segundos** |
+| Primera carga | El servicio queda despierto (plan Starter): no hay arranque en frío |
 | Credenciales | Código `katia` (real) o `demo` (simulada) · Personal, PIN `4822` o `4821` |
 
-Si algo no responde, recarga una vez: el primer request despierta el servicio.
+Si algo no responde, recarga una vez y avísanos: el servicio no duerme, así que una demora no es normal.
 
 ## 1. Flujo del cliente (≈5 minutos)
 
@@ -96,8 +96,8 @@ npm run test:e2e          # 30 pruebas de navegador a 360×780
 
 ## 6. Límites conocidos
 
-- La base de datos de la demo pública es **en memoria**: las tiendas creadas y las compras se pierden
-  al reiniciar el servicio.
+- La base de datos de la demo vive en un **disco persistente**: las tiendas que des de alta y sus
+  compras sobreviven reinicios y despliegues.
 - Montos por debajo de **MXN 1.00** pueden ser rechazados por el banco del pagador (nos pasó con
   Banamex y el código `0264`); usa MXN 1.00 o más.
 - La primera petición tras un rato sin uso tarda por el arranque en frío de la instancia gratuita.

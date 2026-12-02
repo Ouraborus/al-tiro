@@ -183,6 +183,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     clock,
     adapters: config.adapters,
     webhook,
+    database: config.databasePath === ':memory:' ? 'memory' : 'file',
     logger,
     allowedOrigins: config.allowedOrigins,
     ...(pwa ? { pwa } : {}),

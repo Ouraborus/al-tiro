@@ -26,7 +26,8 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Simulated bank: no money moves |
 
 Both carry the printable test catalog in [`docs/demo/barcodes.html`](docs/demo/barcodes.html).
-The free instance sleeps when idle, so the first load can take up to 30 seconds.
+The service stays awake (Render Starter) and keeps its data on a persistent disk, so stores and
+purchases survive deploys. First load is immediate.
 
 **Locally:**
 

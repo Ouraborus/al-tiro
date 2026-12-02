@@ -58,7 +58,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `PEY_API_KEY` | from portal.pey.mx → Developer | The key of the real demonstration store (`katia`), linked to its own bank account. Required with `ADAPTERS=production` (it also enables the pey adapter for every live store). Only `katia` charges with it: every other live store charges with its own key from the secret store (#98) |
 | `PEY_WEBHOOK_SECRET` | `whsec_…` from the webhook setup | Verifies deliveries |
 | `PEY_API_KEY_ID` | the key's `apiKeyId` (not a secret; in every webhook payload) | Routes deliveries to `katia` whatever URL the key's webhook points at. Optional: without it the URL decides |
-| `DATABASE_PATH` | optional, defaults to `:memory:` | Durable storage needs a Render disk and a single instance |
+| `DATABASE_PATH` | `/var/data/al-tiro.db` | SQLite file on the persistent disk ([ADR-0007](adr/0007-persistent-demo-database.md)). `:memory:` loses stores, secrets and receipts on restart; `/health` reports `database: "file"` when it is set |
 | `SECRETS_MASTER_KEY` | optional; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable. Without it the API logs a warning at boot and merchant credentials can only be held in memory (lost on restart): only `katia` can charge |
 | `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with every encrypted value; change it when rotating |
 | `SECRETS_PREVIOUS_MASTER_KEYS` | optional, `kid=base64;kid=base64` | Retired master keys, still accepted for decryption after a rotation |
@@ -71,18 +71,25 @@ single-origin setup the browser does not need CORS headers.
 1. Render → **New → Blueprint** → pick this repository → **Apply**. It creates the
    `al-tiro` service from `render.yaml`.
 2. Fill the `sync: false` secrets (`STAFF_TOKENS`, `STAFF_PINS`, `PEY_API_KEY`,
-   `PEY_WEBHOOK_SECRET`). `STAFF_PINS` is optional: without it the published demo PINs
-   (`4821` for `demo`, `4822` for `katia`) sign staff in.
-3. Render → service → **Settings → Deploy Hook** → copy the URL → GitHub → **Settings →
+   `PEY_WEBHOOK_SECRET`, `SECRETS_MASTER_KEY`). `STAFF_PINS` is optional: without it the
+   published demo PINs (`4821` for `demo`, `4822` for `katia`) sign staff in. Generate the
+   master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep a copy
+   outside Render: without it every stored merchant secret is unreadable.
+3. Plan and disk (ADR-0007): the service must be **Starter** (Free cannot attach disks) with a
+   **1 GB disk mounted at `/var/data`** and `DATABASE_PATH=/var/data/al-tiro.db`. Apply it from
+   the dashboard or a blueprint sync after this repository is deployed once; pushing
+   `render.yaml` alone does not resize a running service.
+4. Render → service → **Settings → Deploy Hook** → copy the URL → GitHub → **Settings →
    Secrets and variables → Actions** → new secret `RENDER_DEPLOY_HOOK_URL`.
-4. Deploy once (Actions → **Deploy** → *Run workflow*). Wait for `/health` to answer.
-5. In portal.pey.mx → Developer → the API key → gear → webhook URL:
+5. Deploy once (Actions → **Deploy** → *Run workflow*). Wait for `/health` to answer and check
+   `database: "file"`: with `memory` the disk or `DATABASE_PATH` is missing.
+6. In portal.pey.mx → Developer → the API key → gear → webhook URL:
    `https://<service>.onrender.com/v1/webhooks/payments` for a new key. (The current key stays
    on `/v1/webhooks/payments/store-demo`; see the note above.) Save the `whsec_…` it shows as
    `PEY_WEBHOOK_SECRET`, set the key's `apiKeyId` as `PEY_API_KEY_ID`, and redeploy. Then check `/health`: `"webhook":"ok"` means the deployed secret passes the sanity
    check; `placeholder` or `malformed` means every real webhook will be rejected. The shop still
    settles by reconciliation, but the fast, auditable path is gone.
-6. Create an uptime check (UptimeRobot free tier, 5 minutes) on
+7. Create an uptime check (UptimeRobot free tier, 5 minutes) on
    `https://<service>.onrender.com/health`.
 
 ## Deploying
@@ -102,18 +109,52 @@ A rollback is only real when it has been executed once; record the date here.
 
 ## Cold start and keeping it warm
 
-The free plan sleeps the service after ~15 minutes of inactivity; the first request then
-takes around 30–60 seconds, and the shopper sees a slow first paint. The 5-minute uptime
-check keeps it warm through the judging window at no cost. If the cold start is still a
-concern for live judging, upgrade to a paid instance (no sleep) for the submission period.
+Since ADR-0007 the service runs on **Starter**, which does not sleep: no cold start, and the
+first request after a quiet period is immediate. The uptime check is still useful to know the
+service is down, not to keep it warm. (The free plan slept after ~15 minutes and took 30–60 s
+to answer; that is no longer the plan we deploy.)
 
 ## Data
 
-With the default `:memory:` database the demo catalog is seeded on every boot and shopping
-sessions, checkouts and receipts are lost on restart — including stores registered from `/alta`.
-Attach a disk and set `DATABASE_PATH` to keep them. That is fine for a demo (the store is
-fictional). For durable data: attach a Render disk, set `DATABASE_PATH=/var/data/al-tiro.db`
-and keep **one** instance (SQLite is not shared).
+The database is a SQLite file on the persistent disk (`/var/data/al-tiro.db`, ADR-0007), so
+stores, encrypted payment accounts, carts, checkouts, receipts and audit checks survive deploys
+and restarts. Migrations run in order at boot and are additive: rolling the code back to an
+older release keeps the data (the older code ignores newer tables and columns).
+
+Constraints that come with it:
+
+- **One instance.** A disk attaches to a single service; SQLite is a single writer. Horizontal
+  scaling needs Postgres and the shared event bus (#95).
+- **Deploys restart the process.** A checkout in flight settles by its webhook or by
+  reconciliation, never by process memory.
+- **Retention is not implemented yet (#105).** The database keeps every session, cart and
+  checkout it receives. Do not put real shopper traffic through the demo beyond what the
+  evaluation needs, and do not treat the demo as a data store. #105 defines the purge windows
+  and updates the privacy notice.
+- **Disk loss is data loss.** Backups below are the only answer; the secrets master key is part
+  of the backup set.
+
+## Backups and restore
+
+A snapshot is consistent and does not stop the API (`VACUUM INTO`):
+
+```bash
+# Render → service → Shell
+cd /opt/render/project/src && npm run db:backup
+```
+
+Snapshots land in `/var/data/backups/al-tiro-<timestamp>.db`; the last `BACKUP_KEEP` (14 by
+default) are kept. A snapshot on the same disk covers a bad migration or a mistaken write, not
+the loss of the disk: download one offsite now and then, together with
+`SECRETS_MASTER_KEY` (without the key the merchant secrets in the snapshot cannot be read).
+
+Restore:
+
+1. Stop the service (suspend it or scale to zero) so nothing writes during the copy.
+2. `cp /var/data/backups/<snapshot>.db /var/data/al-tiro.db` (or `sqlite3 al-tiro.db ".restore ..."`).
+3. Start the service and check `/health` (`database: "file"`, `webhook: "ok"`).
+4. Run a MXN 1.00 charge and confirm the receipt; the restored data is only as good as the test.
+5. Record the restore here with the date: it is only real once it has been executed.
 
 ## Rotating the secrets master key
 

@@ -27,6 +27,7 @@
     "format:check": "prettier --check .",
     "clean": "tsc --build --clean",
     "openapi": "tsx --conditions=source scripts/generate-openapi.ts",
+    "db:backup": "node scripts/backup-db.mjs",
     "demo:catalog": "node scripts/import-open-food-facts.mjs",
     "demo:barcodes": "node scripts/generate-barcode-sheet.mjs",
     "ui:icons": "node scripts/generate-icons.mjs",

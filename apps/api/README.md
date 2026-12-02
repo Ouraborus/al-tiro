@@ -42,7 +42,7 @@ curl localhost:3000/health
 |---|---|---|
 | `PORT` | `3000` | HTTP port |
 | `ADAPTERS` | `fake` | `fake` \| `sandbox` \| `production` adapter family (pey adapters: #8) |
-| `DATABASE_PATH` | `:memory:` | SQLite file; in-memory repositories when `:memory:` |
+| `DATABASE_PATH` | `:memory:` | SQLite file (on the Render disk in production: `/var/data/al-tiro.db`); in-memory repositories when `:memory:` |
 | `ALLOWED_ORIGINS` | `http://localhost:5173` | PWA origins allowed by CORS (comma separated) |
 | `RECEIPT_ED25519_PRIVATE_KEY` | — | PKCS#8 PEM (`\n` escaped). Production receipt signing |
 | `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` | — | `kid=PEM;kid=PEM` still accepted after rotating |

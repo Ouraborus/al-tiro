@@ -1,6 +1,9 @@
 import type { Express } from 'express';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { composeApp } from '../../src/main/composition-root.js';
@@ -40,8 +43,23 @@ describe('GET /health', () => {
       service: 'al-tiro-api',
       adapters: 'fake',
       webhook: null,
+      database: 'memory',
       time: '2026-12-01T12:00:00.000Z',
     });
+  });
+
+  it('says whether the data lives on a file, so a deploy that forgot DATABASE_PATH is visible', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-tiro-health-'));
+    const { app } = composeApp(loadConfig({ DATABASE_PATH: join(dir, 'al-tiro.db') }), {
+      clock: fixedClock,
+      logger: new MemoryLogger(),
+    });
+    const { server, baseUrl } = await listen(app);
+    const body = (await (await fetch(`${baseUrl}/health`)).json()) as Record<string, unknown>;
+    await close(server);
+    rmSync(dir, { recursive: true, force: true });
+
+    expect(body['database']).toBe('file');
   });
 
   it('does not advertise the framework and answers unknown routes with the error contract', async () => {
