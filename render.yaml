@@ -35,6 +35,10 @@ services:
       # store:token,store:token — the staff credential for the demo store.
       - key: STAFF_TOKENS
         sync: false
+      # store:pin — the counter PIN staff type to get that token (4 to 8 digits).
+      # Empty: the published demo PIN (4821) is used, which is fine for the fictional store.
+      - key: STAFF_PINS
+        sync: false
       - key: PEY_API_KEY
         sync: false
       - key: PEY_WEBHOOK_SECRET

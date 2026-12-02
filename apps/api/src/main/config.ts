@@ -30,6 +30,8 @@ export interface AppConfig {
   readonly allowedOrigins: readonly string[];
   readonly receiptSigning: ReceiptSigningConfig;
   readonly staffTokens: readonly { storeId: string; token: string }[];
+  /** Sign-in PINs shown at the store counter, one per store. Demo defaults are published. */
+  readonly staffPins: readonly { storeId: string; pin: string }[];
   /** Secret the fake payment provider signs its webhooks with (`ADAPTERS=fake` only). */
   readonly fakeWebhookSecret: string;
   /** Load the test/demo catalog into the empty demo store. Only ever true with `ADAPTERS=fake`. */
@@ -40,9 +42,13 @@ export interface AppConfig {
   readonly pwaDistPath: string | null;
 }
 
+/** Published demo PIN: the store is fictional and the demo needs judges to get in. */
+export const DEMO_STAFF_PIN = '4821';
+
 const DEV_DEFAULTS = {
   receiptSecret: 'dev-only-receipt-secret-change-me-0123456789',
   staffTokens: 'store-demo:demo-staff-token',
+  staffPins: `store-demo:${DEMO_STAFF_PIN}`,
   webhookSecret: 'dev-only-webhook-secret',
 } as const;
 
@@ -75,6 +81,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .filter(Boolean),
     receiptSigning: receiptSigning(env, required),
     staffTokens: parseStaffTokens(required('STAFF_TOKENS', DEV_DEFAULTS.staffTokens)),
+    staffPins: parseStaffPins(env['STAFF_PINS']?.trim() || DEV_DEFAULTS.staffPins),
     fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
     seedDemoCatalog: seedDemoCatalog(env, dev),
     pwaDistPath: env['PWA_DIST_PATH']?.trim() || null,
@@ -147,6 +154,22 @@ function parseStaffTokens(raw: string): { storeId: string; token: string }[] {
       if (separator <= 0 || token.length < 12)
         throw new Error('Invalid STAFF_TOKENS entry (store:token, token ≥ 12 chars)');
       return { storeId, token };
+    });
+}
+
+function parseStaffPins(raw: string): { storeId: string; pin: string }[] {
+  return raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const separator = entry.indexOf(':');
+      const storeId = entry.slice(0, separator);
+      const pin = entry.slice(separator + 1);
+      if (separator <= 0 || !/^\d{4,8}$/.test(pin)) {
+        throw new Error('Invalid STAFF_PINS entry (store:pin, 4 to 8 digits)');
+      }
+      return { storeId, pin };
     });
 }
 

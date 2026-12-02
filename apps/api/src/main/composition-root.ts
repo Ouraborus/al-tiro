@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { storeId, type Clock, type IdGenerator } from '@al-tiro/domain';
 import type { Express } from 'express';
 import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenticator.js';
+import { StaticStaffCredentials } from '../adapters/auth/static-staff-credentials.js';
 import { Ed25519ReceiptSigner } from '../adapters/crypto/ed25519-receipt-signer.js';
 import { HmacReceiptSigner } from '../adapters/crypto/hmac-receipt-signer.js';
 import { createHttpApp } from '../adapters/http/create-http-app.js';
@@ -24,6 +25,7 @@ import { SystemClock } from '../adapters/system/system-clock.js';
 import type { Logger } from '../application/ports/logger.js';
 import type { PaymentGateway } from '../application/ports/payment-gateway.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
+import { StaffSignIn } from '../application/use-cases/staff/staff-sign-in.js';
 import type { ReceiptSigner } from '../application/ports/receipt-signer.js';
 import type { Repositories } from '../application/ports/repositories/index.js';
 import { PaymentSettlement } from '../application/services/payment-settlement.js';
@@ -95,6 +97,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     });
   }
 
+  const staffCredentials = new StaticStaffCredentials({
+    pins: config.staffPins.map((p) => ({ storeId: storeId(p.storeId), pin: p.pin })),
+    tokens: config.staffTokens.map((t) => ({ storeId: storeId(t.storeId), token: t.token })),
+  });
+
   const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger });
   const qr = new ReceiptQrService(receiptSigner(config.receiptSigning));
   const handleWebhook = new HandlePaymentWebhook({ repos, gateways, settlement, logger });
@@ -133,6 +140,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
         auth: new StaticStaffAuthenticator(
           config.staffTokens.map((t) => ({ token: t.token, storeId: storeId(t.storeId) })),
         ),
+        signIn: new StaffSignIn({ stores, credentials: staffCredentials }),
         verifyReceipt: new VerifyReceipt({
           qr,
           receipts: repos.receipts,

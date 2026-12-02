@@ -4,6 +4,7 @@ import { CheckoutDto, CheckoutEventDto, CreateCheckoutRequest } from './schemas/
 import type { ErrorCode } from './schemas/errors.js';
 import { ReceiptDto, ReceiptQrDto, VerificationDto, VerifyReceiptRequest } from './schemas/receipt.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
+import { StaffSessionDto, StaffSignInRequest } from './schemas/staff.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 export type Audience = 'shopper' | 'staff' | 'provider';
@@ -125,6 +126,15 @@ export const ENDPOINTS = {
     audience: 'shopper',
     response: ReceiptQrDto,
     errors: ['session-not-found', 'receipt-not-ready'],
+  },
+  staffSignIn: {
+    method: 'POST',
+    path: '/v1/staff/sessions',
+    summary: 'Sign a staff member in with the store code and PIN',
+    audience: 'staff',
+    request: StaffSignInRequest,
+    response: StaffSessionDto,
+    errors: ['validation-failed', 'invalid-credentials'],
   },
   verifyReceipt: {
     method: 'POST',
