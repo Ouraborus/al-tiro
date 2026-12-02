@@ -30,9 +30,9 @@ export class InMemoryStoreRepository implements StoreRepository {
   }
 
   async save(store: Store): Promise<void> {
-    const apiKeyId = store.paymentAccount?.apiKeyId;
-    const owner = apiKeyId === undefined ? null : await this.findByApiKeyId(apiKeyId);
-    if (apiKeyId !== undefined && owner && owner.id !== store.id) throw new ApiKeyInUseError(apiKeyId);
+    const apiKeyId = store.paymentAccount?.apiKeyId ?? null;
+    const owner = apiKeyId === null ? null : await this.findByApiKeyId(apiKeyId);
+    if (apiKeyId !== null && owner && owner.id !== store.id) throw new ApiKeyInUseError(apiKeyId);
     this.stores.set(store.id, store);
   }
 }

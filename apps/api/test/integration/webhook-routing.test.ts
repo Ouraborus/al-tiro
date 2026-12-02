@@ -110,7 +110,9 @@ describe('pey webhook routing by apiKeyId', () => {
 
   it("keeps today's behaviour when the key id is not configured", async () => {
     const { clock, logger, repos, post } = await boot(productionEnv());
-    expect((await repos.stores.findById(storeId('store-katia')))?.paymentAccount).toBeNull();
+    // katia still has its account (its credentials come from the environment), without a key id.
+    const katia = (await repos.stores.findById(storeId('store-katia')))?.paymentAccount;
+    expect(katia).toMatchObject({ provider: 'pey', apiKeyId: null, secretRef: 'store/store-katia/pey' });
 
     const atDemo = await post('/v1/webhooks/payments/store-demo', peyDelivery(clock, { apiKeyId: KEY_ID }));
     expect([atDemo.status, errorCode(await atDemo.json())]).toEqual([401, 'invalid-webhook']);

@@ -68,7 +68,7 @@ merchant's bank account and never into an Al Tiro account.
 | `expiration` | integer, seconds, default `0` | Semantics of `0` unconfirmed |
 | `numRef` | string, `^[0-9]{1,7}$`, max 7 | Reference number sent to Banxico |
 | `generateImage` | boolean, default `false` | We render `qrString` ourselves |
-| `bankAccountId` | string | Optional; defaults to the account linked to the key |
+| `bankAccountId` | string | Optional; defaults to the account linked to the key. Sent when the store's `PaymentAccount` names one (#98) |
 | `metadata` | object, ≤ 50 properties | Keys ≤ 40 chars; **values must be primitives** (string/number/boolean/null). A nested object is rejected with `INVALID_METADATA` |
 
 `201` → `{ id, qrString, qrImage? }`.

@@ -168,9 +168,12 @@ is part of the public contract, and they are never mounted with real adapters.
   returns the gateway for that store, so CoDi Payment Requests are always created
   for, and paid into, the merchant's account. Al Tiro never holds, routes or splits
   sales (`docs/BUSINESS_MODEL.md`, hackathon rules §7.1, §7.3(c), §7.4).
-- Payment credentials today are **per deployment** (environment variables, never in
-  logs). Per-store credentials, encrypted at rest behind a `SecretStore` port, are the
-  remaining half of #33: a store created from `/alta` runs in `demo` mode until then.
+- Payment credentials are **per store** (#98): the store's `PaymentAccount` holds only ids and
+  a `secretRef`; its API key and `whsec_…` live in the `SecretStore`, encrypted at rest.
+  `PeyGatewayFactory` builds one gateway per store from them; a live store without its own
+  credentials is not connected, never charged through another account. The seeded `katia`
+  store reads its credentials from the environment. Until merchants can connect an account
+  (#99, #100), a store created from `/alta` runs in `demo` mode.
   The merchant-side process (who owns the pey account and the key) is specified in
   [`MERCHANT_ONBOARDING.md`](MERCHANT_ONBOARDING.md).
 

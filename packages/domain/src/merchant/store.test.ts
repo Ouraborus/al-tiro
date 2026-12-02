@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { storeId } from '../shared/ids.js';
 import { EntryCode } from './entry-code.js';
-import { isValidPaymentAccountId, paymentAccount } from './payment-account.js';
-import { Store, type StoreSnapshot } from './store.js';
+import {
+  CODI_STATUSES,
+  isValidPaymentAccountId,
+  paymentAccount,
+  paymentAccountSecretRefs,
+} from './payment-account.js';
+import { Store, defaultSecretRef, ownsSecretRef, type StoreSnapshot } from './store.js';
 
 const code = EntryCode.parse('abarrotes-la-esquina');
 if (!code.ok) throw new Error('fixture');
@@ -64,9 +69,15 @@ describe('Store payment account', () => {
   });
 
   it('connects, replaces and disconnects an account without touching the payment mode', () => {
-    const first = paymentAccount({ provider: 'pey', apiKeyId: '01JKEYA', connectedAt });
+    const first = paymentAccount({
+      provider: 'pey',
+      secretRef: 'store/store-1/pey',
+      apiKeyId: '01JKEYA',
+      connectedAt,
+    });
     const second = paymentAccount({
       provider: 'pey',
+      secretRef: 'store/store-1/pey',
       apiKeyId: '01JKEYB',
       bankAccountId: '01JBANK',
       connectedAt,
@@ -78,6 +89,9 @@ describe('Store payment account', () => {
       provider: 'pey',
       apiKeyId: '01JKEYA',
       bankAccountId: null,
+      secretRef: 'store/store-1/pey',
+      webhookUrl: null,
+      codiStatus: null,
       connectedAt,
     });
     expect(connected.paymentMode).toBe('demo');
@@ -87,6 +101,22 @@ describe('Store payment account', () => {
     expect(Store.restore(replaced.toSnapshot()).paymentAccount).toEqual(second.value);
     expect(replaced.disconnectPaymentAccount().paymentAccount).toBeNull();
   });
+
+  it("refuses an account whose credentials live under another store's ref", () => {
+    const foreign = paymentAccount({
+      provider: 'pey',
+      secretRef: 'store/store-katia/pey',
+      apiKeyId: null,
+      connectedAt,
+    });
+    if (!foreign.ok) throw new Error('fixture');
+    expect(() => store().connectPaymentAccount(foreign.value)).toThrow(/another store/);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-1/pey-rotated-2')).toBe(true);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-1/')).toBe(false);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-1/pey')).toBe(true);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-1/2026-12/pey')).toBe(true);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-10/pey')).toBe(false);
+  });
 });
 
 describe('paymentAccount', () => {
@@ -95,29 +125,105 @@ describe('paymentAccount', () => {
   it('trims ids and defaults the bank account to the key default', () => {
     const account = paymentAccount({
       provider: 'pey',
+      secretRef: 'store/test/pey',
       apiKeyId: ' key_01 ',
       bankAccountId: ' ',
       connectedAt,
     });
     expect(account).toEqual({
       ok: true,
-      value: { provider: 'pey', apiKeyId: 'key_01', bankAccountId: null, connectedAt },
+      value: {
+        provider: 'pey',
+        apiKeyId: 'key_01',
+        bankAccountId: null,
+        secretRef: 'store/test/pey',
+        webhookUrl: null,
+        codiStatus: null,
+        connectedAt,
+      },
     });
   });
 
-  it.each(['', 'has space', 'a'.repeat(65), 'quote"', 'semi;colon'])(
-    'rejects the account id %j',
-    (apiKeyId) => {
-      expect(paymentAccount({ provider: 'pey', apiKeyId, connectedAt })).toEqual({
-        ok: false,
-        error: 'invalid-account-id',
-      });
-    },
-  );
+  it('accepts an unknown key id: the key charges, its webhooks route by URL', () => {
+    const account = paymentAccount({ provider: 'pey', secretRef: 'store/s/pey', apiKeyId: ' ', connectedAt });
+    expect(account.ok && account.value.apiKeyId).toBeNull();
+  });
+
+  it('keeps credentials out: only a ref prefix, an HTTPS webhook URL and a known CoDi status', () => {
+    const account = paymentAccount({
+      provider: 'pey',
+      secretRef: 'store/s/pey',
+      apiKeyId: 'k',
+      webhookUrl: 'https://al-tiro.example/v1/webhooks/payments',
+      codiStatus: 'ACTIVE',
+      connectedAt,
+    });
+    expect(account.ok && account.value).toMatchObject({
+      webhookUrl: 'https://al-tiro.example/v1/webhooks/payments',
+      codiStatus: 'ACTIVE',
+    });
+    expect(CODI_STATUSES).toContain('PROCESSING');
+    expect(paymentAccountSecretRefs({ secretRef: 'store/s/pey' })).toEqual({
+      apiKey: 'store/s/pey/api-key',
+      webhookSecret: 'store/s/pey/webhook-secret',
+    });
+    expect(paymentAccount({ provider: 'pey', secretRef: 'has space', apiKeyId: null, connectedAt })).toEqual({
+      ok: false,
+      error: 'invalid-secret-ref',
+    });
+    expect(
+      paymentAccount({
+        provider: 'pey',
+        secretRef: 'store/s/pey',
+        apiKeyId: null,
+        webhookUrl: 'http://x',
+        connectedAt,
+      }),
+    ).toEqual({ ok: false, error: 'invalid-webhook-url' });
+  });
+
+  it('restores accounts saved before per-store credentials with the default secret ref', () => {
+    const registered = Store.register({
+      id: storeId('store-old'),
+      name: 'Tienda vieja',
+      branch: null,
+      entryCode: code.value,
+      paymentMode: 'live',
+      now: connectedAt,
+    });
+    if (!registered.ok) throw new Error('fixture');
+    const legacy = {
+      ...registered.value.toSnapshot(),
+      paymentAccount: { provider: 'pey', apiKeyId: 'key_old', bankAccountId: null, connectedAt },
+    } as unknown as StoreSnapshot;
+    expect(Store.restore(legacy).paymentAccount).toEqual({
+      provider: 'pey',
+      apiKeyId: 'key_old',
+      bankAccountId: null,
+      secretRef: defaultSecretRef(storeId('store-old')),
+      webhookUrl: null,
+      codiStatus: null,
+      connectedAt,
+    });
+    expect(defaultSecretRef(storeId('store-old'))).toBe('store/store-old/pey');
+  });
+
+  it.each(['has space', 'a'.repeat(65), 'quote"', 'semi;colon'])('rejects the account id %j', (apiKeyId) => {
+    expect(paymentAccount({ provider: 'pey', secretRef: 'store/test/pey', apiKeyId, connectedAt })).toEqual({
+      ok: false,
+      error: 'invalid-account-id',
+    });
+  });
 
   it('rejects a malformed bank account id', () => {
     expect(
-      paymentAccount({ provider: 'pey', apiKeyId: 'key', bankAccountId: 'no spaces', connectedAt }).ok,
+      paymentAccount({
+        provider: 'pey',
+        secretRef: 'store/test/pey',
+        apiKeyId: 'key',
+        bankAccountId: 'no spaces',
+        connectedAt,
+      }).ok,
     ).toBe(false);
     expect(isValidPaymentAccountId('01JBANK')).toBe(true);
   });

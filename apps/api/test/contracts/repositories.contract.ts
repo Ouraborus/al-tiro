@@ -308,8 +308,18 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           paymentMode: 'live',
           now: new Date('2026-12-01T10:00:00.000Z'),
         });
-        const keyA = paymentAccount({ provider: 'pey', apiKeyId: 'key_a', connectedAt: new Date(0) });
-        const keyB = paymentAccount({ provider: 'pey', apiKeyId: 'key_b', connectedAt: new Date(0) });
+        const keyA = paymentAccount({
+          provider: 'pey',
+          secretRef: 'store/store-a/pey',
+          apiKeyId: 'key_a',
+          connectedAt: new Date(0),
+        });
+        const keyB = paymentAccount({
+          provider: 'pey',
+          secretRef: 'store/store-a/pey',
+          apiKeyId: 'key_b',
+          connectedAt: new Date(0),
+        });
         if (!registered.ok || !keyA.ok || !keyB.ok) throw new Error('setup');
 
         await repos.stores.save(registered.value);
@@ -339,7 +349,12 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
             paymentMode: 'live',
             now: new Date('2026-12-01T10:00:00.000Z'),
           });
-          const key = paymentAccount({ provider: 'pey', apiKeyId: 'key_shared', connectedAt: new Date(0) });
+          const key = paymentAccount({
+            provider: 'pey',
+            secretRef: `store/${id}/pey`,
+            apiKeyId: 'key_shared',
+            connectedAt: new Date(0),
+          });
           if (!registered.ok || !key.ok) throw new Error('setup');
           return registered.value.connectPaymentAccount(key.value);
         };
