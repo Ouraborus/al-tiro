@@ -1,5 +1,6 @@
 import { Barcode, Money, createProduct, productId, storeId } from '@al-tiro/domain';
 import { InMemoryShopperApi } from '../services/api/in-memory-shopper-api';
+import { InMemoryMerchantApi } from '../services/api/in-memory-merchant-api';
 import { InMemoryStaffApi } from '../services/api/in-memory-staff-api';
 import { FakeCameraPermission, type CameraAccess } from '../services/camera-permission';
 import { InMemoryDemoBank } from '../services/demo-bank';
@@ -9,6 +10,7 @@ import { FakeBarcodeScanner } from '../services/scanner/fake-barcode-scanner';
 import { FakeQrScanner } from '../services/scanner/fake-qr-scanner';
 import { MemoryStore } from '../services/storage/key-value-store';
 import type { AuditPolicy } from '@al-tiro/domain';
+import type { MerchantApi } from '../services/api/merchant-api';
 import type { StaffApi } from '../services/api/staff-api';
 import type { QrScanner } from '../services/scanner/qr-scanner';
 import { createAppServices } from './composition-root';
@@ -18,6 +20,7 @@ export interface TestServicesOptions {
   readonly audit?: AuditPolicy;
   readonly staffApi?: StaffApi;
   readonly qr?: QrScanner;
+  readonly merchantApi?: MerchantApi;
 }
 import { defineView, type FeatureDefinition, type FeatureView, type ViewContext } from './feature';
 
@@ -58,6 +61,7 @@ export function testServices(
   });
   const store = new MemoryStore();
   const staffApi = options.staffApi ?? new InMemoryStaffApi();
+  const merchantApi = options.merchantApi ?? new InMemoryMerchantApi();
   const staffRecorder = staffApi instanceof InMemoryStaffApi ? staffApi : null;
   const qr = options.qr ?? new FakeQrScanner();
   const fakeQr = qr instanceof FakeQrScanner ? qr : null;
@@ -72,6 +76,7 @@ export function testServices(
       scanner,
       demoBank: new InMemoryDemoBank(api),
       staffApi,
+      merchantApi,
       staffStore: new MemoryStore(),
       qr,
       ...(options.audit ? { audit: options.audit } : {}),

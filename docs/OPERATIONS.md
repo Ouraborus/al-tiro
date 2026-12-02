@@ -82,7 +82,8 @@ concern for live judging, upgrade to a paid instance (no sleep) for the submissi
 ## Data
 
 With the default `:memory:` database the demo catalog is seeded on every boot and shopping
-sessions, checkouts and receipts are lost on restart. That is fine for a demo (the store is
+sessions, checkouts and receipts are lost on restart — including stores registered from `/alta`.
+Attach a disk and set `DATABASE_PATH` to keep them. That is fine for a demo (the store is
 fictional). For durable data: attach a Render disk, set `DATABASE_PATH=/var/data/al-tiro.db`
 and keep **one** instance (SQLite is not shared).
 

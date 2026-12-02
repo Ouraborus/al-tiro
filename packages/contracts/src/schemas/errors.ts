@@ -25,6 +25,8 @@ export const ERROR_CODES = [
   'receipt-not-ready',
   'invalid-webhook',
   'invalid-credentials',
+  'entry-code-taken',
+  'invalid-entry-code',
   'unauthorized',
   'internal-error',
 ] as const;

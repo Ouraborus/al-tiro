@@ -42,6 +42,7 @@ export const esMX = {
       continue: 'Seguir comprando',
       startOver: 'Empezar una compra nueva',
     },
+    merchantLink: '¿Tienes una tienda? Da de alta Al Tiro',
     errors: {
       notFound: {
         title: 'No encontramos esta tienda',
@@ -453,6 +454,37 @@ export const esMX = {
         total: 'Total',
         paidAt: 'Pagado',
       },
+    },
+  },
+
+  /**
+   * Merchant onboarding (`/alta`): a store owner registers, gets an entry QR and can be shopped
+   * from immediately. Payments are simulated until a pey account is connected.
+   */
+  merchantOnboarding: {
+    title: 'Alta de tienda',
+    heading: 'Da de alta tu tienda',
+    lede: 'En dos minutos tienes tu QR de entrada y tus clientes pueden comprar solos.',
+    name: 'Nombre de la tienda',
+    nameHint: 'Como aparece en tu fachada. Por ejemplo: Abarrotes La Esquina',
+    branch: 'Sucursal (opcional)',
+    branchHint: 'Solo si tienes varias del mismo negocio',
+    submit: 'Crear mi tienda',
+    submitting: 'Creando tu tienda',
+    errors: {
+      name: 'Escribe un nombre de al menos 2 caracteres.',
+      offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+      unavailable: 'No pudimos crear tu tienda en este momento. Inténtalo de nuevo.',
+    },
+    done: {
+      heading: 'Tu tienda está lista',
+      body: 'Imprime este QR y ponlo en la entrada. Tus clientes lo escanean y empiezan a comprar.',
+      codeLabel: 'Código de entrada',
+      open: 'Abrir la entrada',
+      print: 'Imprimir el QR',
+      again: 'Dar de alta otra tienda',
+      demoNote:
+        'Los cobros están en modo demostración: no se mueve dinero real hasta conectar tu cuenta de pey.',
     },
   },
 

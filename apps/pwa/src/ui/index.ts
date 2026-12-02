@@ -15,6 +15,7 @@ import { AtToastRegion } from './elements/toast-region';
 
 export { formatMoney, splitMoney } from './format';
 export { logoMarkSvg } from './brand/logo-mark';
+export { renderQrSvg } from './qr';
 export { AtBottomSheet, AtPrice, AtQuantityStepper, AtToastRegion };
 export type { ToastOptions, ToastTone } from './elements/toast-region';
 

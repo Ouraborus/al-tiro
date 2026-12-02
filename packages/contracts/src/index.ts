@@ -8,6 +8,7 @@ export * from './schemas/session.js';
 export * from './schemas/checkout.js';
 export * from './schemas/receipt.js';
 export * from './schemas/staff.js';
+export * from './schemas/store.js';
 export * from './schemas/errors.js';
 export * from './endpoints.js';
 export { buildOpenApiDocument, statusForError } from './openapi.js';

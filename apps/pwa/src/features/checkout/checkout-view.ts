@@ -376,8 +376,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
 
     const demo = el('section', 'checkout__demo');
     demo.hidden = true;
-    void this.service?.demoAvailable().then((available) => {
-      if (!available || !this.isConnected) return;
+    if (this.service?.demoAvailable() === true) {
       demo.hidden = false;
       const title = el('h2', 'checkout__demo-title', copy.demo.title);
       const buttons = el('div', 'checkout__demo-buttons');
@@ -398,7 +397,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
         answer(copy.demo.expire, 'expired', 'at-button--ghost'),
       );
       demo.append(title, el('p', 'checkout__demo-body', copy.demo.body), buttons);
-    });
+    }
     content.append(demo);
 
     const actions = el('div', 'checkout__actions');

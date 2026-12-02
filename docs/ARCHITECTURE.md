@@ -106,11 +106,14 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `PaymentGateway` (create CoDi request, parse/verify webhook, get status) | `PeyCodiGateway` | `FakePaymentGateway` (scriptable outcomes) |
 | `CatalogRepository`, `SessionRepository`, `CartRepository`, `CheckoutRepository`, `ReceiptRepository` | SQLite via `node:sqlite`, JSON snapshots ([ADR-0003](adr/0003-persistence-sqlite-snapshots.md)); Postgres when scaling | in-memory |
 | `Clock`, `IdGenerator`, `Random` | system | deterministic |
-| `RealtimePublisher` | Server-Sent Events | in-memory recorder |
-| `PaymentGatewayResolver` (store → gateway) | per-store pey account | always fake |
+| `StoreRepository` (tenants) | SQLite | in-memory |
+| `StoreDirectory` (entry code / id → profile) | `RepositoryStoreDirectory` | static list |
+| `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` stores use the merchant's pey account, `demo` stores the simulated provider | always fake |
 | `ReceiptSigner` | Ed25519 (Node `crypto`), key id rotation | deterministic |
-| `SecretStore` (merchant credentials) | environment / KMS | in-memory |
+| `EventPublisher` (domain events) | `InMemoryEventBus` + Server-Sent Events to the PWA | in-memory recorder |
 | PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
+| PWA `StaffApi`, `MerchantApi` | HTTP, validated against the shared contracts | in-memory scripted |
+| PWA `QrScanner` | rear camera with a QR-only detector | scripted reads |
 | PWA `KeyValueStore` (session, offline scan queue) | `localStorage` | in memory |
 | PWA `Connectivity` | `online` / `offline` events | manual switch |
 | PWA `CameraPermission` | Permissions API + `getUserMedia` | scripted answer |
@@ -151,14 +154,16 @@ is part of the public contract, and they are never mounted with real adapters.
 
 ## Multi-tenancy and money flow
 
-- `Merchant` → `Store` is the tenant hierarchy; every aggregate carries `storeId`
-  and every repository query is scoped by it.
+- `Store` is the tenant root; every aggregate carries `storeId` and every repository
+  query is scoped by it. Stores are created from `/alta` and stored like any other
+  aggregate (a `Merchant` aggregate arrives with merchant accounts, #33).
 - Each store links **its own** pey account. `PaymentGatewayResolver(storeId)`
   returns the gateway for that store, so CoDi Payment Requests are always created
   for, and paid into, the merchant's account. Al Tiro never holds, routes or splits
   sales (`docs/BUSINESS_MODEL.md`, hackathon rules §7.1, §7.3(c), §7.4).
-- Merchant credentials live behind the `SecretStore` port, never in the database in
-  clear text, never in logs.
+- Payment credentials today are **per deployment** (environment variables, never in
+  logs). Per-store credentials, encrypted at rest behind a `SecretStore` port, are the
+  remaining half of #33: a store created from `/alta` runs in `demo` mode until then.
 
 ## Digital receipt verification
 

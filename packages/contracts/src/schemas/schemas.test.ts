@@ -65,7 +65,7 @@ describe('response schemas', () => {
       SessionDto.safeParse({
         sessionId: 'session-abc',
         expiresAt: '2026-12-01T14:00:00.000Z',
-        store: { id: 'store-demo', name: 'Súper Demo' },
+        store: { id: 'store-demo', name: 'Súper Demo', paymentMode: 'demo' },
         cart,
       }).success,
     ).toBe(true);

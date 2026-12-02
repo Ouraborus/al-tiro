@@ -29,7 +29,7 @@ export class HandlePaymentWebhook {
   constructor(private readonly deps: HandlePaymentWebhookDependencies) {}
 
   async execute(storeId: StoreId, webhook: RawWebhook): Promise<WebhookResult> {
-    const gateway = this.deps.gateways.forStore(storeId);
+    const gateway = await this.deps.gateways.forStore(storeId);
     if (!gateway.ok) return { status: 'rejected', reason: 'store-not-connected' };
 
     const parsed = gateway.value.parseWebhook(webhook);

@@ -1,6 +1,6 @@
 import { createPublicKey } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { storeId, type Clock, type IdGenerator } from '@al-tiro/domain';
+import { Store, storeId, type Clock, type IdGenerator } from '@al-tiro/domain';
 import type { Express } from 'express';
 import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenticator.js';
 import { StaticStaffCredentials } from '../adapters/auth/static-staff-credentials.js';
@@ -10,21 +10,23 @@ import { createHttpApp } from '../adapters/http/create-http-app.js';
 import { devRoutes, type SimulatePayment, type SimulateSessionPayment } from '../adapters/http/dev-routes.js';
 import { shopperRoutes } from '../adapters/http/shopper-routes.js';
 import { staffRoutes } from '../adapters/http/staff-routes.js';
+import { storeRoutes } from '../adapters/http/store-routes.js';
 import { webhookRoutes } from '../adapters/http/webhook-routes.js';
 import { JsonLogger } from '../adapters/logging/json-logger.js';
 import { FakePaymentGateway } from '../adapters/payments/fake-payment-gateway.js';
 import { PeyCodiGateway } from '../adapters/payments/pey-codi-gateway.js';
-import { StaticPaymentGatewayResolver } from '../adapters/payments/static-payment-gateway-resolver.js';
+import { StoreAwarePaymentGatewayResolver } from '../adapters/payments/store-aware-payment-gateway-resolver.js';
 import { inMemoryRepositories } from '../adapters/persistence/in-memory/in-memory-repositories.js';
 import { openSqliteDatabase } from '../adapters/persistence/sqlite/sqlite-database.js';
 import { sqliteRepositories } from '../adapters/persistence/sqlite/sqlite-repositories.js';
 import { InMemoryEventBus } from '../adapters/realtime/in-memory-event-bus.js';
-import { StaticStoreDirectory } from '../adapters/stores/static-store-directory.js';
+import { RepositoryStoreDirectory } from '../adapters/stores/repository-store-directory.js';
 import { SecureIds } from '../adapters/system/secure-ids.js';
 import { SystemClock } from '../adapters/system/system-clock.js';
 import type { Logger } from '../application/ports/logger.js';
 import type { PaymentGateway } from '../application/ports/payment-gateway.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
+import { RegisterStore } from '../application/use-cases/merchant/register-store.js';
 import { StaffSignIn } from '../application/use-cases/staff/staff-sign-in.js';
 import type { ReceiptSigner } from '../application/ports/receipt-signer.js';
 import type { Repositories } from '../application/ports/repositories/index.js';
@@ -74,7 +76,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const database = overrides.repositories ? null : openDatabase(config.databasePath);
   const repos = overrides.repositories ?? (database ? sqliteRepositories(database) : inMemoryRepositories());
   const bus = new InMemoryEventBus();
-  const stores = new StaticStoreDirectory([DEMO_STORE]);
+  const stores = new RepositoryStoreDirectory(repos.stores);
 
   const fakeGateway = new FakePaymentGateway({ clock, ids, webhookSecret: config.fakeWebhookSecret });
   const paymentGateway: PaymentGateway =
@@ -88,7 +90,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           ids,
           logger,
         });
-  const gateways = new StaticPaymentGatewayResolver([[DEMO_STORE.id, paymentGateway]]);
+  const gateways = new StoreAwarePaymentGatewayResolver({
+    stores,
+    live: config.pey === null ? null : paymentGateway,
+    demo: fakeGateway,
+  });
   const webhook = config.pey === null ? null : webhookSecretStatus(config.pey.webhookSecret);
   if (webhook !== null && webhook !== 'ok') {
     logger.warn('payment webhook secret is not usable: real payments will not settle', {
@@ -107,9 +113,15 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const handleWebhook = new HandlePaymentWebhook({ repos, gateways, settlement, logger });
   const reconcile = new ReconcilePayments({ repos, gateways, settlement, clock, logger });
 
+  /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
+  const isDemoStore = async (id: Parameters<typeof gateways.forStore>[0]): Promise<boolean> => {
+    const gateway = await gateways.forStore(id);
+    return gateway.ok && gateway.value === fakeGateway;
+  };
+
   const simulatePayment: SimulatePayment = async (paymentRequestId, outcome) => {
     const checkout = await repos.checkouts.findByPaymentRequestId(paymentRequestId);
-    if (!checkout) return null;
+    if (!checkout || !(await isDemoStore(checkout.storeId))) return null;
     const webhook = fakeGateway.settle(paymentRequestId, { type: outcome });
     return handleWebhook.execute(checkout.storeId, webhook);
   };
@@ -149,16 +161,25 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           events: bus,
         }),
       }),
-      ...(config.adapters === 'fake' ? [devRoutes(simulatePayment, simulateSessionPayment)] : []),
+      devRoutes(simulatePayment, simulateSessionPayment),
+      storeRoutes({
+        registerStore: new RegisterStore({
+          stores: repos.stores,
+          catalog: repos.catalog,
+          directory: stores,
+          clock,
+          ids,
+        }),
+      }),
     ],
   });
 
-  const ready = config.seedDemoCatalog
-    ? seedDemoCatalog(repos, DEMO_STORE.id).then((count) => {
-        if (count > 0)
-          logger.info('demo catalog loaded (test data)', { storeId: DEMO_STORE.id, products: count });
-      })
-    : Promise.resolve();
+  const ready = seedDemoStore(repos, config).then(async () => {
+    if (!config.seedDemoCatalog) return;
+    const count = await seedDemoCatalog(repos, DEMO_STORE.id);
+    if (count > 0)
+      logger.info('demo catalog loaded (test data)', { storeId: DEMO_STORE.id, products: count });
+  });
 
   return { app, repositories: repos, reconcile, fakeGateway, ready, close: () => database?.close() };
 }
@@ -185,5 +206,25 @@ function receiptSigner(config: ReceiptSigningConfig): ReceiptSigner {
       ...config.previousPublicKeys,
     ],
     config.keyId,
+  );
+}
+
+/**
+ * The fictional demo store is the only store that exists at boot. It is stored like any other
+ * store so the same code path serves it; its payment mode follows the deployment: real pey
+ * charges in production, the simulated provider with fake adapters.
+ */
+async function seedDemoStore(repos: Repositories, config: AppConfig): Promise<void> {
+  const id = storeId(DEMO_STORE.id);
+  if (await repos.stores.findById(id)) return;
+  await repos.stores.save(
+    Store.restore({
+      id,
+      name: DEMO_STORE.name,
+      branch: null,
+      entryCode: DEMO_STORE.entryCode,
+      paymentMode: config.adapters === 'fake' ? 'demo' : 'live',
+      createdAt: new Date(0),
+    }),
   );
 }

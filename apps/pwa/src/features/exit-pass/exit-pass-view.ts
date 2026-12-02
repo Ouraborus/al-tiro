@@ -1,8 +1,7 @@
 import type { ReceiptDto } from '@al-tiro/contracts';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { formatMoney, logoMarkSvg } from '../../ui';
-import { renderQrSvg } from './exit-pass-qr';
+import { formatMoney, logoMarkSvg, renderQrSvg } from '../../ui';
 import { formatClock, formatTime, nextQrDelay, type ExitPassState } from './exit-pass-state';
 import { ScreenWakeLock } from './exit-pass-wake-lock';
 import { ExitPassService } from './exit-pass.service';
@@ -103,7 +102,7 @@ export class ExitPassView extends HTMLElement implements FeatureView {
       this.qrTimer = setTimeout(() => void this.refreshQr(), QR_RETRY_MS);
       return;
     }
-    this.qrSlot.replaceChildren(renderQrSvg(qr.token, copy.qrLabel(total ?? '')));
+    this.qrSlot.replaceChildren(renderQrSvg(qr.token, copy.qrLabel(total ?? ''), 'at-qr exit-pass__qr'));
     this.qrSlot.dataset['token'] = qr.token;
     const delay = nextQrDelay(qr.refreshAt, Date.now());
     if (this.progress) {

@@ -69,6 +69,8 @@ export async function startTestServer(): Promise<TestServer> {
     repositories: repos,
     sseHeartbeatMs: 50,
   });
+  // Startup work (demo store, catalog) must be done before the first request.
+  await composed.ready;
   const server = await new Promise<Server>((resolve) => {
     const s = composed.app.listen(0, () => resolve(s));
   });

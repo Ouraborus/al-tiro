@@ -81,7 +81,8 @@ export class InMemoryShopperApi implements ShopperApi {
     this.carts.set(id, cart);
     const expiresAt = new Date(this.now().getTime() + SESSION_MINUTES * 60_000);
     this.expiries.set(id, expiresAt);
-    const store = { id: this.store.id, name: this.store.name };
+    // The in-memory adapter plays a demo deployment: payments are simulated.
+    const store = { id: this.store.id, name: this.store.name, paymentMode: 'demo' as const };
     return success({ sessionId: id, expiresAt: expiresAt.toISOString(), store, cart: toDto(cart) }, 201);
   }
 

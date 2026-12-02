@@ -6,16 +6,11 @@ import { Preferences } from './preferences';
 import { MemoryStore } from './storage/key-value-store';
 
 describe('DemoBank', () => {
-  it('is available only when the API runs the simulated provider', async () => {
-    const health = (adapters: string) =>
-      vi.fn(async () => new Response(JSON.stringify({ status: 'ok', adapters }), { status: 200 }));
-    expect(await new HttpDemoBank('', health('fake')).isAvailable()).toBe(true);
-    expect(await new HttpDemoBank('', health('production')).isAvailable()).toBe(false);
+  it('settles through the API and answers false when the network fails', async () => {
     const down = new HttpDemoBank(
       '',
       vi.fn(() => Promise.reject(new TypeError('offline'))),
     );
-    expect(await down.isAvailable()).toBe(false);
     expect(await down.settle('s1', 'paid')).toBe(false);
 
     const fetch = vi.fn(async () => new Response('{}', { status: 200 }));
@@ -38,9 +33,7 @@ describe('DemoBank', () => {
     await api.scanItem(session.value.sessionId, BARCODES.ean13);
     await api.createCheckout(session.value.sessionId, { kind: 'push', phone: '5512345678' });
     const bank = new InMemoryDemoBank(api);
-    expect(await bank.isAvailable()).toBe(true);
     expect(await bank.settle(session.value.sessionId, 'paid')).toBe(true);
-    expect(await new InMemoryDemoBank(api, false).isAvailable()).toBe(false);
   });
 });
 

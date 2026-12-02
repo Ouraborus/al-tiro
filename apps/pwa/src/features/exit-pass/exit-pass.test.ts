@@ -8,7 +8,7 @@ import { testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
 import { defineElements } from '../../ui';
 import { exitPassFeature } from './index';
-import { renderQrSvg } from './exit-pass-qr';
+import { renderQrSvg } from '../../ui';
 import { formatClock, nextQrDelay, stateForError, stateForReceipt } from './exit-pass-state';
 import { ExitPassView } from './exit-pass-view';
 import { ScreenWakeLock } from './exit-pass-wake-lock';

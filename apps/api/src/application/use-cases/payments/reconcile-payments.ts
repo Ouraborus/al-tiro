@@ -40,7 +40,7 @@ export class ReconcilePayments {
     let applied = 0;
     for (const checkout of [...waiting, ...late]) {
       const request = checkout.paymentRequest;
-      const gateway = this.deps.gateways.forStore(checkout.storeId);
+      const gateway = await this.deps.gateways.forStore(checkout.storeId);
       if (!request || !gateway.ok) continue;
 
       const status = await gateway.value.getStatus(request.id);

@@ -1,0 +1,107 @@
+import { SessionDto } from '@al-tiro/contracts';
+import { BARCODES } from '@al-tiro/testing';
+import { describe, expect, it } from 'vitest';
+import { client, errorCode, startTestServer, type TestServer } from './support.js';
+
+const NEW_STORE = { name: 'Abarrotes La Esquina', copyCatalogFrom: 'demo' };
+
+describe('store onboarding over HTTP', () => {
+  let server: TestServer;
+  const api = () => client(server.baseUrl);
+
+  const withServer = async (run: (http: ReturnType<typeof client>) => Promise<void>): Promise<void> => {
+    server = await startTestServer();
+    try {
+      await run(api());
+    } finally {
+      await server.stop();
+    }
+  };
+
+  it('registers a store, copies the catalog and opens a session on its entry code', () =>
+    withServer(async (http) => {
+      const created = await http.post('/v1/stores', NEW_STORE);
+
+      expect(created.status).toBe(200);
+      expect(created.body).toMatchObject({
+        name: 'Abarrotes La Esquina',
+        entryCode: 'abarrotes-la-esquina',
+        paymentMode: 'demo',
+        entryPath: '/s/abarrotes-la-esquina',
+        copiedProducts: 3,
+      });
+
+      const session = SessionDto.parse(
+        (await http.post('/v1/sessions', { storeCode: 'abarrotes-la-esquina' })).body,
+      );
+      expect(session.store).toEqual({
+        id: expect.any(String),
+        name: 'Abarrotes La Esquina',
+        paymentMode: 'demo',
+      });
+
+      // The copied catalog is scannable immediately.
+      const scanned = await http.post(`/v1/sessions/${session.sessionId}/cart/items`, {
+        barcode: BARCODES.ean13,
+      });
+      expect(scanned.status).toBe(200);
+      expect(scanned.body).toMatchObject({ itemCount: 1 });
+    }));
+
+  it('keeps two stores apart: same barcode, different products and carts', () =>
+    withServer(async (http) => {
+      await http.post('/v1/stores', NEW_STORE);
+      const first = SessionDto.parse((await http.post('/v1/sessions', { storeCode: 'demo' })).body);
+      const second = SessionDto.parse(
+        (await http.post('/v1/sessions', { storeCode: 'abarrotes-la-esquina' })).body,
+      );
+
+      const inDemo = await http.post(`/v1/sessions/${first.sessionId}/cart/items`, {
+        barcode: BARCODES.ean13,
+      });
+      const inNew = await http.post(`/v1/sessions/${second.sessionId}/cart/items`, {
+        barcode: BARCODES.ean13,
+      });
+
+      const demoLine = (inDemo.body as { lines: { productId: string }[] }).lines[0];
+      const newLine = (inNew.body as { lines: { productId: string }[] }).lines[0];
+      expect(demoLine?.productId).toBeDefined();
+      expect(newLine?.productId).toBeDefined();
+      expect(demoLine?.productId).not.toBe(newLine?.productId);
+
+      // A session id only works on its own store's cart.
+      const otherCart = await http.get(`/v1/sessions/${second.sessionId}/cart`);
+      expect((otherCart.body as { itemCount: number }).itemCount).toBe(1);
+    }));
+
+  it('refuses a duplicate entry code and an invalid body', () =>
+    withServer(async (http) => {
+      await http.post('/v1/stores', NEW_STORE);
+
+      const duplicate = await http.post('/v1/stores', {
+        name: 'Otra tienda',
+        entryCode: 'abarrotes-la-esquina',
+      });
+      expect([duplicate.status, errorCode(duplicate.body)]).toEqual([409, 'entry-code-taken']);
+
+      const invalid = await http.post('/v1/stores', { name: '' });
+      expect([invalid.status, errorCode(invalid.body)]).toEqual([400, 'validation-failed']);
+
+      const unknownSource = await http.post('/v1/stores', {
+        name: 'Sin catálogo',
+        copyCatalogFrom: 'nadie',
+      });
+      expect(unknownSource.status).toBe(404);
+    }));
+
+  it('gives a new store its own entry code when the name is already used', () =>
+    withServer(async (http) => {
+      const first = await http.post('/v1/stores', NEW_STORE);
+      const second = await http.post('/v1/stores', NEW_STORE);
+
+      const codes = [first.body, second.body].map((b) => (b as { entryCode: string }).entryCode);
+      expect(codes[0]).toBe('abarrotes-la-esquina');
+      expect(codes[1]).not.toBe(codes[0]);
+      expect(codes[1]).toMatch(/^abarrotes-la-esquina-/);
+    }));
+});

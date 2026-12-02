@@ -1,6 +1,8 @@
 import {
   Barcode,
   Checkout,
+  EntryCode,
+  Store,
   Receipt,
   ShoppingSession,
   checkoutId,
@@ -8,6 +10,7 @@ import {
   productId,
   receiptId,
   sessionId,
+  storeId,
   type Product,
 } from '@al-tiro/domain';
 import {
@@ -27,6 +30,12 @@ import type { Repositories } from '../../src/application/ports/repositories/inde
 
 const barcode = (raw: string): Barcode => {
   const parsed = Barcode.parse(raw);
+  if (!parsed.ok) throw new Error(parsed.error);
+  return parsed.value;
+};
+
+const unwrapCode = (raw: string) => {
+  const parsed = EntryCode.parse(raw);
   if (!parsed.ok) throw new Error(parsed.error);
   return parsed.value;
 };
@@ -230,6 +239,63 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         await repos.checkouts.save(aRequestedCheckout());
         await repos.checkouts.save(aPaidCheckout());
         expect((await repos.checkouts.findById(aPaidCheckout().id))?.status).toBe('paid');
+      });
+    });
+
+    describe('stores', () => {
+      it('finds a store by id and by entry code, and lists them oldest first', async () => {
+        const first = Store.register({
+          id: storeId('store-a'),
+          name: 'Abarrotes La Esquina',
+          branch: null,
+          entryCode: unwrapCode('abarrotes'),
+          paymentMode: 'demo',
+          now: new Date('2026-12-01T10:00:00.000Z'),
+        });
+        const second = Store.register({
+          id: storeId('store-b'),
+          name: 'Papelería Centro',
+          branch: 'Centro',
+          entryCode: unwrapCode('papeleria'),
+          paymentMode: 'demo',
+          now: new Date('2026-12-01T11:00:00.000Z'),
+        });
+        if (!first.ok || !second.ok) throw new Error('setup');
+        await repos.stores.save(second.value);
+        await repos.stores.save(first.value);
+
+        expect((await repos.stores.findById(storeId('store-a')))?.name).toBe('Abarrotes La Esquina');
+        expect((await repos.stores.findByEntryCode('papeleria'))?.branch).toBe('Centro');
+        expect(await repos.stores.findByEntryCode('nadie')).toBeNull();
+        expect((await repos.stores.list()).map((s) => s.id)).toEqual(['store-a', 'store-b']);
+      });
+
+      it('keeps the latest version of a store', async () => {
+        const registered = Store.register({
+          id: storeId('store-a'),
+          name: 'Abarrotes',
+          branch: null,
+          entryCode: unwrapCode('abarrotes'),
+          paymentMode: 'demo',
+          now: new Date('2026-12-01T10:00:00.000Z'),
+        });
+        if (!registered.ok) throw new Error('setup');
+        await repos.stores.save(registered.value);
+
+        const updated = Store.register({
+          id: storeId('store-a'),
+          name: 'Abarrotes La Esquina',
+          branch: 'Norte',
+          entryCode: unwrapCode('abarrotes'),
+          paymentMode: 'demo',
+          now: new Date('2026-12-01T10:00:00.000Z'),
+        });
+        if (!updated.ok) throw new Error('setup');
+        await repos.stores.save(updated.value);
+
+        expect((await repos.stores.findById(storeId('store-a')))?.displayName).toBe(
+          'Abarrotes La Esquina · Norte',
+        );
       });
     });
 

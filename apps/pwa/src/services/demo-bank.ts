@@ -2,18 +2,16 @@ import type { InMemoryShopperApi } from './api/in-memory-shopper-api';
 import type { PaymentOutcome } from './api/shopper-api';
 
 /**
- * Port: the shopper's bank in demo mode. With the simulated payment provider (`ADAPTERS=fake`)
- * there is no banking app to accept the CoDi request, so the checkout screen offers buttons that
- * answer for it. With a real provider `isAvailable()` is false and nothing is shown.
+ * Port: the shopper's bank when the store collects in `demo` mode. There is no banking app to
+ * accept the CoDi request, so the checkout screen offers buttons that answer for it. The checkout
+ * screen decides whether to show them from the store's payment mode, never from the deployment.
  */
 export interface DemoBank {
-  isAvailable(): Promise<boolean>;
   settle(sessionId: string, outcome: PaymentOutcome): Promise<boolean>;
 }
 
-/** Adapter: asks the API (`/health` → `adapters: "fake"`) and uses its development route. */
+/** Adapter: uses the API's development route, which settles only stores in demo mode. */
 export class HttpDemoBank implements DemoBank {
-  private available: Promise<boolean> | null = null;
   private readonly fetchFn: typeof fetch;
 
   constructor(
@@ -21,16 +19,6 @@ export class HttpDemoBank implements DemoBank {
     fetchFn?: typeof fetch,
   ) {
     this.fetchFn = fetchFn ?? ((input, init) => globalThis.fetch(input, init));
-  }
-
-  isAvailable(): Promise<boolean> {
-    this.available ??= this.fetchFn(`${this.baseUrl}/health`)
-      .then(
-        async (response) =>
-          response.ok && ((await response.json()) as { adapters?: unknown }).adapters === 'fake',
-      )
-      .catch(() => false);
-    return this.available;
   }
 
   async settle(sessionId: string, outcome: PaymentOutcome): Promise<boolean> {
@@ -52,14 +40,7 @@ export class HttpDemoBank implements DemoBank {
 
 /** Adapter: settles payments of an `InMemoryShopperApi`. */
 export class InMemoryDemoBank implements DemoBank {
-  constructor(
-    private readonly api: InMemoryShopperApi,
-    private readonly available = true,
-  ) {}
-
-  async isAvailable(): Promise<boolean> {
-    return this.available;
-  }
+  constructor(private readonly api: InMemoryShopperApi) {}
 
   async settle(sessionId: string, outcome: PaymentOutcome): Promise<boolean> {
     return this.api.settle(sessionId, outcome);
