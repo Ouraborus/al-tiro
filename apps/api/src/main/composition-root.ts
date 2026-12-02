@@ -23,6 +23,7 @@ import { SecureIds } from '../adapters/system/secure-ids.js';
 import { SystemClock } from '../adapters/system/system-clock.js';
 import type { Logger } from '../application/ports/logger.js';
 import type { PaymentGateway } from '../application/ports/payment-gateway.js';
+import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import type { ReceiptSigner } from '../application/ports/receipt-signer.js';
 import type { Repositories } from '../application/ports/repositories/index.js';
 import { PaymentSettlement } from '../application/services/payment-settlement.js';
@@ -86,6 +87,13 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           logger,
         });
   const gateways = new StaticPaymentGatewayResolver([[DEMO_STORE.id, paymentGateway]]);
+  const webhook = config.pey === null ? null : webhookSecretStatus(config.pey.webhookSecret);
+  if (webhook !== null && webhook !== 'ok') {
+    logger.warn('payment webhook secret is not usable: real payments will not settle', {
+      webhook,
+      hint: 'copy the whsec_… secret from the pey portal (Developer → key → Webhooks) into PEY_WEBHOOK_SECRET',
+    });
+  }
 
   const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger });
   const qr = new ReceiptQrService(receiptSigner(config.receiptSigning));
@@ -107,6 +115,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const app = createHttpApp({
     clock,
     adapters: config.adapters,
+    webhook,
     logger,
     allowedOrigins: config.allowedOrigins,
     ...(pwa ? { pwa } : {}),

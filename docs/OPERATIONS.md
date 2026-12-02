@@ -48,7 +48,9 @@ single-origin setup the browser does not need CORS headers.
 4. Deploy once (Actions → **Deploy** → *Run workflow*). Wait for `/health` to answer.
 5. In portal.pey.mx → Developer → the API key → gear → webhook URL:
    `https://<service>.onrender.com/v1/webhooks/payments/store-demo`. Save the `whsec_…`
-   it shows as `PEY_WEBHOOK_SECRET` and redeploy.
+   it shows as `PEY_WEBHOOK_SECRET` and redeploy. Then check `/health`: `"webhook":"ok"`
+   means the deployed secret passes the sanity check; `placeholder` or `malformed` means
+   every real webhook will be rejected and payments will never settle.
 6. Create an uptime check (UptimeRobot free tier, 5 minutes) on
    `https://<service>.onrender.com/health`.
 
@@ -63,7 +65,7 @@ single-origin setup the browser does not need CORS headers.
 
 1. Render → service → **Deploys** → the last known-good deploy → **Redeploy**.
 2. Or `git revert <commit>` and push: CI + deploy do the rest.
-3. After a rollback, re-check `/health` and a $0.01 charge.
+3. After a rollback, re-check `/health` (including `webhook: "ok"`) and a $0.01 charge.
 
 A rollback is only real when it has been executed once; record the date here.
 
@@ -88,3 +90,10 @@ and keep **one** instance (SQLite is not shared).
 - If a secret leaks, rotate it in the provider, then in Render, then redeploy. Report a
   security incident within 24 hours, as the hackathon rules require.
 - `/health` returns the adapter mode; a wrong mode after a deploy is the first thing to check.
+- `/health` also returns `webhook`: `ok` (secret present and usable), `placeholder`,
+  `malformed`, `missing`, or `null` in fake mode. It never returns the secret. A value other
+  than `ok` with `ADAPTERS=production` means paid sales stay `requested` until they expire:
+  fix `PEY_WEBHOOK_SECRET` in Render and redeploy.
+- A checkout that expires but was paid at the provider is settled by reconciliation for 30
+  minutes after its deadline (`LATE_PAYMENT_GRACE_MS`); the log line is
+  `late payment confirmed by reconciliation`.

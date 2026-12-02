@@ -26,6 +26,14 @@ export class InMemoryCheckoutRepository implements CheckoutRepository {
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }
 
+  async listExpiredSince(since: Date): Promise<readonly Checkout[]> {
+    return [...this.checkouts.values()]
+      .filter(
+        (c) => c.status === 'expired' && (c.paymentRequest?.expiresAt.getTime() ?? 0) >= since.getTime(),
+      )
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
+
   async save(checkout: Checkout): Promise<void> {
     this.checkouts.set(checkout.id, checkout);
   }
