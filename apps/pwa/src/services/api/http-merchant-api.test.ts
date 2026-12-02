@@ -24,6 +24,8 @@ const paymentAccount = {
   bankAccountId: null,
   webhookUrl: 'https://api.test/v1/webhooks/payments',
   paymentMode: 'demo' as const,
+  suspendedAt: null,
+  suspensionReason: null,
 };
 const metrics = {
   storeId: 'store-1',
@@ -100,7 +102,7 @@ describe('HttpMerchantApi', () => {
     );
   });
 
-  it('reads, connects and refreshes the payment account of a store', async () => {
+  it('reads, connects, refreshes and disconnects the payment account of a store', async () => {
     const { api, fetch } = apiWith(() => json(200, paymentAccount));
 
     await api.getPaymentAccount('token-1', 'store 1');
@@ -110,11 +112,13 @@ describe('HttpMerchantApi', () => {
       apiKeyId: 'key-1',
     });
     await api.refreshPaymentAccount('token-1', 'store-1');
+    await api.disconnectPaymentAccount('token-1', 'store-1');
 
     expect(fetch.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`)).toEqual([
       'GET https://api.test/v1/merchant/stores/store%201/payment-account',
       'PATCH https://api.test/v1/merchant/stores/store-1/payment-account',
       'POST https://api.test/v1/merchant/stores/store-1/payment-account/refresh',
+      'DELETE https://api.test/v1/merchant/stores/store-1/payment-account',
     ]);
     expect(fetch.mock.calls[1]?.[1]?.body).toBe(
       JSON.stringify({ apiKey: 'pk_live_123', webhookSecret: 'whsec_123', apiKeyId: 'key-1' }),

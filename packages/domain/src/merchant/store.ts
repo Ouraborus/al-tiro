@@ -1,7 +1,13 @@
 import { err, ok, type Result } from '../shared/result.js';
 import type { MerchantId, StoreId } from '../shared/ids.js';
 import type { EntryCode } from './entry-code.js';
-import type { PaymentAccount } from './payment-account.js';
+import {
+  isSuspended,
+  resumePaymentAccount,
+  suspendPaymentAccount,
+  type PaymentAccount,
+  type SuspensionReason,
+} from './payment-account.js';
 
 /**
  * How a store collects money.
@@ -72,6 +78,9 @@ export class Store {
               secretRef: account.secretRef ?? defaultSecretRef(snapshot.id),
               webhookUrl: account.webhookUrl ?? null,
               codiStatus: account.codiStatus ?? null,
+              // Snapshots written before suspension existed were never suspended.
+              suspendedAt: account.suspendedAt ?? null,
+              suspensionReason: account.suspensionReason ?? null,
             },
     });
   }
@@ -163,6 +172,37 @@ export class Store {
   /** Forgets the provider account (offboarding or a revoked key). */
   disconnectPaymentAccount(): Store {
     return new Store({ ...this.state, paymentAccount: null });
+  }
+
+  /**
+   * True when the store has a provider account that cannot charge: no new charge is attempted
+   * through stale credentials. `suspend()` does not invent a payment mode; the callers that
+   * suspend while charging was possible degrade the store to `demo` in the same save.
+   */
+  get isSuspended(): boolean {
+    return isSuspended(this.state.paymentAccount ?? null);
+  }
+
+  get suspensionReason(): SuspensionReason | null {
+    return this.state.paymentAccount?.suspensionReason ?? null;
+  }
+
+  /**
+   * Blocks new charges on the connected account (a revoked key, or pey reporting the CoDi account
+   * `ERROR`). Throws when nothing is connected: suspending nothing is a programming error, not an
+   * expected outcome.
+   */
+  suspend(reason: SuspensionReason, now: Date): Store {
+    const account = this.state.paymentAccount ?? null;
+    if (account === null) throw new Error('Cannot suspend a store without a payment account');
+    return new Store({ ...this.state, paymentAccount: suspendPaymentAccount(account, reason, now) });
+  }
+
+  /** Clears a suspension. Idempotent; the payment mode is left to refresh/connect. */
+  resume(): Store {
+    const account = this.state.paymentAccount ?? null;
+    if (account === null) return this;
+    return new Store({ ...this.state, paymentAccount: resumePaymentAccount(account) });
   }
 
   /** "Súper Al Tiro Demo · Centro" for screens that need one line. */

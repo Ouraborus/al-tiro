@@ -33,18 +33,25 @@ export type PaymentsState =
       readonly checked: boolean;
       /** The credentials were just stored: say they will not be shown again. */
       readonly saved: boolean;
+      /** Asking the merchant to confirm the offboarding before deleting the credentials. */
+      readonly confirmingDisconnect: boolean;
+      /** The delete request is in flight. */
+      readonly disconnecting: boolean;
     }
   /** The payment account could not be read at all. */
   | { readonly kind: 'error'; readonly error: PaymentsError };
 
 /** The four states `PaymentAccountDto` collapses into for the merchant. */
-export type AccountPhase = 'pending' | 'processing' | 'error' | 'live' | 'demo';
+export type AccountPhase = 'suspended' | 'pending' | 'processing' | 'error' | 'live' | 'demo';
 
 /**
- * Where the merchant's CoDi activation stands. `paymentMode` is the server's decision: only when
- * it is `live` do charges go to the merchant's account. Everything else is still simulated.
+ * Where the merchant's CoDi activation stands. A suspension outranks everything: while the key
+ * or the CoDi account is broken no charge is attempted. `paymentMode` is the server's decision:
+ * only when it is `live` do charges go to the merchant's account. Everything else is simulated.
  */
 export const accountPhase = (account: PaymentAccountDto): AccountPhase => {
+  // `suspendedAt` is the server's explicit "cannot charge" signal (key rejected, CoDi ERROR).
+  if (account.suspendedAt !== null) return 'suspended';
   if (account.paymentMode === 'live') return 'live';
   if (account.codiStatus === 'ERROR') return 'error';
   if (account.codiStatus === 'PROCESSING') return 'processing';

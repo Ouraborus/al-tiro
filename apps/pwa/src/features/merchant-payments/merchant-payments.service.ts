@@ -67,6 +67,16 @@ export class PaymentsService {
     return { ok: true, account: result.value };
   }
 
+  /** Offboarding: deletes the credentials at the API and returns the empty connect state. */
+  async disconnect(storeId: string): Promise<PaymentsResult> {
+    const token = this.token();
+    if (!token) return { ok: false, error: 'session' };
+
+    const result = await this.services.merchantApi.disconnectPaymentAccount(token, storeId);
+    if (!result.ok) return this.failure(result.error, connectError);
+    return { ok: true, account: result.value };
+  }
+
   /** The store this device created, for the entry link once charges are live. */
   storeRecord(): StoreProfileDto | null {
     return this.services.merchantStoreRecord.load();

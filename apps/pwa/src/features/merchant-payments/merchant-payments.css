@@ -224,6 +224,40 @@
   outline-offset: 2px;
 }
 
+/* ---------- Suspended account: why it cannot charge ---------- */
+.merchant-payments__reason {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  text-wrap: pretty;
+}
+
+/* ---------- Offboarding: explicit confirmation before deleting the credentials ---------- */
+.merchant-payments__confirm {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-lg);
+}
+
+.merchant-payments__confirm .merchant-payments__section-title {
+  font-size: var(--text-title-3);
+}
+
+.merchant-payments__confirm .merchant-payments__section-title:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.merchant-payments__disconnect {
+  margin-block-start: var(--space-2);
+}
+
 .merchant-payments__actions {
   display: grid;
   gap: var(--space-3);

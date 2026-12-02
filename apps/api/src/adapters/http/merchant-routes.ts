@@ -14,6 +14,10 @@ import type {
   ConnectPaymentAccountError,
 } from '../../application/use-cases/merchant/connect-payment-account.js';
 import type {
+  DisconnectPaymentAccount,
+  DisconnectPaymentAccountError,
+} from '../../application/use-cases/merchant/disconnect-payment-account.js';
+import type {
   GetMerchantMetrics,
   GetMerchantMetricsError,
 } from '../../application/use-cases/metrics/get-merchant-metrics.js';
@@ -70,6 +74,11 @@ const METRICS_ERRORS: Record<GetMerchantMetricsError, ErrorCode> = {
   'validation-failed': 'validation-failed',
 };
 
+const DISCONNECT_ERRORS: Record<DisconnectPaymentAccountError, ErrorCode> = {
+  'store-not-found': 'store-not-found',
+  'internal-error': 'internal-error',
+};
+
 export interface MerchantRoutesDependencies {
   readonly auth: MerchantAuthenticator;
   readonly signUp: SignUpMerchant;
@@ -77,6 +86,7 @@ export interface MerchantRoutesDependencies {
   readonly readPaymentAccount: ReadPaymentAccount;
   readonly connectPaymentAccount: ConnectPaymentAccount;
   readonly refreshPaymentAccount: RefreshPaymentAccount;
+  readonly disconnectPaymentAccount: DisconnectPaymentAccount;
   readonly getMerchantMetrics: GetMerchantMetrics;
 }
 
@@ -167,6 +177,23 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     });
     if (!result.ok) {
       return sendError(res, REFRESH_ERRORS[result.error], 'Could not refresh the payment account');
+    }
+    res
+      .set('cache-control', 'no-store')
+      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue)));
+  });
+
+  router.delete(route(ENDPOINTS.disconnectPaymentAccount), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const result = await deps.disconnectPaymentAccount.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+    });
+    if (!result.ok) {
+      return sendError(res, DISCONNECT_ERRORS[result.error], 'Could not disconnect the payment account');
     }
     res
       .set('cache-control', 'no-store')

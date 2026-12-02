@@ -113,6 +113,8 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `ReceiptSigner` | Ed25519 (Node `crypto`), key id rotation | deterministic |
 | `SecretStore` / `SecretReader` (merchant pey keys and webhook secrets by opaque ref) | `EncryptedSecretStore`: AES-256-GCM, random 96-bit IV, AAD = ref, versioned master keys, ciphertext in SQLite ([ADR-0006](adr/0006-secret-store-encryption.md)); `EnvSecretStore` (read-only, environment variables) | `InMemorySecretStore` |
 | `PaymentAccountVerifier` (is this pey key valid? what is the CoDi status?) | `PeyPaymentAccountVerifier` (`GET /transaction/api-key`, `GET /bank-account/{id}`) | `FakePaymentAccountVerifier` (PENDING by default, scriptable) |
+| `PaymentAccountWebhookParser` / `PaymentAccountWebhookParsers` (`bank.account.updated`: authenticate with the store's own webhook secret, then read the CoDi status) | `PeyBankAccountUpdatedParser` (Standard Webhooks, per-store `whsec_…`) | `FakeBankAccountUpdatedParser` (the simulated provider's HMAC) |
+| `BankAccountWebhookHint` (pre-verification `apiKeyId`/`bankAccountId` claim: only selects whose secret authenticates the delivery) | `BankAccountUpdatedHint` (pey's documented payload) | same adapter: the simulated provider answers with pey's shape |
 | `MerchantRepository`, `MerchantSessionRepository` (merchant accounts and opaque sessions) | SQLite ([ADR-0008](adr/0008-merchant-auth.md)) | in-memory |
 | `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window) | `SqliteMetricsRepository`: aggregate SQL over `receipts`, `checkouts` and `audit_checks`, using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
 | `PasswordHasher`, `MerchantTokens`, `MerchantAuthenticator` | `ScryptPasswordHasher` (N=16384, per-account salt), `HashedMerchantTokens` (SHA-256 digest, 12 h TTL), `SessionMerchantAuthenticator` | scripted in tests |
@@ -145,7 +147,10 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    the store in the path; that store's gateway authenticates the delivery and the verified
    account must be the store's own. Only pey routes by account, so the composition root wires
    `PeyWebhookAccountHint` in every mode; `FakeWebhookAccountHint` is the port's in-memory
-   adapter for tests (the simulated provider sends no account unless asked to). Then `PaymentSettlement` applies the outcome idempotently: `paid` →
+   adapter for tests (the simulated provider sends no account unless asked to). The same URL
+   also receives `bank.account.updated` (see [Payment-account lifecycle](#payment-account-lifecycle-suspension-and-offboarding)):
+   `HandleProviderWebhook` reads the claimed `type` only to route it to `HandleBankAccountWebhook`.
+   Then `PaymentSettlement` applies the outcome idempotently: `paid` →
    signed `Receipt` issued once and session completed; `expired` / `failed` → cart unlocked
    for a retry; anything inconsistent (e.g. a different amount) → logged as `needs-review`,
    never applied.
@@ -180,6 +185,39 @@ is part of the public contract, and they are never mounted with real adapters.
   (#99, #100), a store created from `/alta` runs in `demo` mode.
   The merchant-side process (who owns the pey account and the key) is specified in
   [`MERCHANT_ONBOARDING.md`](MERCHANT_ONBOARDING.md).
+- A store whose credentials stop working **never fails silently**: a rejected key or a CoDi
+  `ERROR` suspends the account, checkout refuses with `store-not-connected` before calling pey,
+  and the merchant reconnects from `/alta/pagos`. Offboarding deletes the secret refs and returns
+  the store to `demo` ([ADR-0009](adr/0009-payment-account-suspension-and-offboarding.md)).
+
+## Payment-account lifecycle (suspension and offboarding)
+
+Once a store holds the merchant's own pey credentials, a broken credential must never fail
+silently (#101):
+
+- `bank.account.updated` arrives on the same webhook URLs as payments. `HandleProviderWebhook`
+  peeks at the claimed `type` (routing only) and hands the body to `HandleBankAccountWebhook`,
+  which finds the store by the claimed `apiKeyId`, then by the claimed `bankAccountId`
+  (migration 9 adds `stores.bank_account_id`), authenticates the delivery with **that store's**
+  `whsec_…` through `PaymentAccountWebhookParser`, and updates `paymentAccount.codiStatus`. A
+  verified event must name the store's own key/account; a delivery for an unknown store is
+  logged, answered `204` and never retried forever.
+- `ERROR` degrades the store to `demo` and suspends the account (`account-error`). `ACTIVE`
+  clears an account-error suspension but neither flips the store to `live` nor restores it:
+  only `connect`/`refresh` go live, from a verified key plus a plain `GET /bank-account/{id}`.
+  pey currently documents the webhook as firing only on the transition to `ACTIVE`; the `ERROR`
+  branch is forward-compatible and covered by the parser contract and the handler tests.
+- `PaymentAccount` gains `suspendedAt`/`suspensionReason` (`key-rejected | account-error |
+  merchant`); no third `PaymentMode` exists. `Store.suspend`/`Store.resume` are the only
+  transitions, and older snapshots restore without the fields.
+- `CreateCheckout` refuses a suspended store with `store-not-connected` before resolving the
+  gateway; `StoreAwarePaymentGatewayResolver` repeats the check. When the provider refuses the
+  key (401/403 → `key-rejected`), `CreateCheckout` and `RefreshPaymentAccount` suspend the
+  account and degrade the store to `demo`, so no later charge uses stale credentials.
+- `DELETE /v1/merchant/stores/{storeId}/payment-account` (`DisconnectPaymentAccount`) deletes
+  both secret refs through `SecretStore`, clears the account, the CoDi status and the
+  suspension, returns the store to `demo`, and is idempotent. Receipts stay verifiable (they are
+  our signature, not pey's). Key rotation with an overlap window is #109.
 
 ## Digital receipt verification
 

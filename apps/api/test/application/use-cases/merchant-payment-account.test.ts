@@ -170,6 +170,83 @@ describe('merchant payment account', () => {
     expect(result.value.paymentMode).toBe('demo');
   });
 
+  it('suspends the account as key-rejected when refresh finds the key revoked', async () => {
+    await seedStore();
+    await connect.execute(connectInput());
+    verifier.acceptKey('some-other-key');
+
+    expect(await refresh.execute({ merchantId: OWNER, storeId: STORE })).toEqual({
+      ok: false,
+      error: 'store-not-connected',
+    });
+
+    const stored = await repos.stores.findById(STORE);
+    expect(stored?.isSuspended).toBe(true);
+    expect(stored?.suspensionReason).toBe('key-rejected');
+    expect(stored?.paymentMode).toBe('demo');
+    // The account is kept so the merchant can reconnect it; only a new key restores charging.
+    expect(stored?.paymentAccount?.apiKeyId).toBe('key_01');
+  });
+
+  it('suspends as account-error when the bank account no longer exists at pey', async () => {
+    await seedStore();
+    await connect.execute(connectInput());
+    verifier.failNextBankAccountRead('invalid-account');
+
+    expect(await refresh.execute({ merchantId: OWNER, storeId: STORE })).toEqual({
+      ok: false,
+      error: 'store-not-connected',
+    });
+    expect((await repos.stores.findById(STORE))?.suspensionReason).toBe('account-error');
+  });
+
+  it('keeps the suspension while pey still reports the account PENDING', async () => {
+    await seedStore();
+    await connect.execute(connectInput());
+    const connected = await repos.stores.findById(STORE);
+    if (!connected) throw new Error('fixture');
+    const suspendedAt = new Date('2026-12-02T13:00:00.000Z');
+    await repos.stores.save(connected.suspend('account-error', suspendedAt));
+
+    const refreshed = await refresh.execute({ merchantId: OWNER, storeId: STORE });
+    if (!refreshed.ok) throw new Error(refreshed.error);
+    expect(refreshed.value.isSuspended).toBe(true);
+    expect(refreshed.value.paymentAccount?.suspendedAt).toEqual(suspendedAt);
+    expect(refreshed.value.paymentMode).toBe('demo');
+  });
+
+  it('clears the suspension and goes live once pey reports the account ACTIVE again', async () => {
+    await seedStore();
+    await connect.execute(connectInput());
+    const connected = await repos.stores.findById(STORE);
+    if (!connected) throw new Error('fixture');
+    await repos.stores.save(connected.suspend('account-error', new Date('2026-12-02T13:00:00.000Z')));
+    verifier.setCodiStatus('01JBANK', 'ACTIVE');
+
+    const refreshed = await refresh.execute({ merchantId: OWNER, storeId: STORE });
+    if (!refreshed.ok) throw new Error(refreshed.error);
+    expect(refreshed.value.isSuspended).toBe(false);
+    expect(refreshed.value.paymentMode).toBe('live');
+    expect(refreshed.value.paymentAccount?.codiStatus).toBe('ACTIVE');
+  });
+
+  it('reconnecting clears a previous suspension and the new account starts clean', async () => {
+    await seedStore();
+    await connect.execute(connectInput());
+    const connected = await repos.stores.findById(STORE);
+    if (!connected) throw new Error('fixture');
+    await repos.stores.save(connected.suspend('key-rejected', new Date('2026-12-02T13:00:00.000Z')));
+
+    const reconnected = await connect.execute(connectInput({ apiKey: 'key_rotated_value_123' }));
+    if (!reconnected.ok) throw new Error(reconnected.error);
+    expect(reconnected.value.isSuspended).toBe(false);
+    expect(reconnected.value.paymentAccount?.suspensionReason).toBeNull();
+    expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({
+      ok: true,
+      value: 'key_rotated_value_123',
+    });
+  });
+
   it('answers store-not-connected when refreshing a store without an account', async () => {
     await seedStore();
     expect(await refresh.execute({ merchantId: OWNER, storeId: STORE })).toEqual({

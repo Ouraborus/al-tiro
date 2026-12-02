@@ -53,7 +53,16 @@ export interface PaymentRequestCreated {
   readonly link: string | null;
 }
 
-export type CreateRequestError = 'invalid-request' | 'provider-rejected' | 'provider-unavailable' | 'timeout';
+/**
+ * Expected failures of a create:
+ * - `invalid-request`: the input breaks the provider's limits (our bug or bad data).
+ * - `provider-rejected`: the provider refused a well-formed request (e.g. a validation error).
+ * - `key-rejected`: the provider did not accept the API key (401/403: revoked, rotated or wrong).
+ *   The caller must stop charging through it, not retry.
+ * - `provider-unavailable` / `timeout`: transient; reconciliation or a retry may settle it.
+ */
+export type CreateRequestError =
+  'invalid-request' | 'provider-rejected' | 'key-rejected' | 'provider-unavailable' | 'timeout';
 
 /** Webhook exactly as received over HTTP. The body must be the raw, unparsed string. */
 export interface RawWebhook {

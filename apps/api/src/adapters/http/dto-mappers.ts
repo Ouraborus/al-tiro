@@ -36,6 +36,8 @@ export const paymentAccountToDto = (store: Store, requestWebhookUrl: string): Pa
   bankAccountId: store.paymentAccount?.bankAccountId ?? null,
   webhookUrl: store.paymentAccount?.webhookUrl ?? requestWebhookUrl,
   paymentMode: store.paymentMode,
+  suspendedAt: store.paymentAccount?.suspendedAt?.toISOString() ?? null,
+  suspensionReason: store.paymentAccount?.suspensionReason ?? null,
 });
 
 export const lineToDto = (line: CartLine): CartLineDto =>

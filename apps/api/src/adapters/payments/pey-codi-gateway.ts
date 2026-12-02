@@ -278,6 +278,11 @@ export class PeyCodiGateway implements PaymentGateway {
         }
       }
       this.logProviderError(path, response.status, text);
+      // The key itself was refused (revoked, rotated, wrong): charging through it must stop, so
+      // this is not retried and is distinguished from an ordinary validation rejection.
+      if (response.status === 401 || response.status === 403) {
+        return { ok: false, error: 'key-rejected', retryable: false };
+      }
       return response.status === 429 || response.status >= 500
         ? { ok: false, error: 'provider-unavailable', retryable: true }
         : { ok: false, error: 'provider-rejected', retryable: false };

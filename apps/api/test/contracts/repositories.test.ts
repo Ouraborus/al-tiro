@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { EntryCode, Store, paymentAccount, storeId } from '@al-tiro/domain';
 import { DEMO_STORE, aRequestedCheckout, aUnitProduct } from '@al-tiro/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
@@ -9,6 +10,11 @@ import { MIGRATIONS } from '../../src/adapters/persistence/sqlite/migrations.js'
 import { openSqliteDatabase, schemaVersion } from '../../src/adapters/persistence/sqlite/sqlite-database.js';
 import { sqliteRepositories } from '../../src/adapters/persistence/sqlite/sqlite-repositories.js';
 import { describeRepositoriesContract } from './repositories.contract.js';
+
+const unwrap = <T>(result: { ok: true; value: T } | { ok: false; error: string }): T => {
+  if (!result.ok) throw new Error(result.error);
+  return result.value;
+};
 
 describeRepositoriesContract('in-memory', inMemoryRepositories);
 describeRepositoriesContract('SQLite', () => sqliteRepositories(openSqliteDatabase(':memory:')));
@@ -57,6 +63,51 @@ describe('SQLite database', () => {
     const repos = sqliteRepositories(upgraded);
     expect((await repos.checkouts.findLatestBySessionId(checkout.sessionId))?.id).toBe(checkout.id);
     expect((await repos.checkouts.listRequested()).map((c) => c.id)).toEqual([checkout.id]);
+    upgraded.close();
+  });
+
+  it('migration 9 backfills the bank account of stores connected before it existed', async () => {
+    const file = tempFile();
+    const before = openSqliteDatabase(file, MIGRATIONS.slice(0, 8));
+    const account = unwrap(
+      paymentAccount({
+        provider: 'pey',
+        secretRef: 'store/store-old/pey',
+        apiKeyId: 'key_old',
+        bankAccountId: 'bank_old',
+        connectedAt: new Date(0),
+      }),
+    );
+    const store = unwrap(
+      Store.register({
+        id: storeId('store-old'),
+        name: 'Tienda vieja',
+        branch: null,
+        entryCode: unwrap(EntryCode.parse('tienda-vieja')),
+        paymentMode: 'demo',
+        now: new Date('2026-12-01T10:00:00.000Z'),
+      }),
+    ).connectPaymentAccount(account);
+    before
+      .prepare(
+        'INSERT INTO stores (id, entry_code, api_key_id, merchant_id, created_at, data) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        store.id,
+        store.entryCode,
+        account.apiKeyId,
+        null,
+        store.createdAt.toISOString(),
+        encode(store.toSnapshot()),
+      );
+    before.close();
+
+    const upgraded = openSqliteDatabase(file);
+    expect(upgraded.prepare('SELECT bank_account_id FROM stores WHERE id = ?').get('store-old')).toEqual({
+      bank_account_id: 'bank_old',
+    });
+    // The new lookup can route a delivery written before the column existed.
+    expect((await sqliteRepositories(upgraded).stores.findByBankAccountId('bank_old'))?.id).toBe('store-old');
     upgraded.close();
   });
 

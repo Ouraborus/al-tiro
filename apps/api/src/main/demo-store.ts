@@ -16,6 +16,7 @@ export const DEMO_STORE: StoreProfile = {
   entryCode: 'demo',
   scaleLabels: 'weight',
   paymentMode: 'demo',
+  suspended: false,
 };
 
 export const KATIA_STORE: StoreProfile = {
@@ -24,6 +25,7 @@ export const KATIA_STORE: StoreProfile = {
   entryCode: 'katia',
   scaleLabels: 'weight',
   paymentMode: 'live',
+  suspended: false,
 };
 
 /** The seeded stores, in the order the landing page offers them. */

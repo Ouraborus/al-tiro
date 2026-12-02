@@ -600,6 +600,14 @@ export const esMX = {
     edit: 'Actualizar datos de cobro',
     editNotice:
       'Por seguridad, vuelve a escribir tu llave y el secreto. El ID de la llave y el de tu cuenta CoDi sí se conservan.',
+    disconnect: 'Dar de baja mi cuenta de cobro',
+    disconnecting: 'Dando de baja tu cuenta',
+    disconnectConfirm: {
+      heading: '¿Dar de baja tu cuenta de cobro?',
+      body: 'Borramos tu llave de pey y el secreto del webhook de nuestros servidores. Tu tienda regresa al modo simulado y no se cobra nada a tus clientes. Puedes volver a conectarla cuando quieras.',
+      confirm: 'Sí, dar de baja',
+      cancel: 'Mejor no',
+    },
     saved: 'Guardamos tus llaves de forma segura. Ya no las mostramos.',
     checked: 'Revisamos tu cuenta con pey.',
     errorHeading: 'No pudimos revisar tu cuenta',
@@ -623,11 +631,21 @@ export const esMX = {
         heading: 'Pey no pudo activar tu cuenta',
         body: 'Revisa en pey que tu cuenta CoDi esté completa y al día. Cuando la corrijas, toca Revisar de nuevo.',
       },
+      suspended: {
+        badge: 'Cobros en pausa',
+        heading: 'Tu cobro con CoDi está en pausa',
+        body: 'No haremos ningún cobro con tus llaves actuales. Revisa tu cuenta en pey y toca Revisar de nuevo. Si tu llave cambió, actualiza tus datos de cobro.',
+      },
       live: {
         badge: 'Cobros activos',
         heading: 'Ya cobras con CoDi',
         body: 'Tus clientes pagan con CoDi directo a tu cuenta. Los cobros reales ya están encendidos.',
       },
+    },
+    suspensionReasons: {
+      'key-rejected': 'Pey ya no acepta tu llave de API. Actualiza tus datos de cobro con una llave nueva.',
+      'account-error': 'Pey reportó un problema con tu cuenta CoDi. Revísala en tu portal de pey.',
+      merchant: 'Pusiste tus cobros en pausa. Actualiza tus datos para reactivarlos.',
     },
     errors: {
       webhook: 'No pudimos obtener la URL de tu webhook. Vuelve a intentarlo.',

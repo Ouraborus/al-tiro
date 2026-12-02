@@ -21,6 +21,9 @@ import { StaticStaffCredentials } from '../adapters/auth/static-staff-credential
 import { Ed25519ReceiptSigner } from '../adapters/crypto/ed25519-receipt-signer.js';
 import { HmacReceiptSigner } from '../adapters/crypto/hmac-receipt-signer.js';
 import { ScryptPasswordHasher } from '../adapters/crypto/scrypt-password-hasher.js';
+import { BankAccountUpdatedHint } from '../adapters/payments/bank-account-updated-hint.js';
+import { FakePaymentAccountWebhookParsers } from '../adapters/payments/fake-payment-account-webhook-parsers.js';
+import { PeyPaymentAccountWebhookParsers } from '../adapters/payments/pey-payment-account-webhook-parsers.js';
 import { createHttpApp } from '../adapters/http/create-http-app.js';
 import { devRoutes, type SimulatePayment, type SimulateSessionPayment } from '../adapters/http/dev-routes.js';
 import { merchantRoutes } from '../adapters/http/merchant-routes.js';
@@ -42,6 +45,7 @@ import { LayeredSecretReader } from '../adapters/secrets/layered-secret-reader.j
 import { InMemorySecretRecords } from '../adapters/secrets/secret-records.js';
 import { SqliteSecretRecords } from '../adapters/secrets/sqlite-secret-records.js';
 import type { PaymentAccountVerifier } from '../application/ports/payment-account-verifier.js';
+import type { PaymentAccountWebhookParsers } from '../application/ports/payment-account-webhook.js';
 import type { SecretReader, SecretStore } from '../application/ports/secret-store.js';
 import { inMemoryRepositories } from '../adapters/persistence/in-memory/in-memory-repositories.js';
 import { openSqliteDatabase } from '../adapters/persistence/sqlite/sqlite-database.js';
@@ -56,6 +60,7 @@ import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
 import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
 import { ConnectPaymentAccount } from '../application/use-cases/merchant/connect-payment-account.js';
+import { DisconnectPaymentAccount } from '../application/use-cases/merchant/disconnect-payment-account.js';
 import { ReadPaymentAccount } from '../application/use-cases/merchant/read-payment-account.js';
 import { RefreshPaymentAccount } from '../application/use-cases/merchant/refresh-payment-account.js';
 import { RegisterStore } from '../application/use-cases/merchant/register-store.js';
@@ -68,7 +73,9 @@ import type { Repositories } from '../application/ports/repositories/index.js';
 import type { StoreProfile } from '../application/ports/store-directory.js';
 import { PaymentSettlement } from '../application/services/payment-settlement.js';
 import { ReceiptQrService } from '../application/services/receipt-qr-service.js';
+import { HandleBankAccountWebhook } from '../application/use-cases/payments/handle-bank-account-webhook.js';
 import { HandlePaymentWebhook } from '../application/use-cases/payments/handle-payment-webhook.js';
+import { HandleProviderWebhook } from '../application/use-cases/payments/handle-provider-webhook.js';
 import { ReconcilePayments } from '../application/use-cases/payments/reconcile-payments.js';
 import { ShopperReceipt } from '../application/use-cases/receipts/shopper-receipt.js';
 import { CreateCheckout } from '../application/use-cases/shopping/create-checkout.js';
@@ -138,7 +145,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     });
   }
   // Each live store charges with its own credentials. The seeded `katia` store's come from the
-  // deployment's environment; every other store's from the (encrypted) secret store.
+  // deployment's environment; every other store's from the (encrypted) secret store. The same
+  // reader authenticates each store's account-lifecycle webhook (its webhook secret is there too).
+  const secretReader = new LayeredSecretReader(
+    config.pey === null ? [secrets] : [fixtureSecrets(config.pey), secrets],
+  );
   const gateways = new StoreAwarePaymentGatewayResolver({
     stores: repos.stores,
     live:
@@ -146,7 +157,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
         ? null
         : new PeyGatewayFactory({
             baseUrl: overrides.peyBaseUrl ?? config.pey.baseUrl,
-            secrets: new LayeredSecretReader([fixtureSecrets(config.pey), secrets]),
+            secrets: secretReader,
             clock,
             ids,
             logger,
@@ -188,7 +199,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
 
   const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger });
   const qr = new ReceiptQrService(receiptSigner(config.receiptSigning));
-  const handleWebhook = new HandlePaymentWebhook({
+  const handlePaymentsWebhook = new HandlePaymentWebhook({
     repos,
     gateways,
     settlement,
@@ -196,6 +207,24 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     // Only pey routes by account; the simulated provider's payloads carry none and fall back to
     // the store in the URL.
     accountHint: new PeyWebhookAccountHint(),
+  });
+  // `bank.account.updated` arrives on the same URL as payments. Fake mode verifies it with the
+  // simulated provider's secret, exactly like its payment webhooks; production reads the store's
+  // own `whsec_…` from the secret store.
+  const paymentAccountWebhookParsers: PaymentAccountWebhookParsers =
+    config.adapters === 'fake'
+      ? new FakePaymentAccountWebhookParsers({ webhookSecret: config.fakeWebhookSecret })
+      : new PeyPaymentAccountWebhookParsers({ secrets: secretReader, clock, logger });
+  const handleAccountWebhook = new HandleBankAccountWebhook({
+    repos,
+    parsers: paymentAccountWebhookParsers,
+    hint: new BankAccountUpdatedHint(),
+    clock,
+    logger,
+  });
+  const handleWebhook = new HandleProviderWebhook({
+    payments: handlePaymentsWebhook,
+    bankAccounts: handleAccountWebhook,
   });
   const reconcile = new ReconcilePayments({ repos, gateways, settlement, clock, logger });
 
@@ -295,6 +324,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           secrets,
           verifier: paymentAccountVerifier,
           clock,
+          logger,
+        }),
+        disconnectPaymentAccount: new DisconnectPaymentAccount({
+          stores: repos.stores,
+          secrets,
           logger,
         }),
         getMerchantMetrics: new GetMerchantMetrics({

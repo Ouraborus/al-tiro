@@ -37,6 +37,13 @@ export const CodiStatusDto = z.enum(['PENDING', 'PROCESSING', 'ACTIVE', 'ERROR']
 export type CodiStatusDto = z.infer<typeof CodiStatusDto>;
 
 /**
+ * Why a connected payment account cannot charge: pey rejected the key, pey reports the CoDi
+ * account in `ERROR`, or the merchant paused charges. The screen explains it; no new mode.
+ */
+export const SuspensionReasonDto = z.enum(['key-rejected', 'account-error', 'merchant']);
+export type SuspensionReasonDto = z.infer<typeof SuspensionReasonDto>;
+
+/**
  * What `/alta` step 2 sends. The two secrets travel once, over TLS, and are never returned:
  * they go to the `SecretStore`, and the store record keeps only their reference.
  */
@@ -64,5 +71,12 @@ export const PaymentAccountDto = z.object({
    */
   webhookUrl: z.nullable(z.string()),
   paymentMode: PaymentModeDto,
+  /**
+   * When the account stopped being able to charge and why. `null`/`null` while it can. A
+   * suspension keeps the account (and its `paymentMode`): reconnecting or refreshing re-enables
+   * charging; disconnecting removes the account.
+   */
+  suspendedAt: z.nullable(Instant),
+  suspensionReason: z.nullable(SuspensionReasonDto),
 });
 export type PaymentAccountDto = z.infer<typeof PaymentAccountDto>;

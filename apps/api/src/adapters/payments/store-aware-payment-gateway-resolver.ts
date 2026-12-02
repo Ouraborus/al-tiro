@@ -27,6 +27,9 @@ export class StoreAwarePaymentGatewayResolver implements PaymentGatewayResolver 
   async forStore(storeId: StoreId): Promise<Result<PaymentGateway, 'store-not-connected'>> {
     const store = await this.options.stores.findById(storeId);
     if (!store) return err('store-not-connected');
+    // A suspended account cannot charge: its credentials are stale (rejected key, CoDi ERROR).
+    // Checkout refuses with the same answer before it even resolves the gateway.
+    if (store.isSuspended) return err('store-not-connected');
     if (store.paymentMode === 'demo') return ok(this.options.demo);
     const gateway = this.options.live ? await this.options.live.forStore(store) : null;
     return gateway ? ok(gateway) : err('store-not-connected');

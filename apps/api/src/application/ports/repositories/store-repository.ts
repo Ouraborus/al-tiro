@@ -10,6 +10,12 @@ export interface StoreRepository {
    * A key belongs to at most one store, so a webhook can find its store without the URL.
    */
   findByApiKeyId(apiKeyId: string): Promise<Store | null>;
+  /**
+   * The store whose payment account names this provider bank account (pey's `bankAccountId`), or
+   * `null`. `bank.account.updated` deliveries carry it, and they may arrive before the key id is
+   * known, so it is a second way to route a delivery to its store.
+   */
+  findByBankAccountId(bankAccountId: string): Promise<Store | null>;
   /** Every store, oldest first. */
   list(): Promise<readonly Store[]>;
   /**

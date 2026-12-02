@@ -6,6 +6,7 @@ import type {
   PaymentAccountDto,
   StoreMetricsDto,
   StoreProfileDto,
+  SuspensionReasonDto,
 } from '@al-tiro/contracts';
 import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
 import type {
@@ -43,8 +44,10 @@ export interface InMemoryMetricsScript {
 export interface InMemoryMerchantApiOptions {
   /** What the fake verifier reports when a store connects (`PENDING` by default, like pey). */
   readonly codiStatus?: CodiStatusDto | null;
-  /** What a refresh does: `live` activates the CoDi account, `error` marks it failed. */
+  /** What a refresh does: `live` activates the CoDi account, `error` marks it failed/suspended. */
   readonly refreshTo?: 'live' | 'error';
+  /** When set, connecting an account returns it suspended with this reason (as pey could). */
+  readonly suspension?: SuspensionReasonDto | null;
   readonly copiedProducts?: number;
   /** The webhook URL the fake API reports (`null` scripts the missing-URL error state). */
   readonly webhookUrl?: string | null;
@@ -82,6 +85,7 @@ export class InMemoryMerchantApi implements MerchantApi {
 
   readonly requests: CreateStoreInput[] = [];
   readonly connectRequests: ConnectPaymentAccountInput[] = [];
+  readonly disconnectRequests: string[] = [];
   readonly signUpRequests: SignUpInput[] = [];
   readonly signInRequests: SignInInput[] = [];
   readonly metricsRequests: MetricsWindowInput[] = [];
@@ -181,6 +185,7 @@ export class InMemoryMerchantApi implements MerchantApi {
 
     // The fake verifier answers like pey's `bank-account` read: PENDING unless scripted.
     const codiStatus = this.options.codiStatus ?? 'PENDING';
+    const suspensionReason = this.options.suspension ?? null;
     const account: PaymentAccountDto = {
       storeId,
       connected: true,
@@ -189,6 +194,8 @@ export class InMemoryMerchantApi implements MerchantApi {
       bankAccountId: input.bankAccountId?.trim() || null,
       webhookUrl: this.webhookUrl(),
       paymentMode: codiStatus === 'ACTIVE' ? 'live' : 'demo',
+      suspendedAt: suspensionReason === null ? null : this.now().toISOString(),
+      suspensionReason,
     };
     this.paymentAccounts.set(storeId, account);
     return Promise.resolve(success(account, 200));
@@ -204,12 +211,39 @@ export class InMemoryMerchantApi implements MerchantApi {
     // `refreshTo` is how a test walks the pey activation: PENDING → ACTIVE, or → ERROR.
     const next: PaymentAccountDto =
       this.options.refreshTo === 'live'
-        ? { ...current, codiStatus: 'ACTIVE', paymentMode: 'live' }
+        ? { ...current, codiStatus: 'ACTIVE', paymentMode: 'live', suspendedAt: null, suspensionReason: null }
         : this.options.refreshTo === 'error'
-          ? { ...current, codiStatus: 'ERROR', paymentMode: 'demo' }
+          ? {
+              ...current,
+              codiStatus: 'ERROR',
+              paymentMode: 'demo',
+              suspendedAt: current.suspendedAt ?? this.now().toISOString(),
+              suspensionReason: current.suspensionReason ?? 'account-error',
+            }
           : current;
     this.paymentAccounts.set(storeId, next);
     return Promise.resolve(success(next, 200));
+  }
+
+  disconnectPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>> {
+    this.disconnectRequests.push(storeId);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.stores.has(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    // Offboarding is idempotent: deleting an account that is already gone is a success.
+    this.paymentAccounts.delete(storeId);
+    return Promise.resolve(success(this.accountOf(storeId), 200));
+  }
+
+  /** Scripts a suspended account for screen tests (the real API learns it from pey). */
+  setSuspension(storeId: string, reason: SuspensionReasonDto | null): void {
+    const current = this.paymentAccounts.get(storeId);
+    if (!current) throw new Error(`Store ${storeId} has no connected payment account`);
+    this.paymentAccounts.set(storeId, {
+      ...current,
+      suspendedAt: reason === null ? null : this.now().toISOString(),
+      suspensionReason: reason,
+    });
   }
 
   /** Expires every open session, as if its 12 hours had passed. */
@@ -285,6 +319,8 @@ export class InMemoryMerchantApi implements MerchantApi {
         // The webhook URL exists before the merchant connects: they paste it into pey first.
         webhookUrl: this.webhookUrl(),
         paymentMode: 'demo',
+        suspendedAt: null,
+        suspensionReason: null,
       }
     );
   }

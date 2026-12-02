@@ -1,14 +1,14 @@
 import { ENDPOINTS } from '@al-tiro/contracts';
 import { storeId, type StoreId } from '@al-tiro/domain';
 import express, { Router, type Request, type Response } from 'express';
-import type { HandlePaymentWebhook } from '../../application/use-cases/payments/handle-payment-webhook.js';
+import type { HandleProviderWebhook } from '../../application/use-cases/payments/handle-provider-webhook.js';
 import { route, sendError } from './http-support.js';
 
 /**
- * The provider's webhook. Must receive the raw body (signatures are computed over exact bytes),
- * so it is mounted before the JSON body parser.
+ * The provider's webhooks. Must receive the raw body (signatures are computed over exact bytes),
+ * so they are mounted before the JSON body parser.
  */
-export function webhookRoutes(deps: { handleWebhook: HandlePaymentWebhook }): Router {
+export function webhookRoutes(deps: { handleWebhook: HandleProviderWebhook }): Router {
   const router = Router();
   const rawBody = express.raw({ type: '*/*', limit: '64kb' });
 

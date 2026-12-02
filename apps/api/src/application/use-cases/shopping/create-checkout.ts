@@ -1,4 +1,13 @@
-import { Checkout, checkoutId, err, ok, type Clock, type IdGenerator, type SessionId } from '@al-tiro/domain';
+import {
+  Checkout,
+  checkoutId,
+  err,
+  ok,
+  type Clock,
+  type IdGenerator,
+  type SessionId,
+  type StoreId,
+} from '@al-tiro/domain';
 import type { ErrorCode, PaymentChannelDto } from '@al-tiro/contracts';
 import type { EventPublisher } from '../../ports/event-publisher.js';
 import type { Logger } from '../../ports/logger.js';
@@ -17,6 +26,9 @@ export const PAYMENT_REQUEST_TTL_SECONDS = 360;
 const PROVIDER_ERRORS: Record<CreateRequestError, ErrorCode> = {
   'invalid-request': 'payment-rejected',
   'provider-rejected': 'payment-rejected',
+  // A refused key is a payment rejection for the shopper, but the store is suspended so the next
+  // attempt fails fast without calling pey with credentials that no longer work.
+  'key-rejected': 'payment-rejected',
   'provider-unavailable': 'payment-provider-unavailable',
   timeout: 'payment-provider-unavailable',
 };
@@ -42,6 +54,10 @@ export class CreateCheckout {
     const context = await loadShopperContext(this.deps, sessionId);
     if (!context.ok) return context;
     const { store, cart } = context.value;
+
+    // A suspended account has no usable credentials: refuse before touching the provider (and
+    // before locking the cart), instead of failing a charge that cannot be paid.
+    if (store.suspended) return err('store-not-connected');
 
     const current = await this.deps.repos.checkouts.findLatestBySessionId(sessionId);
     if (
@@ -81,6 +97,9 @@ export class CreateCheckout {
       const failed = opened.value.fail(request.error, this.deps.clock.now());
       if (failed.ok) await this.deps.repos.checkouts.save(failed.value.checkout);
       await this.deps.repos.carts.save(locked.value.unlock());
+      // The provider refused the store's key: suspend the account so no further charge is
+      // attempted through it until the merchant reconnects or a refresh proves it works again.
+      if (request.error === 'key-rejected') await this.suspendStore(store.id, opened.value.id);
       return err(PROVIDER_ERRORS[request.error]);
     }
 
@@ -98,6 +117,24 @@ export class CreateCheckout {
     await this.deps.repos.checkouts.save(requested.value.checkout);
     if (requested.value.event) this.deps.events.publish(requested.value.event);
     return ok(requested.value.checkout);
+  }
+
+  /**
+   * Marks the store's account suspended (`key-rejected`) and degrades it to the simulated
+   * provider. The checkout is already failed: this only decides the next request's answer.
+   */
+  private async suspendStore(storeIdValue: StoreId, checkoutIdValue: string): Promise<void> {
+    const record = await this.deps.repos.stores.findById(storeIdValue);
+    // A store without an account (the simulated provider) has no key to reject.
+    if (!record || record.paymentAccount === null) return;
+    await this.deps.repos.stores.save(
+      record.suspend('key-rejected', this.deps.clock.now()).withPaymentMode('demo'),
+    );
+    this.deps.logger.warn('merchant payment account suspended', {
+      storeId: storeIdValue,
+      checkoutId: checkoutIdValue,
+      reason: 'key-rejected',
+    });
   }
 }
 

@@ -8,6 +8,7 @@ export const profileOf = (store: {
   readonly name: string;
   readonly entryCode: string;
   readonly paymentMode: StoreProfile['paymentMode'];
+  readonly isSuspended: boolean;
 }): StoreProfile => ({
   id: store.id,
   name: store.name,
@@ -15,6 +16,7 @@ export const profileOf = (store: {
   // Stores do not choose a scale-label format yet; the demo store and every new store embed weight.
   scaleLabels: 'weight',
   paymentMode: store.paymentMode,
+  suspended: store.isSuspended,
 });
 
 /** Adapter: the store directory backed by the store repository (onboarding writes to it). */

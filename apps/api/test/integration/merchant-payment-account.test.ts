@@ -68,6 +68,8 @@ describe('merchant payment account over HTTP', () => {
         bankAccountId: null,
         webhookUrl: expect.stringMatching(new RegExp(`^http://[^/]+/v1/webhooks/payments/${storeId}$`)),
         paymentMode: 'demo',
+        suspendedAt: null,
+        suspensionReason: null,
       });
     }));
 

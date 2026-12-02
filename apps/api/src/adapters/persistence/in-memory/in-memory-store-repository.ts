@@ -25,6 +25,13 @@ export class InMemoryStoreRepository implements StoreRepository {
     return null;
   }
 
+  async findByBankAccountId(bankAccountId: string): Promise<Store | null> {
+    for (const store of this.stores.values()) {
+      if (store.paymentAccount?.bankAccountId === bankAccountId) return store;
+    }
+    return null;
+  }
+
   async list(): Promise<readonly Store[]> {
     return [...this.stores.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }

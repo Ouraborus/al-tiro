@@ -189,6 +189,47 @@ Each stored value records the id of the key that encrypted it.
 4. When that query returns no rows, remove the old key from `SECRETS_PREVIOUS_MASTER_KEYS` and
    redeploy. A value left under a removed key reads as `unavailable`.
 
+## Suspension and offboarding (payment-account lifecycle)
+
+Once a merchant's store is connected to their own pey account (#100), its credentials can stop
+working. The store is then **suspended**, not silently broken (#101, ADR-0009):
+
+- A charge or a refresh where pey answers 401/403 suspends the account (`key-rejected`). The API
+  logs `payment request failed` with `error: "key-rejected"` and
+  `merchant payment account suspended`, then degrades the store to `demo`.
+- A `bank.account.updated` webhook with `codiStatus: "ERROR"` suspends it (`account-error`). The
+  webhook is authenticated with the store's own `whsec_…`; a delivery for an unknown store or
+  key is logged (`account webhook for an unregistered payment key`) and answered `204`, so pey
+  does not retry it forever. Forged deliveries answer `401 invalid-webhook`.
+- While suspended, `POST /v1/sessions/{sessionId}/checkout` answers `store-not-connected` before
+  calling pey; the shopper can retry later. `GET …/payment-account` reports `suspendedAt` and
+  `suspensionReason` (`key-rejected`, `account-error` or `merchant`). The PWA shows "Cobros en
+  pausa" with the reason.
+
+What the merchant does from `/alta/pagos`:
+
+| Cause | Fix |
+|---|---|
+| `key-rejected` | Create a new key in portal.pey.mx (Developer → key) and reconnect with "Actualizar datos de cobro". Reconnecting clears the suspension and stores the new key and secret. |
+| `account-error` | Fix the CoDi account in pey (Finanzas). When pey reports `ACTIVE` again the webhook clears the suspension; "Revisar de nuevo" does the same, and only then can the store go back to `live`. |
+| `merchant` | Reserved for an explicit merchant pause; reconnecting resumes charging. |
+
+Log lines for the lifecycle, all carrying refs and key ids only, never a secret:
+`merchant payment account suspended`, `payment account updated by webhook`,
+`account webhook already applied`, `account webhook rejected`, `merchant payment account
+disconnected`. The last known state of an account is also readable without logs in
+`GET /v1/merchant/stores/{storeId}/payment-account` with the merchant's bearer session.
+
+**Offboarding.** The merchant can drop the account from the PWA ("Dar de baja mi cuenta de
+cobro", behind a confirmation) or with
+`DELETE /v1/merchant/stores/{storeId}/payment-account` and their merchant bearer. The API
+deletes `<secretRef>/api-key` and `<secretRef>/webhook-secret` from the secret store, forgets
+the account (identifiers, CoDi status and suspension included), returns the store to `demo` and
+answers `200` with the empty account DTO. It is idempotent: repeating it is also `200`. Receipts
+stay verifiable because their signature is ours, not pey's. Key rotation with an overlap window
+is #109: until then reconnecting overwrites the same two refs and old deliveries signed with the
+previous secret are rejected.
+
 ## Logs and incidents
 
 - Render → **Logs** shows the JSON log lines (`pey request failed` includes pey's

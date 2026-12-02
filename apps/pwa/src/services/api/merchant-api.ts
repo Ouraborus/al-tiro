@@ -58,6 +58,8 @@ export interface MerchantApi {
     input: ConnectPaymentAccountInput,
   ): Promise<ApiResult<PaymentAccountDto>>;
   refreshPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
+  /** Offboarding: deletes the store's pey credentials and returns it to the simulated provider. */
+  disconnectPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
   /** Sales, peak hours and exit-check numbers of the store in the window. */
   getMetrics(token: string, window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>>;
 }
@@ -122,6 +124,13 @@ export class HttpMerchantApi implements MerchantApi {
 
   refreshPaymentAccount(token: string, storeId: string) {
     return this.send(ENDPOINTS.refreshPaymentAccount, PaymentAccountDto, {
+      token,
+      params: { storeId },
+    });
+  }
+
+  disconnectPaymentAccount(token: string, storeId: string) {
+    return this.send(ENDPOINTS.disconnectPaymentAccount, PaymentAccountDto, {
       token,
       params: { storeId },
     });

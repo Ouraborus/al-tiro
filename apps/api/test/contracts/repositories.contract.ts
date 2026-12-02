@@ -319,6 +319,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           provider: 'pey',
           secretRef: 'store/store-a/pey',
           apiKeyId: 'key_a',
+          bankAccountId: 'bank_a',
           connectedAt: new Date(0),
         });
         const keyB = paymentAccount({
@@ -331,19 +332,60 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
 
         await repos.stores.save(registered.value);
         expect(await repos.stores.findByApiKeyId('key_a')).toBeNull();
+        expect(await repos.stores.findByBankAccountId('bank_a')).toBeNull();
 
         const connected = registered.value.connectPaymentAccount(keyA.value);
         await repos.stores.save(connected);
         const found = await repos.stores.findByApiKeyId('key_a');
         expect(found?.id).toBe('store-a');
         expect(found?.paymentAccount).toEqual(keyA.value);
+        // `bank.account.updated` deliveries find their store by the bank account too.
+        expect((await repos.stores.findByBankAccountId('bank_a'))?.id).toBe('store-a');
+        expect(await repos.stores.findByBankAccountId('bank_unknown')).toBeNull();
 
         await repos.stores.save(connected.connectPaymentAccount(keyB.value));
         expect(await repos.stores.findByApiKeyId('key_a')).toBeNull();
         expect((await repos.stores.findByApiKeyId('key_b'))?.id).toBe('store-a');
+        // The replaced account's bank account no longer selects this store.
+        expect(await repos.stores.findByBankAccountId('bank_a')).toBeNull();
 
         await repos.stores.save(connected.disconnectPaymentAccount());
         expect(await repos.stores.findByApiKeyId('key_b')).toBeNull();
+        expect(await repos.stores.findByBankAccountId('bank_a')).toBeNull();
+      });
+
+      it('persists a suspended payment account and clears it on resume', async () => {
+        const registered = Store.register({
+          id: storeId('store-suspended'),
+          name: 'Abarrotes',
+          branch: null,
+          entryCode: unwrapCode('suspendida'),
+          paymentMode: 'demo',
+          now: new Date('2026-12-01T10:00:00.000Z'),
+        });
+        const account = paymentAccount({
+          provider: 'pey',
+          secretRef: 'store/store-suspended/pey',
+          apiKeyId: 'key_s',
+          connectedAt: new Date(0),
+        });
+        if (!registered.ok || !account.ok) throw new Error('setup');
+        const suspendedAt = new Date('2026-12-02T13:00:00.000Z');
+        const suspended = registered.value
+          .connectPaymentAccount(account.value)
+          .suspend('account-error', suspendedAt);
+        await repos.stores.save(suspended);
+
+        const found = await repos.stores.findById(storeId('store-suspended'));
+        expect(found?.isSuspended).toBe(true);
+        expect(found?.suspensionReason).toBe('account-error');
+        expect(found?.paymentAccount?.suspendedAt).toEqual(suspendedAt);
+
+        await repos.stores.save(found ? found.resume() : suspended);
+        const resumed = await repos.stores.findById(storeId('store-suspended'));
+        expect(resumed?.isSuspended).toBe(false);
+        expect(resumed?.paymentAccount?.suspendedAt).toBeNull();
+        expect(resumed?.paymentAccount?.suspensionReason).toBeNull();
       });
 
       it('refuses to give one provider key to two stores', async () => {

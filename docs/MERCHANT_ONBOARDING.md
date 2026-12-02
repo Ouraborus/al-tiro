@@ -109,7 +109,8 @@ draft ──signup──▶ demo ──merchant registers CLABE──▶ account
 | `account_pending` | `demo` | Simulated | "Estamos esperando a tu banco (hasta 5 días hábiles)." |
 | `account_active` | `demo` | Simulated | The three steps to create the key and the webhook, with the URL to paste and a field to hand over the key and secret. |
 | `live` | `live` | The merchant's `PeyCodiGateway` | "Ya cobras con CoDi en tu cuenta." |
-| `suspended` | `demo` or blocked | Simulated or `store-not-connected` | "Tu cobro con CoDi está en pausa." |
+| `suspended` | `demo` (the paths that suspend degrade it) | `store-not-connected`: no charge is attempted | "Tu cobro con CoDi está en pausa." with the reason and "Revisar de nuevo" / "Actualizar datos de cobro" / "Dar de baja" |
+| `disconnected` | `demo` | Simulated provider | The connect form again, with the webhook URL to paste into pey |
 
 Design decisions behind the table:
 
@@ -122,6 +123,15 @@ Design decisions behind the table:
 - `account_pending` is a UI state derived from pey's `codiStatus`; we do not invent our own
   banking status.
 - Going `live` is an explicit, audited action, not a side effect of storing a secret.
+- **Suspension** is a flag on the `PaymentAccount` (`suspendedAt` + `suspensionReason` =
+  `key-rejected | account-error | merchant`), not a fourth `paymentMode`: the store is degraded
+  to `demo` and checkout refuses with `store-not-connected` before calling pey. `key-rejected` (pey answered 401/403 on a charge or a refresh) is fixed by reconnecting a
+  new key; `account-error` (pey reports the CoDi account `ERROR`, delivered by
+  `bank.account.updated`) is cleared by a later `ACTIVE` or by "Revisar de nuevo" once the bank
+  data is fixed; a `live` store only comes back after a refresh proves the key valid and the
+  account `ACTIVE`.
+- **Offboarding** deletes the two secret refs, forgets the account and returns the store to
+  `demo` (idempotent). The admin/merchant process is documented in `docs/OPERATIONS.md`.
 
 ## 6. Data and secrets
 
@@ -137,6 +147,8 @@ Implemented as `PaymentAccount` on the `Store` (`packages/domain/src/merchant/pa
 | `secretRef` | `store/<storeId>/pey` | Prefix in the secret store: `<ref>/api-key`, `<ref>/webhook-secret`. Never the secret itself |
 | `webhookUrl` | `https://<host>/v1/webhooks/payments` | What we handed out, for support |
 | `codiStatus` | `PENDING` \| `PROCESSING` \| `ACTIVE` \| `ERROR` | Mirrored from pey (#101 keeps it fresh) |
+| `suspendedAt` | timestamp or `null` | When the account stopped being able to charge |
+| `suspensionReason` | `key-rejected` \| `account-error` \| `merchant` or `null` | Why; the screen explains it, no new payment mode |
 | `connectedAt` | timestamp | Audit |
 
 Not stored yet (support/fiscal, decided with #31): `alias`, `bankName`, `clabeLast4`,
@@ -177,11 +189,17 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
    `POST /v1/webhooks/payments`, serves every merchant; `/v1/webhooks/payments/{storeId}` stays
    as a fallback for deliveries without a known key. Both properties are under test
    (`handle-payment-webhook-routing.test.ts`, `webhook-routing.test.ts`).
-4. `bankAccountId`: sent on `/codi/qr` and `/codi/pn` when the store's account names one;
+4. `bank.account.updated` arrives on the same URLs. `HandleProviderWebhook` routes it by its
+   claimed `type` (routing only, never trusted), the store is found by `apiKeyId` and then by
+   `bankAccountId` (`stores.bank_account_id`, migration 9), and the delivery is authenticated
+   with that store's `whsec_…` (`PaymentAccountWebhookParser`). `ERROR` suspends the account,
+   `ACTIVE` clears an `account-error` suspension; a verified delivery for an unknown store is
+   acknowledged and logged rather than retried. Key rotation with an overlap window is #109.
+5. `bankAccountId`: sent on `/codi/qr` and `/codi/pn` when the store's account names one;
    without it pey uses the key's default account (#98).
-5. One API key, one webhook per merchant: pey ties the webhook URL and signing secret to the
+6. One API key, one webhook per merchant: pey ties the webhook URL and signing secret to the
    key. That is the physical reason onboarding is per merchant and cannot be batched.
-6. Nothing in the browser: the key and the secret exist only in the API process.
+7. Nothing in the browser: the key and the secret exist only in the API process.
 
 ## 8. What exists today, and what is missing
 
@@ -193,9 +211,11 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 | Secret storage | `SecretStore` encrypted at rest (#97); the connect endpoint writes the merchant's key and secret (#100) | — |
 | Webhook per store | Routed by `apiKeyId`, verified with the store's own secret (#96, #98) | — |
 | Merchant authentication | Email + password (scrypt) and opaque 12 h sessions (#99, [ADR-0008](adr/0008-merchant-auth.md)) | Rate limiting, email verification and password reset are follow-ups |
-| Connect step in `/alta` | Step 2 shows the webhook URL, stores the credentials and follows the CoDi activation (#100) | An automated MXN 0.01 verification charge before going live (#101) |
-| Account status feedback | Manual (`GET /bank-account/{id}`) | Scheduled check + UI state |
-| Rotation / offboarding | None | Rotate key, revoke, suspend store |
+| Connect step in `/alta` | Step 2 shows the webhook URL, stores the credentials and follows the CoDi activation (#100) | An automated MXN 0.01 verification charge before going live |
+| Account status feedback | `bank.account.updated` webhook moves `codiStatus`; "Revisar de nuevo" re-reads `GET /bank-account/{id}` (#101) | A scheduled poll independent of the webhook |
+| Suspension | Key rejection and CoDi `ERROR` suspend the account; checkout refuses before calling pey; the screen shows the reason (#101, [ADR-0009](adr/0009-payment-account-suspension-and-offboarding.md)) | An operator alert when a store stays suspended |
+| Offboarding | "Dar de baja" in `/alta/pagos` and `DELETE …/payment-account`: secrets deleted, store back to `demo`, idempotent (#101) | — |
+| Rotation | Reconnecting replaces the key and secret under the same refs | Overlap window that keeps in-flight payments settleable (#109) |
 
 The runtime supports several live merchants, each with its own key, secret and account (proved
 by `apps/api/test/integration/two-live-stores.test.ts`). There is no merchant-facing way to
@@ -222,10 +242,18 @@ stays pointed at `store-demo`; with `PEY_API_KEY_ID` set, routing by `apiKeyId` 
 
 ## 10. Offboarding and rotation
 
-- Merchant asks to leave → revoke the API key in their pey portal first, then mark the store
-  `suspended`; receipts stay verifiable (they are our signature, not pey's).
-- Rotate on a schedule and after any suspected leak: create a new key in pey, update the secret
-  store, keep the old webhook secret for the overlap window, then delete it.
+- Merchant asks to leave → revoke the API key in their pey portal, then use "Dar de baja mi
+  cuenta de cobro" in `/alta/pagos` (or `DELETE /v1/merchant/stores/{storeId}/payment-account`).
+  The API deletes the API key and webhook secret from the secret store, forgets the account and
+  suspension, returns the store to the simulated provider, and is idempotent. Receipts stay
+  verifiable: they are our signature, not pey's.
+- A store whose key stops working is suspended automatically (`key-rejected`) or by pey's
+  `ERROR` webhook (`account-error`); see the runbook in `docs/OPERATIONS.md`. Reconnecting a new
+  key clears the suspension.
+- Rotation is **not** the same as offboarding and is #109: today reconnecting overwrites the two
+  secret refs, so a delivery for a charge created before the rotation that is signed with the
+  old webhook secret is rejected (it settles by reconciliation or not at all). #109 adds the
+  overlap window that keeps old deliveries verifiable and deletes the retired secret after it.
 - Never delete a store that has settled checkouts: `Checkout` and `Receipt` records are the
   merchant's audit trail.
 

@@ -26,6 +26,7 @@ export class FakePaymentAccountVerifier implements PaymentAccountVerifier {
   private readonly bankAccounts = new Map<string, CodiStatus>();
   private readonly defaultCodiStatus: CodiStatus | null;
   private scriptedError: PaymentAccountVerifierError | null = null;
+  private scriptedStatusError: PaymentAccountVerifierError | null = null;
 
   constructor(options: FakePaymentAccountVerifierOptions = {}) {
     this.defaultCodiStatus = options.defaultCodiStatus ?? 'PENDING';
@@ -46,6 +47,11 @@ export class FakePaymentAccountVerifier implements PaymentAccountVerifier {
     this.scriptedError = error;
   }
 
+  /** Makes the next bank-account status read fail once (e.g. the account was removed at pey). */
+  failNextBankAccountRead(error: PaymentAccountVerifierError = 'provider-unavailable'): void {
+    this.scriptedStatusError = error;
+  }
+
   async verifyApiKey(apiKey: string): Promise<Result<void, PaymentAccountVerifierError>> {
     const scripted = this.takeScriptedError();
     if (scripted) return err(scripted);
@@ -59,6 +65,8 @@ export class FakePaymentAccountVerifier implements PaymentAccountVerifier {
   ): Promise<Result<CodiStatus | null, PaymentAccountVerifierError>> {
     const scripted = this.takeScriptedError();
     if (scripted) return err(scripted);
+    const statusError = this.takeScriptedStatusError();
+    if (statusError) return err(statusError);
     if (!this.accepts(apiKey)) return err('invalid-key');
     return ok(this.bankAccounts.get(bankAccountId) ?? this.defaultCodiStatus);
   }
@@ -70,6 +78,12 @@ export class FakePaymentAccountVerifier implements PaymentAccountVerifier {
   private takeScriptedError(): PaymentAccountVerifierError | null {
     const error = this.scriptedError;
     this.scriptedError = null;
+    return error;
+  }
+
+  private takeScriptedStatusError(): PaymentAccountVerifierError | null {
+    const error = this.scriptedStatusError;
+    this.scriptedStatusError = null;
     return error;
   }
 }

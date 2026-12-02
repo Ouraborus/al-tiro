@@ -23,6 +23,8 @@ const ACCOUNT = {
   bankAccountId: null,
   webhookUrl: 'https://api.altiro.mx/v1/webhooks/payments',
   paymentMode: 'demo' as const,
+  suspendedAt: null,
+  suspensionReason: null,
 };
 
 const setupServices = (merchantApi: InMemoryMerchantApi) =>
@@ -115,6 +117,29 @@ describe('merchant payments state', () => {
     );
   });
 
+  it('reports a suspended account as suspended, above every other state', () => {
+    for (const suspensionReason of ['key-rejected', 'account-error', 'merchant'] as const) {
+      const suspended = accountPhase({
+        ...ACCOUNT,
+        storeId: 'store-1',
+        suspendedAt: '2026-12-02T13:00:00.000Z',
+        suspensionReason,
+      });
+      expect(suspended).toBe('suspended');
+    }
+    // Even a store the server still calls `live` is suspended until the cause is fixed.
+    expect(
+      accountPhase({
+        ...ACCOUNT,
+        storeId: 'store-1',
+        paymentMode: 'live',
+        codiStatus: 'ACTIVE',
+        suspendedAt: '2026-12-02T13:00:00.000Z',
+        suspensionReason: 'account-error',
+      }),
+    ).toBe('suspended');
+  });
+
   it('checks the two secrets before spending a request', () => {
     expect(
       fieldsProblem({ apiKey: 'pk_live', webhookSecret: 'whsec_123456', apiKeyId: '', bankAccountId: '' }),
@@ -174,6 +199,26 @@ describe('merchant payments service', () => {
       { apiKey: 'pk_live_123456', webhookSecret: 'whsec_123456' },
     ]);
     expect(JSON.stringify(result)).not.toContain('pk_live');
+  });
+
+  it('disconnects the account and returns the empty connect state', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const store = await createStore(merchantApi, setup.services);
+    const service = new PaymentsService(setup.services);
+    await service.connect(store.id, {
+      apiKey: 'pk_live_123456',
+      webhookSecret: 'whsec_123456',
+      apiKeyId: '',
+      bankAccountId: '',
+    });
+
+    const result = await service.disconnect(store.id);
+
+    expect(result.ok && result.account.connected).toBe(false);
+    expect(result.ok && result.account.paymentMode).toBe('demo');
+    expect(merchantApi.disconnectRequests).toEqual([store.id]);
   });
 
   it('asks the merchant to sign in again when the token is rejected', async () => {
@@ -403,6 +448,85 @@ describe('merchant payments screen', () => {
       }),
     );
     expect(services.merchantSession.load()).toBeNull();
+  });
+
+  it('shows the suspended state with its reason and the review, edit and disconnect actions', async () => {
+    const merchantApi = new InMemoryMerchantApi({ suspension: 'key-rejected' });
+    const { view } = await mount({ merchantApi });
+    await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
+    fillCredentials(view);
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__status-title')?.textContent).toBe(
+        copy.states.suspended.heading,
+      ),
+    );
+    expect(view.querySelector('.at-badge')?.textContent).toBe(copy.states.suspended.badge);
+    // The server's reason decides the explanation: a rejected key is fixed with a new key.
+    expect(view.querySelector('.merchant-payments__reason')?.textContent).toBe(
+      copy.suspensionReasons['key-rejected'],
+    );
+    expect(view.querySelector('.merchant-payments__refresh')?.textContent).toBe(copy.refresh);
+    expect(view.querySelector('.merchant-payments__edit')).not.toBeNull();
+    expect(view.querySelector('.merchant-payments__disconnect')?.textContent).toBe(copy.disconnect);
+    // Nothing to celebrate: the store cannot charge.
+    expect(view.querySelector('.merchant-payments__celebrate')).toBeNull();
+  });
+
+  it('asks for confirmation before disconnecting and returns to the connect form', async () => {
+    const { view, merchantApi, storeId } = await mount();
+    await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
+    fillCredentials(view);
+    submit(view);
+    await vi.waitFor(() => expect(view.querySelector('.merchant-payments__disconnect')).not.toBeNull());
+
+    view.querySelector<HTMLButtonElement>('.merchant-payments__disconnect')?.click();
+    await vi.waitFor(() => expect(view.querySelector('.merchant-payments__confirm')).not.toBeNull());
+    expect(view.querySelector('.merchant-payments__confirm')?.textContent).toContain(
+      copy.disconnectConfirm.heading,
+    );
+
+    // Cancelling keeps the credentials and the state.
+    view.querySelector<HTMLButtonElement>('.merchant-payments__cancel-disconnect')?.click();
+    await vi.waitFor(() => expect(view.querySelector('.merchant-payments__confirm')).toBeNull());
+    expect(merchantApi.disconnectRequests).toEqual([]);
+
+    view.querySelector<HTMLButtonElement>('.merchant-payments__disconnect')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__confirm-disconnect')).not.toBeNull(),
+    );
+    view.querySelector<HTMLButtonElement>('.merchant-payments__confirm-disconnect')?.click();
+
+    await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
+    expect(merchantApi.disconnectRequests).toEqual([storeId]);
+    expect(view.querySelector('.merchant-payments__disconnect')).toBeNull();
+    expect(view.querySelector('.merchant-payments__url')?.textContent).toBe(ACCOUNT.webhookUrl);
+    expect(document.activeElement).toBe(view.querySelector('input[name="apiKey"]'));
+  });
+
+  it('keeps the account on screen when the disconnect fails', async () => {
+    const { view, merchantApi } = await mount();
+    await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
+    fillCredentials(view);
+    submit(view);
+    await vi.waitFor(() => expect(view.querySelector('.merchant-payments__disconnect')).not.toBeNull());
+
+    merchantApi.fail = 'network-unavailable';
+    view.querySelector<HTMLButtonElement>('.merchant-payments__disconnect')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__confirm-disconnect')).not.toBeNull(),
+    );
+    view.querySelector<HTMLButtonElement>('.merchant-payments__confirm-disconnect')?.click();
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__error')?.textContent).toBe(copy.errors.offline),
+    );
+    // Still connected: nothing was deleted, so the merchant can retry.
+    expect(view.querySelector('.merchant-payments__disconnect')).not.toBeNull();
+    expect(view.querySelector('.merchant-payments__status-title')?.textContent).toBe(
+      copy.states.pending.heading,
+    );
   });
 
   it('needs a session before showing anything about a store', () => {

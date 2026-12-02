@@ -130,6 +130,18 @@ describe('PeyCodiGateway', () => {
     });
   });
 
+  it('distinguishes a refused key (401/403) from an ordinary validation rejection', async () => {
+    const gateway = makeGateway();
+    server.failNext(401, 1);
+    expect(await gateway.createRequest(validRequest())).toEqual({ ok: false, error: 'key-rejected' });
+
+    server.failNext(403, 1);
+    expect(await gateway.createRequest(validRequest({ idempotencyKey: 'another-key' }))).toEqual({
+      ok: false,
+      error: 'key-rejected',
+    });
+  });
+
   it('retries a 503 once and then succeeds', async () => {
     const gateway = makeGateway();
     server.failNext(503, 1);

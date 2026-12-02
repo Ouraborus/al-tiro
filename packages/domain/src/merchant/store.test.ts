@@ -133,6 +133,8 @@ describe('Store payment account', () => {
       webhookUrl: null,
       codiStatus: null,
       connectedAt,
+      suspendedAt: null,
+      suspensionReason: null,
     });
     expect(connected.paymentMode).toBe('demo');
 
@@ -140,6 +142,48 @@ describe('Store payment account', () => {
     expect(replaced.paymentAccount?.bankAccountId).toBe('01JBANK');
     expect(Store.restore(replaced.toSnapshot()).paymentAccount).toEqual(second.value);
     expect(replaced.disconnectPaymentAccount().paymentAccount).toBeNull();
+  });
+
+  it('suspends and resumes the connected account without forgetting it or the mode', () => {
+    const account = paymentAccount({
+      provider: 'pey',
+      secretRef: 'store/store-1/pey',
+      apiKeyId: '01JKEYA',
+      bankAccountId: '01JBANK',
+      codiStatus: 'ACTIVE',
+      connectedAt,
+    });
+    if (!account.ok) throw new Error('fixture');
+    const live = store().connectPaymentAccount(account.value).withPaymentMode('live');
+    expect(live.isSuspended).toBe(false);
+
+    const suspendedAt = new Date('2026-12-02T13:00:00.000Z');
+    const suspended = live.suspend('key-rejected', suspendedAt);
+    expect(suspended.isSuspended).toBe(true);
+    expect(suspended.suspensionReason).toBe('key-rejected');
+    // No new mode: the store stays whatever it was, and the account keeps its identifiers.
+    expect(suspended.paymentMode).toBe('live');
+    expect(suspended.paymentAccount).toMatchObject({
+      apiKeyId: '01JKEYA',
+      bankAccountId: '01JBANK',
+      codiStatus: 'ACTIVE',
+      suspendedAt,
+      suspensionReason: 'key-rejected',
+    });
+    expect(Store.restore(suspended.toSnapshot()).isSuspended).toBe(true);
+
+    const resumed = suspended.resume();
+    expect(resumed.isSuspended).toBe(false);
+    expect(resumed.suspensionReason).toBeNull();
+    expect(resumed.paymentAccount?.suspendedAt).toBeNull();
+    expect(resumed.paymentAccount?.apiKeyId).toBe('01JKEYA');
+    // Idempotent: resuming again changes nothing.
+    expect(resumed.resume().toSnapshot()).toEqual(resumed.toSnapshot());
+  });
+
+  it('refuses to suspend a store without a payment account', () => {
+    expect(() => store().suspend('key-rejected', connectedAt)).toThrow(/without a payment account/);
+    expect(store().resume().toSnapshot()).toEqual(store().toSnapshot());
   });
 
   it("refuses an account whose credentials live under another store's ref", () => {
@@ -180,6 +224,8 @@ describe('paymentAccount', () => {
         webhookUrl: null,
         codiStatus: null,
         connectedAt,
+        suspendedAt: null,
+        suspensionReason: null,
       },
     });
   });
@@ -231,6 +277,37 @@ describe('paymentAccount', () => {
     ).toEqual({ ok: false, error: 'invalid-webhook-url' });
   });
 
+  it('keeps a suspension reason and timestamp in pairs', () => {
+    const suspended = paymentAccount({
+      provider: 'pey',
+      secretRef: 'store/s/pey',
+      apiKeyId: null,
+      connectedAt,
+      suspendedAt: new Date('2026-12-02T13:00:00.000Z'),
+      suspensionReason: 'account-error',
+    });
+    expect(suspended.ok && suspended.value.suspensionReason).toBe('account-error');
+
+    expect(
+      paymentAccount({
+        provider: 'pey',
+        secretRef: 'store/s/pey',
+        apiKeyId: null,
+        connectedAt,
+        suspendedAt: new Date(0),
+      }),
+    ).toEqual({ ok: false, error: 'invalid-suspension' });
+    expect(
+      paymentAccount({
+        provider: 'pey',
+        secretRef: 'store/s/pey',
+        apiKeyId: null,
+        connectedAt,
+        suspensionReason: 'merchant',
+      }),
+    ).toEqual({ ok: false, error: 'invalid-suspension' });
+  });
+
   it('restores accounts saved before per-store credentials with the default secret ref', () => {
     const registered = Store.register({
       id: storeId('store-old'),
@@ -253,6 +330,8 @@ describe('paymentAccount', () => {
       webhookUrl: null,
       codiStatus: null,
       connectedAt,
+      suspendedAt: null,
+      suspensionReason: null,
     });
     expect(defaultSecretRef(storeId('store-old'))).toBe('store/store-old/pey');
   });

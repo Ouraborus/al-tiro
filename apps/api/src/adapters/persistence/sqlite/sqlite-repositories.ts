@@ -363,6 +363,13 @@ export class SqliteStoreRepository implements StoreRepository {
     );
   }
 
+  async findByBankAccountId(bankAccountId: string): Promise<Store | null> {
+    return one(
+      this.db.prepare('SELECT data FROM stores WHERE bank_account_id = ?').get(bankAccountId),
+      (s: StoreSnapshot) => Store.restore(s),
+    );
+  }
+
   async list(): Promise<readonly Store[]> {
     const rows = this.db.prepare('SELECT data FROM stores ORDER BY created_at ASC').all() as {
       data: string;
@@ -380,16 +387,18 @@ export class SqliteStoreRepository implements StoreRepository {
     }
     this.db
       .prepare(
-        `INSERT INTO stores (id, entry_code, api_key_id, merchant_id, created_at, data)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO stores (id, entry_code, api_key_id, bank_account_id, merchant_id, created_at, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            entry_code = excluded.entry_code, api_key_id = excluded.api_key_id,
-           merchant_id = excluded.merchant_id, data = excluded.data`,
+           bank_account_id = excluded.bank_account_id, merchant_id = excluded.merchant_id,
+           data = excluded.data`,
       )
       .run(
         store.id,
         store.entryCode,
         store.paymentAccount?.apiKeyId ?? null,
+        store.paymentAccount?.bankAccountId ?? null,
         store.merchantId,
         store.createdAt.toISOString(),
         encode(store.toSnapshot()),

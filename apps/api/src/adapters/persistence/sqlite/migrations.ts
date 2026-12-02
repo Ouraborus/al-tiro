@@ -168,4 +168,18 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX checkouts_store_status_paid ON checkouts (store_id, status, paid_at);
     `,
   },
+  {
+    version: 9,
+    name: 'stores by payment bank account',
+    // A `bank.account.updated` delivery carries the merchant's bank account id, and the event may
+    // arrive for a key whose webhook URL has no store in it (or before the key id is known). The
+    // column is a copy of `paymentAccount.bankAccountId` inside `data`, kept in sync on save, so
+    // the delivery can find its store without decoding every snapshot. A bank account belongs to
+    // one pey key; the unique provider key id keeps stores apart, so this index is not unique.
+    sql: `
+      ALTER TABLE stores ADD COLUMN bank_account_id TEXT;
+      UPDATE stores SET bank_account_id = json_extract(data, '$.paymentAccount.bankAccountId');
+      CREATE INDEX stores_bank_account_id ON stores (bank_account_id) WHERE bank_account_id IS NOT NULL;
+    `,
+  },
 ];

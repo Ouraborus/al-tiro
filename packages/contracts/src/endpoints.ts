@@ -229,6 +229,15 @@ export const ENDPOINTS = {
     response: PaymentAccountDto,
     errors: ['unauthorized', 'store-not-found', 'store-not-connected', 'payment-provider-unavailable'],
   },
+  disconnectPaymentAccount: {
+    method: 'DELETE',
+    path: '/v1/merchant/stores/{storeId}/payment-account',
+    summary:
+      "Disconnect the store: delete the merchant's pey credentials and return it to the simulated provider",
+    audience: 'merchant',
+    response: PaymentAccountDto,
+    errors: ['unauthorized', 'store-not-found'],
+  },
   getMerchantMetrics: {
     method: 'GET',
     path: '/v1/merchant/metrics',

@@ -12,7 +12,7 @@ import {
 import { PaymentsService } from './merchant-payments.service';
 
 type Copy = ViewContext['strings']['merchantPayments'];
-type Phase = 'pending' | 'processing' | 'error' | 'live';
+type Phase = 'suspended' | 'pending' | 'processing' | 'error' | 'live';
 type FieldName = keyof ConnectFields;
 
 const EMPTY_FIELDS: ConnectFields = {
@@ -41,6 +41,7 @@ function icon(name: string): HTMLElement {
 }
 
 const BADGE_TONES: Record<Phase, string> = {
+  suspended: 'at-badge at-badge--danger',
   pending: 'at-badge at-badge--waiting at-badge--live',
   processing: 'at-badge at-badge--waiting at-badge--live',
   error: 'at-badge at-badge--danger',
@@ -99,7 +100,16 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
   /** An account that exists but is not connected starts on the credentials form. */
   private stateFor(account: PaymentAccountDto): PaymentsState {
     if (account.connected) {
-      return { kind: 'status', account, refreshing: false, error: null, checked: false, saved: false };
+      return {
+        kind: 'status',
+        account,
+        refreshing: false,
+        error: null,
+        checked: false,
+        saved: false,
+        confirmingDisconnect: false,
+        disconnecting: false,
+      };
     }
     // The webhook URL is derivable from the store and shown before connecting; without it the
     // merchant cannot configure pey, so this is a real error, not a blank step.
@@ -308,6 +318,11 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     const heading = el('h2', 'merchant-payments__status-title', status.heading);
     heading.tabIndex = -1;
     card.append(heading, el('p', 'merchant-payments__section-body', status.body));
+    // The server says why it cannot charge (rejected key, CoDi error): tell the merchant the fix.
+    const reason = state.account.suspensionReason;
+    if (reason !== null) {
+      card.append(el('p', 'merchant-payments__reason', copy.suspensionReasons[reason]));
+    }
     if (state.saved) card.append(el('p', 'merchant-payments__note', copy.saved));
     if (state.checked) {
       const checked = el('p', 'merchant-payments__checked', copy.checked);
@@ -374,8 +389,87 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
       actions.append(entry);
     }
     actions.append(this.metricsAction(copy));
+
+    if (state.confirmingDisconnect) {
+      actions.append(this.disconnectConfirm(copy, state));
+      content.append(actions);
+      return content;
+    }
+
+    // Offboarding is destructive and not undoable from the screen: always behind a confirmation.
+    const disconnect = el(
+      'button',
+      'at-button at-button--danger at-button--block merchant-payments__disconnect',
+      state.disconnecting ? copy.disconnecting : copy.disconnect,
+    );
+    disconnect.type = 'button';
+    disconnect.disabled = state.disconnecting;
+    if (state.disconnecting) disconnect.setAttribute('aria-busy', 'true');
+    disconnect.addEventListener('click', () => this.startDisconnect());
+    actions.append(disconnect);
+
     content.append(actions);
     return content;
+  }
+
+  /** Offboarding confirmation: says exactly what is deleted before deleting it. */
+  private disconnectConfirm(copy: Copy, state: Extract<PaymentsState, { kind: 'status' }>): HTMLElement {
+    const box = el('section', 'merchant-payments__confirm at-surface');
+    const heading = el('h2', 'merchant-payments__section-title', copy.disconnectConfirm.heading);
+    heading.tabIndex = -1;
+    box.append(heading, el('p', 'merchant-payments__section-body', copy.disconnectConfirm.body));
+
+    const confirm = el(
+      'button',
+      'at-button at-button--danger at-button--block merchant-payments__confirm-disconnect',
+      state.disconnecting ? copy.disconnecting : copy.disconnectConfirm.confirm,
+    );
+    confirm.type = 'button';
+    confirm.disabled = state.disconnecting;
+    if (state.disconnecting) confirm.setAttribute('aria-busy', 'true');
+    confirm.addEventListener('click', () => void this.confirmDisconnect());
+
+    const cancel = el(
+      'button',
+      'at-button at-button--secondary at-button--block merchant-payments__cancel-disconnect',
+      copy.disconnectConfirm.cancel,
+    );
+    cancel.type = 'button';
+    cancel.disabled = state.disconnecting;
+    cancel.addEventListener('click', () => this.cancelDisconnect());
+
+    box.append(confirm, cancel);
+    return box;
+  }
+
+  private startDisconnect(): void {
+    if (this.state.kind !== 'status' || this.state.disconnecting) return;
+    this.setState({ ...this.state, confirmingDisconnect: true, error: null });
+  }
+
+  private cancelDisconnect(): void {
+    if (this.state.kind !== 'status' || this.state.disconnecting) return;
+    this.setState({ ...this.state, confirmingDisconnect: false, error: null });
+  }
+
+  private async confirmDisconnect(): Promise<void> {
+    const service = this.service;
+    if (!service || this.state.kind !== 'status' || this.state.disconnecting) return;
+    this.setState({ ...this.state, confirmingDisconnect: false, disconnecting: true, error: null });
+
+    const result = await service.disconnect(this.storeId);
+    if (!this.isConnected) return;
+    if (!result.ok) {
+      if (result.error === 'session') {
+        this.fail('session');
+        return;
+      }
+      this.setState({ ...this.state, disconnecting: false, error: result.error });
+      return;
+    }
+    // The account is gone: back to the connect form (the webhook URL stays on screen).
+    this.fields = EMPTY_FIELDS;
+    this.setState(this.stateFor(result.account));
   }
 
   /** The dashboard is readable while the store is still simulated too: demo sales count. */
@@ -455,6 +549,8 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
       error: null,
       checked: false,
       saved: true,
+      confirmingDisconnect: false,
+      disconnecting: false,
     });
   }
 
@@ -487,6 +583,7 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     }
     const after = accountPhase(result.account);
     this.setState({
+      ...this.state,
       kind: 'status',
       account: result.account,
       refreshing: false,
@@ -522,6 +619,13 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
         this.focusStatusTitle();
         return;
       }
+      // Opening the offboarding confirmation moves focus to what it will delete.
+      if (next.confirmingDisconnect && before.kind === 'status' && !before.confirmingDisconnect) {
+        this.querySelector<HTMLElement>(
+          '.merchant-payments__confirm .merchant-payments__section-title',
+        )?.focus({ preventScroll: true });
+        return;
+      }
       if (next.checked) {
         this.querySelector<HTMLElement>('.merchant-payments__checked')?.focus({ preventScroll: true });
         return;
@@ -533,6 +637,11 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     }
     if (next.kind === 'error' && before.kind !== 'error') {
       this.focusStatusTitle();
+      return;
+    }
+    // Offboarding finished: the connect form is the next step, so put the cursor in it.
+    if (next.kind === 'form' && before.kind === 'status') {
+      this.querySelector<HTMLElement>('input[name="apiKey"]')?.focus({ preventScroll: true });
       return;
     }
     if (next.kind === 'form' && next.error !== null && before.kind === 'form' && before.error === null) {
