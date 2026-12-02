@@ -4,6 +4,7 @@ import {
   ScanItemRequest,
   StartSessionRequest,
   UpdateQuantityRequest,
+  type DemoStoreDto,
 } from '@al-tiro/contracts';
 import type { DomainEvent } from '@al-tiro/domain';
 import { Router } from 'express';
@@ -21,12 +22,21 @@ export interface ShopperRoutesDependencies {
   readonly createCheckout: CreateCheckout;
   readonly receipts: ShopperReceipt;
   readonly events: EventSubscriber;
+  /**
+   * The demonstration stores seeded at boot, in the order the landing page shows them. Fixed at
+   * startup and never read from the store repository: a merchant's store must not be listed.
+   */
+  readonly demoStores: readonly DemoStoreDto[];
   /** Heartbeat interval for Server-Sent Events, in milliseconds. */
   readonly sseHeartbeatMs?: number;
 }
 
 export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
   const router = Router();
+
+  router.get(route(ENDPOINTS.listDemoStores), (_req, res) => {
+    res.set('cache-control', 'no-store').json({ stores: deps.demoStores });
+  });
 
   router.post(route(ENDPOINTS.startSession), async (req, res) => {
     const input = body(StartSessionRequest, req, res);

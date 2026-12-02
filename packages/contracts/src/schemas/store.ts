@@ -24,6 +24,22 @@ export const CreateStoreRequest = z.object({
 });
 export type CreateStoreRequest = z.infer<typeof CreateStoreRequest>;
 
+/**
+ * One store the public demo offers on its landing page. Only the stores seeded at boot are
+ * listed — never a store registered by a merchant at `/alta`, whose name is their business.
+ */
+export const DemoStoreDto = z.object({
+  name: z.string(),
+  /** Code the shopper opens as `/s/<entryCode>`. */
+  entryCode: z.string(),
+  /** `demo` answers payments with the simulated bank; `live` charges real CoDi. */
+  paymentMode: PaymentModeDto,
+});
+export type DemoStoreDto = z.infer<typeof DemoStoreDto>;
+
+export const DemoStoresResponse = z.object({ stores: z.array(DemoStoreDto) });
+export type DemoStoresResponse = z.infer<typeof DemoStoresResponse>;
+
 export const StoreProfileDto = z.object({
   id: Id,
   name: z.string(),

@@ -27,7 +27,7 @@ Not for merchant sales. Yes for its own revenue, if it collects it in CoDi.
 | Purpose | Whose pey account and API key | Notes |
 |---|---|---|
 | CoDi sales of a merchant's store | **The merchant's** | Mandatory. One account and one key per merchant. |
-| The demo store's real MXN 0.01 charges | The team's (today) | Keeps the hackathon demo honest; not a merchant's money. |
+| The seeded `katia` store's MXN 0.01 charges | The team member who owns the store | Keeps the hackathon demo honest; the money is hers, never a customer's. The seeded `demo` store is always simulated. |
 | Al Tiro's flat software subscription | **Al Tiro's own** CLABE | Separate account, separate key, separate webhook. Never used for sales. Optional: the subscription can be billed by any other means. |
 | Test bank account from pey's tutorial | The team's | `012180015826225713`, activates immediately, money is not refunded. Testing only. |
 
@@ -116,6 +116,9 @@ Design decisions behind the table:
 - A store is **never** created in `live` state: onboarding starts in `demo`, so a new merchant
   can use the product before their bank approves the account (`Store.register` already does
   this; `/v1/stores` says "collects with the simulated provider").
+- The only `live` store a deployment has out of the box is the seeded `katia` fixture, and only
+  when `PEY_API_KEY` is configured. It is the team's own demonstration store, not a merchant
+  onboarded through this flow, and it is what makes the public demo charge real CoDi.
 - `account_pending` is a UI state derived from pey's `codiStatus`; we do not invent our own
   banking status.
 - Going `live` is an explicit, audited action, not a side effect of storing a secret.
@@ -179,8 +182,8 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 
 Because of the single `PEY_API_KEY`, today "onboarding" a second live merchant means editing
 environment variables and redeploying, and it would send both merchants' sales to the same
-account. **Until §7 lands, only the demo store may be `live`** (matches
-`docs/HACKATHON_CONSTRAINTS.md`).
+account. **Until §7 lands, only the seeded `katia` store may be `live`**, together with the
+`demo` store that never moves money (matches `docs/HACKATHON_CONSTRAINTS.md`).
 
 ## 9. Acceptance criteria and tests (#33)
 
@@ -217,8 +220,8 @@ Recorded as questions, not answers:
    account holder?
 3. Who counts as the "credential holder" of the hackathon rules when the merchant owns the key
    and Al Tiro operates it?
-4. May the demo store, during the hackathon, settle into a real person's account (Katia's) with
-   her written consent?
+4. May the seeded `katia` store, during the hackathon, settle into its owner's account with her
+   written consent, and does that keep us inside §7.3(c)?
 5. Fees for the merchant after the hackathon, and who pays them.
 6. Is a delegated / scoped credential planned (so the merchant never hands over a full key)?
 

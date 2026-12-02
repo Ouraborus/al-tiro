@@ -88,8 +88,10 @@ reconciliation tools **are** admitted.
   account; sales go straight to the merchant. Al Tiro never holds, routes or splits
   sales and never charges per CoDi request.
 - Al Tiro earns a flat software subscription from merchants, billed separately.
-- During the hackathon only the demo store (team credentials) charges real money.
-  Other registered stores run on the fake gateway.
+- During the hackathon real charges happen only in the seeded `katia` store: it is a team
+  member's own store and the money lands in her own account, with her written consent. The
+  seeded `demo` store is fictional and always simulated, and every store registered at
+  `/alta` runs on the fake gateway.
 - The demo store is fictional. Tiendas 3B is a public case study, never presented
   as a partner or customer, and we never charge on their behalf.
 - Demo catalog excludes alcohol, tobacco and pharmacy items.

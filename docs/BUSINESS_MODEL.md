@@ -53,7 +53,7 @@ development. The architecture keeps per-store cost low: one shared deployment, m
 | Rule (hackatonmexico.com/reglas) | How Al Tiro complies |
 |---|---|
 | §7.4 — no reselling API access or offering it as a service; POS and management systems are allowed | Al Tiro is POS + management software; merchants use **their own** pey accounts |
-| §7.3(c) — no charges to accounts other than the credential holder's | Each store's charges go to that store's own account. During the hackathon only the demo store (team credentials) charges real money; other stores run on the fake gateway |
+| §7.3(c) — no charges to accounts other than the credential holder's | Each store's charges go to that store's own account. During the hackathon only the seeded `katia` store (a team member's own account, with consent) charges real money; the seeded `demo` store and everything registered at `/alta` run on the fake gateway |
 | §7.1 — no concentration of other businesses' payments | Al Tiro never receives or splits sales |
 | §7.7 — legal@pey.mx answers are binding | Question sent in #31; answer recorded below |
 

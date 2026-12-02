@@ -40,6 +40,7 @@ import { RegisterStore } from '../application/use-cases/merchant/register-store.
 import { StaffSignIn } from '../application/use-cases/staff/staff-sign-in.js';
 import type { ReceiptSigner } from '../application/ports/receipt-signer.js';
 import type { Repositories } from '../application/ports/repositories/index.js';
+import type { StoreProfile } from '../application/ports/store-directory.js';
 import { PaymentSettlement } from '../application/services/payment-settlement.js';
 import { ReceiptQrService } from '../application/services/receipt-qr-service.js';
 import { HandlePaymentWebhook } from '../application/use-cases/payments/handle-payment-webhook.js';
@@ -50,7 +51,7 @@ import { ShopperCart } from '../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../application/use-cases/shopping/start-session.js';
 import { VerifyReceipt } from '../application/use-cases/verify-receipt/verify-receipt.js';
 import type { AppConfig, ReceiptSigningConfig } from './config.js';
-import { DEMO_STORE } from './demo-store.js';
+import { fixtureStores } from './demo-store.js';
 import { seedDemoCatalog } from './seed/demo-catalog.js';
 
 /** Optional overrides so tests can swap any adapter without touching the rest of the wiring. */
@@ -89,6 +90,8 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const repos = overrides.repositories ?? (database ? sqliteRepositories(database) : inMemoryRepositories());
   const bus = new InMemoryEventBus();
   const stores = new RepositoryStoreDirectory(repos.stores);
+  /** The two demonstration stores every deployment offers on its landing page. */
+  const fixtures = fixtureStores({ realPayments: config.pey !== null });
 
   const fakeGateway = new FakePaymentGateway({ clock, ids, webhookSecret: config.fakeWebhookSecret });
   const paymentGateway: PaymentGateway =
@@ -158,6 +161,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
         createCheckout: new CreateCheckout({ repos, stores, gateways, clock, ids, events: bus, logger }),
         receipts: new ShopperReceipt({ repos, qr, clock }),
         events: bus,
+        demoStores: fixtures.map(({ name, entryCode, paymentMode }) => ({
+          name,
+          entryCode,
+          paymentMode,
+        })),
         ...(overrides.sseHeartbeatMs ? { sseHeartbeatMs: overrides.sseHeartbeatMs } : {}),
       }),
       staffRoutes({
@@ -196,11 +204,12 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     ],
   });
 
-  const ready = seedDemoStore(repos, config).then(async () => {
+  const ready = seedFixtureStores(repos, fixtures).then(async () => {
     if (!config.seedDemoCatalog) return;
-    const count = await seedDemoCatalog(repos, DEMO_STORE.id);
-    if (count > 0)
-      logger.info('demo catalog loaded (test data)', { storeId: DEMO_STORE.id, products: count });
+    for (const store of fixtures) {
+      const count = await seedDemoCatalog(repos, store.id);
+      if (count > 0) logger.info('demo catalog loaded (test data)', { storeId: store.id, products: count });
+    }
   });
 
   return { app, repositories: repos, reconcile, fakeGateway, ready, close: () => database?.close() };
@@ -232,21 +241,29 @@ function receiptSigner(config: ReceiptSigningConfig): ReceiptSigner {
 }
 
 /**
- * The fictional demo store is the only store that exists at boot. It is stored like any other
- * store so the same code path serves it; its payment mode follows the deployment: real pey
- * charges in production, the simulated provider with fake adapters.
+ * Boots the demonstration stores so the public demo always has somewhere to shop. They are
+ * stored like any other store, so the same code path serves them; their payment mode is fixed
+ * by the fixture (`demo` is always simulated, `katia` is real when pey credentials exist).
  */
-async function seedDemoStore(repos: Repositories, config: AppConfig): Promise<void> {
-  const id = storeId(DEMO_STORE.id);
-  if (await repos.stores.findById(id)) return;
-  await repos.stores.save(
-    Store.restore({
-      id,
-      name: DEMO_STORE.name,
-      branch: null,
-      entryCode: DEMO_STORE.entryCode,
-      paymentMode: config.adapters === 'fake' ? 'demo' : 'live',
-      createdAt: new Date(0),
-    }),
-  );
+async function seedFixtureStores(repos: Repositories, fixtures: readonly StoreProfile[]): Promise<void> {
+  for (const fixture of fixtures) {
+    const existing = await repos.stores.findById(fixture.id);
+    // A durable database may hold the mode from an earlier boot (the real store used to be the
+    // `demo` one): keep the store and its catalog, but bring its payment mode up to date.
+    if (existing) {
+      if (existing.paymentMode === fixture.paymentMode) continue;
+      await repos.stores.save(Store.restore({ ...existing.toSnapshot(), paymentMode: fixture.paymentMode }));
+      continue;
+    }
+    await repos.stores.save(
+      Store.restore({
+        id: fixture.id,
+        name: fixture.name,
+        branch: null,
+        entryCode: fixture.entryCode,
+        paymentMode: fixture.paymentMode,
+        createdAt: new Date(0),
+      }),
+    );
+  }
 }

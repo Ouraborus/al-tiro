@@ -1823,6 +1823,58 @@
         }
       }
     },
+    "/v1/demo/stores": {
+      "get": {
+        "operationId": "listDemoStores",
+        "summary": "List the stores seeded for the public demo (never merchant-created stores)",
+        "tags": [
+          "shopper"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stores": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "entryCode": {
+                            "type": "string"
+                          },
+                          "paymentMode": {
+                            "type": "string",
+                            "enum": [
+                              "live",
+                              "demo"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "entryCode",
+                          "paymentMode"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "stores"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/stores": {
       "post": {
         "operationId": "createStore",

@@ -44,11 +44,13 @@ export interface AppConfig {
 
 /** Published demo PIN: the store is fictional and the demo needs judges to get in. */
 export const DEMO_STAFF_PIN = '4821';
+/** Same for the real demonstration store; a real merchant sets its own PIN in the environment. */
+export const KATIA_STAFF_PIN = '4822';
 
 const DEV_DEFAULTS = {
   receiptSecret: 'dev-only-receipt-secret-change-me-0123456789',
-  staffTokens: 'store-demo:demo-staff-token',
-  staffPins: `store-demo:${DEMO_STAFF_PIN}`,
+  staffTokens: 'store-demo:demo-staff-token,store-katia:demo-staff-token-katia',
+  staffPins: `store-demo:${DEMO_STAFF_PIN},store-katia:${KATIA_STAFF_PIN}`,
   webhookSecret: 'dev-only-webhook-secret',
 } as const;
 

@@ -12,7 +12,7 @@ import {
 } from './schemas/receipt.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
 import { StaffSessionDto, StaffSignInRequest } from './schemas/staff.js';
-import { CreateStoreRequest, StoreProfileDto } from './schemas/store.js';
+import { CreateStoreRequest, DemoStoresResponse, StoreProfileDto } from './schemas/store.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant';
@@ -134,6 +134,14 @@ export const ENDPOINTS = {
     audience: 'shopper',
     response: ReceiptQrDto,
     errors: ['session-not-found', 'receipt-not-ready'],
+  },
+  listDemoStores: {
+    method: 'GET',
+    path: '/v1/demo/stores',
+    summary: 'List the stores seeded for the public demo (never merchant-created stores)',
+    audience: 'shopper',
+    response: DemoStoresResponse,
+    errors: [],
   },
   createStore: {
     method: 'POST',

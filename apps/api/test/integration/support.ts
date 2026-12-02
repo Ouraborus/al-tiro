@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import type { Express } from 'express';
 import { ErrorDto } from '@al-tiro/contracts';
 import { Barcode, Money, createProduct, gs1CheckDigit, productId, type Product } from '@al-tiro/domain';
 import { BARCODES, FixedClock, SequentialIds } from '@al-tiro/testing';
@@ -69,15 +70,17 @@ export async function startTestServer(): Promise<TestServer> {
     repositories: repos,
     sseHeartbeatMs: 50,
   });
-  // Startup work (demo store, catalog) must be done before the first request.
+  // Startup work (demo stores, catalog) must be done before the first request.
   await composed.ready;
+  return { ...composed, clock, logger, ...(await listen(composed.app)) };
+}
+
+/** Serves an already-composed app on a random port. */
+export async function listen(app: Express) {
   const server = await new Promise<Server>((resolve) => {
-    const s = composed.app.listen(0, () => resolve(s));
+    const s = app.listen(0, () => resolve(s));
   });
   return {
-    ...composed,
-    clock,
-    logger,
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     stop: () =>
       new Promise<void>((resolve, reject) => {

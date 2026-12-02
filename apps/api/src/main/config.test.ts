@@ -10,7 +10,10 @@ describe('loadConfig', () => {
       adapters: 'fake',
       databasePath: ':memory:',
       allowedOrigins: ['http://localhost:5173'],
-      staffTokens: [{ storeId: 'store-demo', token: 'demo-staff-token' }],
+      staffTokens: [
+        { storeId: 'store-demo', token: 'demo-staff-token' },
+        { storeId: 'store-katia', token: 'demo-staff-token-katia' },
+      ],
     });
     expect(config.receiptSigning.kind).toBe('hmac');
   });

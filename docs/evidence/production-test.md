@@ -3,6 +3,10 @@
 Every charge here moved **real money** through the production deployment
 (`https://al-tiro.onrender.com`, `ADAPTERS=production`). Amounts are deliberately small.
 
+> Since 2026-12-02 the real-money demonstration store is `katia` (entry code `katia`, the team
+> member's own account); `demo` is now always simulated. The record below stays as it happened,
+> when `demo` was the live store.
+
 ## Charge 1 — 2026-12-01, 19:31 — MXN 1.00 — settled ✅
 
 | | |
