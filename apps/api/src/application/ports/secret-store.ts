@@ -27,8 +27,9 @@ export const isSecretRef = (ref: string): boolean => SECRET_REF_PATTERN.test(ref
  * failures (AGENTS.md §3). Shared by every adapter so they reject the same inputs.
  */
 export function assertSecretInput(ref: string, value?: string): void {
-  if (!isSecretRef(ref)) throw new Error(`Invalid secret ref: ${JSON.stringify(ref)}`);
-  if (value !== undefined && value.length === 0) throw new Error(`Empty secret value for ref ${ref}`);
+  // Messages describe the input without echoing it: a caller could pass a value as the ref by mistake.
+  if (!isSecretRef(ref)) throw new Error(`Invalid secret ref (length ${ref.length})`);
+  if (value !== undefined && value.length === 0) throw new Error('Empty secret value');
 }
 
 /**

@@ -89,5 +89,13 @@ export function describeSecretStoreContract(name: string, setup: () => SecretSto
       await expect(store.delete('bad ref')).rejects.toThrow(/Invalid secret ref/);
       await expect(store.put(ref, '')).rejects.toThrow(/Empty secret value/);
     });
+
+    it('never echoes the offending ref in the error message', async () => {
+      // A value passed as the ref by mistake must not end up in an error log.
+      const misplaced = `${SAMPLE_SECRET} `;
+      await expect(store.put(misplaced, SAMPLE_SECRET)).rejects.toThrow(
+        expect.objectContaining({ message: expect.not.stringContaining(SAMPLE_SECRET) as string }),
+      );
+    });
   });
 }

@@ -49,10 +49,11 @@ export class EncryptedSecretStore implements SecretStore {
       if (!id) throw new Error('Master key id must not be empty');
       if (key.length !== KEY_BYTES) throw new Error(`Master key ${id} must be ${KEY_BYTES} bytes`);
       if (keys.has(id)) throw new Error(`Duplicate master key id ${id}`);
-      keys.set(id, key);
+      // Own copy: a caller zeroing or reusing its buffer must not change the store's keys.
+      keys.set(id, Buffer.from(key));
     }
     this.records = options.records;
-    this.active = options.activeKey;
+    this.active = { id: options.activeKey.id, key: keys.get(options.activeKey.id) as Uint8Array };
     this.keys = keys;
     this.logger = options.logger;
   }

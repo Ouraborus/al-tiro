@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
-import { openSqliteDatabase } from '../../../src/adapters/persistence/sqlite/sqlite-database.js';
+import { MIGRATIONS } from '../../../src/adapters/persistence/sqlite/migrations.js';
+import {
+  openSqliteDatabase,
+  schemaVersion,
+} from '../../../src/adapters/persistence/sqlite/sqlite-database.js';
 import {
   EncryptedSecretStore,
   type MasterKey,
@@ -175,6 +179,22 @@ describe('EncryptedSecretStore', () => {
     expect(output).not.toContain(record.ciphertext);
   });
 
+  it('keeps its own copy of the key material', async () => {
+    const activeKey = key('k1');
+    const previous = key('k0');
+    const records = new InMemorySecretRecords();
+    const store = new EncryptedSecretStore({ records, activeKey, previousKeys: [previous] });
+    const original = Buffer.from(activeKey.key);
+    await store.put(REF, SECRET);
+    (activeKey.key as Buffer).fill(0);
+    (previous.key as Buffer).fill(0);
+
+    expect(await store.get(REF)).toEqual({ ok: true, value: SECRET });
+    await store.put(REF, SECRET);
+    const reader = new EncryptedSecretStore({ records, activeKey: { id: 'k1', key: original } });
+    expect(await reader.get(REF)).toEqual({ ok: true, value: SECRET });
+  });
+
   it('refuses misconfigured master keys at construction', () => {
     const records = new InMemorySecretRecords();
     expect(
@@ -190,6 +210,19 @@ describe('EncryptedSecretStore', () => {
 });
 
 describe('SqliteSecretRecords', () => {
+  it('uses the secret_records table created by the numbered migrations', async () => {
+    const db = openSqliteDatabase(':memory:');
+    expect(schemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
+    expect(MIGRATIONS.find((m) => m.name === 'secret records')?.version).toBe(5);
+    const columns = db.prepare('PRAGMA table_info(secret_records)').all() as { name: string }[];
+    expect(columns.map((c) => c.name)).toEqual(['ref', 'key_id', 'iv', 'ciphertext', 'auth_tag']);
+
+    const store = new EncryptedSecretStore({ records: new SqliteSecretRecords(db), activeKey: key('k1') });
+    await store.put(REF, SECRET);
+    expect(db.prepare('SELECT ref FROM secret_records WHERE key_id = ?').all('k1')).toEqual([{ ref: REF }]);
+    db.close();
+  });
+
   const dirs: string[] = [];
   afterEach(() => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -216,7 +249,6 @@ describe('SqliteSecretRecords', () => {
     }
 
     const reopened = openSqliteDatabase(file);
-    // Creating the adapter again on an existing table is a no-op.
     const store = new EncryptedSecretStore({ records: new SqliteSecretRecords(reopened), activeKey });
     expect(await store.get(REF)).toEqual({ ok: true, value: SECRET });
     reopened.close();

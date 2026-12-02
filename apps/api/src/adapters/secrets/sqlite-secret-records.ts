@@ -2,20 +2,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { EncryptedSecretRecord, SecretRecords } from './secret-records.js';
 
 /**
- * `SecretRecords` in SQLite. The adapter owns its table and creates it idempotently, so the
- * secrets schema evolves apart from the aggregate migrations (`persistence/sqlite/migrations.ts`).
+ * `SecretRecords` in SQLite, in the `secret_records` table created by migration 5
+ * (`persistence/sqlite/migrations.ts`). Open the database with `openSqliteDatabase` first.
  * Rows hold only ciphertext, nonce, tag and master key id. The ref is the tenant-scoped key.
  */
 export class SqliteSecretRecords implements SecretRecords {
-  constructor(private readonly db: DatabaseSync) {
-    db.exec(`CREATE TABLE IF NOT EXISTS secret_records (
-      ref         TEXT PRIMARY KEY,
-      key_id      TEXT NOT NULL,
-      iv          TEXT NOT NULL,
-      ciphertext  TEXT NOT NULL,
-      auth_tag    TEXT NOT NULL
-    ) STRICT;`);
-  }
+  constructor(private readonly db: DatabaseSync) {}
 
   async find(ref: string): Promise<EncryptedSecretRecord | null> {
     const row = this.db

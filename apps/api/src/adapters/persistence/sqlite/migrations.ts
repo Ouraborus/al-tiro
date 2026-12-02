@@ -94,4 +94,20 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX audit_checks_store_time ON audit_checks (store_id, checked_at);
     `,
   },
+  {
+    version: 5,
+    name: 'secret records',
+    // Encrypted secrets (ADR-0006): ciphertext, nonce, tag and master key id only, never plaintext.
+    // The ref is opaque and namespaced by tenant (`store/<storeId>/…`), so it carries the store.
+    sql: `
+      CREATE TABLE secret_records (
+        ref         TEXT PRIMARY KEY,
+        key_id      TEXT NOT NULL,
+        iv          TEXT NOT NULL,
+        ciphertext  TEXT NOT NULL,
+        auth_tag    TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX secret_records_key_id ON secret_records (key_id);
+    `,
+  },
 ];
