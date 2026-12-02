@@ -1,11 +1,13 @@
 # ADR-0005 — Shopper identity and purchase records
 
-Status: **proposed, revised** (2026-12-02, v2). Owner: payments/product. Review: privacy counsel
+Status: **proposed, revised** (2026-12-02, v3). Owner: payments/product. Review: privacy counsel
 before production, and the aviso de privacidad must be published first.
 
-**Revision (v2):** the customer is **global across stores**, not per store (owner decision). To keep
-the original promise — no merchant can see another merchant's customer — every store sees a
-**different pseudonym** for the same person. The trust ladder stays **per store**.
+**Revision (v3):** the customer is global (v2) **and the trust signal is global too** (owner
+decision): a shopper who keeps showing differences in one store is checked more often in every
+store, so rotating stores does not reset the risk. Two safeguards keep that from becoming one
+merchant's bad day leaking onto another: the **evidence and any sanction stay local**, and the global
+signal is **capped and decays**.
 
 ## Context
 
@@ -36,9 +38,14 @@ goes to that number and the bank approves it.
 3. **Every store sees a different pseudonym.** `store_customer_ref = HMAC(store_key, customer_id)`
    is the only identifier a merchant ever receives. Two stores cannot tell that the same person
    shops at both, even if they compare notes. The global `customer_id` never leaves the server.
-4. **The trust ladder is per store.** Differences are evidence of *that store's* exit, recorded by
-   *that store's* staff; a shopper who had a problem at store A is not silently penalised at store B.
-   A platform-wide blacklist is a different decision, with due process, and is not taken here.
+4. **The risk signal is global; the evidence and the sanction are local.** Two separate records:
+   - `customer_risk` (global): mismatch points from every store, with a 90-day decay. It only moves
+     the **probability** of a check, and its contribution is **capped** (at most +20 points), so a
+     single store's incidents cannot dominate.
+   - `store_ladder` (per store): the evidence — receipt, amount, date, staff member. This is what the
+     merchant's panel shows, what can be reviewed or contested, and the only basis on which a
+     merchant may refuse service.
+   Rotating stores no longer resets the risk, and no merchant ever inherits another's evidence.
 5. **The device holds an opaque token** (`sessionStorage`), issued when a purchase is paid. That is
    how a shopper sees their receipts across stores without a password, an email or an SMS.
 6. **Minimal data**: purchase lines, amounts, dates, receipt ids. Fiscal data (RFC, razón social,
@@ -63,8 +70,10 @@ store_customers(store_id, customer_id, store_ref UNIQUE,
                 PRIMARY KEY (store_id, customer_id))        -- per-store pseudonym
 
 receipts.customer_id  (nullable FK, global)
+customer_risk(customer_id PK, points, mismatches_90d, last_event_at)  -- global signal
+
 store_ladder(store_id, customer_id, level, mismatches, last_check_at,
-             PRIMARY KEY (store_id, customer_id))           -- per store, per person
+             PRIMARY KEY (store_id, customer_id))           -- local evidence
 
 invoice_requests(id PK, customer_id, store_id, receipt_id, rfc, legal_name,
                  tax_regime, postal_code, status, created_at)
@@ -72,7 +81,7 @@ invoice_requests(id PK, customer_id, store_id, receipt_id, rfc, legal_name,
 
 - `digest = HMAC(secret, phone)`; lookup by `digest` alone (global).
 - `store_ref = HMAC(store_key, customer_id)`; this is what the merchant sees, and it differs for
-  every store.
+  every store. A merchant never receives the global id, the global signal or another store's events.
 - `customers.id`: ULID, opaque, never derived from the phone.
 - No column ever holds the raw phone.
 
@@ -83,8 +92,8 @@ invoice_requests(id PK, customer_id, store_id, receipt_id, rfc, legal_name,
 2. Payment confirmed (webhook): the customer is found or created from the digest, the receipt is
    linked to `customer_id`, the store gets its `store_ref`, and the PWA receives an opaque device
    token (`sessionStorage`).
-3. Exit check: the check row references the receipt, so the ladder can count differences for that
-   customer **in that store**.
+3. Exit check: the check row references the receipt and the store. A mismatch adds **local
+   evidence** and **global points**; the next check at any store reads both, capped and decayed.
 4. Shopper: `GET /v1/customers/me/receipts` with the device token returns their receipts **across
    stores** — each receipt still shows the store it belongs to.
 5. Invoice request: the shopper enters fiscal data; we store a request. **We cannot issue CFDI**
@@ -107,6 +116,12 @@ invoice_requests(id PK, customer_id, store_id, receipt_id, rfc, legal_name,
 
 - The ladder covers **push payments only**. A purchase paid through the QR channel has no phone and
   counts as level 0.
+- The global signal creates a cross-store inference: a store can observe that a shopper is checked
+  more often. The mitigation is that it never sees *why* or *where*, and the notice says it out
+  loud: a difference at one store can raise checks at another, and never blocks a purchase.
+- A false positive at store A costs extra checks at store B. Capping the global contribution and
+  decaying it over 90 days bounds that cost; the evidence stays contestable at the store that
+  recorded it.
 - The digest is global, so the platform can link a person's purchases across stores. Mitigation: the
   global id never leaves the server and each store only ever receives its own `store_ref`; a breach
   of the receipts table reveals store pseudonyms, not the person.

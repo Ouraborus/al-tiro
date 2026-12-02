@@ -1,6 +1,6 @@
 # Aviso de privacidad — Al Tiro
 
-> **Borrador.** Versión 0.2, 2 de diciembre de 2026. Pendiente de revisión por un abogado y de
+> **Borrador.** Versión 0.3, 2 de diciembre de 2026. Pendiente de revisión por un abogado y de
 > completar los datos del responsable. **No usar en producción hasta entonces.**
 >
 > Este texto es el que vería el cliente. La explicación técnica está en
@@ -33,8 +33,11 @@ Cada tienda recibe un **identificador distinto** para ti. Eso significa que **ni
 saber que compras en otra**, ni comparando datos con otro comerciante: para la tienda A eres una
 referencia, y para la tienda B eres otra completamente distinta.
 
-Los avisos por diferencias en la salida (punto 4) **no se comparten entre tiendas**: si tuviste una
-diferencia en una tienda, eso no afecta cómo te revisan en otra.
+**Sobre las diferencias en la salida:** si en una tienda se registró una diferencia entre lo que
+pagaste y lo que llevabas, **en otra tienda puede aumentarte la probabilidad de que revisen tu
+bolsa**. Nunca se te bloquea una compra por eso, y cada tienda **solo ve sus propias diferencias**:
+ninguna sabe dónde ni por qué te revisan más. Lo que se comparte entre tiendas es únicamente un
+puntaje de riesgo sin nombre, que baja con el tiempo (90 días) y que no puede crecer sin límite.
 
 ## 3. Qué datos NO recabamos
 
@@ -120,5 +123,5 @@ acuerdo, puedes pagar en la caja de la tienda, que sigue disponible.
 
 ---
 
-**Contacto:** [pendiente: privacidad@…] · **Versión:** 0.2 · **Última actualización:** 2 de diciembre
+**Contacto:** [pendiente: privacidad@…] · **Versión:** 0.3 · **Última actualización:** 2 de diciembre
 de 2026.
