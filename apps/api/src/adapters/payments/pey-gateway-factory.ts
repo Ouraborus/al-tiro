@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  ownsSecretRef,
   paymentAccountSecretRefs,
   type Clock,
   type IdGenerator,
@@ -38,7 +39,12 @@ export interface PeyGatewayFactoryOptions {
  * and status polling). The cache entry is keyed by a hash of the credentials and destination,
  * so a rotated key, secret or bank account builds a fresh gateway on the next request and the
  * stale one is never used again. The hash and the cache stay in process memory; credentials
- * are never logged.
+ * are never logged. A rotation therefore starts a gateway that does not know the requests the
+ * old key created: those settle by their webhook (verified with the secret in force when it
+ * arrives), not by status polling.
+ *
+ * Every call re-reads the store's credentials, so instances never disagree for long; the cost
+ * is two secret reads per resolution, acceptable at checkout rates.
  */
 export class PeyGatewayFactory implements LiveGatewayFactory {
   private readonly cache = new Map<
@@ -50,7 +56,20 @@ export class PeyGatewayFactory implements LiveGatewayFactory {
 
   async forStore(store: Store): Promise<PaymentGateway | null> {
     const account = store.paymentAccount;
-    if (account === null || account.provider !== 'pey') return null;
+    if (account === null || account.provider !== 'pey') {
+      this.cache.delete(store.id);
+      return null;
+    }
+    // Defense in depth for records written outside `Store.connectPaymentAccount`: a store may
+    // only read credentials kept under its own namespace, never another merchant's.
+    if (!ownsSecretRef(store.id, account.secretRef)) {
+      this.cache.delete(store.id);
+      this.options.logger.error('store payment account points at foreign credentials', {
+        storeId: store.id,
+        secretRef: account.secretRef,
+      });
+      return null;
+    }
 
     const refs = paymentAccountSecretRefs(account);
     const [apiKey, webhookSecret] = await Promise.all([

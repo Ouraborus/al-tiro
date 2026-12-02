@@ -310,13 +310,13 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         });
         const keyA = paymentAccount({
           provider: 'pey',
-          secretRef: 'store/test/pey',
+          secretRef: 'store/store-a/pey',
           apiKeyId: 'key_a',
           connectedAt: new Date(0),
         });
         const keyB = paymentAccount({
           provider: 'pey',
-          secretRef: 'store/test/pey',
+          secretRef: 'store/store-a/pey',
           apiKeyId: 'key_b',
           connectedAt: new Date(0),
         });
@@ -351,7 +351,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           });
           const key = paymentAccount({
             provider: 'pey',
-            secretRef: 'store/test/pey',
+            secretRef: `store/${id}/pey`,
             apiKeyId: 'key_shared',
             connectedAt: new Date(0),
           });

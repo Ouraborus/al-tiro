@@ -175,6 +175,27 @@ describe('two live merchants with their own pey accounts', () => {
     expect(CheckoutDto.parse((await api.get(`${a.base}/checkout`)).body).status).toBe('requested');
   });
 
+  it('reconciliation polls each store with its own key and settles only its own sales', async () => {
+    const a = await buy(MERCHANTS.a.store, MERCHANTS.a.code);
+    const b = await buy(MERCHANTS.b.store, MERCHANTS.b.code);
+    pey.settle(a.requestId); // paid at the bank, webhooks lost
+    pey.settle(b.requestId);
+
+    clock.advance(21_000);
+    const before = pey.calls.length;
+    await composed.reconcile.execute();
+    const polls = pey.calls.slice(before).filter((c) => c.path === '/transaction/api-key');
+
+    // Each key only lists its own transactions, so each store needs its own poll.
+    expect(new Set(polls.map((c) => c.auth))).toEqual(
+      new Set([`Bearer ${MERCHANTS.a.apiKey}`, `Bearer ${MERCHANTS.b.apiKey}`]),
+    );
+    for (const sale of [a, b]) {
+      expect(CheckoutDto.parse(record(await api.get(`${sale.base}/checkout`)).body).status).toBe('paid');
+    }
+    expect((await repos.receipts.findByCheckoutId(b.checkout.id as never))?.storeId).toBe(MERCHANTS.b.store);
+  });
+
   it('keeps credentials inside the API process: not in snapshots, logs or responses', async () => {
     const secrets = Object.values(MERCHANTS).flatMap((m) => [m.apiKey, m.webhookSecret]);
     const snapshots = JSON.stringify((await repos.stores.list()).map((s) => s.toSnapshot()));

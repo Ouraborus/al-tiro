@@ -114,6 +114,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
 
   const fakeGateway = new FakePaymentGateway({ clock, ids, webhookSecret: config.fakeWebhookSecret });
   const secrets = secretStore(config, database, logger);
+  if (config.pey !== null && config.secrets === null) {
+    logger.warn('SECRETS_MASTER_KEY is not set: merchant pey credentials cannot be stored durably', {
+      hint: 'only the seeded katia store (environment credentials) can charge; see docs/OPERATIONS.md',
+    });
+  }
   // Each live store charges with its own credentials. The seeded `katia` store's come from the
   // deployment's environment; every other store's from the (encrypted) secret store.
   const gateways = new StoreAwarePaymentGatewayResolver({

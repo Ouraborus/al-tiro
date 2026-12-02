@@ -124,6 +124,24 @@ describe('PeyGatewayFactory', () => {
     expect(await factory.forStore(otherBank)).not.toBe(rotated);
   });
 
+  it("never reads another store's credentials, even from a record written by hand", async () => {
+    const { logger, put, factory } = await setup();
+    await put(A.id, KEYS.a);
+    const account = A.paymentAccount;
+    if (!account) throw new Error('setup');
+    // B's record claims A's credentials (bypassing Store.connectPaymentAccount).
+    const hijack = Store.restore({
+      ...B.toSnapshot(),
+      paymentAccount: { ...account, secretRef: `store/${A.id}/pey` },
+    });
+    expect(await factory.forStore(hijack)).toBeNull();
+    expect(logger.entries.at(-1)).toMatchObject({
+      level: 'error',
+      message: 'store payment account points at foreign credentials',
+      context: { storeId: 'store-b', secretRef: 'store/store-a/pey' },
+    });
+  });
+
   it('answers null without credentials or account, and never logs credential values', async () => {
     const { secrets, logger, put, factory } = await setup();
     expect(await factory.forStore(A)).toBeNull();

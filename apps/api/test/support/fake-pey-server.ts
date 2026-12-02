@@ -172,6 +172,16 @@ export class FakePeyServer {
     }
 
     const auth = req.headers.authorization ?? null;
+    // Once merchant keys are registered, an unknown key is refused like pey would.
+    if (
+      this.keys.size > 0 &&
+      auth !== 'Bearer key_test' &&
+      !this.keys.has(auth?.replace(/^Bearer /, '') ?? '')
+    ) {
+      return json(res, 401, {
+        error: { message: 'invalid api key', type: 'UNAUTHORIZED', requestId: 'req_401' },
+      });
+    }
     if (req.method === 'POST' && url.pathname === '/codi/pn') {
       return this.createCharge(res, 'push', body, auth);
     }

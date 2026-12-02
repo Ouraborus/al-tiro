@@ -37,6 +37,16 @@ export function defaultSecretRef(id: StoreId): string {
   return `store/${id}/pey`;
 }
 
+/**
+ * Whether `ref` lives under this store's own namespace (`store/<id>` or `store/<id>/…`). Refs
+ * select credentials, so an account may only point at its own store's: otherwise one store
+ * could charge with another merchant's key (AGENTS.md §2.11).
+ */
+export function ownsSecretRef(id: StoreId, ref: string): boolean {
+  const own = `store/${id}/`;
+  return ref.startsWith(own) && ref.length > own.length;
+}
+
 /** A merchant's store: the tenant everything else is scoped to. */
 export class Store {
   private constructor(private readonly state: StoreSnapshot) {}
@@ -114,6 +124,11 @@ export class Store {
    * the payment mode does not change here: going `live` is a separate, verified step.
    */
   connectPaymentAccount(account: PaymentAccount): Store {
+    // Refs are derived from the store id by the caller, never typed by a merchant: a foreign
+    // one is a programming error.
+    if (!ownsSecretRef(this.state.id, account.secretRef)) {
+      throw new Error('A payment account cannot use credentials stored for another store');
+    }
     return new Store({ ...this.state, paymentAccount: account });
   }
 

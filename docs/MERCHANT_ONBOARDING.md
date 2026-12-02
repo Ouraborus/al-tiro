@@ -166,7 +166,11 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
      its own usable credentials is `store-not-connected`, never charged through another account.
 2. The factory caches gateways per store (they hold in-memory idempotency maps), keyed by a
    hash of the credentials and destination, so a rotated key, secret or bank account builds a
-   fresh gateway and the stale one is never used.
+   fresh gateway and the stale one is never used. Requests created with the old key settle by
+   their webhook, not by status polling (the new key cannot list the old key's transactions);
+   #101 adds the overlap window that keeps the old gateway until they settle.
+   A store may only read credentials under its own namespace (`store/<storeId>/…`):
+   `Store.connectPaymentAccount` refuses a foreign ref and the factory re-checks it.
 3. Webhooks are routed by `apiKeyId` (#96): the key the delivery claims picks the store, that
    store's own gateway verifies the signature, and the verified event's `apiKeyId` must be the
    store's key, so one merchant's secret can never settle another merchant's checkout. One URL,

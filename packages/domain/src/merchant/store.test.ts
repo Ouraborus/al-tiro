@@ -7,7 +7,7 @@ import {
   paymentAccount,
   paymentAccountSecretRefs,
 } from './payment-account.js';
-import { Store, defaultSecretRef, type StoreSnapshot } from './store.js';
+import { Store, defaultSecretRef, ownsSecretRef, type StoreSnapshot } from './store.js';
 
 const code = EntryCode.parse('abarrotes-la-esquina');
 if (!code.ok) throw new Error('fixture');
@@ -71,13 +71,13 @@ describe('Store payment account', () => {
   it('connects, replaces and disconnects an account without touching the payment mode', () => {
     const first = paymentAccount({
       provider: 'pey',
-      secretRef: 'store/test/pey',
+      secretRef: 'store/store-1/pey',
       apiKeyId: '01JKEYA',
       connectedAt,
     });
     const second = paymentAccount({
       provider: 'pey',
-      secretRef: 'store/test/pey',
+      secretRef: 'store/store-1/pey',
       apiKeyId: '01JKEYB',
       bankAccountId: '01JBANK',
       connectedAt,
@@ -89,7 +89,7 @@ describe('Store payment account', () => {
       provider: 'pey',
       apiKeyId: '01JKEYA',
       bankAccountId: null,
-      secretRef: 'store/test/pey',
+      secretRef: 'store/store-1/pey',
       webhookUrl: null,
       codiStatus: null,
       connectedAt,
@@ -100,6 +100,22 @@ describe('Store payment account', () => {
     expect(replaced.paymentAccount?.bankAccountId).toBe('01JBANK');
     expect(Store.restore(replaced.toSnapshot()).paymentAccount).toEqual(second.value);
     expect(replaced.disconnectPaymentAccount().paymentAccount).toBeNull();
+  });
+
+  it("refuses an account whose credentials live under another store's ref", () => {
+    const foreign = paymentAccount({
+      provider: 'pey',
+      secretRef: 'store/store-katia/pey',
+      apiKeyId: null,
+      connectedAt,
+    });
+    if (!foreign.ok) throw new Error('fixture');
+    expect(() => store().connectPaymentAccount(foreign.value)).toThrow(/another store/);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-1/pey-rotated-2')).toBe(true);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-1/')).toBe(false);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-1/pey')).toBe(true);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-1/2026-12/pey')).toBe(true);
+    expect(ownsSecretRef(storeId('store-1'), 'store/store-10/pey')).toBe(false);
   });
 });
 
