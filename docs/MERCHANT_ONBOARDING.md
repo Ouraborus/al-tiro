@@ -158,8 +158,9 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 2. The resolver caches gateways per store (they hold in-memory idempotency maps) and rebuilds
    them when credentials change.
 3. `POST /v1/webhooks/payments/{storeId}` already routes by store; the store's own gateway
-   verifies the signature, so one merchant's secret can never settle another merchant's
-   checkout. Keep that property under a test (§9).
+   verifies the signature and checks that the event's `apiKeyId` is the store's key, so one
+   merchant's secret can never settle another merchant's checkout. Keep both properties under a
+   test (§9).
 4. `bankAccountId`: the adapter does not send it today, which is only correct while one key is
    linked to exactly one account. Once a merchant may have several accounts, send it
    explicitly from the store record: pey accepts it on `/codi/qr` and `/codi/pn`.

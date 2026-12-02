@@ -119,9 +119,10 @@ Event `codi.qr.payment_received`
 ### What the webhook lets us correlate
 
 pey's **push** webhook (the channel the PWA uses) carries **no request id at all**: only
-`transactionId` (the payment), `metadata` and `numRef`. The QR webhook additionally carries
-`codiQrId`. So Al Tiro sends its own `checkoutId` in the charge metadata and correlates on
-it; the provider's request id is a bonus, not the key.
+`transactionId` (the payment), `metadata`, `numRef` and `apiKeyId`, plus `bankAccountId` when the
+charge named one. The QR webhook additionally carries `codiQrId`. So Al Tiro sends its own
+`checkoutId` in the charge metadata and correlates on it; the provider's request id is a bonus,
+not the key. `apiKeyId` is what lets a store verify that a delivery belongs to its own key.
 
 ## Mapping to the Al Tiro domain
 
