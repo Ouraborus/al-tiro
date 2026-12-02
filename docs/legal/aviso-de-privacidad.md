@@ -1,0 +1,110 @@
+# Aviso de privacidad — Al Tiro
+
+> **Borrador.** Versión 0.1, 2 de diciembre de 2026. Pendiente de revisión por un abogado y de
+> completar los datos del responsable. **No usar en producción hasta entonces.**
+>
+> Este texto es el que vería el cliente. La explicación técnica está en
+> [`docs/adr/0005-customer-identity-and-records.md`](../adr/0005-customer-identity-and-records.md).
+
+## 1. Quién es el responsable
+
+**Al Tiro**, proyecto participante de Hackatón México 2026, con domicilio en
+**[pendiente: domicilio fiscal del equipo]** y correo de privacidad
+**[pendiente: privacidad@…]**.
+
+Al Tiro presta el software con el que una tienda cobra con CoDi y emite comprobantes de compra. **La
+tienda es quien vende**; Al Tiro no vende los productos ni recibe el dinero de las ventas.
+
+## 2. Qué datos personales tratamos
+
+| Dato | Para qué | Cómo se guarda |
+|---|---|---|
+| Tu número de celular | Enviar el cobro CoDi a tu banco y reconocerte como cliente de la tienda | **Nunca en claro**: se guarda un identificador cifrado (HMAC) que no se puede revertir sin la llave del servidor |
+| Tus comprobantes de compra | Que puedas consultarlos y aclararlos después | Artículos, montos, fecha y tienda; sin datos bancarios |
+| Un identificador de tu dispositivo | Que puedas ver tu historial sin contraseña | Un token aleatorio que se guarda en tu teléfono |
+| Tus datos fiscales (RFC, razón social, régimen fiscal, código postal) | Solo si pides factura | Se usan únicamente para emitir esa factura |
+
+## 3. Qué datos NO recabamos
+
+- Datos bancarios: números de cuenta, CLABE, tarjetas o saldos. El pago ocurre **entre tu banco y la
+  tienda**; Al Tiro nunca ve tu cuenta.
+- Datos biométricos: no usamos reconocimiento facial ni huellas.
+- Ubicación, contactos, cámara o micrófono del teléfono, salvo la cámara cuando tú escaneas un
+  código de barras (se procesa en tu teléfono y no se envía).
+- Datos de personas menores de edad: el servicio no está dirigido a menores.
+
+## 4. Para qué usamos tus datos (finalidades primarias)
+
+1. **Cobrar con CoDi**: enviar la solicitud de cobro al número que nos das y confirmar el pago.
+2. **Emitir y respaldar tu comprobante de compra**, que es tu prueba de pago.
+3. **Verificar la salida de la tienda**: confirmar que el comprobante es auténtico y que la compra
+   está pagada.
+4. **Prevenir diferencias** entre lo que se escanea y lo que se lleva: cuando en una compra anterior
+   apareció una diferencia, la salida revisa esa bolsa con más probabilidad. **Nunca se bloquea una
+   compra de forma automática.**
+5. **Atender aclaraciones, devoluciones y garantías** que solicites.
+
+## 5. Finalidades secundarias
+
+**Ninguna por ahora.** No usamos tus datos para publicidad, perfilamiento comercial ni venta a
+terceros. Si en el futuro se agregara alguna, se te pedirá tu consentimiento por separado y podrás
+negarlo sin dejar de usar el servicio.
+
+## 6. Cuánto tiempo los conservamos
+
+| Dato | Plazo |
+|---|---|
+| El identificador derivado de tu celular | **90 días** desde la última compra registrada |
+| Comprobantes de compra | **[pendiente: plazo contable del comercio]**, o antes si ejerces tu derecho de cancelación |
+| Datos fiscales | Solo mientras exista la factura y el plazo fiscal aplicable |
+
+Cumplido el plazo, los datos se eliminan o se anonimizan de forma irreversible.
+
+## 7. Con quién se comparten
+
+| Con quién | Qué | Para qué |
+|---|---|---|
+| **Tu banco** y el sistema de pagos de Banco de México (SPEI/CoDi) | La solicitud de cobro y tu número | Que autorices el pago |
+| **pey**, proveedor de la API de CoDi | Los datos del cobro | Procesar el pago y avisarnos cuando esté pagado |
+| **La tienda** donde compras | Sus ventas, incluidos tus comprobantes | Su operación, su contabilidad y atenderte |
+
+No vendemos, rentamos ni transferimos tus datos a nadie más sin tu consentimiento, salvo obligación
+legal.
+
+## 8. Tus derechos
+
+Puedes ejercer en cualquier momento tus derechos de **acceso, rectificación, cancelación y
+oposición (ARCO)**, y revocar tu consentimiento, escribiendo a **[pendiente: privacidad@…]** con:
+
+1. Tu nombre y un medio para contactarte.
+2. El derecho que quieres ejercer.
+3. La tienda y, si la recuerdas, la fecha de la compra.
+
+Responderemos en un plazo máximo de **20 días hábiles**. Si no quedas conforme, puedes acudir a la
+autoridad de protección de datos competente.
+
+**Si pides la cancelación del identificador, este se borra y vuelves a empezar sin historial**: las
+compras futuras se revisan como las de un cliente nuevo, que es la opción más favorable para ti.
+
+## 9. Cómo protegemos los datos
+
+- Tu celular se transforma en un identificador cifrado con una llave que solo vive en el servidor;
+  **no se guarda el número** ni se muestra en ninguna pantalla.
+- Los datos viajan cifrados (HTTPS) y el acceso está restringido por tienda.
+- No escribimos números de teléfono ni datos personales en los registros del sistema.
+- Solo el personal autorizado de la tienda puede ver los comprobantes de sus propias ventas.
+
+## 10. Cambios a este aviso
+
+Publicaremos cualquier cambio en esta misma dirección y actualizaremos la fecha y la versión. Si el
+cambio afecta las finalidades, te pediremos tu consentimiento de nuevo.
+
+## 11. Tu consentimiento
+
+Al escanear el código de entrada de una tienda y pagar con CoDi, aceptas este aviso. Si no estás de
+acuerdo, puedes pagar en la caja de la tienda, que sigue disponible.
+
+---
+
+**Contacto:** [pendiente: privacidad@…] · **Versión:** 0.1 · **Última actualización:** 2 de diciembre
+de 2026.
