@@ -13,7 +13,7 @@ purpose. Last reviewed: 2026-12-01.
 | Events are correlated by our checkout id, because pey's push webhook carries no request id | `payment-gateway.ts` (`checkoutId`), `handle-payment-webhook.ts` (`checkoutFor`), documented in `docs/integrations/pey.md` |
 | A lost or late webhook does not lose the sale | `apps/api/src/application/use-cases/payments/reconcile-payments.ts` (polls waiting and recently expired checkouts), tests in `apps/api/test/application/use-cases/reconcile-payments.test.ts` |
 | The same contract runs against the fake and the real gateways | `apps/api/test/contracts/payment-gateway.contract.ts` and `apps/api/test/adapters/payments/pey/pey-codi-gateway.test.ts`, plus a local HTTP stand-in `apps/api/test/support/fake-pey-server.ts` |
-| Real money in production | **Pending (#23).** The deployed app is in `production` mode (`https://al-tiro.onrender.com/health` → `"adapters":"production"`, `"webhook":"ok"`), and a real MXN 0.01 charge was attempted, but the bank rejected it (`0264`) — see `docs/integrations/pey.md`, *Open questions*. The signed receipt path is exercised end to end with the fake provider |
+| Real money in production | **One real charge settled** on 2026-12-01 19:31 for MXN 1.00: pey reports `PAID` for `01M8T6177G9W1T1TE7DBQ2Q2NV`, the webhook settled the checkout and Al Tiro issued the receipt — [`docs/evidence/production-test.md`](evidence/production-test.md), screenshot `docs/evidence/charge-1-receipt.jpg`. Pending for #23: two more charges and one expired request |
 
 ## Impact and relevance — 25%
 
