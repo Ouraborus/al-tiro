@@ -72,6 +72,7 @@ simulated provider until a pey account is connected, so nothing real is charged 
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring of the public demo |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Lighthouse results against the performance and accessibility budget |
 | [`docs/evidence/production-test.md`](docs/evidence/production-test.md) | Real-money CoDi charges in production, with the pey transaction as evidence |
+| [`docs/legal/aviso-de-privacidad.md`](docs/legal/aviso-de-privacidad.md) | What Al Tiro stores about a shopper, why, for how long and how to delete it (draft) |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
 | [`DECLARACION.md`](DECLARACION.md) | Prior and third-party components |
 
