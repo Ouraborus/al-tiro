@@ -1,0 +1,141 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
+
+/**
+ * The API sends a Content-Security-Policy (and HSTS, Referrer-Policy, Permissions-Policy, COOP)
+ * on every response (#179). The default E2E projects serve the PWA through `vite preview`, which
+ * has no policy; this project serves the built PWA **from the API** — the single-origin production
+ * layout from `render.yaml` — so these journeys are checked against the real policy.
+ */
+
+interface CspViolation {
+  readonly directive: string;
+  readonly blockedURI: string;
+  readonly sample: string;
+}
+
+/** Records `securitypolicyviolation` events and console errors from the first page script on. */
+async function watchCsp(context: BrowserContext, page: Page): Promise<{ errors: string[] }> {
+  await context.addInitScript(() => {
+    const violations: CspViolation[] = [];
+    (window as unknown as { __cspViolations: CspViolation[] }).__cspViolations = violations;
+    document.addEventListener('securitypolicyviolation', (event) => {
+      violations.push({
+        directive: event.violatedDirective,
+        blockedURI: event.blockedURI,
+        sample: event.sample,
+      });
+    });
+  });
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+  return { errors };
+}
+
+const violations = (page: Page): Promise<CspViolation[]> =>
+  page.evaluate(() => (window as unknown as { __cspViolations: CspViolation[] }).__cspViolations);
+
+const cspErrors = (errors: readonly string[]): string[] =>
+  errors.filter((text) =>
+    /content security policy|refused to (load|execute|apply|frame|compile|evaluate)/i.test(text),
+  );
+
+test('the shopper journey runs end to end under the CSP with zero violations', async ({ page, context }) => {
+  test.setTimeout(90_000);
+  const { errors } = await watchCsp(context, page);
+
+  const document = await page.goto('/');
+  expect(document?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
+
+  // This Chromium has no native BarcodeDetector, so the scanner uses its ZXing WebAssembly
+  // fallback: the policy must allow compiling WebAssembly ('wasm-unsafe-eval', never
+  // 'unsafe-eval') or the camera would silently stop working on those phones.
+  expect(
+    await page.evaluate(async () => {
+      try {
+        await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+        return 'compiled';
+      } catch (error) {
+        return String(error);
+      }
+    }),
+  ).toBe('compiled');
+
+  // Door QR -> camera scan (the fake camera films a real EAN-13) -> cart -> pay -> receipt.
+  await page.goto('/s/demo');
+  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
+  await expect(page.locator('.scanner__card')).toContainText('Leche deslactosada alpura 1 L', {
+    timeout: 20_000,
+  });
+  await page.getByRole('link', { name: 'Ver carrito' }).click();
+  await page.getByRole('button', { name: 'Pagar $28.50' }).click();
+  await page.getByLabel('Tu número celular').fill('5512345678');
+  await page.getByRole('button', { name: 'Pagar $28.50 con CoDi' }).click();
+  await page.getByRole('button', { name: 'Aprobar pago' }).click();
+  await expect(page).toHaveURL(/\/comprobante$/, { timeout: 10_000 });
+  await expect(page.getByRole('heading', { level: 1, name: '¡Listo, al tiro!' })).toBeVisible();
+
+  expect(await violations(page)).toEqual([]);
+  expect(cspErrors(errors)).toEqual([]);
+  expect(errors.filter((text) => text.startsWith('pageerror:'))).toEqual([]);
+});
+
+test('the staff and merchant journeys run under the CSP with zero violations', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const { errors } = await watchCsp(context, page);
+
+  // Staff: PIN sign-in and the verification screen (QR reader), same policy.
+  await page.goto('/staff');
+  await page.getByLabel('Código de tienda').fill('demo');
+  await page.getByLabel('PIN', { exact: true }).fill('4821');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Personal de apoyo · Súper Al Tiro Demo' }),
+  ).toBeFocused();
+  await page.getByRole('link', { name: /Verificar comprobante/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el comprobante' })).toBeVisible();
+
+  // Merchant: sign up, create a store and see its entry QR (the onboarding flow).
+  const suffix = uniqueSuffix();
+  await signUpMerchant(page, `csp-${suffix}@example.com`);
+  await createStore(page, `Tienda CSP ${suffix}`);
+
+  expect(await violations(page)).toEqual([]);
+  expect(cspErrors(errors)).toEqual([]);
+  expect(errors.filter((text) => text.startsWith('pageerror:'))).toEqual([]);
+});
+
+test('every kind of response on the production origin carries the security headers', async ({ request }) => {
+  // Document, explicit shell file, SPA fallback, health and API JSON — all served by the API.
+  for (const path of [
+    '/',
+    '/index.html',
+    '/carrito',
+    '/health',
+    '/v1/sessions/none/cart',
+    '/icons/favicon.svg',
+  ]) {
+    const response = await request.get(path);
+    const headers = response.headers();
+    const csp = headers['content-security-policy'] ?? '';
+    expect(csp, path).toContain("default-src 'self'");
+    expect(csp, path).toContain("frame-ancestors 'none'");
+    expect(csp, path).toContain("base-uri 'none'");
+    expect(csp, path).toContain("form-action 'self'");
+    expect(csp, path).toContain("img-src 'self' data:");
+    expect(csp, path).toContain('https://accounts.google.com');
+    expect(csp, path).not.toContain("'unsafe-inline'");
+    expect(csp, path).not.toContain("'unsafe-eval'");
+    expect(headers['referrer-policy'], path).toBe('no-referrer');
+    expect(headers['permissions-policy'], path).toBe('camera=(self), geolocation=(), microphone=()');
+    expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
+    expect(headers['x-content-type-options'], path).toBe('nosniff');
+    // Local E2E runs over plain HTTP: HSTS is only sent when the request arrived over HTTPS
+    // (proven by the unit test with `x-forwarded-proto`).
+    expect(headers['strict-transport-security'], path).toBeUndefined();
+  }
+});

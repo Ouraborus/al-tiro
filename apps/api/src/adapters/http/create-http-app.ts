@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import express, { type ErrorRequestHandler, type Express, type Request, type Router } from 'express';
 import type { Logger } from '../../application/ports/logger.js';
 import { healthRoutes, type HealthRoutesDependencies } from './health-routes.js';
@@ -30,6 +30,54 @@ function requestIdFor(req: Request): string {
   return incoming !== undefined && REQUEST_ID.test(incoming) ? incoming : randomUUID();
 }
 
+/**
+ * Content-Security-Policy sent with every response: API JSON, the PWA shell, static assets and the
+ * SPA fallback (#179). The PWA loads its own code, fonts and icons from this origin, so
+ * `default-src 'self'` is the baseline. Every allowance is deliberate and the PWA journeys are
+ * checked for zero `securitypolicyviolation` events in `e2e/security-headers.spec.ts`:
+ *
+ * - `script-src 'self'` — the Vite bundle, the service worker and the lazily imported feature
+ *   chunks. No inline scripts exist in the built `index.html`.
+ * - `https://accounts.google.com` — Google Identity Services, the only third-party script (merchant
+ *   sign-in, ADR-0012; `google-sign-in.ts` loads it on demand).
+ * - `'wasm-unsafe-eval'` — the ZXing WebAssembly fallback of the barcode scanner, used on phones
+ *   without the native `BarcodeDetector`. Chrome refuses to compile WebAssembly without it. It
+ *   does NOT allow `eval`/`new Function`: plain `'unsafe-eval'` stays out.
+ * - `connect-src` — same-origin API and SSE, plus Google's documented GIS endpoints
+ *   (https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid#content_security_policy).
+ * - `img-src 'self' data:` — every icon is a CSS mask over an inline SVG data URI (`icons.css`);
+ *   no remote images are needed.
+ * - `font-src 'self'` — both variable fonts are bundled with @fontsource, never fetched from a CDN.
+ * - `style-src 'self'` — every stylesheet is a built asset. `https://accounts.google.com/gsi/style`
+ *   is the stylesheet GIS injects (documented by Google). `'unsafe-inline'` is NOT needed: the PWA
+ *   has no inline `<style>`/`style=` markup and CSSOM writes (`element.style.setProperty`) are not
+ *   governed by `style-src`.
+ * - `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`, `object-src 'none'` —
+ *   defence in depth against base-tag injection, form hijacking and clickjacking.
+ */
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com",
+  "style-src 'self' https://accounts.google.com/gsi/style",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self' https://accounts.google.com https://*.googleapis.com",
+  'frame-src https://accounts.google.com',
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+].join('; ');
+
+/** The shopper scanner and the staff QR reader are the only sensitive device permissions. */
+const PERMISSIONS_POLICY = 'camera=(self), geolocation=(), microphone=()';
+
+/**
+ * Only sent when the request arrived over HTTPS (`trust proxy` makes `req.secure` read
+ * `x-forwarded-proto`); a plain-HTTP dev server must not advertise HSTS for its own origin.
+ */
+const STRICT_TRANSPORT_SECURITY = 'max-age=31536000; includeSubDomains';
+
 /** Builds the Express app from already-wired routers. Contains no wiring of its own. */
 export function createHttpApp(deps: HttpAppDependencies): Express {
   const app = express();
@@ -57,8 +105,19 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
     withRequestId(deps.logger, requestId, next);
   });
 
+  // Security headers for every response, before any router can answer (#179). Static files and
+  // the SPA fallback inherit them because this middleware runs before the PWA is mounted.
   app.use((req, res, next) => {
+    res.set('content-security-policy', CONTENT_SECURITY_POLICY);
+    res.set('referrer-policy', 'no-referrer');
+    res.set('permissions-policy', PERMISSIONS_POLICY);
+    res.set('cross-origin-opener-policy', 'same-origin');
     res.set('x-content-type-options', 'nosniff');
+    if (req.secure) res.set('strict-transport-security', STRICT_TRANSPORT_SECURITY);
+    next();
+  });
+
+  app.use((req, res, next) => {
     const origin = req.get('origin');
     if (origin && deps.allowedOrigins?.includes(origin)) {
       res.set('access-control-allow-origin', origin);
@@ -127,6 +186,8 @@ function mountPwa(app: Express, distPath: string): void {
     if (req.path.startsWith('/v1/') || req.path === '/health') return next();
     if (!req.accepts('html')) return next();
     res.setHeader('cache-control', 'no-cache');
-    res.sendFile(join(root, 'index.html'));
+    // Resolve against `root` instead of sending the absolute path: `send` treats a dot segment in
+    // an absolute path as a dotfile request (404), which breaks a checkout under `.agents/`.
+    res.sendFile('index.html', { root });
   });
 }
