@@ -64,7 +64,7 @@ secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE
 6. Staff scan the receipt QR: Al Tiro proves it is genuine and paid, shows what was
    bought, and a risk-based policy decides random quick checks.
 7. A store owner registers at `/alta`, gets an entry QR and can be shopped immediately
-   (in `demo` mode: simulated payments until pey reports their own CoDi account active).
+   (in `demo` mode: simulated payments until their own pey account is connected).
 8. The merchant dashboard (`/panel`) shows real sales, peak hours and exit-check numbers, and
    sign-in works with Google ([ADR-0012](docs/adr/0012-google-sign-in.md)). Next for merchants: the
    **MCP server** to connect inventory and AI assistants (#34, not built yet), and CFDI invoicing:

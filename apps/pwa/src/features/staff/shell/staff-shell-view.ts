@@ -1,3 +1,4 @@
+import { createMenuTrigger } from '../../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../../app/feature';
 import { PATHS } from '../../../app/paths';
 import { logoMarkSvg } from '../../../ui';
@@ -70,14 +71,16 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     const wordmark = el('span', 'at-wordmark');
     wordmark.innerHTML = logoMarkSvg;
     wordmark.append(this.context?.strings.app.name ?? '');
-    top.append(wordmark);
 
+    const actions = el('div', 'at-band__actions');
     if (this.state.kind === 'signed-in') {
       const signOut = el('button', 'at-button at-button--ghost at-button--small', copy.home.signOut);
       signOut.type = 'button';
       signOut.addEventListener('click', () => this.signOut());
-      top.append(signOut);
+      actions.append(signOut);
     }
+    if (this.context) actions.append(createMenuTrigger(this.context.strings, this.context.openMenu));
+    top.append(wordmark, actions);
     band.append(top);
 
     const body = el('div', 'at-band__body');

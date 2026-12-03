@@ -1,5 +1,6 @@
 import type { Strings } from '../i18n/es-MX';
 import { logoMarkSvg } from '../ui';
+import { createMenuTrigger } from './app-menu';
 
 export type ShellMessageKind = 'not-found' | 'load-failed';
 
@@ -17,6 +18,7 @@ export function createShellMessage(
   kind: ShellMessageKind,
   strings: Strings,
   retry?: () => void,
+  openMenu?: () => void,
 ): HTMLElement {
   const copy = kind === 'not-found' ? strings.shell.notFound : strings.shell.loadFailed;
 
@@ -28,6 +30,8 @@ export function createShellMessage(
   band.className = 'at-band';
   band.innerHTML = `<div class="at-band__top"><span class="at-wordmark">${logoMarkSvg}</span></div>`;
   band.querySelector('.at-wordmark')?.append(strings.app.name);
+  // Even a fallback is not a dead end: the menu reaches every other screen (#155).
+  band.querySelector('.at-band__top')?.append(createMenuTrigger(strings, openMenu));
 
   const body = document.createElement('section');
   body.className = 'at-empty shell-message__body';

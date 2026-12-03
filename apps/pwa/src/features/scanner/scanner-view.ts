@@ -1,5 +1,6 @@
 import type { CartDto, CartLineDto } from '@al-tiro/contracts';
 import type { FeatureView, ViewContext } from '../../app/feature';
+import { createMenuTrigger } from '../../app/app-menu';
 import { PATHS } from '../../app/paths';
 import type { ScannerSession } from '../../services/scanner/barcode-scanner';
 import { formatMoney, type AtBottomSheet } from '../../ui';
@@ -458,7 +459,14 @@ export class ScannerView extends HTMLElement implements FeatureView {
     this.torchButton.setAttribute('aria-pressed', 'false');
     this.torchButton.hidden = true;
     this.torchButton.addEventListener('click', () => void this.toggleTorch());
-    top.append(chip, this.torchButton);
+    const actions = el('div', 'scanner__actions');
+    actions.append(this.torchButton);
+    if (this.context) {
+      const menu = createMenuTrigger(this.context.strings, this.context.openMenu);
+      menu.classList.add('scanner__menu');
+      actions.append(menu);
+    }
+    top.append(chip, actions);
 
     const heading = el('div', 'scanner__heading');
     const h1 = el('h1', '', copy.heading);

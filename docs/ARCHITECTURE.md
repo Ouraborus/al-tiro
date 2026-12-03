@@ -231,6 +231,21 @@ view preference validated against the API list, never a source of truth. There i
 yet: a chain is a later problem, and listing is the only endpoint that returns more than one
 tenant.
 
+## PWA navigation and screens
+
+The shell (`apps/pwa/src/app/shell.ts`) owns the frame every screen plugs into: the history
+router ([ADR-0004](adr/0004-pwa-shell-routing-and-offline.md)), the toast region, connectivity
+feedback and, since #155, the **app menu** ([ADR-0013](adr/0013-app-navigation-menu.md)).
+`app/app-menu.ts` builds one bottom sheet with the app destinations (Inicio, Mis tiendas or Para
+comercios, Panel de ventas, Personal de apoyo and, with a merchant session, Cerrar sesión); the
+current destination is marked with `aria-current="page"` and the entries are computed when the
+sheet opens from the device's session hint (ADR-0011), never from cached permissions. Screens add
+only the trigger (`createMenuTrigger(strings, context.openMenu)`) to their top row, so every
+screen, including the scanner, the staff verification screen, the 404 and the load-failed
+message, can reach the rest of the app. Links are plain `<a href>` handled by the router, which
+closes the sheet, swaps the screen with its directional transition and focuses the new `<h1>`;
+the sheet also closes on Escape, light dismiss, its close button and `popstate`.
+
 ## Payment-account lifecycle (suspension and offboarding)
 
 Once a store holds the merchant's own pey credentials, a broken credential must never fail

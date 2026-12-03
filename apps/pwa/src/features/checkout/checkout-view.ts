@@ -1,4 +1,5 @@
 import type { CheckoutDto } from '@al-tiro/contracts';
+import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { PaymentOutcome } from '../../services/api/shopper-api';
@@ -173,6 +174,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const chip = el('span', 'at-chip');
     chip.append(icon('store'), this.service?.session()?.store.name ?? '');
     top.append(chip);
+    if (this.context) top.append(createMenuTrigger(this.context.strings, this.context.openMenu));
     band.append(top);
     if (heading === null) return band;
     const body = el('div', 'at-band__body');

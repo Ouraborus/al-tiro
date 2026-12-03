@@ -14,6 +14,11 @@ export interface ViewContext {
   readonly strings: Strings;
   readonly services: AppServices;
   navigate(path: string, options?: NavigateOptions): Promise<void>;
+  /**
+   * Opens the shell's app menu (#155). The screen only renders the trigger; the sheet, its
+   * destinations and its role-aware entries belong to the shell.
+   */
+  openMenu?: () => void;
 }
 
 /**
