@@ -1,13 +1,16 @@
 import { composeApp } from './composition-root.js';
 import { loadConfig } from './config.js';
 import { startRecurring } from './scheduler.js';
+import { createShutdownHandler, installFatalHandlers } from './shutdown.js';
 
 const RECONCILE_EVERY_MS = 15_000;
 /** Retention, orphan refs and the suspension alert are cheap; once an hour is enough (#113-#115). */
 const MAINTENANCE_EVERY_MS = 60 * 60_000;
+/** How long `server.close` may wait for open connections before they are forced closed (#178). */
+const SHUTDOWN_DEADLINE_MS = 5_000;
 
 const config = loadConfig();
-const { app, reconcile, maintenance, close, ready } = composeApp(config);
+const { app, reconcile, maintenance, sseClients, logger, close, ready } = composeApp(config);
 await ready;
 
 // Both jobs share the same scheduler, so a tick that takes longer than its interval never starts a
@@ -31,13 +34,23 @@ const server = app.listen(config.port, () => {
   void maintenanceTask.trigger();
 });
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => {
+const exit = (code: number): never => process.exit(code);
+
+const shutdown = createShutdownHandler({
+  server,
+  stopTimers: () => {
     reconcileTask.stop();
     maintenanceTask.stop();
-    server.close(() => {
-      close();
-      process.exit(0);
-    });
-  });
+  },
+  drainSse: () => sseClients.closeAll(),
+  closeDatabase: close,
+  logger,
+  exit,
+  deadlineMs: SHUTDOWN_DEADLINE_MS,
+});
+
+// `on`, not `once`: a second signal must reach the handler so it can force the exit (#178).
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => void shutdown(signal));
 }
+installFatalHandlers({ process, logger, exit });

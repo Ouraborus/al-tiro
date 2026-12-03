@@ -128,6 +128,29 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     );
   });
 
+  it('ends an open checkout stream when shutdown drains the SSE registry (#178)', async () => {
+    const { base } = await enter();
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    await checkoutWithPush(base);
+
+    const response = await fetch(`${server.baseUrl}${base}/checkout/events`);
+    expect(response.status).toBe(200);
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('the checkout events response has no body');
+    // The first event proves the stream is open and registered.
+    const first = await reader.read();
+    expect(new TextDecoder().decode(first.value)).toContain('event: checkout.updated');
+    expect(server.sseClients.size).toBe(1);
+
+    // The shutdown sequence starts by draining the registry: the stream ends on its own, so
+    // `server.close` (and the database close after it) can run within the deadline.
+    server.sseClients.closeAll();
+    while (!(await reader.read()).done) {
+      // Drain what was already buffered until the stream is closed.
+    }
+    expect(server.sseClients.size).toBe(0);
+  });
+
   it('answers with the error contract and the right status codes', async () => {
     const { base } = await enter();
     const cases: [Promise<{ status: number; body: unknown }>, number, string][] = [

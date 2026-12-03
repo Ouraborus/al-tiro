@@ -238,7 +238,9 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    from the staff-scoped `GET /v1/staff/payments/needs-review`; a later accepted outcome clears
    it.
 4. The event bus pushes the change to the open SSE stream; the PWA shows the digital receipt
-   and fetches its rotating QR from `GET /v1/sessions/{sessionId}/receipt/qr`.
+   and fetches its rotating QR from `GET /v1/sessions/{sessionId}/receipt/qr`. Open streams are
+   tracked in one registry so a `SIGTERM` can end them before the process closes the database
+   ([`OPERATIONS.md`](OPERATIONS.md#what-a-restart-does-to-open-shoppers-178), #178).
 5. Staff scan it → `POST /v1/staff/receipts/verify` → verdict + items (see below) →
    `AuditPolicy` decides "go" or "quick check" (#21).
 
