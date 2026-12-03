@@ -29,3 +29,4 @@ export * from './invoicing/fiscal-identity.js';
 export * from './shared/mexican-time-zone.js';
 export * from './invoicing/global-period.js';
 export * from './invoicing/global-invoice.js';
+export * from './invoicing/cancellation.js';

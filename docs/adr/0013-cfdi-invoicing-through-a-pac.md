@@ -84,6 +84,26 @@ H5). Research in #120 established that:
   daylight saving, so a day can last 23 or 25 hours. The zone is sent with the first invoicing
   profile and is locked once any global invoice record exists, because moving period boundaries would leave sales uninvoiced or
   invoiced twice at the switch.
+- A sale already in a stamped global invoice that a shopper wants invoiced nominatively follows the
+  motive-04 procedure (`ReissueGlobalInvoice`, #126):
+  1. reissue the global without the sale, related to the original with `TipoRelacion 04` and keyed
+     `<periodKey>-r<n>-<digest>`;
+  2. cancel the original with motive 04.
+
+  The `<digest>` (8 hex digits) identifies the receipts the replacement keeps, so two different
+  drafts never share a PAC idempotency key.
+  Each step is saved before the next; the intent is recorded only after the request validates, and a
+  `sent` flag is written before the replacement goes to the PAC. A repeated request resumes and,
+  because the PAC answers the same CFDI for the same key, does not stamp twice; a PAC answer that does
+  not match the draft stops with `replacement-mismatch` for an operator. A definitive refusal drops the
+  intent only if no earlier call sent that key; otherwise the intent stays for an operator. One lease
+  owner per request (from the id generator), so two requests in the
+  same process exclude each other as two instances do. It is refused within an hour of the art. 29-A
+  deadline (so the cancellation still lands) and, for RESICO issuers, after the month the global was
+  issued. For RESICO the sources disagree (art. 113-G V LISR: month of issue; RMF 2023 rule 3.13.35:
+  until day 17 of the next month; SAT's 2026 cancellation guide: the art. 29-A deadline); we apply
+  the strictest until the advisor answers (#128). It is also refused when the global would be left empty, a
+  case SAT's guidance does not settle (#128). #124 calls it before stamping the nominative CFDI.
 - Production use waits for #132 (provider, sandbox numbers) and #128 (advisor answers).
 
 ## Alternatives considered
