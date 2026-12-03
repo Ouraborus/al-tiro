@@ -9,7 +9,7 @@ import { esMX } from '../../i18n/es-MX';
 import { failure, type ShopperApi } from '../../services/api/shopper-api';
 import { defineElements } from '../../ui';
 import { checkoutFeature } from './index';
-import { formatCountdown, isValidPhone, payProblemFor, stateFor } from './checkout-state';
+import { formatCountdown, isEndedVisit, isValidPhone, stateFor } from './checkout-state';
 import { CheckoutScreen } from './checkout-view';
 import { CheckoutService } from './checkout.service';
 
@@ -52,15 +52,11 @@ describe('checkout state', () => {
     expect(stateFor({ ...base, status: 'failed' }).kind).toBe('failed');
   });
 
-  it('maps API refusals, validates phones and formats the countdown', () => {
-    expect(payProblemFor('network-unavailable')).toBe('offline');
-    expect(payProblemFor('payment-provider-unavailable')).toBe('provider');
-    expect(payProblemFor('store-not-connected')).toBe('store-not-connected');
-    expect(payProblemFor('payment-rejected')).toBe('rejected');
-    expect(payProblemFor('session-expired')).toBe('expired-visit');
-    expect(payProblemFor('empty-cart')).toBe('empty');
-    expect(payProblemFor('checkout-in-progress')).toBe('in-progress');
-    expect(payProblemFor('internal-error')).toBe('unavailable');
+  it('classifies an ended visit with the shared error system, validates phones and formats the countdown', () => {
+    expect(isEndedVisit('session-expired')).toBe(true);
+    expect(isEndedVisit('session-not-found')).toBe(true);
+    expect(isEndedVisit('cart-locked')).toBe(false);
+    expect(isEndedVisit('payment-provider-unavailable')).toBe(false);
     expect(isValidPhone(PHONE)).toBe(true);
     expect(isValidPhone('55 1234 5678')).toBe(false);
     expect(formatCountdown(299_100)).toBe('5:00');
@@ -74,7 +70,7 @@ describe('checkout service', () => {
     const setup = await withVisit();
     const service = new CheckoutService(setup.services);
     expect(await service.load()).toMatchObject({ kind: 'review', cart: { totalCentavos: 2_650 } });
-    expect(await service.pay('123', true)).toEqual({ ok: false, problem: 'invalid-phone' });
+    expect(await service.pay('123', true)).toEqual({ ok: false, failure: { kind: 'invalid-phone' } });
     expect(await service.pay(PHONE, false)).toMatchObject({ ok: true, state: { kind: 'waiting' } });
     expect(service.rememberedPhone()).toBeNull();
     // A reload while the bank app is open resumes the wait.
@@ -101,7 +97,7 @@ describe('checkout service', () => {
     expect(await new CheckoutService(offline.services).load()).toMatchObject({ kind: 'review' });
     expect(await new CheckoutService(offline.services).pay(PHONE, true)).toEqual({
       ok: false,
-      problem: 'offline',
+      failure: { kind: 'api', code: 'network-unavailable', status: 0 },
     });
     expect(await new CheckoutService(testServices().services).load()).toEqual({ kind: 'expired-visit' });
   });
@@ -112,7 +108,10 @@ describe('checkout service', () => {
       createCheckout: async () => failure<CheckoutDto>('payment-provider-unavailable', 503),
     });
     const service = new CheckoutService({ ...setup.services, api });
-    expect(await service.pay(PHONE, true)).toEqual({ ok: false, problem: 'provider' });
+    expect(await service.pay(PHONE, true)).toEqual({
+      ok: false,
+      failure: { kind: 'api', code: 'payment-provider-unavailable', status: 503 },
+    });
   });
 });
 
@@ -141,6 +140,22 @@ describe('checkout screen', () => {
     input.value = phone;
     input.dispatchEvent(new Event('input'));
     view.querySelector<HTMLFormElement>('#checkout-form')?.requestSubmit();
+  };
+  /** The heading of the section-level failure the shared error state renders. */
+  const panelHeading = (view: HTMLElement) => view.querySelector('at-error-state h2')?.textContent;
+  const panelButton = (view: HTMLElement, label: string) =>
+    [...view.querySelectorAll<HTMLButtonElement>('at-error-state button')].find(
+      (button) => button.textContent === label,
+    );
+  /** A checkout API that always fails with `code`, for the failure paths. */
+  const failingCheckout = (
+    setup: Awaited<ReturnType<typeof withVisit>>,
+    code: 'payment-provider-unavailable' | 'store-not-connected',
+    status: number,
+  ) => {
+    const createCheckout = vi.fn(async () => failure<CheckoutDto>(code, status));
+    const api = Object.assign(Object.create(setup.api) as ShopperApi, { createCheckout });
+    return { api, createCheckout };
   };
 
   it('pays: phone → guided wait → live confirmation → receipt, never earlier', async () => {
@@ -184,14 +199,14 @@ describe('checkout screen', () => {
     await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
     setup.api.settle(setup.sessionId, 'failed');
     await vi.waitFor(() => expect(h1(view)).toBe(copy.failed.heading));
-    view.querySelector<HTMLButtonElement>('.checkout__result-actions button')?.click();
+    panelButton(view, copy.failed.retry)?.click();
     await reviewReady(view);
 
     submit(view, PHONE);
     await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
     setup.api.settle(setup.sessionId, 'expired');
     await vi.waitFor(() => expect(h1(view)).toBe(copy.expired.heading));
-    expect(view.querySelector('.checkout__result-actions a')?.getAttribute('href')).toBe(PATHS.cart);
+    expect(view.querySelector(`at-error-state a[href="${PATHS.cart}"]`)).not.toBeNull();
   });
 
   it('remembers the phone, and explains why paying waits without a connection', async () => {
@@ -225,6 +240,59 @@ describe('checkout screen', () => {
     const ended = mount(testServices().services);
     await vi.waitFor(() => expect(h1(ended.view)).toBe(copy.expiredVisit.title));
     expect(ended.view.querySelector('a')?.getAttribute('href')).toBe(PATHS.home);
+  });
+
+  it('attributes a charge that could not be sent to the charge, never to the phone number', async () => {
+    const setup = await withVisit();
+    const { api, createCheckout } = failingCheckout(setup, 'payment-provider-unavailable', 503);
+    const { view } = mount({ ...setup.services, api });
+    await reviewReady(view);
+    submit(view, PHONE);
+
+    await vi.waitFor(() => expect(panelHeading(view)).toBe(copy.errors.provider.title));
+    // The failure is brought into view and announced, not left below the ticket.
+    expect(document.activeElement).toBe(view.querySelector('at-error-state h2'));
+    // The field error belongs to the number only, and the number is fine.
+    expect(view.querySelector('.checkout__error')?.textContent).toBe('');
+    expect(view.querySelector('#checkout-phone')?.hasAttribute('aria-invalid')).toBe(false);
+    // The failure is a section of its own, announced, with the support reference and no pay button.
+    expect(view.querySelector('at-error-state')?.getAttribute('role')).toBe('alert');
+    expect(view.textContent).toContain('Código de referencia: ALT-');
+    expect(view.querySelector('.checkout__pay')).toBeNull();
+
+    panelButton(view, copy.errors.provider.action)?.click();
+    await vi.waitFor(() => expect(createCheckout).toHaveBeenCalledTimes(2));
+  });
+
+  it('offers the way back, not a retry, when the store cannot charge with CoDi yet', async () => {
+    const setup = await withVisit();
+    const { api } = failingCheckout(setup, 'store-not-connected', 409);
+    const { view } = mount({ ...setup.services, api });
+    await reviewReady(view);
+    submit(view, PHONE);
+
+    await vi.waitFor(() => expect(panelHeading(view)).toBe(copy.errors.storeNotConnected.title));
+    const back = [...view.querySelectorAll<HTMLAnchorElement>('at-error-state a')].find(
+      (link) => link.textContent === copy.errors.storeNotConnected.action,
+    );
+    expect(back?.getAttribute('href')).toBe(PATHS.cart);
+    // Retrying a merchant configuration problem would fail the same way.
+    expect(panelButton(view, copy.errors.storeNotConnected.action)).toBeUndefined();
+  });
+
+  it('retries the charge by itself when the connection returns', async () => {
+    const setup = await withVisit({ online: false });
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+    submit(view, PHONE);
+
+    await vi.waitFor(() => expect(panelHeading(view)).toBe(copy.errors.offline.title));
+    expect(view.querySelector('at-error-state')?.hasAttribute('retry-on-online')).toBe(true);
+    expect(view.querySelector('.checkout__error')?.textContent).toBe('');
+
+    setup.connectivity.set(true);
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
   });
 
   it('is registered at the address the cart links to', async () => {
