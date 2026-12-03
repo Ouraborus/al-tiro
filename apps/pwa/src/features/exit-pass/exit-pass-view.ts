@@ -2,7 +2,7 @@ import type { ReceiptDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { formatMoney, logoMarkSvg, renderQrSvg } from '../../ui';
+import { createBand, createEmptyState, formatMoney, renderQrSvg, el, icon } from '../../ui';
 import { formatClock, formatTime, nextQrDelay, type ExitPassState } from './exit-pass-state';
 import { ScreenWakeLock } from './exit-pass-wake-lock';
 import { ExitPassService } from './exit-pass.service';
@@ -11,24 +11,6 @@ type Copy = ViewContext['strings']['exitPass'];
 
 /** Retry a failed QR read this soon (the previous code is still valid for a while). */
 const QR_RETRY_MS = 3_000;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 /**
  * Screen 5 — digital receipt (`/comprobante`). Staff scan its QR at the exit. The code is signed by
@@ -130,45 +112,62 @@ export class ExitPassView extends HTMLElement implements FeatureView {
 
     switch (state.kind) {
       case 'loading': {
-        const h1 = el('h1', 'exit-pass__loading-title', copy.loading);
-        h1.tabIndex = -1;
         const body = el('div', 'exit-pass__content');
         const skeleton = el('span', 'at-skeleton exit-pass__qr-skeleton');
         skeleton.setAttribute('aria-hidden', 'true');
         body.append(skeleton);
-        this.replaceChildren(this.band(h1, null), body);
+        this.replaceChildren(
+          this.band({ title: copy.loading, titleClassName: 'exit-pass__loading-title' }),
+          body,
+        );
         return;
       }
       case 'ready':
         this.renderReady(copy, state.receipt);
         return;
       case 'expired': {
-        const body = this.message('clock', copy.expired.title, copy.expired.body);
-        body.append(this.summary(copy, state.receipt));
-        this.replaceChildren(this.band(null, null), body);
+        const body = this.message({
+          icon: 'clock',
+          title: copy.expired.title,
+          body: copy.expired.body,
+          aside: this.summary(copy, state.receipt),
+        });
+        this.replaceChildren(this.band(), body);
         return;
       }
       case 'not-ready': {
-        const body = this.message('receipt', copy.notReady.title, copy.notReady.body);
-        body.append(this.link(copy.notReady.action, PATHS.checkout, 'at-button--secondary'));
-        this.replaceChildren(this.band(null, null), body);
+        const body = this.message({
+          icon: 'receipt',
+          title: copy.notReady.title,
+          body: copy.notReady.body,
+          action: this.link(copy.notReady.action, PATHS.checkout, 'at-button--secondary'),
+        });
+        this.replaceChildren(this.band(), body);
         return;
       }
       case 'error': {
-        const body = this.message('offline', copy.error.title, copy.error.body);
         const retry = el('button', 'at-button at-button--secondary', copy.error.action);
         retry.type = 'button';
         retry.addEventListener('click', () => {
           this.render({ kind: 'loading' });
           void this.load();
         });
-        body.append(retry);
-        this.replaceChildren(this.band(null, null), body);
+        const body = this.message({
+          icon: 'offline',
+          title: copy.error.title,
+          body: copy.error.body,
+          action: retry,
+        });
+        this.replaceChildren(this.band(), body);
         return;
       }
       case 'no-session': {
-        const body = this.message('qr-code', copy.noSession.title, copy.noSession.body);
-        body.append(this.link(copy.noSession.action, PATHS.home, 'at-button--secondary'));
+        const body = this.message({
+          icon: 'qr-code',
+          title: copy.noSession.title,
+          body: copy.noSession.body,
+          action: this.link(copy.noSession.action, PATHS.home, 'at-button--secondary'),
+        });
         this.replaceChildren(body);
         return;
       }
@@ -179,9 +178,7 @@ export class ExitPassView extends HTMLElement implements FeatureView {
     const total = formatMoney(receipt.totalCentavos);
     this.dataset['total'] = total;
 
-    const h1 = el('h1', 'at-display', copy.celebrate);
-    h1.tabIndex = -1;
-    const band = this.band(h1, copy.lede);
+    const band = this.band({ title: copy.celebrate, lede: copy.lede });
 
     // The live card: ring, QR, clock and refresh bar.
     const card = el('section', 'exit-pass__card');
@@ -276,34 +273,37 @@ export class ExitPassView extends HTMLElement implements FeatureView {
     return section;
   }
 
-  private band(heading: HTMLElement | null, lede: string | null): HTMLElement {
-    const band = el('header', 'at-band exit-pass__band');
-    const top = el('div', 'at-band__top');
-    const wordmark = el('span', 'at-wordmark');
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(this.context?.strings.app.name ?? '');
-    top.append(wordmark);
-    if (this.context) top.append(createMenuTrigger(this.context.strings, this.context.openMenu));
-    band.append(top);
-    if (heading) {
-      const body = el('div', 'at-band__body');
-      const check = el('span', 'exit-pass__check');
-      check.append(icon('check'));
-      body.append(check, heading);
-      if (lede) body.append(el('p', 'at-band__lede', lede));
-      band.append(body);
-    }
-    return band;
+  /**
+   * The store band. The check mark is the `aside`; `title` present on the loading and ready bands,
+   * absent on the terminal states, whose `h1` lives in the empty state below.
+   */
+  private band(options: { title?: string; titleClassName?: string; lede?: string } = {}): HTMLElement {
+    const context = this.context;
+    const check = el('span', 'exit-pass__check');
+    check.append(icon('check'));
+    return createBand({
+      appName: context?.strings.app.name ?? '',
+      className: 'exit-pass__band',
+      actions: context ? [createMenuTrigger(context.strings, context.openMenu)] : [],
+      aside: check,
+      ...(options.title === undefined
+        ? {}
+        : {
+            title: options.title,
+            ...(options.titleClassName === undefined ? {} : { titleClassName: options.titleClassName }),
+            ...(options.lede === undefined ? {} : { lede: options.lede }),
+          }),
+    });
   }
 
-  private message(iconName: string, title: string, body: string): HTMLElement {
-    const section = el('section', 'at-empty exit-pass__message');
-    const badge = el('span', 'at-empty__icon');
-    badge.append(icon(iconName));
-    const h1 = el('h1', '', title);
-    h1.tabIndex = -1;
-    section.append(badge, h1, el('p', 'at-empty__body', body));
-    return section;
+  private message(options: {
+    readonly icon: string;
+    readonly title: string;
+    readonly body: string;
+    readonly aside?: HTMLElement;
+    readonly action?: HTMLElement;
+  }): HTMLElement {
+    return createEmptyState({ ...options, className: 'exit-pass__message' });
   }
 
   private link(label: string, href: string, variant: string): HTMLAnchorElement {

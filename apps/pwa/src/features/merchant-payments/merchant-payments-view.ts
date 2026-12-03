@@ -2,7 +2,7 @@ import type { PaymentAccountDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { logoMarkSvg } from '../../ui';
+import { createBand, el, icon } from '../../ui';
 import {
   accountPhase,
   fieldsProblem,
@@ -23,24 +23,6 @@ const EMPTY_FIELDS: ConnectFields = {
   apiKeyId: '',
   bankAccountId: '',
 };
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 const BADGE_TONES: Record<Phase, string> = {
   suspended: 'at-badge at-badge--danger',
@@ -149,27 +131,20 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
   }
 
   private band(copy: Copy): HTMLElement {
-    const band = el('header', 'at-band merchant-payments__band');
-    const top = el('div', 'at-band__top');
-    const wordmark = el('span', 'at-wordmark');
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(this.context?.strings.app.name ?? '');
+    const context = this.context;
     const back = el('a', 'at-icon-button merchant-payments__back');
     back.href = PATHS.merchantOnboarding;
     back.setAttribute('aria-label', copy.back);
     back.append(icon('arrow-left'));
-    const actions = el('div', 'at-band__actions');
-    actions.append(back);
-    if (this.context) actions.append(createMenuTrigger(this.context.strings, this.context.openMenu));
-    top.append(wordmark, actions);
-    band.append(top);
-
-    const body = el('div', 'at-band__body');
-    const h1 = el('h1', 'at-display', copy.heading);
-    h1.tabIndex = -1;
-    body.append(h1, el('p', 'at-band__lede', copy.lede));
-    band.append(body);
-    return band;
+    const actions: HTMLElement[] = [back];
+    if (context) actions.push(createMenuTrigger(context.strings, context.openMenu));
+    return createBand({
+      appName: context?.strings.app.name ?? '',
+      className: 'merchant-payments__band',
+      actions,
+      title: copy.heading,
+      lede: copy.lede,
+    });
   }
 
   private body(copy: Copy): HTMLElement {

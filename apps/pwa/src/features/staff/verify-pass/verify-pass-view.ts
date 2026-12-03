@@ -1,30 +1,12 @@
 import type { FeatureView, ViewContext } from '../../../app/feature';
 import { createMenuTrigger } from '../../../app/app-menu';
 import { PATHS } from '../../../app/paths';
-import { formatMoney } from '../../../ui';
 import type { ScannerSession } from '../../../services/scanner/barcode-scanner';
 import { VerifyPassService } from './verify-pass.service';
 import type { VerifyState } from './verify-pass-state';
+import { el, formatMoney, icon } from '../../../ui';
 
 type Copy = ViewContext['strings']['staff']['verify'];
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 /**
  * Screen 7 — staff verification (`/staff/verificar`). The staff member points the camera at the

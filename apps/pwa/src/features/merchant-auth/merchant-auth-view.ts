@@ -2,7 +2,7 @@ import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { GoogleSignIn, GoogleSignInFailure } from '../../services/google-sign-in';
-import { logoMarkSvg } from '../../ui';
+import { createBand, el } from '../../ui';
 import {
   EMPTY_AUTH,
   type AuthError,
@@ -14,17 +14,6 @@ import { MerchantAuthService } from './merchant-auth.service';
 
 type Copy = ViewContext['strings']['merchantAuth'];
 type FieldName = 'name' | 'email' | 'password';
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 /**
  * Merchant entry (`/alta/acceso`): one form that creates an account or opens an existing one,
@@ -197,22 +186,15 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   }
 
   private band(copy: Copy): HTMLElement {
+    const context = this.context;
     const copyForMode = this.state.mode === 'sign-up' ? copy.signUp : copy.signIn;
-    const band = el('header', 'at-band merchant-auth__band');
-    const top = el('div', 'at-band__top');
-    const wordmark = el('span', 'at-wordmark');
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(this.context?.strings.app.name ?? '');
-    top.append(wordmark);
-    if (this.context) top.append(createMenuTrigger(this.context.strings, this.context.openMenu));
-    band.append(top);
-
-    const body = el('div', 'at-band__body');
-    const heading = el('h1', 'at-display', copyForMode.heading);
-    heading.tabIndex = -1;
-    body.append(heading, el('p', 'at-band__lede', copyForMode.lede));
-    band.append(body);
-    return band;
+    return createBand({
+      appName: context?.strings.app.name ?? '',
+      className: 'merchant-auth__band',
+      actions: context ? [createMenuTrigger(context.strings, context.openMenu)] : [],
+      title: copyForMode.heading,
+      lede: copyForMode.lede,
+    });
   }
 
   private form(copy: Copy): HTMLElement {

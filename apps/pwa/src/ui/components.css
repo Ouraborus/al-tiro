@@ -75,15 +75,16 @@
 .at-button--primary {
   min-block-size: var(--tap-primary);
   padding-inline: var(--space-6);
-  background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--color-brand) 86%, white) 0%,
-      var(--color-brand) 60%
-    )
-    var(--color-brand);
+  /* One flat brand fill (DESIGN.md, "one brand colour"): the depth comes from the inner light
+     and the shadow, not from a second green mixed on top. */
+  background: var(--color-brand);
   color: var(--color-on-brand);
   font-size: 1.0625rem;
   box-shadow: var(--highlight-inset), var(--shadow-1);
+}
+
+.at-button--primary:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--color-brand-strong);
 }
 
 .at-button--secondary {
@@ -109,6 +110,13 @@
 
 .at-button--block {
   inline-size: 100%;
+}
+
+/* Compact variant for a secondary action that lives inside a band or a header (sign out). */
+.at-button--small {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-4);
+  font-size: var(--text-small);
 }
 
 @media (hover: hover) {
@@ -216,7 +224,10 @@
   padding: var(--space-5);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  box-shadow: var(--shadow-1);
+  box-shadow:
+    var(--highlight-inset),
+    var(--shadow-1),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-line) 55%, transparent);
 }
 
 /* Double-bezel: a surface seated in a tray. Reserved for the moment that matters on a screen
@@ -328,7 +339,7 @@
 
 .at-row__meta {
   font-size: var(--text-small);
-  color: var(--color-ink-subtle);
+  color: var(--color-ink-muted);
 }
 
 .at-row__trail {
@@ -398,7 +409,7 @@ at-price[size='lg'] .at-price__fraction {
   position: relative;
   isolation: isolate;
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-6);
   padding: calc(var(--safe-top) + var(--space-4)) var(--page-gutter) var(--space-8);
   border-radius: 0 0 var(--radius-xl) var(--radius-xl);
   background:
@@ -458,6 +469,7 @@ at-price[size='lg'] .at-price__fraction {
 
 .at-band__body {
   display: grid;
+  justify-items: start;
   gap: var(--space-2);
 }
 
@@ -466,7 +478,7 @@ at-price[size='lg'] .at-price__fraction {
 }
 
 .at-band__lede {
-  max-inline-size: 34ch;
+  max-inline-size: 32ch;
   color: var(--color-on-band-muted);
 }
 
@@ -493,6 +505,21 @@ at-price[size='lg'] .at-price__fraction {
 
 .at-chip .at-icon {
   color: var(--color-band-brand);
+}
+
+/* The chip is context, not a control: inside the band body it hugs its content instead of
+   stretching to the grid width, which would read as a full-width button. */
+.at-band__body > .at-chip {
+  max-inline-size: 100%;
+  margin-block-end: var(--space-1);
+}
+
+/* Placeholder while the store name arrives: same footprint as the chip, no content. */
+.at-band__chip-skeleton {
+  inline-size: 11rem;
+  block-size: 2rem;
+  border-radius: var(--radius-pill);
+  opacity: 0.25;
 }
 
 /* ---------- Scan button (the hero action of the cart) ---------- */

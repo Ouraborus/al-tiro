@@ -1,20 +1,9 @@
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { logoMarkSvg } from '../../ui';
+import { createWordmark, el } from '../../ui';
 
 type Copy = ViewContext['strings']['privacy'];
 type Section = Copy['sections'][number];
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 /**
  * Privacy notice (`/privacidad`). Long-form reading, rendered once from `es-MX.ts`: one `h1` for
@@ -30,13 +19,15 @@ export class PrivacyView extends HTMLElement implements FeatureView {
     this.classList.add('privacy');
     const copy = context.strings.privacy;
 
+    // Local band: the wordmark is the link back home and the heading block is not wrapped in
+    // `.at-band__body`, so `createBand` does not fit. The wordmark itself comes from the builder.
     const band = el('header', 'at-band privacy__band');
     const top = el('div', 'at-band__top');
-    const wordmark = el('a', 'at-wordmark privacy__wordmark');
-    wordmark.href = PATHS.home;
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(context.strings.app.name);
-    top.append(wordmark);
+    const wordmark = createWordmark(context.strings.app.name);
+    const wordmarkLink = el('a', 'at-wordmark privacy__wordmark');
+    wordmarkLink.href = PATHS.home;
+    wordmarkLink.append(...wordmark.childNodes);
+    top.append(wordmarkLink);
     const title = el('h1', 'privacy__title', copy.title);
     title.tabIndex = -1;
     band.append(top, title, el('p', 'at-band__lede privacy__lede', copy.lede));

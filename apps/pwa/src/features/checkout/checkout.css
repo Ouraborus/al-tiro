@@ -72,7 +72,7 @@
 }
 
 .checkout__error {
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   font-weight: var(--weight-medium);
 }
 

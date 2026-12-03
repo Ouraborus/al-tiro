@@ -14,6 +14,9 @@ import { AtQuantityStepper } from './elements/quantity-stepper';
 import { AtToastRegion } from './elements/toast-region';
 
 export { formatMoney, splitMoney } from './format';
+export { el, icon } from './dom';
+export { createBand, createEmptyState, createWordmark } from './patterns';
+export type { BandOptions, EmptyStateOptions } from './patterns';
 export { logoMarkSvg } from './brand/logo-mark';
 export { renderQrSvg } from './qr';
 export { AtBottomSheet, AtPrice, AtQuantityStepper, AtToastRegion };

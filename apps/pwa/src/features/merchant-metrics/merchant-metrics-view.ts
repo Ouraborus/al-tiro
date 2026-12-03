@@ -2,7 +2,7 @@ import type { MerchantStoreDto, StoreMetricsDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { formatMoney, logoMarkSvg } from '../../ui';
+import { createBand, formatMoney, el, icon } from '../../ui';
 import {
   chooseStore,
   formatHour,
@@ -19,24 +19,6 @@ const PERIODS: readonly MetricsPeriod[] = ['today', 'week', 'month'];
 const HOUR_AXIS: readonly string[] = ['00:00', '06:00', '12:00', '18:00', '23:00'];
 const counts = new Intl.NumberFormat('es-MX');
 let METRICS_VIEWS = 0;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 /**
  * Merchant dashboard (`/panel`): the store's sales, peak hours and exit-check results for a
@@ -180,27 +162,23 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
   }
 
   private band(copy: Copy): HTMLElement {
-    const band = el('header', 'at-band merchant-metrics__band');
-    const top = el('div', 'at-band__top');
-    const wordmark = el('span', 'at-wordmark');
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(this.context?.strings.app.name ?? '');
+    const context = this.context;
     const back = el('a', 'at-icon-button merchant-metrics__back');
     back.href = PATHS.merchantOnboarding;
     back.setAttribute('aria-label', copy.back);
     back.append(icon('arrow-left'));
-    const actions = el('div', 'at-band__actions');
-    actions.append(back);
-    if (this.context) actions.append(createMenuTrigger(this.context.strings, this.context.openMenu));
-    top.append(wordmark, actions);
-
-    const body = el('div', 'at-band__body');
-    if (this.selected) body.append(el('p', 'merchant-metrics__store', this.selected.name));
-    const h1 = el('h1', 'at-display', copy.heading);
-    h1.tabIndex = -1;
-    body.append(h1, el('p', 'at-band__lede', copy.lede));
-    band.append(top, body);
-    return band;
+    const actions: HTMLElement[] = [back];
+    if (context) actions.push(createMenuTrigger(context.strings, context.openMenu));
+    // The store name is not the band's store chip: it is a quiet line above the heading.
+    const store = this.selected ? el('p', 'merchant-metrics__store', this.selected.name) : null;
+    return createBand({
+      appName: context?.strings.app.name ?? '',
+      className: 'merchant-metrics__band',
+      actions,
+      ...(store === null ? {} : { aside: store }),
+      title: copy.heading,
+      lede: copy.lede,
+    });
   }
 
   private main(copy: Copy): HTMLElement {

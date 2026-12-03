@@ -80,6 +80,8 @@
   --color-on-accent: #1a1406;
   --color-danger: var(--l-danger);
   --color-danger-soft: var(--l-danger-soft);
+  /* Danger used as text on canvas or on danger-soft (DESIGN.md "Contrast" table checks both). */
+  --color-danger-text: var(--color-danger);
   --color-scrim: var(--l-scrim);
   --color-band: var(--l-band);
   --color-on-band: var(--l-on-band);

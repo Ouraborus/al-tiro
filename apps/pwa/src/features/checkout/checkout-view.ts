@@ -3,7 +3,7 @@ import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { PaymentOutcome } from '../../services/api/shopper-api';
-import { formatMoney, type AtBottomSheet } from '../../ui';
+import { createEmptyState, formatMoney, type AtBottomSheet, el, icon } from '../../ui';
 import {
   formatCountdown,
   isValidPhone,
@@ -17,24 +17,6 @@ type Copy = ViewContext['strings']['checkout'];
 
 /** Time to enjoy "¡Listo, pagado!" before the receipt opens by itself. */
 const PAID_PAUSE_MS = 1_800;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 /**
  * Screen 4 — payment (`/pagar`). The shopper sends a CoDi request to their own bank app, gets
@@ -167,7 +149,11 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     }
   }
 
-  /** The store band. `heading` null: the screen's h1 lives in its body (results). */
+  /**
+   * The store band, kept local: unlike every other screen it has no wordmark, and the store chip
+   * sits in the top row beside the menu rather than above the title, so `createBand` does not fit.
+   * `heading` null: the screen's h1 lives in its body (results).
+   */
   private band(heading: string | null, lede: string | null, badge?: HTMLElement): HTMLElement {
     const band = el('header', 'at-band checkout__band');
     const top = el('div', 'at-band__top');
@@ -435,6 +421,10 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     return sheet;
   }
 
+  /**
+   * The paid moment is its own mark (a 6rem brand disc that springs in), not the standard empty
+   * state, so it keeps local markup while the two quieter result states use `createEmptyState`.
+   */
   private renderPaid(copy: Copy): void {
     const body = el('section', 'checkout__result checkout__result--paid');
     const mark = el('span', 'checkout__check');
@@ -450,11 +440,6 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
 
   private renderSettledWithoutPayment(copy: Copy, kind: 'expired' | 'failed'): void {
     const text = kind === 'expired' ? copy.expired : copy.failed;
-    const body = el('section', 'at-empty checkout__result');
-    const badge = el('span', 'at-empty__icon');
-    badge.append(icon(kind === 'expired' ? 'clock' : 'warning'));
-    const h1 = el('h1', '', text.heading);
-    h1.tabIndex = -1;
     const retry = el('button', 'at-button at-button--primary at-button--block', text.retry);
     retry.type = 'button';
     retry.addEventListener('click', () => {
@@ -465,20 +450,31 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     back.href = PATHS.cart;
     const actions = el('div', 'checkout__result-actions');
     actions.append(retry, back);
-    body.append(badge, h1, el('p', 'at-empty__body', text.body), actions);
-    this.replaceChildren(this.band(null, null), body, this.announcer());
+    this.replaceChildren(
+      this.band(null, null),
+      createEmptyState({
+        icon: kind === 'expired' ? 'clock' : 'warning',
+        title: text.heading,
+        body: text.body,
+        className: 'checkout__result',
+        action: actions,
+      }),
+      this.announcer(),
+    );
   }
 
   private renderMessage(iconName: string, title: string, text: string, action: string, href: string): void {
-    const body = el('section', 'at-empty checkout__result');
-    const badge = el('span', 'at-empty__icon');
-    badge.append(icon(iconName));
-    const h1 = el('h1', '', title);
-    h1.tabIndex = -1;
     const link = el('a', 'at-button at-button--secondary', action);
     link.href = href;
-    body.append(badge, h1, el('p', 'at-empty__body', text), link);
-    this.replaceChildren(body);
+    this.replaceChildren(
+      createEmptyState({
+        icon: iconName,
+        title,
+        body: text,
+        className: 'checkout__result',
+        action: link,
+      }),
+    );
   }
 
   /** Disables paying without a connection, and shows the offline note while waiting. */

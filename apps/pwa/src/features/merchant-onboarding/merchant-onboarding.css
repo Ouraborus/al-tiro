@@ -14,11 +14,8 @@
 
 /* Sign out sits in the band, out of the way of the form and the thumb zone. */
 .onboarding__band .at-button--small {
-  min-block-size: var(--tap-min);
   margin-inline-start: auto;
-  padding-inline: var(--space-3);
   color: var(--color-on-band-muted);
-  font-size: var(--text-small);
 }
 
 .onboarding__band .at-button--small:hover {
@@ -30,7 +27,7 @@
   align-content: start;
   gap: var(--space-6);
   padding: var(--space-6) var(--page-gutter) var(--space-8);
-  padding-block-end: max(var(--space-8), env(safe-area-inset-bottom));
+  padding-block-end: max(var(--space-8), var(--safe-bottom));
 }
 
 /* ---------- The merchant's stores ---------- */
