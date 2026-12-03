@@ -426,11 +426,20 @@ this repository today.
 
 ## Scalability notes
 
-- API is stateless; SSE fan-out goes through a pub/sub adapter (in-memory now,
-  Redis/Postgres `LISTEN/NOTIFY` later) without touching use cases.
+The API is deployed as **one instance** today, on purpose: SQLite on a persistent disk, an
+in-process event bus and per-process job guards (ADR-0007). The ports are the seam for scaling;
+[ADR-0017](adr/0017-multi-instance-scale-out.md) records the phased plan and what each adapter must
+guarantee before the replica count can grow.
+
+- API handlers are stateless: no request state lives in the process.
+- SSE fan-out goes through `EventPublisher`/`EventSubscriber`; the in-memory bus is replaced by a
+  `LISTEN/NOTIFY` (or Redis) adapter plus an outbox in phase 2, without touching use cases (#220).
 - `storeId` on every aggregate → multi-store and multi-chain ready.
-- Repositories are the only persistence boundary; swapping SQLite for Postgres
-  is an adapter change.
+- Repositories are the only persistence boundary; swapping SQLite for Postgres is an adapter change
+  (#219), and the same contract suite must pass on both.
+- Every scheduled job must run under a persisted `JobLease` before a second instance exists (#221);
+  only global-invoice issuing does today.
+- Webhook/provider idempotency must not depend on process memory (#222).
 
 ## Testing strategy
 
