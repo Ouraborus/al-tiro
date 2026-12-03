@@ -84,7 +84,7 @@ export const ENDPOINTS = {
   scanItem: {
     method: 'POST',
     path: '/v1/sessions/{sessionId}/cart/items',
-    summary: 'Add a scanned product to the cart',
+    summary: 'Add a scanned product to the cart (idempotent per scanId when sent)',
     audience: 'shopper',
     request: ScanItemRequest,
     response: CartDto,

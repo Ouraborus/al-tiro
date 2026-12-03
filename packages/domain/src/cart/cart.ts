@@ -34,6 +34,13 @@ export type CartLine =
 
 export type CartStatus = 'open' | 'locked';
 
+/**
+ * How many applied scan ids a cart remembers for retry dedupe (#183). A retry arrives within
+ * seconds or minutes of the original scan, so a small recent window is enough; capping keeps
+ * the JSON snapshot bounded for very long baskets.
+ */
+export const MAX_REMEMBERED_SCANS = 50;
+
 export type CartError =
   | 'cart-locked'
   | 'product-from-another-store'
@@ -51,6 +58,12 @@ export interface CartSnapshot {
   readonly status: CartStatus;
   /** Last weighed-line sequence used, so line keys are never reused. */
   readonly weighedSequence: number;
+  /**
+   * Client-generated ids of the scans already applied, newest last (#183). A retried request
+   * with a remembered id returns the cart instead of adding the product again. Absent in
+   * snapshots written before #183.
+   */
+  readonly appliedScans?: readonly string[];
 }
 
 export interface OpenCartProps {
@@ -78,6 +91,7 @@ export class Cart {
     readonly lines: readonly CartLine[],
     readonly status: CartStatus,
     private readonly weighedSequence: number,
+    private readonly appliedScans: readonly string[] = [],
   ) {}
 
   static open({ id, storeId, sessionId }: OpenCartProps): Cart {
@@ -89,7 +103,7 @@ export class Cart {
    * written before the item limit was removed still carry a `rules` field; it is ignored.
    */
   static restore(s: CartSnapshot): Cart {
-    return new Cart(s.id, s.storeId, s.sessionId, s.lines, s.status, s.weighedSequence);
+    return new Cart(s.id, s.storeId, s.sessionId, s.lines, s.status, s.weighedSequence, s.appliedScans ?? []);
   }
 
   toSnapshot(): CartSnapshot {
@@ -100,6 +114,7 @@ export class Cart {
       lines: this.lines,
       status: this.status,
       weighedSequence: this.weighedSequence,
+      ...(this.appliedScans.length > 0 ? { appliedScans: this.appliedScans } : {}),
     };
   }
 
@@ -114,6 +129,20 @@ export class Cart {
 
   get isEmpty(): boolean {
     return this.lines.length === 0;
+  }
+
+  /** Whether this scan id was already applied to this cart (a retried request is a no-op). */
+  hasAppliedScan(scanId: string): boolean {
+    return this.appliedScans.includes(scanId);
+  }
+
+  /**
+   * Remembers that `scanId` was applied, so a retry with the same id returns this cart instead
+   * of adding the product again (#183). Keeps only the most recent ids.
+   */
+  recordScan(scanId: string): Cart {
+    if (this.hasAppliedScan(scanId)) return this;
+    return this.with({ appliedScans: [...this.appliedScans, scanId].slice(-MAX_REMEMBERED_SCANS) });
   }
 
   addUnits(product: Product, quantity = 1): Result<Cart, CartError> {
@@ -138,7 +167,7 @@ export class Cart {
     const lines = existing
       ? this.lines.map((l) => (l.key === existing.key ? line : l))
       : [...this.lines, line];
-    return ok(this.with(lines));
+    return ok(this.with({ lines }));
   }
 
   /** Each weighing is its own line (two bags of apples are two lines). */
@@ -159,7 +188,7 @@ export class Cart {
       total: product.pricing.pricePerKg.forGrams(grams),
       ...taxOf(product),
     };
-    return ok(this.with([...this.lines, line], sequence));
+    return ok(this.with({ lines: [...this.lines, line], weighedSequence: sequence }));
   }
 
   /** Sets the quantity of a unit line. Zero removes the line. */
@@ -173,25 +202,43 @@ export class Cart {
     if (quantity === 0) return this.removeLine(lineKey);
 
     const updated: CartLine = { ...line, quantity, total: line.unitPrice.times(quantity) };
-    return ok(this.with(this.lines.map((l) => (l.key === lineKey ? updated : l))));
+    return ok(this.with({ lines: this.lines.map((l) => (l.key === lineKey ? updated : l)) }));
   }
 
   removeLine(lineKey: string): Result<Cart, CartError> {
     if (this.status === 'locked') return err('cart-locked');
     if (!this.lines.some((l) => l.key === lineKey)) return err('line-not-found');
-    return ok(this.with(this.lines.filter((l) => l.key !== lineKey)));
+    return ok(this.with({ lines: this.lines.filter((l) => l.key !== lineKey) }));
   }
 
   /** Freezes the cart while a checkout is in progress. */
   lock(): Result<Cart, CartError> {
     if (this.status === 'locked') return err('cart-locked');
     if (this.isEmpty) return err('empty-cart');
-    return ok(new Cart(this.id, this.storeId, this.sessionId, this.lines, 'locked', this.weighedSequence));
+    return ok(
+      new Cart(
+        this.id,
+        this.storeId,
+        this.sessionId,
+        this.lines,
+        'locked',
+        this.weighedSequence,
+        this.appliedScans,
+      ),
+    );
   }
 
   /** Reopens the cart after a payment request expired or failed, so the shopper can edit or retry. */
   unlock(): Cart {
-    return new Cart(this.id, this.storeId, this.sessionId, this.lines, 'open', this.weighedSequence);
+    return new Cart(
+      this.id,
+      this.storeId,
+      this.sessionId,
+      this.lines,
+      'open',
+      this.weighedSequence,
+      this.appliedScans,
+    );
   }
 
   private guardChange(product: Product): CartError | null {
@@ -200,8 +247,20 @@ export class Cart {
     return null;
   }
 
-  private with(lines: readonly CartLine[], weighedSequence = this.weighedSequence): Cart {
-    return new Cart(this.id, this.storeId, this.sessionId, lines, this.status, weighedSequence);
+  private with(changes: {
+    readonly lines?: readonly CartLine[];
+    readonly weighedSequence?: number;
+    readonly appliedScans?: readonly string[];
+  }): Cart {
+    return new Cart(
+      this.id,
+      this.storeId,
+      this.sessionId,
+      changes.lines ?? this.lines,
+      this.status,
+      changes.weighedSequence ?? this.weighedSequence,
+      changes.appliedScans ?? this.appliedScans,
+    );
   }
 }
 

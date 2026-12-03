@@ -58,7 +58,7 @@ export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
     const id = sessionParam(req, res);
     const input = id && body(ScanItemRequest, req, res);
     if (!id || !input) return;
-    const result = await deps.cart.scan(id, input.barcode);
+    const result = await deps.cart.scan(id, input.barcode, input.scanId);
     if (!result.ok) return sendError(res, result.error);
     res.json(cartToDto(result.value));
   });

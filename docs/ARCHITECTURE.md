@@ -174,6 +174,21 @@ fake webhook. `POST /v1/dev/sessions/{sessionId}/checkout/settle` does the same 
 latest checkout; the PWA's demo panel uses it when `/health` reports `adapters: "fake"`. Neither
 is part of the public contract, and they are never mounted with real adapters.
 
+## Idempotent scans (#183)
+
+Scanning keeps working with a weak signal (AGENTS.md §4.8), so the PWA queues
+`POST /v1/sessions/{sessionId}/cart/items` and retries it later. The request carries a
+client-generated `scanId` (UUID v4): the PWA creates it when the shopper scans, writes the
+pending scan to its `KeyValueStore` queue *before* the request leaves, and reuses the id for every
+retry, including after a reload. A response lost in transit therefore cannot add the unit twice.
+`ShopperCart.scan` checks the id against the `appliedScans` list stored in the cart snapshot and,
+on a match, answers with the current cart instead of applying the scan again; the id is recorded
+in the same `carts.save` as the line, so a crash cannot leave a scan applied but unrecorded. The
+list keeps the last `MAX_REMEMBERED_SCANS` (50) ids, enough for any realistic retry window, so the
+snapshot stays bounded. Two different ids of the same barcode are two units. `scanId` is optional
+in the contract only for clients written before #183: those retries keep the old, non-idempotent
+behaviour. The destination URL stays the same; the key is what makes retrying safe.
+
 ## User-facing errors
 
 Every failure reaches the shopper through one system ([ADR-0015](adr/0015-error-handling.md)),

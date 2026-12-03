@@ -55,8 +55,13 @@ export class HttpShopperApi implements ShopperApi {
     return this.call(ENDPOINTS.getCart, { sessionId }, CartDto);
   }
 
-  scanItem(sessionId: string, barcode: string) {
-    return this.call(ENDPOINTS.scanItem, { sessionId }, CartDto, { barcode });
+  scanItem(sessionId: string, barcode: string, scanId?: string) {
+    return this.call(
+      ENDPOINTS.scanItem,
+      { sessionId },
+      CartDto,
+      scanId === undefined ? { barcode } : { barcode, scanId },
+    );
   }
 
   updateQuantity(sessionId: string, lineKey: string, quantity: number) {

@@ -50,7 +50,12 @@ export interface ShopperApi {
   listDemoStores(): Promise<ApiResult<DemoStoresResponse>>;
   startSession(storeCode: string): Promise<ApiResult<SessionDto>>;
   getCart(sessionId: string): Promise<ApiResult<CartDto>>;
-  scanItem(sessionId: string, barcode: string): Promise<ApiResult<CartDto>>;
+  /**
+   * Adds a scanned barcode. `scanId` (#183) is the client-generated idempotency key: retrying a
+   * scan with the same id returns the cart instead of adding the product again. Every new scan
+   * gets a new id; omit it only for clients written before #183.
+   */
+  scanItem(sessionId: string, barcode: string, scanId?: string): Promise<ApiResult<CartDto>>;
   updateQuantity(sessionId: string, lineKey: string, quantity: number): Promise<ApiResult<CartDto>>;
   removeItem(sessionId: string, lineKey: string): Promise<ApiResult<CartDto>>;
   /** Freezes the cart and sends a CoDi payment request to the shopper's bank. */

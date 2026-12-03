@@ -1,7 +1,7 @@
 import { OTHER_STORE, aUnitProduct, aWeighedProduct, anOpenCart } from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
 import type { Result } from '../shared/result.js';
-import { Cart } from './cart.js';
+import { Cart, MAX_REMEMBERED_SCANS } from './cart.js';
 import { cartId, sessionId, storeId } from '../shared/ids.js';
 
 const value = <T>(result: Result<T>): T => {
@@ -193,5 +193,47 @@ describe('tax data snapshot on lines (#141)', () => {
       unwrapCart(anOpenCart().addUnits({ ...milk, tax: sixteen })).setQuantity(milk.id, 3),
     );
     expect(Cart.restore(cart.toSnapshot()).lines[0]?.tax).toEqual(sixteen);
+  });
+});
+
+describe('applied scan ids for retry dedupe (#183)', () => {
+  const SCAN_A = '2f4b54c8-7d0a-4f0e-9a1b-1c2d3e4f5a6b';
+  const SCAN_B = '9e8d7c6b-5a49-4382-9170-6f5e4d3c2b1a';
+
+  it('remembers an applied scan id and reports it as already applied', () => {
+    const cart = value(anOpenCart().addUnits(milk)).recordScan(SCAN_A);
+    expect(cart.hasAppliedScan(SCAN_A)).toBe(true);
+    expect(cart.hasAppliedScan(SCAN_B)).toBe(false);
+
+    // Recording again must not grow the aggregate or change it.
+    const again = cart.recordScan(SCAN_A);
+    expect(again).toBe(cart);
+    expect(again.toSnapshot().appliedScans).toEqual([SCAN_A]);
+
+    const restored = Cart.restore(cart.toSnapshot());
+    expect(restored.hasAppliedScan(SCAN_A)).toBe(true);
+  });
+
+  it('keeps the ids through line changes, locking and unlocking', () => {
+    let cart = value(anOpenCart().addUnits(milk)).recordScan(SCAN_A);
+    cart = value(cart.addUnits(bread));
+    cart = value(cart.setQuantity('p-leche', 2));
+    cart = value(cart.lock());
+    cart = cart.unlock();
+    expect(cart.hasAppliedScan(SCAN_A)).toBe(true);
+    expect(cart.itemCount).toBe(3);
+  });
+
+  it('keeps only the most recent ids so the snapshot stays bounded', () => {
+    let cart = anOpenCart();
+    for (let i = 0; i < MAX_REMEMBERED_SCANS + 5; i += 1) cart = cart.recordScan(`scan-${i}`);
+    expect(cart.toSnapshot().appliedScans).toHaveLength(MAX_REMEMBERED_SCANS);
+    expect(cart.hasAppliedScan('scan-0')).toBe(false);
+    expect(cart.hasAppliedScan(`scan-${MAX_REMEMBERED_SCANS + 4}`)).toBe(true);
+  });
+
+  it('restores snapshots written before the ids existed', () => {
+    const legacy = anOpenCart().toSnapshot();
+    expect(Cart.restore(legacy).hasAppliedScan(SCAN_A)).toBe(false);
   });
 });

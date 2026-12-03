@@ -41,30 +41,40 @@ export class ShopperCart {
     return context.ok ? ok({ cart: context.value.cart, store: context.value.store }) : context;
   }
 
-  /** A barcode from the camera: a packaged product, or an in-store scale label. */
-  async scan(sessionId: SessionId, rawBarcode: string): Promise<AppResult<Cart>> {
-    return this.change(sessionId, async (cart, store) => {
-      const parsed = Barcode.parse(rawBarcode);
-      if (!parsed.ok) return err('invalid-barcode');
-      const barcode = parsed.value;
+  /**
+   * A barcode from the camera: a packaged product, or an in-store scale label.
+   *
+   * `scanId` is the client-generated idempotency key (#183): retrying the same scan (the response
+   * was lost on the way back) returns the cart without adding the product a second time. It is
+   * optional only for clients written before #183.
+   */
+  async scan(sessionId: SessionId, rawBarcode: string, scanId?: string): Promise<AppResult<Cart>> {
+    return this.change(
+      sessionId,
+      async (cart, store) => {
+        const parsed = Barcode.parse(rawBarcode);
+        if (!parsed.ok) return err('invalid-barcode');
+        const barcode = parsed.value;
 
-      if (barcode.isVariableMeasure()) {
-        const label = parseVariableMeasure(barcode, store.scaleLabels);
-        if (!label.ok) return err('invalid-barcode');
-        const product = await this.deps.repos.catalog.findByItemCode(store.id, label.value.itemCode);
-        if (product?.pricing.kind !== 'weighted') return err('product-not-found');
-        const grams =
-          label.value.kind === 'weight'
-            ? label.value.value
-            : // Price label: derive the weight the scale used, so the line total matches the label.
-              Money.of(label.value.value).gramsAt(product.pricing.pricePerKg);
-        return mapCart(cart.addWeighed(product, grams));
-      }
+        if (barcode.isVariableMeasure()) {
+          const label = parseVariableMeasure(barcode, store.scaleLabels);
+          if (!label.ok) return err('invalid-barcode');
+          const product = await this.deps.repos.catalog.findByItemCode(store.id, label.value.itemCode);
+          if (product?.pricing.kind !== 'weighted') return err('product-not-found');
+          const grams =
+            label.value.kind === 'weight'
+              ? label.value.value
+              : // Price label: derive the weight the scale used, so the line total matches the label.
+                Money.of(label.value.value).gramsAt(product.pricing.pricePerKg);
+          return mapCart(cart.addWeighed(product, grams));
+        }
 
-      const product = await this.deps.repos.catalog.findByBarcode(store.id, barcode);
-      if (!product) return err('product-not-found');
-      return mapCart(cart.addUnits(product));
-    });
+        const product = await this.deps.repos.catalog.findByBarcode(store.id, barcode);
+        if (!product) return err('product-not-found');
+        return mapCart(cart.addUnits(product));
+      },
+      scanId,
+    );
   }
 
   async setQuantity(sessionId: SessionId, lineKey: string, quantity: number): Promise<AppResult<Cart>> {
@@ -78,12 +88,23 @@ export class ShopperCart {
   private async change(
     sessionId: SessionId,
     apply: (cart: Cart, store: StoreProfile) => Promise<AppResult<Cart>>,
+    scanId?: string,
   ): Promise<AppResult<Cart>> {
     const context = await loadShopperContext(this.deps, sessionId);
     if (!context.ok) return context;
+    // The first attempt applied this scan but its response was lost: answer with the cart as it
+    // is now instead of adding the product again. The id lives in the cart snapshot, so the
+    // check survives reloads and works for both persistence adapters (#183).
+    if (scanId !== undefined && context.value.cart.hasAppliedScan(scanId)) {
+      return ok(context.value.cart);
+    }
     const changed = await apply(context.value.cart, context.value.store);
-    if (changed.ok) await this.deps.repos.carts.save(changed.value);
-    return changed;
+    if (!changed.ok) return changed;
+    // Recording the id in the same snapshot as the line is what makes dedupe atomic with the
+    // scan: a crash cannot leave the scan applied but unrecorded.
+    const saved = scanId === undefined ? changed.value : changed.value.recordScan(scanId);
+    await this.deps.repos.carts.save(saved);
+    return ok(saved);
   }
 }
 

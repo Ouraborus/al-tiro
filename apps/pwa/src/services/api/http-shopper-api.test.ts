@@ -69,6 +69,15 @@ describe('HttpShopperApi', () => {
     ]);
   });
 
+  it('sends the client-generated scan id, and omits it for pre-#183 clients (#183)', async () => {
+    const { api, fetch } = apiWith(() => json(200, cart));
+    const scanId = '2f4b54c8-7d0a-4f0e-9a1b-1c2d3e4f5a6b';
+    await api.scanItem('s1', '4006381333931', scanId);
+    expect(fetch.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ barcode: '4006381333931', scanId }));
+    await api.scanItem('s1', '4006381333931');
+    expect(fetch.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ barcode: '4006381333931' }));
+  });
+
   it('returns the API error code as a value', async () => {
     const { api } = apiWith(() => json(404, { error: { code: 'product-not-found', message: 'x' } }));
     expect(await api.scanItem('s1', '4006381333931')).toEqual({
