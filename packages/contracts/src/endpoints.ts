@@ -26,6 +26,11 @@ import {
 } from './schemas/merchant.js';
 import { CreateStoreRequest, DemoStoresResponse, StoreProfileDto } from './schemas/store.js';
 import { MerchantMetricsQuery, StoreMetricsDto } from './schemas/metrics.js';
+import {
+  ConfigureInvoicingRequest,
+  InvoicingSetupDto,
+  RegisterInvoicingCertificateRequest,
+} from './schemas/invoicing.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant';
@@ -301,6 +306,43 @@ export const ENDPOINTS = {
     query: MerchantMetricsQuery,
     response: StoreMetricsDto,
     errors: ['validation-failed', 'unauthorized', 'store-not-found'],
+  },
+  getInvoicingSetup: {
+    method: 'GET',
+    path: '/v1/merchant/stores/{storeId}/invoicing',
+    summary: "The store's CFDI setup: issuer profile, who invoices, CSD validity (never key material)",
+    audience: 'merchant',
+    response: InvoicingSetupDto,
+    errors: ['unauthorized', 'store-not-found'],
+  },
+  configureInvoicing: {
+    method: 'PATCH',
+    path: '/v1/merchant/stores/{storeId}/invoicing',
+    summary: 'Save the issuer profile and who invoices the store sales; changing the RFC drops the CSD',
+    audience: 'merchant',
+    request: ConfigureInvoicingRequest,
+    response: InvoicingSetupDto,
+    errors: ['validation-failed', 'unauthorized', 'store-not-found'],
+  },
+  registerInvoicingCertificate: {
+    method: 'POST',
+    path: '/v1/merchant/stores/{storeId}/invoicing/certificate',
+    summary: "Hand the merchant's CSD to the PAC; Al Tiro keeps only its number and validity",
+    audience: 'merchant',
+    request: RegisterInvoicingCertificateRequest,
+    response: InvoicingSetupDto,
+    errors: [
+      'validation-failed',
+      'unauthorized',
+      'store-not-found',
+      'invoicing-unavailable',
+      'invoicing-not-configured',
+      'invoicing-issuer-rejected',
+      'certificate-invalid',
+      'certificate-rfc-mismatch',
+      'certificate-expired',
+      'certificate-revoked',
+    ],
   },
   staffSignIn: {
     method: 'POST',

@@ -35,6 +35,21 @@ export const ERROR_CODES = [
   'rate-limited',
   /** The external identity provider (Google) could not be reached or is not configured. */
   'identity-provider-unavailable',
+  /** No PAC is configured on this deployment, or it cannot be reached right now (#122). */
+  'invoicing-unavailable',
+  /** The store has no issuer profile, or another system invoices its sales. */
+  'invoicing-not-configured',
+  /**
+   * The PAC refused the issuer profile while registering the CSD (for example, the name or régimen
+   * does not match SAT's registry). The merchant fixes the profile, not the certificate.
+   */
+  'invoicing-issuer-rejected',
+  /** The PAC refused the CSD: not a CSD, wrong password, or the key does not match it. */
+  'certificate-invalid',
+  /** The CSD belongs to another RFC than the store's issuer profile. */
+  'certificate-rfc-mismatch',
+  'certificate-expired',
+  'certificate-revoked',
   'internal-error',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

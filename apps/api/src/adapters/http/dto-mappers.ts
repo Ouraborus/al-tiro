@@ -1,5 +1,6 @@
 import type {
   CartDto,
+  InvoicingSetupDto,
   CartLineDto,
   CheckoutDto,
   MerchantDto,
@@ -11,6 +12,7 @@ import type {
   VerificationDto,
 } from '@al-tiro/contracts';
 import {
+  invoicingState,
   previousWebhookSecretExpiresAt,
   type Cart,
   type CartLine,
@@ -188,3 +190,23 @@ export const metricsToDto = (metrics: MerchantMetrics): StoreMetricsDto => ({
   },
   checkRate: metrics.checkRate,
 });
+
+/** The store's CFDI setup for the console. Only certificate metadata: never key material. */
+export function invoicingSetupToDto(store: Store, available: boolean, now: Date): InvoicingSetupDto {
+  const setup = store.invoicing;
+  return {
+    storeId: store.id,
+    available,
+    state: invoicingState(setup, now),
+    mode: setup?.mode ?? null,
+    issuer: setup?.issuer ?? null,
+    certificate:
+      setup?.certificate == null
+        ? null
+        : {
+            number: setup.certificate.number,
+            validFrom: setup.certificate.validFrom.toISOString(),
+            validUntil: setup.certificate.validUntil.toISOString(),
+          },
+  };
+}

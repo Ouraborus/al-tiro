@@ -296,3 +296,19 @@ Texto para el comercio, en español y sin jerga:
    WhatsApp ni en correo.
 6. Nosotros hacemos un cobro de prueba de $0.01 a tu cuenta y te confirmamos que todo quedó
    conectado.
+
+## 13. Invoicing setup (CFDI, roadmap)
+
+Optional and off unless the deployment sets `INVOICING_PROVIDER` (ADR-0013). API only for now; the
+console screen is #139.
+
+| Step | Endpoint | Notes |
+|---|---|---|
+| Read the setup | `GET /v1/merchant/stores/{storeId}/invoicing` | `available` says whether this deployment has a PAC; `state` is `not-configured`, `external`, `needs-certificate`, `active` or `certificate-expired` |
+| Issuer profile and who invoices | `PATCH /v1/merchant/stores/{storeId}/invoicing` | RFC, name exactly as registered at SAT, régimen, place-of-issue CP, and `mode`: `al-tiro` or `external` (another POS/ERP invoices these sales, so the same sale never lands in two global invoices). Changing the RFC drops the CSD on record |
+| CSD | `POST /v1/merchant/stores/{storeId}/invoicing/certificate` | `.cer`, `.key` (base64) and the key password, handed to the PAC. Al Tiro keeps only the certificate number and validity; the key and password are never stored or logged. We never ask for the e.firma |
+
+Errors: `invoicing-unavailable` (no PAC or unreachable), `invoicing-not-configured` (no profile, or
+`external`), `invoicing-issuer-rejected` (the PAC refused the issuer profile, e.g. the name does not
+match SAT's registry: fix the profile), `certificate-invalid`, `certificate-rfc-mismatch`,
+`certificate-expired`, `certificate-revoked`.

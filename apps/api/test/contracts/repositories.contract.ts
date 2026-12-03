@@ -268,6 +268,43 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
     });
 
     describe('stores', () => {
+      it('round-trips the invoicing setup with certificate metadata only (#122)', async () => {
+        const registered = Store.register({
+          id: storeId('store-a'),
+          name: 'Abarrotes La Esquina',
+          branch: null,
+          entryCode: unwrapCode('abarrotes'),
+          paymentMode: 'demo',
+          now: new Date('2026-12-01T10:00:00.000Z'),
+        });
+        if (!registered.ok) throw new Error('setup');
+        const issuer = {
+          rfc: 'EKU9003173C9',
+          name: 'ESCUELA KEMPER URGATE',
+          regime: '601',
+          postalCode: '42501',
+        };
+        const certificate = {
+          number: '30001000000500003416',
+          rfc: 'EKU9003173C9',
+          validFrom: new Date('2026-01-01T00:00:00.000Z'),
+          validUntil: new Date('2030-01-01T00:00:00.000Z'),
+        };
+        const configured = registered.value
+          .configureInvoicing(issuer, 'al-tiro', new Date('2026-12-02T10:00:00.000Z'))
+          .withInvoicingCertificate(certificate, new Date('2026-12-02T10:05:00.000Z'));
+        await repos.stores.save(configured);
+
+        const stored = (await repos.stores.findById(storeId('store-a')))?.invoicing;
+        expect(stored).toEqual({
+          issuer,
+          mode: 'al-tiro',
+          certificate,
+          updatedAt: new Date('2026-12-02T10:05:00.000Z'),
+        });
+        expect(stored?.certificate?.validUntil).toBeInstanceOf(Date);
+      });
+
       it('finds a store by id and by entry code, and lists them oldest first', async () => {
         const first = Store.register({
           id: storeId('store-a'),
