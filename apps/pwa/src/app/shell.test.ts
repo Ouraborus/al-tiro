@@ -79,6 +79,11 @@ describe('App shell', () => {
     connectivity.set(true);
     await vi.waitFor(() => expect(carts).toEqual([1]));
     expect(rejected).toEqual(['product-not-found']);
+    // The rejection is announced, not only emitted on the bus (it used to disappear silently).
+    expect(show).toHaveBeenCalledWith(
+      esMX.shell.scanQueue.rejected(1),
+      expect.objectContaining({ tone: 'danger' }),
+    );
     expect(services.session.load()?.cart.itemCount).toBe(1);
     expect(show).toHaveBeenCalledWith(esMX.shell.scanQueue.synced(1), { tone: 'success' });
     expect(esMX.shell.scanQueue.synced(3)).toBe('Agregamos 3 productos que escaneaste sin conexión');

@@ -1,11 +1,21 @@
 import type { CartDto, CartLineDto } from '@al-tiro/contracts';
+import {
+  cameraError,
+  presentError,
+  renderErrorState,
+  type AppError,
+  type ErrorAction,
+  type ErrorCopy,
+  type ErrorIcon,
+  type ErrorTone,
+} from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { createMenuTrigger } from '../../app/app-menu';
 import { PATHS } from '../../app/paths';
 import type { ScannerSession } from '../../services/scanner/barcode-scanner';
-import { formatMoney, type AtBottomSheet } from '../../ui';
+import { formatMoney, type AtBottomSheet, type AtErrorState } from '../../ui';
 import { feedback } from './scanner-feedback';
-import type { CameraState, ScanProblem, ScanResult, UndoToken } from './scanner-state';
+import type { CameraState, ScanResult, UndoToken } from './scanner-state';
 import { ScannerService } from './scanner.service';
 
 type Copy = ViewContext['strings']['scanner'];
@@ -130,14 +140,14 @@ export class ScannerView extends HTMLElement implements FeatureView {
     this.stage.dataset['camera'] = state;
     const copy = this.context?.strings.scanner;
     if (!copy) return;
-    const message =
-      state === 'denied' || state === 'unsupported' || state === 'unavailable' ? copy.camera[state] : null;
-    this.cameraMessage.hidden = message === null;
-    if (!message) return;
+    const active = state === 'denied' || state === 'unsupported' || state === 'unavailable';
+    this.cameraMessage.hidden = !active;
+    if (!active) return;
 
-    const title = el('h2', 'scanner__camera-title', message.title);
-    const body = el('p', 'scanner__camera-body', message.body);
-    const actions = el('div', 'scanner__camera-actions');
+    // The camera problem is an announced state of its own (role=alert), not a silent overlay.
+    const detail = copy.camera[state];
+    const panel = this.errorPanel(cameraError(state), detail, 'camera-off', 'warning', [], false);
+    const actions = el('div', 'at-error__actions');
     const type = el('button', 'at-button at-button--primary at-button--block');
     type.type = 'button';
     type.append(icon('keyboard'), el('span', '', copy.manual.open));
@@ -153,9 +163,8 @@ export class ScannerView extends HTMLElement implements FeatureView {
       retry.addEventListener('click', () => void this.startCamera());
       actions.append(retry);
     }
-    const badge = el('span', 'scanner__camera-icon');
-    badge.append(icon('camera-off'));
-    this.cameraMessage.replaceChildren(badge, title, body, actions);
+    panel.append(actions);
+    this.cameraMessage.replaceChildren(panel);
   }
 
   private async toggleTorch(): Promise<void> {
@@ -194,9 +203,9 @@ export class ScannerView extends HTMLElement implements FeatureView {
         break;
       case 'problem':
         // A typed code that is not valid is answered inside the form instead.
-        if (!(source === 'manual' && result.problem === 'invalid')) {
+        if (!(source === 'manual' && result.error.kind === 'invalid-input')) {
           feedback('error');
-          this.showProblem(copy, result.problem);
+          this.showProblem(copy, result.error);
         }
         break;
       case 'ignored':
@@ -291,50 +300,119 @@ export class ScannerView extends HTMLElement implements FeatureView {
     this.showCard('undo', copy.added.undone(token.name), '', copy.added.undone(token.name));
   }
 
-  private showProblem(copy: Copy, problem: ScanProblem): void {
-    const text =
-      problem === 'not-found'
-        ? copy.problems.notFound
-        : problem === 'invalid'
-          ? copy.problems.invalid
-          : problem === 'expired'
-            ? copy.problems.expired
-            : problem === 'locked'
-              ? copy.problems.locked
-              : copy.problems.unavailable;
+  private showProblem(copy: Copy, error: AppError): void {
+    const view = this.problemView(copy, error);
+    const panel = this.errorPanel(error, view.copy, view.icon, view.tone, [], view.support);
     const dialog = this.problemSheet.querySelector('dialog') as HTMLDialogElement;
-    const title = el('h2', '', text.title);
-    title.id = 'scanner-problem-title';
-    const body = el('p', 'at-muted scanner__sheet-text', text.body);
+    dialog.replaceChildren(panel);
+    // The dialog is labelled by the shared state's heading, which exists once it is connected.
+    const heading = panel.querySelector<HTMLElement>('.at-error__heading');
+    if (heading) {
+      heading.id = 'scanner-problem-title';
+      dialog.setAttribute('aria-labelledby', heading.id);
+    }
+    const action = this.problemAction(copy, error);
+    if (action) {
+      const actions = el('div', 'at-error__actions');
+      actions.append(action);
+      panel.extra.prepend(actions);
+    }
+    this.problemSheet.show();
+  }
 
-    let action: HTMLElement;
-    if (problem === 'expired') {
-      const link = el('a', 'at-button at-button--primary at-button--block', text.action);
+  /** Which copy, icon and support the refusal deserves: the code decides, never the screen. */
+  private problemView(
+    copy: Copy,
+    error: AppError,
+  ): { copy: ErrorCopy; icon: ErrorIcon; tone: ErrorTone | undefined; support: boolean } {
+    switch (error.kind) {
+      case 'not-found':
+        return { copy: copy.problems.notFound, icon: 'info', tone: 'warning', support: false };
+      case 'invalid-input':
+        return { copy: copy.problems.invalid, icon: 'qr-code', tone: 'warning', support: false };
+      case 'expired-visit':
+        return { copy: copy.problems.expired, icon: 'clock', tone: 'warning', support: false };
+      case 'conflict':
+        return { copy: copy.problems.locked, icon: 'info', tone: 'warning', support: false };
+      default:
+        // A server failure is worth a reference the shopper can show staff.
+        return { copy: copy.problems.unavailable, icon: 'warning', tone: undefined, support: true };
+    }
+  }
+
+  /** The way out of a refused scan: the store door, the payment, manual entry or keep scanning. */
+  private problemAction(copy: Copy, error: AppError): HTMLElement | null {
+    if (error.kind === 'expired-visit') {
+      const link = el('a', 'at-button at-button--primary at-button--block', copy.problems.expired.action);
       const code = this.service?.entryCode();
       link.href = code ? PATHS.storeEntry(code) : PATHS.home;
-      action = link;
-    } else if (problem === 'locked') {
-      const link = el('a', 'at-button at-button--primary at-button--block', text.action);
+      return link;
+    }
+    if (error.kind === 'conflict') {
+      const link = el('a', 'at-button at-button--primary at-button--block', copy.problems.locked.action);
       link.href = PATHS.checkout;
-      action = link;
-    } else if (problem === 'invalid') {
-      const button = el('button', 'at-button at-button--primary at-button--block', text.action);
+      return link;
+    }
+    if (error.kind === 'invalid-input') {
+      const button = el(
+        'button',
+        'at-button at-button--primary at-button--block',
+        copy.problems.invalid.action,
+      );
       button.type = 'button';
       button.addEventListener('click', () => {
         this.problemSheet.close();
         this.openManual();
       });
-      action = button;
-    } else {
+      return button;
+    }
+    if (error.kind === 'not-found' || error.kind === 'unavailable' || error.kind === 'bug') {
       const form = el('form');
       form.method = 'dialog';
-      const button = el('button', 'at-button at-button--primary at-button--block', text.action);
+      const button = el(
+        'button',
+        'at-button at-button--primary at-button--block',
+        copy.problems.notFound.action,
+      );
+      button.textContent =
+        error.kind === 'not-found' ? copy.problems.notFound.action : copy.problems.unavailable.action;
       form.append(button);
-      action = form;
+      return form;
     }
-    dialog.replaceChildren(title, body, action);
-    dialog.setAttribute('aria-labelledby', title.id);
-    this.problemSheet.show();
+    return null;
+  }
+
+  /** One error through the shared primitive: tone, icon, reference and copy-details (ADR-0015). */
+  private errorPanel(
+    error: AppError,
+    errorCopy: ErrorCopy,
+    iconName: ErrorIcon,
+    tone: ErrorTone | undefined,
+    actions: readonly ErrorAction[],
+    support: boolean,
+    headingLevel: 1 | 2 = 2,
+  ): AtErrorState {
+    const strings = this.context?.strings;
+    if (!strings) return el('div') as unknown as AtErrorState;
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.scanner : location.pathname,
+      at: new Date(),
+      online: this.context?.services.connectivity.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: errorCopy,
+      icon: iconName,
+      ...(tone === undefined ? {} : { tone }),
+      actions,
+    });
+    return renderErrorState(
+      presentation,
+      {
+        onRetry: () => void this.startCamera(),
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      { headingLevel, retryOnOnline: error.kind === 'offline', showSupport: support },
+    );
   }
 
   // ---------------------------------------------------------------- manual entry
@@ -401,7 +479,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
       submit.setAttribute('aria-busy', 'true');
       const result = await this.onCode(code, 'manual');
       submit.removeAttribute('aria-busy');
-      if (result.kind === 'problem' && result.problem === 'invalid') {
+      if (result.kind === 'problem' && result.error.kind === 'invalid-input') {
         input.setAttribute('aria-invalid', 'true');
         error.textContent = copy.manual.invalid;
         input.focus();

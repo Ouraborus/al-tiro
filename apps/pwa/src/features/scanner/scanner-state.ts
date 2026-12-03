@@ -1,5 +1,5 @@
 import type { CartDto, CartLineDto } from '@al-tiro/contracts';
-import type { ApiErrorCode } from '../../services/api/shopper-api';
+import type { AppError } from '../../app/errors';
 
 /** What the camera is doing. `denied`, `unsupported` and `unavailable` switch to typing codes. */
 export type CameraState = 'starting' | 'live' | 'denied' | 'unsupported' | 'unavailable';
@@ -11,32 +11,13 @@ export interface UndoToken {
   readonly name: string;
 }
 
-export type ScanProblem = 'not-found' | 'invalid' | 'expired' | 'locked' | 'unavailable';
-
 export type ScanResult =
   | { readonly kind: 'added'; readonly cart: CartDto; readonly line: CartLineDto; readonly undo: UndoToken }
   | { readonly kind: 'queued'; readonly pending: number }
-  | { readonly kind: 'problem'; readonly problem: ScanProblem }
+  /** A refusal classified by the shared error system (ADR-0015), never a screen-specific code. */
+  | { readonly kind: 'problem'; readonly error: AppError }
   /** A repeat of the code just read (the product is still in front of the camera), or busy. */
   | { readonly kind: 'ignored' };
-
-/** Turns an API refusal into what the shopper can do about it. */
-export function problemFor(code: ApiErrorCode): ScanProblem {
-  switch (code) {
-    case 'product-not-found':
-      return 'not-found';
-    case 'invalid-barcode':
-    case 'validation-failed':
-      return 'invalid';
-    case 'session-expired':
-    case 'session-not-found':
-      return 'expired';
-    case 'cart-locked':
-      return 'locked';
-    default:
-      return 'unavailable';
-  }
-}
 
 /**
  * The line a scan changed: a new line, or a unit line whose quantity went up. `previous` is the

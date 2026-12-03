@@ -1124,6 +1124,11 @@ export const esMX = {
         count === 1
           ? 'Agregamos el producto que escaneaste sin conexión'
           : `Agregamos ${count} productos que escaneaste sin conexión`,
+      /** A scan kept offline that the server refused when the connection returned (#157). */
+      rejected: (count: number) =>
+        count === 1
+          ? 'Un producto que escaneaste sin conexión no se agregó. Escanéalo de nuevo.'
+          : `${count} productos que escaneaste sin conexión no se agregaron. Escanéalos de nuevo.`,
     },
     update: {
       ready: 'Hay una versión nueva. Se usará la próxima vez que abras Al Tiro.',
