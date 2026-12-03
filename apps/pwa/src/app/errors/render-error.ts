@@ -97,6 +97,10 @@ export function renderErrorState(
   state.setAttribute('tone', presentation.tone);
   state.setAttribute('heading-level', String(options.headingLevel ?? 2));
 
+  if (presentation.wait !== null) {
+    state.append(node('p', 'at-error__wait', presentation.wait));
+  }
+
   if (presentation.actions.length > 0) {
     const actions = node('div', 'at-error__actions');
     for (const action of presentation.actions) actions.append(actionNode(action, handlers));
@@ -105,10 +109,14 @@ export function renderErrorState(
 
   if (options.showSupport ?? true) {
     const support = node('div', 'at-error__support');
+    const request =
+      presentation.requestId === null
+        ? ''
+        : ` · ${presentation.support.requestLabel}: ${presentation.requestId}`;
     const reference = node(
       'p',
       'at-error__reference',
-      `${presentation.support.referenceLabel}: ${presentation.reference}`,
+      `${presentation.support.referenceLabel}: ${presentation.reference}${request}`,
     );
     const status = node('p', 'at-visually-hidden');
     status.setAttribute('role', 'status');

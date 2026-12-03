@@ -97,7 +97,13 @@ describe('checkout service', () => {
     expect(await new CheckoutService(offline.services).load()).toMatchObject({ kind: 'review' });
     expect(await new CheckoutService(offline.services).pay(PHONE, true)).toEqual({
       ok: false,
-      failure: { kind: 'api', code: 'network-unavailable', status: 0 },
+      failure: {
+        kind: 'api',
+        code: 'network-unavailable',
+        status: 0,
+        requestId: null,
+        retryAfterSeconds: null,
+      },
     });
     expect(await new CheckoutService(testServices().services).load()).toEqual({ kind: 'expired-visit' });
   });
@@ -110,7 +116,13 @@ describe('checkout service', () => {
     const service = new CheckoutService({ ...setup.services, api });
     expect(await service.pay(PHONE, true)).toEqual({
       ok: false,
-      failure: { kind: 'api', code: 'payment-provider-unavailable', status: 503 },
+      failure: {
+        kind: 'api',
+        code: 'payment-provider-unavailable',
+        status: 503,
+        requestId: null,
+        retryAfterSeconds: null,
+      },
     });
   });
 });

@@ -1,6 +1,7 @@
 import type { MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import {
+  apiError,
   presentError,
   renderErrorState,
   type AppError,
@@ -221,19 +222,8 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     if (!strings) return el('div');
     const offline = error?.kind === 'offline';
     const detail = error === null || offline ? copy.stores.errors.offline : copy.stores.errors.unavailable;
-    const failure =
-      error ??
-      (offline
-        ? // No error object: the offline branch without a record still says the same thing.
-          null
-        : null);
-    const appError: AppError = failure ?? {
-      kind: 'offline',
-      code: 'network-unavailable',
-      source: 'api',
-      status: 0,
-      retryable: true,
-    };
+    // No error object: the offline branch without a record still says the same thing.
+    const appError: AppError = error ?? apiError('network-unavailable');
     const presentation = presentError(appError, {
       strings,
       route: typeof location === 'undefined' ? PATHS.merchantOnboarding : location.pathname,

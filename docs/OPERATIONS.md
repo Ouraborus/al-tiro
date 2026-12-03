@@ -498,6 +498,14 @@ and password reset (#112) stay open; the 2026-12-03 decision is to use a **verif
 
 - Render → **Logs** shows the JSON log lines (`pey request failed` includes pey's
   `requestId`, never the key).
+- **Tracing a support report**: every API response has an `x-request-id` header, error bodies repeat
+  it as `error.requestId`, and every log line written while the request runs carries it as
+  `requestId`. The PWA error screen shows it as `Solicitud: <id>` (next to the client
+  `ALT-XXXXX` reference) and "Copiar detalles" includes it. Take that id from the report and
+  search Render logs for it; the `request` line has method, path, status and duration, and the
+  relevant failure lines (`pey request failed`, `unhandled error`, …) share the same id. A client
+  may send its own `x-request-id` (8–64 chars of `A-Za-z0-9._-`); it is honoured, so a retry can be
+  joined to the original attempt. Ids are opaque and are never a credential.
 - If a secret leaks, rotate it in the provider, then in Render, then redeploy. Report a
   security incident within 24 hours, as the hackathon rules require.
 - `/health` returns the adapter mode; a wrong mode after a deploy is the first thing to check.

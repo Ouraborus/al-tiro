@@ -7,6 +7,7 @@ export interface DiagnosticsLabels {
   readonly when: (instant: string) => string;
   readonly screen: (path: string) => string;
   readonly error: (code: string, kind: string) => string;
+  readonly request: (id: string) => string;
   readonly status: (status: number) => string;
   readonly connectivity: (online: boolean) => string;
   readonly browser: (agent: string) => string;
@@ -64,6 +65,8 @@ export function diagnosticsFor({
     labels.error(error.code, error.kind),
   ];
   if (error.status > 0) lines.push(labels.status(error.status));
+  // The id the API gave the request: support finds its log line with it (#171).
+  if (error.requestId !== null) lines.push(labels.request(error.requestId));
   lines.push(labels.connectivity(online));
   // A header value cannot contain line breaks; a forged one must not break the copied block.
   const agent = (userAgent ?? '').replace(/[\r\n]+/g, ' ').trim();

@@ -367,7 +367,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
           this.setState({ kind: 'empty' });
           return;
         case 'api':
-          this.payError = apiError(result.failure.code, result.failure.status);
+          this.payError = apiError(result.failure.code, result.failure.status, result.failure);
           this.render();
           return;
       }

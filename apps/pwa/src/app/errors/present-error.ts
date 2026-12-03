@@ -44,6 +44,8 @@ export interface ErrorCopy {
 /** Labels of the reference code and the copy-details button (`errorSystem.support`). */
 export interface ErrorSupportCopy {
   readonly referenceLabel: string;
+  /** Label of the server request id, shown next to the client reference (#171). */
+  readonly requestLabel: string;
   readonly copy: string;
   readonly copied: string;
   readonly copyFailed: string;
@@ -59,6 +61,10 @@ export interface ErrorPresentation {
   /** The block "Copiar detalles" puts on the clipboard. */
   readonly diagnostics: string;
   readonly support: ErrorSupportCopy;
+  /** The API's id for the request, when it answered: shown next to the reference (#171). */
+  readonly requestId: string | null;
+  /** The real wait of a rate limit, from `Retry-After`; `null` when there is none. */
+  readonly wait: string | null;
 }
 
 export interface PresentErrorOptions {
@@ -182,5 +188,10 @@ export function presentError(error: AppError, options: PresentErrorOptions): Err
       ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
     }),
     support: strings.errorSystem.support,
+    requestId: error.requestId,
+    wait:
+      error.kind === 'rate-limited' && error.retryAfterSeconds !== null
+        ? strings.errorSystem.retryAfter(error.retryAfterSeconds)
+        : null,
   };
 }

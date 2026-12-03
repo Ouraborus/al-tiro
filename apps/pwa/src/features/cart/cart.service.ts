@@ -48,7 +48,7 @@ export class CartService {
       this.keep(result.value);
       return { kind: 'ok', cart: result.value, stale: false };
     }
-    const error = apiError(result.error, result.status);
+    const error = apiError(result.error, result.status, result);
     if (error.kind === 'expired-visit') return { kind: 'expired' };
     // The shopper can still review the cart kept on the phone while the reason is shown.
     return { kind: 'failed', cart: this.session()?.cart ?? session.cart, error };
@@ -67,7 +67,7 @@ export class CartService {
     if (!session) return { ok: false, error: apiError('session-expired') };
     if (!this.online) return { ok: false, error: apiError('network-unavailable') };
     const result = await call(session.sessionId);
-    if (!result.ok) return { ok: false, error: apiError(result.error, result.status) };
+    if (!result.ok) return { ok: false, error: apiError(result.error, result.status, result) };
     this.keep(result.value);
     return { ok: true, cart: result.value };
   }

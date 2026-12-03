@@ -69,6 +69,15 @@ describe('diagnosticsFor', () => {
     expect(text).toContain('Conexión: sin conexión');
   });
 
+  it('includes the API request id when the server answered (#171)', () => {
+    const text = build({
+      error: apiError('internal-error', 500, { requestId: 'req-9f2' }),
+    });
+    expect(text).toContain('Solicitud: req-9f2');
+    // No server id: the client reference is the only handle and no empty line is written.
+    expect(build()).not.toContain('Solicitud:');
+  });
+
   it('cannot be broken by line breaks in the user agent', () => {
     const text = build({ userAgent: 'Chrome\r\nCódigo: FORGED' });
     expect(text.split('\n')).toHaveLength(8);

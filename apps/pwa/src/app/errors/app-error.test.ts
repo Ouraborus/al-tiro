@@ -109,6 +109,24 @@ describe('AppError', () => {
       source: 'app',
       status: 0,
       retryable: false,
+      requestId: null,
+      retryAfterSeconds: null,
     });
+  });
+
+  it('carries the response handles support needs (#171)', () => {
+    const error = apiError('rate-limited', 429, {
+      requestId: 'req-123',
+      retryAfterSeconds: 90,
+    });
+    expect(error).toMatchObject({
+      kind: 'rate-limited',
+      requestId: 'req-123',
+      retryAfterSeconds: 90,
+    });
+    // A failure without a response has null handles, never undefined: the diagnostics rely on it.
+    expect(apiError('network-unavailable').requestId).toBeNull();
+    expect(apiError('network-unavailable').retryAfterSeconds).toBeNull();
+    expect(unexpectedError('boom').requestId).toBeNull();
   });
 });

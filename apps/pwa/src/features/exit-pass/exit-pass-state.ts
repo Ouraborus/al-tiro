@@ -1,5 +1,5 @@
 import type { ReceiptDto } from '@al-tiro/contracts';
-import { apiError, type AppError } from '../../app/errors';
+import { apiError, type ApiErrorMeta, type AppError } from '../../app/errors';
 import type { ApiErrorCode } from '../../services/api/shopper-api';
 
 /**
@@ -23,12 +23,12 @@ export function stateForReceipt(receipt: ReceiptDto, now: Date): ExitPassState {
     : { kind: 'ready', receipt };
 }
 
-export function stateForError(code: ApiErrorCode, status = 0): ExitPassState {
+export function stateForError(code: ApiErrorCode, status = 0, meta: ApiErrorMeta = {}): ExitPassState {
   if (code === 'receipt-not-ready' || code === 'checkout-not-found') return { kind: 'not-ready' };
   if (code === 'session-not-found' || code === 'session-expired') return { kind: 'no-session' };
   // Every other refusal keeps its stable code so the screen says what happened (offline vs a
   // server error) instead of always blaming the connection (#157).
-  return { kind: 'failure', error: apiError(code, status) };
+  return { kind: 'failure', error: apiError(code, status, meta) };
 }
 
 /** When to fetch the next QR: at its refresh time, never sooner than 1 s, never later than 15 s. */

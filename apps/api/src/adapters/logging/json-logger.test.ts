@@ -21,6 +21,35 @@ describe('JsonLogger', () => {
     ]);
   });
 
+  it('adds the context to every line written while the work runs, including async work', async () => {
+    const logger = new MemoryLogger();
+    await logger.withContext({ requestId: 'req-1' }, async () => {
+      await Promise.resolve();
+      logger.info('inside');
+      logger.info('with own field', { extra: 1 });
+    });
+    logger.info('outside');
+
+    expect(logger.entries[0]?.context).toEqual({ requestId: 'req-1' });
+    expect(logger.entries[1]?.context).toEqual({ requestId: 'req-1', extra: 1 });
+    // The context does not leak outside the work it wraps.
+    expect(logger.entries[2]?.context).toEqual({});
+  });
+
+  it('nests contexts and restores the outer one when the inner work ends', () => {
+    const logger = new MemoryLogger();
+    logger.withContext({ requestId: 'outer' }, () => {
+      logger.info('outer line');
+      logger.withContext({ step: 'webhook' }, () => logger.info('inner line'));
+      logger.info('outer again');
+    });
+    expect(logger.entries.map((entry) => entry.context)).toEqual([
+      { requestId: 'outer' },
+      { requestId: 'outer', step: 'webhook' },
+      { requestId: 'outer' },
+    ]);
+  });
+
   it('MemoryLogger keeps entries', () => {
     const logger = new MemoryLogger();
     logger.info('a');

@@ -80,10 +80,17 @@ export const esMX = {
     /** The reference code and the copyable diagnosis that make a report matchable. */
     support: {
       referenceLabel: 'Código de referencia',
+      /** The server's id for the request: the handle support searches its logs with (#171). */
+      requestLabel: 'Solicitud',
       copy: 'Copiar detalles',
       copied: 'Detalles copiados',
       copyFailed: 'No pudimos copiar. Anota el código y compártelo.',
     },
+    /** Shown under the message when the API asked the client to wait for a rate limit. */
+    retryAfter: (seconds: number) =>
+      seconds < 60
+        ? `Puedes intentar de nuevo en ${seconds} segundos.`
+        : `Puedes intentar de nuevo en ${Math.ceil(seconds / 60)} minutos.`,
     /** Lines of the copied diagnosis. Technical values stay as-is, labels are ours. */
     diagnostics: {
       header: 'Al Tiro · diagnóstico de error',
@@ -91,6 +98,7 @@ export const esMX = {
       when: (instant: string) => `Cuándo: ${instant}`,
       screen: (path: string) => `Pantalla: ${path}`,
       error: (code: string, kind: string) => `Error: ${code} · tipo ${kind}`,
+      request: (id: string) => `Solicitud: ${id}`,
       status: (status: number) => `HTTP: ${status}`,
       connectivity: (online: boolean) => `Conexión: ${online ? 'en línea' : 'sin conexión'}`,
       browser: (agent: string) => `Navegador: ${agent}`,

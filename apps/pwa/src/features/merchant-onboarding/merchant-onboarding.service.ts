@@ -51,7 +51,7 @@ export class OnboardingService {
       return {
         ok: false,
         error: 'unavailable',
-        failure: apiError(result.error, result.status),
+        failure: apiError(result.error, result.status, result),
       };
     }
     return { ok: true, stores: result.value.stores };
@@ -81,7 +81,7 @@ export class OnboardingService {
       ) {
         return { ok: false, failure: { kind: 'field', field: 'name' } };
       }
-      return { ok: false, failure: { kind: 'api', error: apiError(result.error, result.status) } };
+      return { ok: false, failure: { kind: 'api', error: apiError(result.error, result.status, result) } };
     }
 
     this.services.merchantStoreRecord.save(result.value);

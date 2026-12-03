@@ -78,6 +78,27 @@ describe('HttpShopperApi', () => {
     });
   });
 
+  it('captures the request id and Retry-After of a failure (#171)', async () => {
+    const { api } = apiWith(
+      () =>
+        new Response(JSON.stringify({ error: { code: 'rate-limited', message: 'slow down' } }), {
+          status: 429,
+          headers: {
+            'content-type': 'application/json',
+            'x-request-id': 'req-abc',
+            'retry-after': '120',
+          },
+        }),
+    );
+    expect(await api.createCheckout('s1', { kind: 'push', phone: '5512345678' })).toMatchObject({
+      ok: false,
+      error: 'rate-limited',
+      status: 429,
+      requestId: 'req-abc',
+      retryAfterSeconds: 120,
+    });
+  });
+
   it('reports network failures as network-unavailable, never by throwing', async () => {
     const { api } = apiWith(() => {
       throw new TypeError('Failed to fetch');

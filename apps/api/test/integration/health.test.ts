@@ -67,7 +67,9 @@ describe('GET /health', () => {
     const res = await fetch(`${baseUrl}/nope`);
     expect(res.headers.get('x-powered-by')).toBeNull();
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: { code: 'not-found', message: 'No such endpoint' } });
+    expect(await res.json()).toMatchObject({
+      error: { code: 'not-found', message: 'No such endpoint' },
+    });
   });
 });
 

@@ -11,7 +11,13 @@ export type PayFailure =
   | { readonly kind: 'invalid-phone' }
   | { readonly kind: 'expired-visit' }
   | { readonly kind: 'empty' }
-  | { readonly kind: 'api'; readonly code: ApiErrorCode; readonly status: number };
+  | {
+      readonly kind: 'api';
+      readonly code: ApiErrorCode;
+      readonly status: number;
+      readonly requestId: string | null;
+      readonly retryAfterSeconds: number | null;
+    };
 
 export type PayResult =
   { readonly ok: true; readonly state: CheckoutState } | { readonly ok: false; readonly failure: PayFailure };
@@ -72,7 +78,16 @@ export class CheckoutService {
     const session = this.session();
     if (!session) return { ok: false, failure: { kind: 'expired-visit' } };
     if (!this.online) {
-      return { ok: false, failure: { kind: 'api', code: 'network-unavailable', status: 0 } };
+      return {
+        ok: false,
+        failure: {
+          kind: 'api',
+          code: 'network-unavailable',
+          status: 0,
+          requestId: null,
+          retryAfterSeconds: null,
+        },
+      };
     }
     this.services.preferences.rememberPaymentPhone(remember ? phone : null);
 
@@ -84,7 +99,16 @@ export class CheckoutService {
     }
     if (result.error === 'empty-cart') return { ok: false, failure: { kind: 'empty' } };
     if (isEndedVisit(result.error)) return { ok: false, failure: { kind: 'expired-visit' } };
-    return { ok: false, failure: { kind: 'api', code: result.error, status: result.status } };
+    return {
+      ok: false,
+      failure: {
+        kind: 'api',
+        code: result.error,
+        status: result.status,
+        requestId: result.requestId ?? null,
+        retryAfterSeconds: result.retryAfterSeconds ?? null,
+      },
+    };
   }
 
   /** Live updates of the visit's checkout. Returns the stop function. */

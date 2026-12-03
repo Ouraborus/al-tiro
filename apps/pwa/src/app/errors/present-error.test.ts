@@ -102,6 +102,20 @@ describe('presentError', () => {
     expect(presentError(cameraError('unavailable'), options).tone).toBe('danger');
   });
 
+  it('carries the API request id and the real wait of a rate limit (#171)', () => {
+    const limited = presentError(
+      apiError('rate-limited', 429, { requestId: 'req-abc', retryAfterSeconds: 120 }),
+      options,
+    );
+    expect(limited.requestId).toBe('req-abc');
+    expect(limited.wait).toBe(esMX.errorSystem.retryAfter(120));
+    expect(limited.diagnostics).toContain('Solicitud: req-abc');
+
+    const offline = presentError(apiError('network-unavailable'), options);
+    expect(offline.requestId).toBeNull();
+    expect(offline.wait).toBeNull();
+  });
+
   it('carries the reference and the diagnosis of this exact failure', () => {
     const error = apiError('payment-provider-unavailable', 503);
     const presentation = presentError(error, options);
