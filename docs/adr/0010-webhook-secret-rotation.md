@@ -84,9 +84,11 @@ the retired secret so a cached gateway never verifies with a stale pair.
 
 ### The retired secret is deleted, not kept
 
-A scheduled maintenance job (`CleanupRetiredWebhookSecrets`, once at boot and every hour) deletes
+A scheduled maintenance job (once at boot and every hour) deletes
 `<secretRef>/webhook-secret.previous` and clears `previousWebhookSecretRetiredAt` for every store
-past its window. It is idempotent and logs the refs it dropped, never values. Disconnect deletes
+past its window, and sweeps the refs left behind by an interrupted rotation (an account with no
+retirement instant whose previous ref still exists, #114). It is idempotent and logs the refs it
+dropped, never values. Disconnect deletes
 all three refs (`api-key`, `webhook-secret`, `webhook-secret.previous`).
 
 A **second rotation inside the window** replaces the previous slot: two slots are what one 24 h

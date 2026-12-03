@@ -64,11 +64,20 @@ export interface AppConfig {
    * parsers, the merchant-facing deadline and the cleanup job, so they cannot disagree.
    */
   readonly webhookSecretOverlapMs: number;
+  /**
+   * How long a store may stay suspended before the maintenance run logs one
+   * `store suspended for too long` error per store and run (#115). Defaults to 24 h; `0`
+   * disables the alert.
+   */
+  readonly suspendedAlertAfterMs: number;
   /** Directory of the built PWA to serve from the same origin; `null` when it runs apart. */
   readonly pwaDistPath: string | null;
   /** Master keys of the encrypted `SecretStore`; `null` when `SECRETS_MASTER_KEY` is unset. */
   readonly secrets: SecretsConfig | null;
 }
+
+/** Default `SUSPENDED_ALERT_AFTER_MS`: a store suspended for a day needs a human to act (#115). */
+export const DEFAULT_SUSPENDED_ALERT_AFTER_MS = 24 * 60 * 60 * 1_000;
 
 /** Published demo PIN: the store is fictional and the demo needs judges to get in. */
 export const DEMO_STAFF_PIN = '4821';
@@ -114,6 +123,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     staffPins: parseStaffPins(env['STAFF_PINS']?.trim() || DEV_DEFAULTS.staffPins),
     fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
     webhookSecretOverlapMs: webhookSecretOverlapMs(env['WEBHOOK_SECRET_OVERLAP_MS']),
+    suspendedAlertAfterMs: suspendedAlertAfterMs(env['SUSPENDED_ALERT_AFTER_MS']),
     seedDemoCatalog: seedDemoCatalog(env, dev),
     pwaDistPath: env['PWA_DIST_PATH']?.trim() || null,
     pey: dev
@@ -197,6 +207,20 @@ function webhookSecretOverlapMs(raw: string | undefined): number {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 0) {
     throw new Error('WEBHOOK_SECRET_OVERLAP_MS must be a non-negative integer (milliseconds)');
+  }
+  return parsed;
+}
+
+/**
+ * `SUSPENDED_ALERT_AFTER_MS`: how long a store may stay suspended before the maintenance run
+ * logs an alert (#115). Defaults to 24 h; `0` disables the alert.
+ */
+function suspendedAlertAfterMs(raw: string | undefined): number {
+  const value = raw?.trim();
+  if (!value) return DEFAULT_SUSPENDED_ALERT_AFTER_MS;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error('SUSPENDED_ALERT_AFTER_MS must be a non-negative integer (milliseconds)');
   }
   return parsed;
 }

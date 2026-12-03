@@ -59,6 +59,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `PEY_WEBHOOK_SECRET` | `whsec_…` from the webhook setup | Verifies deliveries |
 | `PEY_API_KEY_ID` | the key's `apiKeyId` (not a secret; in every webhook payload) | Routes deliveries to `katia` whatever URL the key's webhook points at. Optional: without it the URL decides |
 | `WEBHOOK_SECRET_OVERLAP_MS` | optional; default `86400000` (24 h) | How long a retired webhook secret is accepted after a merchant rotation ([ADR-0010](adr/0010-webhook-secret-rotation.md)). `0` disables the overlap. The same value drives the deadline shown in `/alta/pagos` and the hourly cleanup |
+| `SUSPENDED_ALERT_AFTER_MS` | optional; default `86400000` (24 h) | How long a store may stay suspended before every maintenance run logs one `store suspended for too long` error for it (#115). `0` disables the alert. The line is meant to be wired to Render's log alerting, not parsed |
 | `DATABASE_PATH` | `/var/data/al-tiro.db` | SQLite file on the persistent disk ([ADR-0007](adr/0007-persistent-demo-database.md)). `:memory:` loses stores, secrets and receipts on restart; `/health` reports `database: "file"` when it is set |
 | `SECRETS_MASTER_KEY` | optional; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable. Without it the API logs a warning at boot and merchant credentials can only be held in memory (lost on restart): only `katia` can charge |
 | `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with every encrypted value; change it when rotating |
@@ -263,9 +264,44 @@ Operational notes:
   deadline of the secret currently retired.
 - A crash between the copy and the store save leaves an unreferenced
   `webhook-secret.previous` with no retirement timestamp: it is never verified (the account has
-  no window open) and the next successful rotation overwrites it.
+  no window open), the next successful rotation overwrites it, and the hourly maintenance run
+  deletes it as an orphan (#114).
 - `WEBHOOK_SECRET_OVERLAP_MS=0` disables the overlap (only the current secret is accepted); the
   screen then shows no deadline and in-flight deliveries settle only by reconciliation.
+
+## Scheduled maintenance
+
+`server.ts` runs `RunMaintenance` once at boot and then hourly (unref'd interval, cleared on
+SIGINT/SIGTERM). One run does, in order:
+
+1. **Retired webhook secrets** (#109): deletes `<secretRef>/webhook-secret.previous` when the
+   overlap window closed, and clears the retirement instant.
+2. **Orphan retired secrets** (#114): for every connected account without a retirement instant,
+   probes that single ref and deletes it when present (a rotation that crashed between the copy
+   and the save).
+3. **Expired sessions** (#113): `DELETE FROM merchant_sessions WHERE expires_at <= now`.
+4. **Expired authentication attempts** (#113): deletes `auth_throttle` rows whose window closed.
+   A valid session keeps working across a run; expiry is enforced on authentication anyway.
+5. **Long-suspended stores** (#115): one `error` line per store and run when
+   `suspendedAt` is older than `SUSPENDED_ALERT_AFTER_MS` (24 h by default, `0` disables).
+
+Counts are aggregated in one `maintenance run finished` info line (only when something happened):
+`retiredSecretsDeleted`, `orphanSecretsDeleted`, `sessionsDeleted`, `throttleRowsDeleted`,
+`longSuspendedStores`. Each step is isolated: an unavailable secret store or a failing repository
+logs `… will retry` and the rest of the run continues. Every step is idempotent and safe with more
+than one instance; a missed run is repaired by the next one.
+
+### What to do when `store suspended for too long` fires
+
+1. Read `suspensionReason`: `key-rejected` means pey refused the key; `account-error` means the
+   CoDi account is in `ERROR`; `merchant` is a pause the merchant chose.
+2. Check the store in `GET /v1/merchant/stores/{storeId}/payment-account` (merchant bearer) or the
+   Render logs for the `merchant payment account suspended` line and pey's `requestId`.
+3. Contact the merchant: for `key-rejected` they create a new key and use "Cambiar mis llaves";
+   for `account-error` they fix the CLABE/account data in pey and press "Revisar de nuevo".
+4. Confirm the store is back to `live` (or deliberately `demo`) and that a test charge settles.
+   A store that stays suspended keeps selling only simulated payments: shoppers leave without
+   money moving, so this is the alert that matters most after the credentials are live.
 
 ## Authentication abuse (rate limits)
 

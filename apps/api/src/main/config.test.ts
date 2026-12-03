@@ -64,6 +64,16 @@ describe('loadConfig', () => {
     }
   });
 
+  it('reads the long-suspension alert threshold, 24 h by default and 0 disables it', () => {
+    expect(loadConfig({}).suspendedAlertAfterMs).toBe(24 * 60 * 60 * 1_000);
+    expect(loadConfig({ SUSPENDED_ALERT_AFTER_MS: '3600000' }).suspendedAlertAfterMs).toBe(3_600_000);
+    // 0 disables the alert and is not the same as "alert immediately".
+    expect(loadConfig({ SUSPENDED_ALERT_AFTER_MS: '0' }).suspendedAlertAfterMs).toBe(0);
+    for (const invalid of ['-1', 'abc', '3.5']) {
+      expect(() => loadConfig({ SUSPENDED_ALERT_AFTER_MS: invalid })).toThrow(/SUSPENDED_ALERT_AFTER_MS/);
+    }
+  });
+
   it('rejects unknown adapter modes', () => {
     expect(() => loadConfig({ ADAPTERS: 'mock' })).toThrow(/Invalid ADAPTERS/);
   });

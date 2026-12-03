@@ -252,6 +252,16 @@ silently (#101):
   `CleanupRetiredWebhookSecrets` runs at boot and hourly and deletes the retired ref once the
   window closes; the merchant-facing deadline is the same instant.
 
+### Scheduled maintenance
+
+Retention and data hygiene run from one entry point, `RunMaintenance`
+(`apps/api/src/application/use-cases/maintenance/`), once at boot and hourly: expired
+`merchant_sessions` and `auth_throttle` rows (#113), orphan `<secretRef>/webhook-secret.previous`
+refs left by an interrupted rotation (#114), and one stable `error` line per store that has been
+suspended for longer than `SUSPENDED_ALERT_AFTER_MS` (#115), so log alerting can page the operator.
+Every step is idempotent, isolated from the others, and safe with more than one instance; the
+rotation window clean-up of ADR-0010 is the first step of the same run.
+
 ## Digital receipt verification
 
 The receipt QR proves three things to the staff member scanning it: the QR was

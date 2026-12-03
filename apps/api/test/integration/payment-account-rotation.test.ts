@@ -233,13 +233,16 @@ describe('key and webhook-secret rotation (#109)', () => {
     // The sale was never settled by the retired secret.
     expect((await repos.checkouts.findById(afterWindow.checkoutId as never))?.status).toBe('requested');
 
-    expect((await composed.cleanupRetiredWebhookSecrets.execute()).cleaned).toBeGreaterThanOrEqual(1);
+    const maintenance = await composed.maintenance.execute();
+    expect(maintenance.retiredSecretsDeleted).toBeGreaterThanOrEqual(1);
     expect(await composed.secrets.get(`${secretRef(store.id)}/webhook-secret.previous`)).toEqual({
       ok: false,
       error: 'not-found',
     });
+    // The 12 h merchant session expired during the 24 h window: the same run purged the row.
+    expect(maintenance.sessionsDeleted).toBeGreaterThanOrEqual(1);
     // Idempotent: the next hourly run has nothing left to do for this store.
-    expect((await composed.cleanupRetiredWebhookSecrets.execute()).cleaned).toBe(0);
+    expect((await composed.maintenance.execute()).retiredSecretsDeleted).toBe(0);
 
     // The 12 h merchant session expired during the 24 h window: sign in again to read the state.
     const signedIn = await api.post('/v1/merchant/sessions', {

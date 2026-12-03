@@ -60,6 +60,7 @@ import { AuthThrottle } from '../application/services/auth-throttle.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
 import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
+import { RunMaintenance } from '../application/use-cases/maintenance/run-maintenance.js';
 import { CleanupRetiredWebhookSecrets } from '../application/use-cases/merchant/cleanup-retired-webhook-secrets.js';
 import { ConnectPaymentAccount } from '../application/use-cases/merchant/connect-payment-account.js';
 import { DisconnectPaymentAccount } from '../application/use-cases/merchant/disconnect-payment-account.js';
@@ -111,8 +112,8 @@ export interface ComposedApp {
   readonly repositories: Repositories;
   /** Run periodically: settles checkouts whose webhook is late or lost. */
   readonly reconcile: ReconcilePayments;
-  /** Run at boot and hourly: drops retired webhook secrets whose overlap window closed (#109). */
-  readonly cleanupRetiredWebhookSecrets: CleanupRetiredWebhookSecrets;
+  /** Run at boot and hourly: the one maintenance entry point (#109, #113, #114, #115). */
+  readonly maintenance: RunMaintenance;
   /** The simulated provider (fake mode): lets tests and demos act as the shopper's bank. */
   readonly fakeGateway: FakePaymentGateway;
   /**
@@ -248,6 +249,18 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     clock,
     logger,
     overlapMs: config.webhookSecretOverlapMs,
+  });
+  // One scheduled entry point for retention, orphan refs and the suspension alert (#113-#115):
+  // `server.ts` runs it at boot and hourly, and tests drive it deterministically with a FixedClock.
+  const maintenance = new RunMaintenance({
+    cleanupRetiredWebhookSecrets,
+    stores: repos.stores,
+    secrets,
+    merchantSessions: repos.merchantSessions,
+    authAttempts: repos.authAttempts,
+    clock,
+    logger,
+    suspendedAlertAfterMs: config.suspendedAlertAfterMs,
   });
 
   /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
@@ -395,7 +408,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     app,
     repositories: repos,
     reconcile,
-    cleanupRetiredWebhookSecrets,
+    maintenance,
     fakeGateway,
     fakePaymentAccountVerifier,
     secrets,
