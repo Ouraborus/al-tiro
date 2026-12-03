@@ -285,6 +285,9 @@ export const esMX = {
     quantityChanged: (name: string, quantity: number, total: string) =>
       `${name}: ${quantity}. Total de tu carrito: ${total}.`,
     total: 'Total',
+    /** Visible label of the dock action: the amount sits next to it, so it is not repeated. */
+    payAction: 'Pagar',
+    /** Accessible name of the dock action, with the amount the shopper is authorising. */
     pay: (total: string) => `Pagar ${total}`,
     payNeedsConnection: 'Para pagar necesitas conexión. Tu carrito está guardado en el teléfono.',
     payPending: (count: number) =>

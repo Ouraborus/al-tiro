@@ -11,7 +11,7 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { logoMarkSvg, renderQrSvg } from '../../ui';
+import { createBand, renderQrSvg, el, icon } from '../../ui';
 import {
   EMPTY_FORM,
   storeFromRecord,
@@ -34,24 +34,6 @@ const STATUS_TONE: Readonly<Record<StoreStatus, string>> = {
   suspended: 'at-badge at-badge--danger',
   attention: 'at-badge at-badge--danger',
 };
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 function link(className: string, label: string, href: string): HTMLAnchorElement {
   const node = el('a', className, label);
@@ -285,28 +267,20 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
   }
 
   private band(copy: Copy): HTMLElement {
-    const band = el('header', 'at-band onboarding__band');
-    const top = el('div', 'at-band__top');
-    const wordmark = el('span', 'at-wordmark');
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(this.context?.strings.app.name ?? '');
-
+    const context = this.context;
     const signOut = el('button', 'at-button at-button--ghost at-button--small', copy.signOut);
     signOut.type = 'button';
     signOut.addEventListener('click', () => this.signOut());
-    const actions = el('div', 'at-band__actions');
-    actions.append(signOut);
-    if (this.context) actions.append(createMenuTrigger(this.context.strings, this.context.openMenu));
-    top.append(wordmark, actions);
-    band.append(top);
-
-    const body = el('div', 'at-band__body');
-    const h1 = el('h1', 'at-display', this.state.kind === 'done' ? copy.done.heading : copy.heading);
-    h1.tabIndex = -1;
-    body.append(h1);
-    body.append(el('p', 'at-band__lede', this.state.kind === 'done' ? copy.done.body : copy.lede));
-    band.append(body);
-    return band;
+    const actions: HTMLElement[] = [signOut];
+    if (context) actions.push(createMenuTrigger(context.strings, context.openMenu));
+    const done = this.state.kind === 'done';
+    return createBand({
+      appName: context?.strings.app.name ?? '',
+      className: 'onboarding__band',
+      actions,
+      title: done ? copy.done.heading : copy.heading,
+      lede: done ? copy.done.body : copy.lede,
+    });
   }
 
   private form(copy: Copy): HTMLElement {

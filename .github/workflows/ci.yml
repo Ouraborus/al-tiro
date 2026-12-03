@@ -87,6 +87,13 @@ jobs:
       - run: npm run build
       # Built PWA (vite preview) + built API with fake adapters, Chromium at 360×780.
       - run: npm run test:e2e
+      # Shopper screens at 360×780 in light and dark, captured by e2e/visual.spec.ts.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pwa-visual-baseline
+          path: test-results/visual/
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

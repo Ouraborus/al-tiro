@@ -1,8 +1,8 @@
 import type { Strings } from '../i18n/es-MX';
-import type { AtBottomSheet } from '../ui';
 import type { AppServices } from './composition-root';
 import type { NavigateOptions } from './feature';
 import { PATHS } from './paths';
+import { el, icon, type AtBottomSheet } from '../ui';
 
 export interface AppMenuOptions {
   readonly strings: Strings;
@@ -33,24 +33,6 @@ interface MenuEntry {
 }
 
 const DESTINATIONS: readonly Destination[] = ['home', 'merchant', 'panel', 'staff'];
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 /** Which destination the current address belongs to, for `aria-current` and ordering. */
 function destinationOf(pathname: string): Destination | null {

@@ -1,30 +1,12 @@
 import { createMenuTrigger } from '../../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../../app/feature';
 import { PATHS } from '../../../app/paths';
-import { logoMarkSvg } from '../../../ui';
 import type { SignedOutState, StaffShellState } from './staff-shell-state';
 import { fieldProblem, SIGNED_OUT } from './staff-shell-state';
 import { StaffShellService } from './staff-shell.service';
+import { createBand, el, icon } from '../../../ui';
 
 type Copy = ViewContext['strings']['staff'];
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 /**
  * Staff entry (`/staff`). One screen, two states: the sign-in form until the store PIN is
@@ -66,36 +48,23 @@ export class StaffShellView extends HTMLElement implements FeatureView {
   }
 
   private band(copy: Copy): HTMLElement {
-    const band = el('header', 'at-band staff-shell__band');
-    const top = el('div', 'at-band__top');
-    const wordmark = el('span', 'at-wordmark');
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(this.context?.strings.app.name ?? '');
-
-    const actions = el('div', 'at-band__actions');
-    if (this.state.kind === 'signed-in') {
+    const context = this.context;
+    const state = this.state;
+    const actions: HTMLElement[] = [];
+    if (state.kind === 'signed-in') {
       const signOut = el('button', 'at-button at-button--ghost at-button--small', copy.home.signOut);
       signOut.type = 'button';
       signOut.addEventListener('click', () => this.signOut());
-      actions.append(signOut);
+      actions.push(signOut);
     }
-    if (this.context) actions.append(createMenuTrigger(this.context.strings, this.context.openMenu));
-    top.append(wordmark, actions);
-    band.append(top);
-
-    const body = el('div', 'at-band__body');
-    const heading = el(
-      'h1',
-      'at-display',
-      this.state.kind === 'signed-in' ? copy.home.heading(this.state.storeName) : copy.signIn.heading,
-    );
-    heading.tabIndex = -1;
-    body.append(heading);
-    body.append(
-      el('p', 'at-band__lede', this.state.kind === 'signed-in' ? copy.home.lede : copy.signIn.lede),
-    );
-    band.append(body);
-    return band;
+    if (context) actions.push(createMenuTrigger(context.strings, context.openMenu));
+    return createBand({
+      appName: context?.strings.app.name ?? '',
+      className: 'staff-shell__band',
+      actions,
+      title: state.kind === 'signed-in' ? copy.home.heading(state.storeName) : copy.signIn.heading,
+      lede: state.kind === 'signed-in' ? copy.home.lede : copy.signIn.lede,
+    });
   }
 
   private form(copy: Copy): HTMLElement {

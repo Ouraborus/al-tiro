@@ -17,7 +17,7 @@
   align-content: start;
   gap: var(--space-5);
   padding: var(--space-5) var(--page-gutter) var(--space-8);
-  padding-block-end: max(var(--space-8), env(safe-area-inset-bottom));
+  padding-block-end: max(var(--space-8), var(--safe-bottom));
 }
 
 .merchant-payments__loading {
@@ -269,7 +269,7 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--color-danger-soft);
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   font-size: var(--text-small);
   font-weight: var(--weight-semibold);
 }
@@ -285,7 +285,7 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--color-danger-soft);
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   font-size: var(--text-small);
   font-weight: var(--weight-semibold);
   text-wrap: pretty;

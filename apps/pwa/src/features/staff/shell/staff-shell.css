@@ -13,8 +13,6 @@
 }
 
 .staff-shell__band .at-button--small {
-  min-block-size: 2.5rem;
-  padding-inline: var(--space-3);
   color: var(--color-on-band);
 }
 
@@ -24,7 +22,7 @@
   align-content: end;
   gap: var(--space-5);
   padding: var(--space-6) var(--page-gutter) var(--space-8);
-  padding-block-end: max(var(--space-8), env(safe-area-inset-bottom));
+  padding-block-end: max(var(--space-8), var(--safe-bottom));
 }
 
 /* ---------- Sign in ---------- */

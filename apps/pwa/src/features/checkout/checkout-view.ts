@@ -13,7 +13,7 @@ import {
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { PaymentOutcome } from '../../services/api/shopper-api';
-import { formatMoney, type AtBottomSheet } from '../../ui';
+import { formatMoney, type AtBottomSheet, el, icon } from '../../ui';
 import { formatCountdown, isValidPhone, stateFor, type CheckoutState } from './checkout-state';
 import { CheckoutService } from './checkout.service';
 
@@ -21,24 +21,6 @@ type Copy = ViewContext['strings']['checkout'];
 
 /** Time to enjoy "¡Listo, pagado!" before the receipt opens by itself. */
 const PAID_PAUSE_MS = 1_800;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 /**
  * Screen 4 — payment (`/pagar`). The shopper sends a CoDi request to their own bank app, gets
@@ -181,7 +163,11 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     }
   }
 
-  /** The store band. `heading` null: the screen's h1 lives in its body (results). */
+  /**
+   * The store band, kept local: unlike every other screen it has no wordmark, and the store chip
+   * sits in the top row beside the menu rather than above the title, so `createBand` does not fit.
+   * `heading` null: the screen's h1 lives in its body (results).
+   */
   private band(heading: string | null, lede: string | null, badge?: HTMLElement): HTMLElement {
     const band = el('header', 'at-band checkout__band');
     const top = el('div', 'at-band__top');
@@ -572,6 +558,10 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     return sheet;
   }
 
+  /**
+   * The paid moment is its own mark (a 6rem brand disc that springs in), not the standard empty
+   * state, so it keeps local markup while the two quieter result states use `createEmptyState`.
+   */
   private renderPaid(copy: Copy): void {
     const body = el('section', 'checkout__result checkout__result--paid');
     const mark = el('span', 'checkout__check');

@@ -9,30 +9,11 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { logoMarkSvg } from '../../ui';
+import { createBand, el, icon } from '../../ui';
 import type { EntryState } from './store-entry-state';
 import { StoreEntryService } from './store-entry.service';
 
 type Copy = ViewContext['strings']['storeEntry'];
-
-/** Builds an element with a class and, optionally, text (never HTML). */
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 /**
  * Screen 1 — store entry (`/s/:storeCode`). The shopper arrives from the QR at the door and is
@@ -125,30 +106,21 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
 
   /** The store band. `heading` null: the h1 lives in the body (errors). */
   private band(storeName: string | null, heading: string | null, lede: string | null): HTMLElement {
-    const band = el('header', 'at-band store-entry__band');
-    const top = el('div', 'at-band__top');
-    const wordmark = el('span', 'at-wordmark');
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(this.context?.strings.app.name ?? '');
-    top.append(wordmark);
-    if (this.context) top.append(createMenuTrigger(this.context.strings, this.context.openMenu));
-    band.append(top);
-    if (heading === null) return band;
-
-    const body = el('div', 'at-band__body');
-    if (storeName !== null) {
-      const chip = el('span', 'at-chip');
-      chip.append(icon('store'), storeName);
-      body.append(chip);
-    } else {
-      body.append(el('span', 'at-skeleton store-entry__chip-skeleton'));
-    }
-    const h1 = el('h1', storeName === null ? 'store-entry__loading-title' : 'at-display', heading);
-    h1.tabIndex = -1;
-    body.append(h1);
-    if (lede !== null) body.append(el('p', 'at-band__lede', lede));
-    band.append(body);
-    return band;
+    const context = this.context;
+    const actions = context ? [createMenuTrigger(context.strings, context.openMenu)] : [];
+    return createBand({
+      appName: context?.strings.app.name ?? '',
+      className: 'store-entry__band',
+      actions,
+      ...(heading === null
+        ? {}
+        : {
+            store: storeName,
+            title: heading,
+            titleClassName: storeName === null ? 'store-entry__loading-title' : 'at-display',
+            ...(lede === null ? {} : { lede }),
+          }),
+    });
   }
 
   private loadingBody(): HTMLElement {
@@ -217,10 +189,12 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     return note;
   }
 
-  /** The open visit's cart: one row, like the cart screen will show it. */
+  /** The open visit's cart: one row inside the bezel, the way the cart screen will show it. */
   private resumeBody(copy: Copy, items: number, totalCentavos: number): HTMLElement {
     const content = el('div', 'store-entry__content');
-    const list = el('ul', 'at-list at-surface');
+    const tray = el('div', 'at-bezel');
+    const core = el('div', 'at-bezel__core store-entry__resume');
+    const list = el('ul', 'at-list');
     const row = el('li', 'at-row');
     const lead = el('span', 'at-row__lead');
     lead.append(icon('basket'));
@@ -235,7 +209,9 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     trail.append(price);
     row.append(lead, body, trail);
     list.append(row);
-    content.append(list);
+    core.append(list);
+    tray.append(core);
+    content.append(tray);
     return content;
   }
 

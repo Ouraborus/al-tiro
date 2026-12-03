@@ -1,0 +1,954 @@
+/*
+ * Al Tiro · visual refinement proposal. NOT production code.
+ *
+ * Two jobs in one file:
+ *   1. Board chrome (the presentation page): layout, type, theme switch.
+ *   2. The PROPOSED declarations only, every selector scoped under `.proposed`, so the same
+ *      app markup can be rendered twice: left with the shipped CSS, right with this file
+ *      loaded last. Anything not scoped under `.proposed` is board-only.
+ *
+ * Proposed rules reuse the tokens in apps/pwa/src/ui/tokens.css. No new token is introduced.
+ */
+
+/* ---------- Bundled fonts: the same woff2 files the PWA serves ---------- */
+@font-face {
+  font-family: 'Bricolage Grotesque Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('./fonts/bricolage-grotesque-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('./fonts/bricolage-grotesque-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
+    U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('./fonts/instrument-sans-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('./fonts/instrument-sans-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
+    U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ---------- Manual light / dark for the preview ----------
+ * tokens.css switches semantic tokens on prefers-color-scheme. These blocks re-point the same
+ * semantic names at the raw pairs tokens.css already defines, so the switch can override the
+ * system without duplicating a single hex value (except the two inset highlights).
+ */
+html[data-mode='light'] {
+  color-scheme: light;
+  --color-canvas: var(--l-canvas);
+  --color-surface: var(--l-surface);
+  --color-sunken: var(--l-sunken);
+  --color-ink: var(--l-ink);
+  --color-ink-muted: var(--l-ink-muted);
+  --color-ink-subtle: var(--l-ink-subtle);
+  --color-line: var(--l-line);
+  --color-line-strong: var(--l-line-strong);
+  --color-brand: var(--l-brand);
+  --color-brand-strong: var(--l-brand-strong);
+  --color-brand-soft: var(--l-brand-soft);
+  --color-brand-text: var(--l-brand-text);
+  --color-on-brand: var(--l-on-brand);
+  --color-accent: var(--l-accent);
+  --color-accent-soft: var(--l-accent-soft);
+  --color-accent-text: var(--l-accent-text);
+  --color-danger: var(--l-danger);
+  --color-danger-soft: var(--l-danger-soft);
+  --color-scrim: var(--l-scrim);
+  --color-band: var(--l-band);
+  --color-on-band: var(--l-on-band);
+  --color-on-band-muted: var(--l-on-band-muted);
+  --color-band-brand: var(--d-brand);
+  --shadow-tint: var(--l-shadow-tint);
+  --color-focus: var(--l-brand);
+  --color-inverse-success: var(--d-brand);
+  --color-inverse-danger: var(--d-danger);
+  --highlight-inset: inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+
+html[data-mode='dark'] {
+  color-scheme: dark;
+  --color-canvas: var(--d-canvas);
+  --color-surface: var(--d-surface);
+  --color-sunken: var(--d-sunken);
+  --color-ink: var(--d-ink);
+  --color-ink-muted: var(--d-ink-muted);
+  --color-ink-subtle: var(--d-ink-subtle);
+  --color-line: var(--d-line);
+  --color-line-strong: var(--d-line-strong);
+  --color-brand: var(--d-brand);
+  --color-brand-strong: var(--d-brand-strong);
+  --color-brand-soft: var(--d-brand-soft);
+  --color-brand-text: var(--d-brand-text);
+  --color-on-brand: var(--d-on-brand);
+  --color-accent: var(--d-accent);
+  --color-accent-soft: var(--d-accent-soft);
+  --color-accent-text: var(--d-accent-text);
+  --color-danger: var(--d-danger);
+  --color-danger-soft: var(--d-danger-soft);
+  --color-scrim: var(--d-scrim);
+  --color-band: var(--d-band);
+  --color-on-band: var(--d-on-band);
+  --color-on-band-muted: var(--d-on-band-muted);
+  --color-band-brand: var(--d-brand);
+  --shadow-tint: var(--d-shadow-tint);
+  --color-focus: var(--d-brand-strong);
+  --color-inverse-success: var(--l-brand);
+  --color-inverse-danger: var(--l-danger);
+  --highlight-inset: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+/* ---------- Board chrome ---------- */
+.board-skip {
+  position: absolute;
+  inset-block-start: -4rem;
+  inset-inline-start: var(--space-4);
+  z-index: 30;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-canvas);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.board-skip:focus {
+  inset-block-start: var(--space-2);
+}
+
+.board-wrap {
+  max-inline-size: 76rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 3.5vw, 3rem);
+}
+
+.board-top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 10;
+  background: var(--color-canvas);
+  border-block-end: 1px solid var(--color-line);
+}
+
+.board-top__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: 4.25rem;
+}
+
+.board-top .at-wordmark {
+  --wordmark-size: 1.25rem;
+  flex: none;
+}
+
+.board-top__title {
+  padding-inline-start: var(--space-4);
+  border-inline-start: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.board-top__spacer {
+  margin-inline-start: auto;
+}
+
+.switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-sunken);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-line) 70%, transparent);
+}
+
+.switch__btn {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink-muted);
+  font-family: var(--font-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out);
+}
+
+.switch__btn[aria-pressed='true'] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow:
+    var(--shadow-1),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-line) 80%, transparent);
+}
+
+.board-hero {
+  padding-block: clamp(3rem, 6vw, 4.75rem) clamp(2.5rem, 5vw, 4rem);
+}
+
+.board-hero__title {
+  max-inline-size: 20ch;
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 1.5rem + 2.6vw, 3.5rem);
+  font-weight: 760;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.board-hero__lede {
+  max-inline-size: 62ch;
+  margin-block-start: var(--space-5);
+  color: var(--color-ink-muted);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+.principles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+  margin-block-start: clamp(2.5rem, 5vw, 3.5rem);
+}
+
+.principle {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.principle__n {
+  color: var(--color-brand-text);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.principle h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.principle p {
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.55;
+}
+
+.board-meta {
+  margin-block-start: clamp(2rem, 4vw, 3rem);
+  color: var(--color-ink-subtle);
+  font-size: var(--text-caption);
+}
+
+.board-section {
+  padding-block: clamp(2.5rem, 5vw, 4rem);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.board-section__head {
+  max-inline-size: 70ch;
+  margin-block-end: clamp(2rem, 4vw, 3rem);
+}
+
+.board-section__head h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.board-section__lede {
+  margin-block-start: var(--space-3);
+  color: var(--color-ink-muted);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+.board-section__note {
+  margin-block-start: var(--space-3);
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.board-subtitle {
+  margin-block-start: var(--space-8);
+  font-family: var(--font-text);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+}
+
+.board-subtitle:first-of-type {
+  margin-block-start: 0;
+}
+
+/* ---------- Phone frames ---------- */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: clamp(1.5rem, 4vw, 3rem);
+  justify-content: start;
+  align-items: start;
+}
+
+.pair + .pair {
+  margin-block-start: clamp(2rem, 4vw, 3rem);
+}
+
+.phone-fig {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.phone-fig__label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.tag {
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+}
+
+.tag--current {
+  color: var(--color-ink-muted);
+}
+
+.tag--proposed {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-brand);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
+.tag-note {
+  color: var(--color-ink-subtle);
+  font-size: var(--text-caption);
+}
+
+.phone-fig figcaption {
+  max-inline-size: 34ch;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+/* Bezel radius = shell radius + one --nest gap, by the same concentric rule as the app. */
+.device {
+  inline-size: fit-content;
+  padding: var(--nest);
+  border-radius: calc(var(--radius-xl) + var(--nest));
+  background: color-mix(in srgb, var(--color-sunken) 70%, var(--color-canvas));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-line) 90%, transparent);
+}
+
+.phone {
+  inline-size: 360px;
+  block-size: 780px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: var(--radius-xl);
+  background: var(--color-canvas);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-line) 70%, transparent);
+  /* Fixed descendants (dock, dialog) must belong to the frame, not the page. */
+  transform: translateZ(0);
+}
+
+.phone::-webkit-scrollbar {
+  display: none;
+}
+
+/* The app sizes screens with 100dvh; inside a frame the frame is the viewport. */
+.phone .store-entry {
+  min-block-size: 780px;
+}
+
+/* ---------- Component stages ---------- */
+.c-sheet {
+  border-block-end: 1px solid var(--color-line);
+}
+
+.c-row {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) auto auto;
+  gap: clamp(1.25rem, 2.5vw, 2.25rem);
+  align-items: start;
+  padding-block: clamp(1.75rem, 3vw, 2.5rem);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.c-row__info {
+  max-inline-size: 36ch;
+}
+
+.c-row__info h3 {
+  font-family: var(--font-text);
+  font-size: 1.0625rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+}
+
+.c-row__info p {
+  margin-block-start: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.c-row__notes {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid color-mix(in srgb, var(--color-brand) 35%, transparent);
+  list-style: none;
+}
+
+.c-row__notes li {
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.45;
+}
+
+.c-row__notes code,
+.board-section code,
+.board-footer code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+  color: var(--color-ink);
+}
+
+.c-side {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.stage {
+  position: relative;
+  inline-size: 360px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-canvas);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-line) 80%, transparent);
+  /* Containing block for the fixed dock and the modal-style dialog. */
+  transform: translateZ(0);
+}
+
+.stage--pad {
+  padding: var(--space-5);
+}
+
+.stage--bleed {
+  block-size: 200px;
+}
+
+/* The dock floats over a scrolled list, so its stage shows the rows it covers. */
+.stage--dock {
+  block-size: 248px;
+}
+
+.stage--sheet {
+  block-size: 380px;
+}
+
+.stage__page {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.stage__rows {
+  margin: var(--space-4) var(--space-5) 0;
+}
+
+.stage__footer {
+  position: absolute;
+  inset: auto 0 0;
+}
+
+.stage .cart__footer {
+  position: static;
+}
+
+.stage__band {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.stage__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--color-scrim);
+}
+
+/* ---------- Buttons and badges in the sheet ---------- */
+.btn-stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.btn-item {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.btn-item__label {
+  color: var(--color-ink-subtle);
+  font-size: var(--text-caption);
+}
+
+.btn-item .at-button--block {
+  inline-size: 100%;
+}
+
+.badge-stack {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.badge-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---------- Delta tables and lists ---------- */
+.delta {
+  inline-size: 100%;
+  margin-block-start: var(--space-4);
+  border-collapse: collapse;
+  font-size: var(--text-small);
+}
+
+.delta caption {
+  margin-block-end: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-caption);
+  text-align: start;
+}
+
+.delta th,
+.delta td {
+  padding: var(--space-3) var(--space-4) var(--space-3) 0;
+  border-block-start: 1px solid var(--color-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.delta thead th {
+  border-block-start: 0;
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.delta td:first-child {
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+}
+
+.delta td:last-child {
+  color: var(--color-ink-muted);
+}
+
+.board-list {
+  display: grid;
+  gap: var(--space-3);
+  max-inline-size: 78ch;
+  margin: var(--space-4) 0 0;
+  padding-inline-start: 1.25rem;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.board-list li::marker {
+  color: var(--color-brand-text);
+  font-weight: var(--weight-semibold);
+}
+
+.board-footer {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: clamp(2.5rem, 5vw, 4rem);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.board-footer__line {
+  max-inline-size: 84ch;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+/* ---------- Responsive: stack the presentation, never the app frames ---------- */
+@media (max-width: 1180px) {
+  .c-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-side {
+    max-inline-size: 100%;
+  }
+}
+
+@media (max-width: 1000px) {
+  .principles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
+
+@media (max-width: 760px) {
+  .board-top__title {
+    display: none;
+  }
+
+  .stage,
+  .phone {
+    inline-size: min(360px, 100%);
+  }
+
+  .phone {
+    block-size: 780px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch__btn {
+    transition-duration: 1ms;
+  }
+}
+
+/* =====================================================================
+ * PROPOSED DECLARATIONS. Everything below is scoped under `.proposed`.
+ * ===================================================================== */
+
+/* ---------- 1. Store band: context hugs, the promise leads ---------- */
+.proposed .at-band {
+  gap: var(--space-6);
+}
+
+.proposed .at-band__body {
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.proposed .at-band__body > .at-chip {
+  max-inline-size: 100%;
+  margin-block-end: var(--space-1);
+}
+
+.proposed .at-band__lede {
+  max-inline-size: 32ch;
+}
+
+/* ---------- 2. One inset edge for surfaces; shadows stay for floating layers ---------- */
+.proposed .at-surface {
+  box-shadow:
+    var(--highlight-inset),
+    var(--shadow-1),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-line) 55%, transparent);
+}
+
+/* ---------- 3. Rows: metadata readable, numbers optically seated ---------- */
+.proposed .at-row__meta {
+  color: var(--color-ink-muted);
+}
+
+/* ---------- 4. Store entry: type ladder and pinned-bar edge ---------- */
+.proposed .store-entry__section-title {
+  font-family: var(--font-text);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+  color: var(--color-ink);
+}
+
+/* Optical alignment: the 44 px tile centres its numeral on the title line, not 6 px below it. */
+.proposed .store-entry__steps .at-row__lead {
+  margin-block-start: calc(var(--space-1) * -1.5);
+}
+
+.proposed .store-entry__steps .at-row__meta {
+  max-inline-size: 36ch;
+}
+
+.proposed .store-entry__merchant-link {
+  color: var(--color-ink-muted);
+}
+
+.proposed .store-entry__actions {
+  gap: var(--space-3);
+  border-block-start: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent);
+}
+
+.proposed .store-entry__camera-note {
+  margin-block-end: 0;
+  color: var(--color-ink-muted);
+}
+
+.proposed .store-entry__resume .at-row {
+  min-block-size: 0;
+  padding: 0;
+}
+
+.proposed .store-entry__resume at-price {
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+}
+
+/* ---------- 5. Buttons: one fill per intent, an answer under the thumb ---------- */
+.proposed .at-button--primary {
+  background: var(--color-brand);
+  box-shadow: var(--highlight-inset), var(--shadow-1);
+}
+
+.proposed .at-button--primary:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--color-brand-strong);
+}
+
+.proposed .at-button--secondary:active:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--color-brand-soft) 80%, var(--color-brand) 12%);
+}
+
+.proposed .at-button--ghost:active:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--color-brand-soft) 55%, transparent);
+}
+
+.proposed .at-button--ink:active:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in oklab, var(--color-ink) 88%, var(--color-brand));
+}
+
+.proposed .at-button__trail {
+  background: color-mix(in srgb, var(--color-on-brand) 16%, transparent);
+}
+
+/* Static press demo for the sheet (no pointer required): mirrors :active above. */
+.proposed .at-button.is-pressed {
+  transform: scale(0.98);
+}
+
+.proposed .at-button--primary.is-pressed {
+  background: var(--color-brand-strong);
+}
+
+.proposed .at-button--secondary.is-pressed {
+  background: color-mix(in srgb, var(--color-brand-soft) 80%, var(--color-brand) 12%);
+}
+
+.proposed .at-button--ink.is-pressed {
+  background: color-mix(in oklab, var(--color-ink) 88%, var(--color-brand));
+}
+
+.current .at-button.is-pressed {
+  transform: scale(0.98);
+}
+
+/* ---------- 6. Cart row: the line total starts where the title starts ---------- */
+.proposed .cart-line .at-row__title {
+  line-height: 1.3;
+}
+
+.proposed .cart-line__controls {
+  justify-content: flex-start;
+  margin-block-start: var(--space-2);
+}
+
+/* The right column carries both numbers and the one destructive action. */
+.proposed .cart-line__total {
+  display: grid;
+  align-content: start;
+  justify-items: end;
+  gap: var(--space-1);
+  padding-block-start: 0;
+}
+
+.proposed .cart-line__total at-price {
+  font-size: var(--text-body);
+}
+
+/* The weighed badge stays as tall as the stepper it replaces. */
+.proposed .cart-line__controls .at-badge {
+  min-block-size: var(--tap-min);
+}
+
+/* ---------- 7. Ticket: air around the amount ---------- */
+.proposed .at-ticket__part {
+  gap: var(--space-2);
+}
+
+.proposed .at-ticket__part > .at-eyebrow {
+  margin-block-end: var(--space-1);
+  color: var(--color-ink-muted);
+}
+
+.proposed .at-ticket__part > at-price {
+  margin-block: var(--space-1);
+}
+
+.proposed .at-ticket__part > .at-caption {
+  color: var(--color-ink-muted);
+}
+
+.proposed .at-ticket__part:last-child::before {
+  border-block-start-color: color-mix(in srgb, var(--color-line-strong) 55%, transparent);
+}
+
+/* ---------- 8. Badges: one height, neutral text that can be read ---------- */
+.proposed .at-badge {
+  min-block-size: 1.75rem;
+  padding-block: 0.3125rem;
+  color: var(--color-ink);
+}
+
+.proposed .at-badge--brand {
+  color: var(--color-brand-text);
+}
+
+.proposed .at-badge--waiting {
+  color: var(--color-accent-text);
+}
+
+.proposed .at-badge--danger {
+  color: var(--color-danger);
+}
+
+@keyframes at-pulse-tight {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 40%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 0.3em transparent;
+  }
+}
+
+.proposed .at-badge--live::before {
+  animation-name: at-pulse-tight;
+  animation-duration: 2s;
+}
+
+/* ---------- 9. Empty state: a seated moment (new modifier, opt-in) ---------- */
+.proposed .at-empty--surface {
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow:
+    var(--highlight-inset),
+    var(--shadow-1),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-line) 55%, transparent);
+}
+
+.proposed .at-empty__icon {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-brand) 18%, transparent);
+}
+
+.proposed .at-empty__body {
+  max-inline-size: 30ch;
+}
+
+/* ---------- 10. Bottom sheet: the first 80 px explain themselves ---------- */
+.proposed at-bottom-sheet dialog {
+  padding-block-start: var(--space-6);
+}
+
+.proposed at-bottom-sheet dialog::before {
+  inline-size: 2.25rem;
+  block-size: 0.25rem;
+  opacity: 1;
+  background: color-mix(in srgb, var(--color-line-strong) 80%, transparent);
+}
+
+.proposed .cart__sheet-text {
+  margin-block: var(--space-2) var(--space-6);
+  max-inline-size: 42ch;
+}
+
+/* ---------- 11. Dock and scan button: one island, no glow ---------- */
+.proposed .at-dock {
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-line) 90%, transparent),
+    var(--shadow-3);
+}
+
+.proposed .at-dock__summary {
+  padding-inline-start: var(--space-2);
+}
+
+.proposed .at-dock__count {
+  color: var(--color-ink-muted);
+}
+
+.proposed .at-dock .at-button--ink {
+  padding-inline: var(--space-4);
+  font-size: var(--text-body);
+}
+
+.proposed .at-scan-button {
+  background: var(--color-brand);
+  box-shadow:
+    var(--highlight-inset),
+    0 0 0 0.25rem color-mix(in srgb, var(--color-brand) 12%, transparent),
+    0 10px 22px -8px color-mix(in srgb, var(--color-brand) 45%, transparent);
+}
+
+/* No-JS fallback note */
+.board-noscript {
+  padding-block: var(--space-4);
+  border-block-end: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}

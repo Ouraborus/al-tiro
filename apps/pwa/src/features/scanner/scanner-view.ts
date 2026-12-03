@@ -13,7 +13,7 @@ import type { FeatureView, ViewContext } from '../../app/feature';
 import { createMenuTrigger } from '../../app/app-menu';
 import { PATHS } from '../../app/paths';
 import type { ScannerSession } from '../../services/scanner/barcode-scanner';
-import { formatMoney, type AtBottomSheet, type AtErrorState } from '../../ui';
+import { formatMoney, type AtBottomSheet, type AtErrorState, el, icon } from '../../ui';
 import { feedback } from './scanner-feedback';
 import type { CameraState, ScanResult, UndoToken } from './scanner-state';
 import { ScannerService } from './scanner.service';
@@ -22,24 +22,6 @@ type Copy = ViewContext['strings']['scanner'];
 
 /** How long the "added" card stays, with its undo button. */
 const CARD_MS = 6_000;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 function iconButton(name: string, label: string, className: string): HTMLButtonElement {
   const button = el('button', className);

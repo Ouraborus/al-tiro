@@ -2,28 +2,10 @@ import type { DemoStoreDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { logoMarkSvg } from '../../ui';
+import { createWordmark, el, icon } from '../../ui';
 import { HomeService } from './home.service';
 
 type Copy = ViewContext['strings']['home'];
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 /**
  * Landing page (`/`). The shopper is told to scan the store's entry QR; below it, the
@@ -64,12 +46,14 @@ export class HomeView extends HTMLElement implements FeatureView {
     if (!context) return;
     const copy = context.strings.home;
 
+    // Local band: its body is the display tagline, not the screen's h1, so `createBand` does not
+    // fit; the wordmark still comes from the shared builder.
     const band = el('header', 'at-band home__band');
     const top = el('div', 'at-band__top');
-    const wordmark = el('span', 'at-wordmark');
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(context.strings.app.name);
-    top.append(wordmark, createMenuTrigger(context.strings, context.openMenu));
+    top.append(
+      createWordmark(context.strings.app.name),
+      createMenuTrigger(context.strings, context.openMenu),
+    );
     band.append(top, el('p', 'at-display', context.strings.app.tagline));
 
     const content = el('div', 'home__content');
