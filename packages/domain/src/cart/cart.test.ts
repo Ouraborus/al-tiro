@@ -182,6 +182,12 @@ describe('tax data snapshot on lines (#141)', () => {
     expect(again.lines[0]?.tax?.iva).toBe('rate-0');
   });
 
+  it('drops the snapshot on re-add when the catalog no longer has tax data', () => {
+    const first = unwrapCart(anOpenCart().addUnits({ ...milk, tax: sixteen }));
+    const again = unwrapCart(first.addUnits(milk));
+    expect(again.lines[0]).not.toHaveProperty('tax');
+  });
+
   it('keeps the snapshot through quantity changes and the cart snapshot', () => {
     const cart = unwrapCart(
       unwrapCart(anOpenCart().addUnits({ ...milk, tax: sixteen })).setQuantity(milk.id, 3),

@@ -599,6 +599,21 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.receipts.findById(receiptId('nope'))).toBeNull();
         expect(await repos.receipts.findByCheckoutId(checkoutId('nope'))).toBeNull();
       });
+
+      it('round-trips the tax data snapshotted on receipt lines (#141)', async () => {
+        const tax = { productKey: '50202306', unitKey: 'H87', iva: 'rate-16' } as const;
+        const base = Receipt.issue({ id: receiptId('r-tax'), checkout: aPaidCheckout(), now: new Date() });
+        if (!base.ok) throw new Error('setup');
+        const snapshot = base.value.receipt.toSnapshot();
+        const receipt = Receipt.restore({
+          ...snapshot,
+          lines: snapshot.lines.map((line) => ({ ...line, tax })),
+        });
+        await repos.receipts.save(receipt);
+        const stored = await repos.receipts.findById(receiptId('r-tax'));
+        expect(stored?.toSnapshot()).toEqual(receipt.toSnapshot());
+        expect(stored?.lines.every((line) => line.tax?.iva === 'rate-16')).toBe(true);
+      });
     });
 
     describe('merchants', () => {
