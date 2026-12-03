@@ -81,13 +81,14 @@ invoice, issued automatically within 24 hours of the period close (rule 2.7.1.21
 | Shoppers asking for a nominative invoice | 2 % (60 a month) | Assumption |
 | Of those, after the day's global invoice (cancel + reissue the global) | Half (30 a month) | Assumption |
 | Global invoice periodicity | Daily (30 a month) | Default |
+| Stores sharing the platform API account | 50 | Assumption |
 | Stamps per store | About 120 a month | Derived |
 
 | Option for the merchant | Monthly cost | Source |
 |---|---|---|
 | A stand-alone self-invoicing product (Facturapi "E-Receipts y autofactura": MXN 599 per organization + MXN 0.60 per CFDI) | About MXN 671 | [Facturapi pricing](https://www.facturapi.io/pricing) |
-| Its own portal on a PAC API (Facturama API: MXN 1,650 a year, 100 folios included, from MXN 0.50 per folio) | About MXN 198 in PAC fees, plus development, hosting, maintenance and syncing Al Tiro's sales | [Facturama](https://facturama.mx/) |
-| Inside Al Tiro (one platform API account: Facturapi API MXN 299 a month for every RFC + MXN 0.60 per stamp) | About MXN 72 in stamps per store, plus MXN 299 shared (about MXN 6 per store at 50 stores) | [Facturapi pricing](https://www.facturapi.io/pricing) |
+| Its own portal on a PAC API (Facturama API: MXN 1,650 a year, 100 folios included, from MXN 0.50 per folio) | Up to about MXN 198 in PAC fees (about MXN 193 counting the 100 included folios), plus development, hosting, maintenance and syncing Al Tiro's sales | [Facturama](https://facturama.mx/) |
+| Inside Al Tiro (one platform API account: Facturapi API MXN 299 a month for every RFC + MXN 0.60 per stamp) | About MXN 78 per store: MXN 72 in stamps plus MXN 299 shared (about MXN 6 per store at 50 stores) | [Facturapi pricing](https://www.facturapi.io/pricing) |
 
 The provider is not chosen yet (#121); the numbers only show the order of magnitude.
 
@@ -101,21 +102,26 @@ No price is final until it is decided and written here.
 
 ### Pitch (es-MX, for merchants)
 
-- **Facturar en el mismo momento de la venta.** El SAT pide expedir el CFDI en el mismo acto y lugar de
-  la operación y considera que no basta con mandar al cliente a una página de internet (criterio
-  1/CFF/NV, Anexo 3). Con Al Tiro el teléfono del cliente es el punto de venta: pide su factura al
-  pagar y la recibe en la misma pantalla.
+Describes the planned feature, not the hackathon build. Bullets marked "pendiente" depend on the
+advisor's answers in #128 and stay out of public material until confirmed.
+
+- **Facturar en el mismo momento de la venta** (pendiente de confirmar con asesor fiscal, #128). El SAT
+  pide expedir el CFDI en el mismo acto y lugar de la operación y considera que no basta con mandar al
+  cliente a una página de internet (criterio 1/CFF/NV,
+  [Anexo 3, 7a RMRMF 2023](https://www.sat.gob.mx/minisitio/NormatividadRMFyRGCE/documentos/rmf/anexos/Anexo_3_7a_RMRMF_2023-18102023.pdf)).
+  Con Al Tiro el teléfono del cliente es el punto de venta: pedirá su factura al pagar y la recibirá en
+  la misma pantalla.
 - **Sin buscar el ticket.** El comprobante ya trae cada producto, impuesto y la referencia del pago
   CoDi.
-- **La factura global no se atrasa.** Se emite sola dentro de las 24 horas del cierre del periodo. No
-  expedir un CFDI se multa con MXN 22,300 a 127,530 (art. 83 VII y 84 IV CFF).
-- **Los casos difíciles ya están resueltos.** Si el cliente pide factura de una venta que ya entró a la
-  global, se aplica el procedimiento del SAT con motivo 04.
-- **Si tu PAC deja de operar, sigues facturando.** Cambiamos de proveedor sin que migres nada.
+- **La factura global no se atrasa.** Al Tiro la emitirá sola dentro de las 24 horas del cierre del
+  periodo. No expedir un CFDI se multa con MXN 22,300 a 127,530 (art. 83 VII y 84 IV CFF, montos del
+  DOF del 28-12-2025, [Praxium](https://praxiumconsultores.com/blog/art-83-y-84-cff-multas-por-contabilidad-y-cfdi),
+  consultado el 2026-12-02).
+- **Los casos difíciles se resuelven solos.** Si el cliente pide factura de una venta que ya entró a la
+  global, Al Tiro aplicará el procedimiento del SAT con motivo 04.
+- **Si el PAC deja de operar, sigues facturando.** Cambiamos de proveedor sin que migres nada.
 - **Una sola herramienta y menos costo** que una suscripción aparte de autofacturación.
 
-Claims that depend on an advisor's confirmation are tracked in #128 and stay out of public material
-until confirmed.
 
 ## Beyond the hackathon
 
