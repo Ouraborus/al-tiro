@@ -316,6 +316,21 @@ A store's time zone (#146) is locked once it has a global invoice: the API answe
 outside a clean period boundary leaves sales uninvoiced or invoiced twice. The supported procedure
 is tracked in #153.
 
+### Reissuing a global invoice without some sales (motive 04, #126)
+
+When a shopper invoices a sale that is already in a stamped global invoice, `ReissueGlobalInvoice`
+first stamps the global again without that sale (record `<periodKey>#r<n>`, `replaces` = the
+original), then cancels the original with motive 04. The original's record keeps
+`reissue.step` (`replacement` → `cancel` → `done`) and ends `cancelled`.
+
+- A failed or interrupted request is safe to repeat with the same receipts: it resumes at the saved
+  step and the PAC returns the same replacement. Never re-stamp the period by hand.
+- A record stuck at `reissue.step = 'cancel'` with `cancellation-pending` is waiting for the PAC.
+  Global invoices to the public need no acceptance, so this should not last; check the provider.
+- Refusals that need a person: `deadline-passed` (art. 29-A), `resico-month-closed` (RESICO merchant,
+  month closed), `global-would-be-empty` (every sale of the global would leave it; ask the advisor,
+  #128).
+
 ### What to do when `global invoice at risk of missing its deadline` fires
 
 A store's global CFDI for a period is still not stamped 6 hours before the deadline (period end +

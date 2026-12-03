@@ -84,6 +84,16 @@ H5). Research in #120 established that:
   daylight saving, so a day can last 23 or 25 hours. The zone is sent with the first invoicing
   profile and is locked once any global invoice record exists, because moving period boundaries would leave sales uninvoiced or
   invoiced twice at the switch.
+- A sale already in a stamped global invoice that a shopper wants invoiced nominatively follows the
+  motive-04 procedure (`ReissueGlobalInvoice`, #126):
+  1. reissue the global without the sale, related to the original with `TipoRelacion 04` and keyed
+     `<periodKey>#r<n>`;
+  2. cancel the original with motive 04.
+
+  Each step is saved before the next, so a repeated request resumes and never stamps twice. It is
+  refused after the art. 29-A deadline and, for RESICO issuers, after the month the global was issued
+  (art. 113-G V LISR, our reading, #128). It is also refused when the global would be left empty, a
+  case SAT's guidance does not settle (#128). #124 calls it before stamping the nominative CFDI.
 - Production use waits for #132 (provider, sandbox numbers) and #128 (advisor answers).
 
 ## Alternatives considered
