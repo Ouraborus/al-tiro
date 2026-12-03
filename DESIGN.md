@@ -221,6 +221,7 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 | Quantity stepper | `<at-quantity-stepper value min max label decrement-label increment-label>` | Emits `change`; disables at limits; value in `<output>` |
 | Badge | `span.at-badge` + `--brand` / `--waiting` / `--danger`, `--live` | Status only, always with text. `--live` adds a pulsing dot for states still in progress (waiting for the bank) |
 | Empty state | `.at-empty` with `__icon`, `h3`, `__body`, action | Says what to do next |
+| Error state | `<at-error-state heading body icon tone heading-level retry-on-online>` + `.at-error__actions`, `.at-error__reference` | The only error UI: what happened + what to do now + `ALT-XXXXX` reference and "Copiar detalles". `danger` = blocked/unexpected, `warning` = waiting on a state, `info` = offline (retrying). Focusable heading, `role="alert"`, `retry-on-online` retries when the connection returns |
 | Skeleton | `.at-skeleton` sized like the content | Shimmer stops with reduced motion |
 | Bottom sheet | `<at-bottom-sheet><dialog aria-labelledby>` | Native modal dialog, light dismiss, slides from the bottom, safe-area padding |
 | Toasts | `<at-toast-region>` + `region.show(text, { tone })` | Top of screen (thumb zone stays free), polite live region, danger = `role="alert"`, max 2 |
@@ -236,6 +237,8 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 - Use cempasúchil only for "waiting on you" and chile only for errors and destructive actions.
 - Show the money big, in pesos first, with tabular figures.
 - Design loading, empty, error and offline states for every screen.
+- Render every error with `<at-error-state>` through `app/errors` (ADR-0015): never a generic
+  system message, always the next step, and the reference code visible for support.
 - Test light and dark, 200% text, and a real phone in sunlight.
 
 **Don't**

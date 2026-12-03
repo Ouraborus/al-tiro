@@ -14,6 +14,7 @@ const setup = (
     probeFeature('cart', '/carrito', 30),
   ],
   openMenu?: () => void,
+  onRenderError?: (error: unknown) => void,
 ) => {
   const outlet = document.createElement('div');
   document.body.replaceChildren(outlet);
@@ -23,6 +24,7 @@ const setup = (
     strings: esMX,
     services: testServices().services,
     ...(openMenu ? { openMenu } : {}),
+    ...(onRenderError === undefined ? {} : { onRenderError }),
   });
   return { router, outlet };
 };
@@ -173,6 +175,34 @@ describe('Router', () => {
     release('probe-fast');
     await first;
     expect(outlet.querySelector('[data-feature]')?.getAttribute('data-feature')).toBe('fast');
+    router.stop();
+  });
+
+  it('reports a screen that throws while rendering instead of leaving a half-swapped screen', async () => {
+    // A broken screen: its element throws when the router mounts it.
+    if (!customElements.get('boom-view-test')) {
+      customElements.define(
+        'boom-view-test',
+        class extends HTMLElement {
+          connectedCallback(): void {
+            throw new Error('boom');
+          }
+        },
+      );
+    }
+    const boom: FeatureDefinition = {
+      id: 'boom',
+      path: '/boom',
+      order: 10,
+      title: () => 'boom',
+      load: () => Promise.resolve('boom-view-test'),
+    };
+    const errors: unknown[] = [];
+    const { router } = setup([boom], undefined, (error) => errors.push(error));
+    await router.start();
+    await router.navigate('/boom');
+    expect(errors).toHaveLength(1);
+    expect((errors[0] as Error).message).toBe('boom');
     router.stop();
   });
 

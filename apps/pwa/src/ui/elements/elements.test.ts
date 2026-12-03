@@ -12,6 +12,17 @@ const mount = <T extends HTMLElement>(html: string): T => {
   return document.body.firstElementChild as T;
 };
 
+const createErrorState = (
+  attributes: Record<string, string>,
+  ...children: Node[]
+): HTMLElementTagNameMap['at-error-state'] => {
+  const element = document.createElement('at-error-state');
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  if (children.length > 0) element.append(...children);
+  document.body.append(element);
+  return element;
+};
+
 describe('<at-price>', () => {
   it('shows the split amount visually and the full amount to screen readers', () => {
     const price = mount('<at-price centavos="18640"></at-price>');
@@ -106,6 +117,145 @@ describe('<at-bottom-sheet>', () => {
   it('explains a missing dialog', () => {
     const sheet = mount<HTMLElementTagNameMap['at-bottom-sheet']>('<at-bottom-sheet></at-bottom-sheet>');
     expect(() => sheet.show()).toThrow(/needs a <dialog>/);
+  });
+});
+
+describe('<at-error-state>', () => {
+  it('renders the heading, the body and the default icon as an alert', () => {
+    const state = createErrorState({
+      heading: 'No pudimos cobrar',
+      body: 'Revisa tu conexión e intenta de nuevo.',
+    });
+    const heading = state.querySelector('.at-error__heading');
+    const glyph = state.querySelector<HTMLElement>('.at-error__icon .at-icon');
+
+    expect(state.getAttribute('role')).toBe('alert');
+    expect(heading?.tagName).toBe('H2');
+    expect(heading?.getAttribute('tabindex')).toBe('-1');
+    expect(heading?.textContent).toBe('No pudimos cobrar');
+    expect(state.querySelector('.at-error__body')?.textContent).toBe(
+      'Revisa tu conexión e intenta de nuevo.',
+    );
+    expect(glyph?.getAttribute('aria-hidden')).toBe('true');
+    expect(glyph?.style.getPropertyValue('--icon')).toBe('var(--icon-warning)');
+  });
+
+  it('renders the requested heading level and focuses it without scrolling', () => {
+    const state = createErrorState({ heading: 'No pudimos cobrar', 'heading-level': '1' });
+    const heading = state.querySelector<HTMLElement>('.at-error__heading');
+
+    expect(heading?.tagName).toBe('H1');
+    state.focusHeading();
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('carries the tone as a modifier class, danger by default', () => {
+    const section = (state: HTMLElement): Element | null => state.querySelector('.at-error');
+
+    expect(section(createErrorState({ heading: 'A' }))?.classList.contains('at-error--danger')).toBe(true);
+    expect(
+      section(createErrorState({ heading: 'B', tone: 'warning' }))?.classList.contains('at-error--warning'),
+    ).toBe(true);
+    expect(
+      section(createErrorState({ heading: 'C', tone: 'info' }))?.classList.contains('at-error--info'),
+    ).toBe(true);
+    expect(
+      section(createErrorState({ heading: 'D', tone: 'loud' }))?.classList.contains('at-error--danger'),
+    ).toBe(true);
+  });
+
+  it('updates the text, the icon and the tone in place without rebuilding the extra children', () => {
+    const state = createErrorState({ heading: 'No pudimos cobrar' });
+    const action = document.createElement('button');
+    action.className = 'at-error__action';
+    action.textContent = 'Reintentar';
+    state.append(action);
+    const extra = state.extra;
+
+    state.setAttribute('heading', 'Se venció tu visita');
+    state.setAttribute('body', 'Vuelve a entrar a la tienda.');
+    state.setAttribute('icon', 'clock');
+    state.setAttribute('tone', 'warning');
+
+    expect(state.querySelector('.at-error__heading')?.textContent).toBe('Se venció tu visita');
+    expect(state.querySelector('.at-error__body')?.textContent).toBe('Vuelve a entrar a la tienda.');
+    expect(state.querySelector<HTMLElement>('.at-icon')?.style.getPropertyValue('--icon')).toBe(
+      'var(--icon-clock)',
+    );
+    expect(state.querySelector('.at-error')?.classList.contains('at-error--warning')).toBe(true);
+    expect(state.extra).toBe(extra);
+    expect(extra.querySelector('.at-error__action')).toBe(action);
+    expect(state.querySelectorAll('.at-error__extra').length).toBe(1);
+  });
+
+  it('replaces the heading when the level changes, keeping focus and the extra children', () => {
+    const state = createErrorState({ heading: 'No pudimos cobrar' });
+    const action = document.createElement('button');
+    state.append(action);
+    state.focusHeading();
+
+    state.setAttribute('heading-level', '1');
+
+    const heading = state.querySelector<HTMLElement>('.at-error__heading');
+    expect(heading?.tagName).toBe('H1');
+    expect(heading?.textContent).toBe('No pudimos cobrar');
+    expect(document.activeElement).toBe(heading);
+    expect(state.extra.contains(action)).toBe(true);
+    expect(state.querySelectorAll('.at-error').length).toBe(1);
+  });
+
+  it('adopts children that existed before the connect and keeps them across a reconnect', () => {
+    const action = document.createElement('button');
+    action.className = 'at-error__action';
+    action.textContent = 'Reintentar';
+    const state = createErrorState({ heading: 'No pudimos cobrar' }, action);
+
+    expect(state.querySelector('.at-error__extra')?.contains(action)).toBe(true);
+
+    state.remove();
+    document.body.append(state);
+
+    expect(state.querySelectorAll('.at-error').length).toBe(1);
+    expect(state.querySelector('.at-error__heading')?.textContent).toBe('No pudimos cobrar');
+    expect(state.querySelector('.at-error__extra')?.contains(action)).toBe(true);
+  });
+
+  it('adopts children the parser appends after the connect', async () => {
+    const state = mount<HTMLElementTagNameMap['at-error-state']>(
+      '<at-error-state heading="No pudimos cobrar"><button class="late">Reintentar</button></at-error-state>',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(state.querySelector('.at-error__extra .late')).not.toBeNull();
+  });
+
+  it('re-emits retry once per reconnect and stops after disconnecting', () => {
+    const state = createErrorState({ heading: 'No pudimos cobrar', 'retry-on-online': '' });
+    const retries: Event[] = [];
+    const onRetry = (event: Event): void => {
+      retries.push(event);
+    };
+    document.body.addEventListener('retry', onRetry);
+
+    window.dispatchEvent(new Event('online'));
+    expect(retries.length).toBe(1);
+    expect(retries[0]?.target).toBe(state);
+    expect(retries[0]?.bubbles).toBe(true);
+
+    state.remove();
+    window.dispatchEvent(new Event('online'));
+    expect(retries.length).toBe(1);
+    document.body.removeEventListener('retry', onRetry);
+  });
+
+  it('omits the body paragraph when there is no body attribute', () => {
+    const state = createErrorState({ heading: 'No pudimos cobrar' });
+    expect(state.querySelector('.at-error__body')).toBeNull();
+
+    state.setAttribute('body', 'Intenta de nuevo.');
+    expect(state.querySelector('.at-error__body')?.textContent).toBe('Intenta de nuevo.');
+
+    state.removeAttribute('body');
+    expect(state.querySelector('.at-error__body')).toBeNull();
   });
 });
 

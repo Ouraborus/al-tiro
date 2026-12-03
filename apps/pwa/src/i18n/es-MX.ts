@@ -8,6 +8,95 @@ export const esMX = {
     tagline: 'Escanea, paga y sal.',
   },
 
+  /**
+   * Shared error UI (`src/app/errors/`). Screens keep the copy for their own failures; this is
+   * what every error shares: the fallback wording when a screen has none, the support reference
+   * and the last-resort screen for a bug. Rules: `docs/UX_WRITING.md`, ADR-0015.
+   */
+  errorSystem: {
+    /** A bug, not an expected failure: the screen that threw cannot continue. */
+    lastResort: {
+      title: 'Algo se rompió',
+      body: 'La pantalla dejó de responder. Tu compra sigue guardada en el teléfono. Vuelve a intentarlo.',
+      retry: 'Intentar de nuevo',
+      home: 'Ir al inicio',
+    },
+    /** Labels for the shared recovery rules in `present-error.ts`. */
+    recovery: {
+      retry: 'Intentar de nuevo',
+      home: 'Ir al inicio',
+      signIn: 'Entrar a mi cuenta',
+      continue: 'Continuar',
+    },
+    /**
+     * Wording per error kind, used when the screen has no copy for the failure. A kind is a
+     * promise: whatever happened, the shopper gets what happened + what to do now.
+     */
+    fallback: {
+      offline: {
+        title: 'Sin conexión',
+        body: 'Seguimos intentando. Tu carrito está guardado en el teléfono.',
+      },
+      unavailable: {
+        title: 'No pudimos completarlo',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
+      },
+      'rate-limited': {
+        title: 'Espera un momento',
+        body: 'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar.',
+      },
+      'expired-visit': {
+        title: 'Tu visita terminó',
+        body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
+        action: 'Volver a la entrada',
+      },
+      'not-found': {
+        title: 'No encontramos esto',
+        body: 'Puede que ya no exista. Escanea el QR de la entrada para empezar de nuevo.',
+        action: 'Ir al inicio',
+      },
+      conflict: {
+        title: 'Tu compra cambió',
+        body: 'Actualiza la pantalla para ver el estado más reciente.',
+      },
+      'invalid-input': {
+        title: 'Revisa los datos',
+        body: 'Algo de lo que escribiste no es válido. Corrígelo e inténtalo de nuevo.',
+      },
+      auth: {
+        title: 'Tu sesión terminó',
+        body: 'Entra de nuevo para seguir donde estabas.',
+        action: 'Entrar a mi cuenta',
+      },
+      permission: {
+        title: 'Nos falta un permiso',
+        body: 'Revisa los permisos de Al Tiro en los ajustes del teléfono e inténtalo de nuevo.',
+      },
+      bug: {
+        title: 'Algo se rompió',
+        body: 'Vuelve a intentarlo. Si sigue pasando, copia los detalles y muéstraselos a soporte.',
+      },
+    },
+    /** The reference code and the copyable diagnosis that make a report matchable. */
+    support: {
+      referenceLabel: 'Código de referencia',
+      copy: 'Copiar detalles',
+      copied: 'Detalles copiados',
+      copyFailed: 'No pudimos copiar. Anota el código y compártelo.',
+    },
+    /** Lines of the copied diagnosis. Technical values stay as-is, labels are ours. */
+    diagnostics: {
+      header: 'Al Tiro · diagnóstico de error',
+      reference: (code: string) => `Código: ${code}`,
+      when: (instant: string) => `Cuándo: ${instant}`,
+      screen: (path: string) => `Pantalla: ${path}`,
+      error: (code: string, kind: string) => `Error: ${code} · tipo ${kind}`,
+      status: (status: number) => `HTTP: ${status}`,
+      connectivity: (online: boolean) => `Conexión: ${online ? 'en línea' : 'sin conexión'}`,
+      browser: (agent: string) => `Navegador: ${agent}`,
+    },
+  },
+
   /** Landing page (`/`): scan the store's QR, or walk into one of the demonstration stores. */
   home: {
     title: 'Escanea el QR de la entrada',
