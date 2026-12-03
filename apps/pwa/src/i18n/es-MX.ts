@@ -298,14 +298,23 @@ export const esMX = {
       body: 'Escanea el código de barras de tu primer producto para empezar.',
       action: 'Escanear productos',
     },
+    /** A change that could not be saved. The shared error state adds the support reference. */
     errors: {
       expired: {
         title: 'Tu visita terminó',
         body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
         action: 'Volver a la entrada',
       },
-      unavailable: 'No pudimos guardar el cambio. Inténtalo de nuevo.',
-      offline: 'Sin conexión no podemos cambiar tu carrito. Inténtalo al volver la señal.',
+      offline: {
+        title: 'Sin conexión no guardamos el cambio',
+        body: 'Tu carrito sigue en el teléfono. Lo intentamos de nuevo en cuanto vuelva la señal.',
+        action: 'Intentar de nuevo',
+      },
+      unavailable: {
+        title: 'No pudimos guardar el cambio',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, muestra el código de referencia al personal de apoyo.',
+        action: 'Intentar de nuevo',
+      },
     },
     noSession: {
       title: 'Primero entra a la tienda',

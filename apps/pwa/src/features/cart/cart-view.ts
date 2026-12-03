@@ -1,10 +1,20 @@
 import type { CartDto, CartLineDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
+import {
+  apiError,
+  appError,
+  presentError,
+  renderErrorState,
+  type AppError,
+  type ErrorAction,
+  type ErrorCopy,
+  type ErrorIcon,
+} from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { formatMoney, type AtBottomSheet, type AtQuantityStepper } from '../../ui';
+import { formatMoney, type AtQuantityStepper } from '../../ui';
 import { formatWeight, payBlock, withoutLine, withQuantity, type PayBlock } from './cart-state';
-import { CartService, type CartProblem } from './cart.service';
+import { CartService } from './cart.service';
 
 type Copy = ViewContext['strings']['cart'];
 
@@ -71,7 +81,8 @@ export class CartView extends HTMLElement implements FeatureView {
   private payNote!: HTMLElement;
   private payButton!: HTMLButtonElement;
   private announcer!: HTMLElement;
-  private expiredSheet!: AtBottomSheet;
+  /** A change the server refused: shown as a persistent state, never a disappearing card. */
+  private failure: AppError | null = null;
 
   connectedCallback(): void {
     const context = this.context;
@@ -122,12 +133,19 @@ export class CartView extends HTMLElement implements FeatureView {
   private async refresh(): Promise<void> {
     const result = await this.service?.refresh();
     if (!result || !this.isConnected) return;
-    if ('problem' in result) {
-      this.expiredSheet.show();
+    if (result.kind === 'expired') {
+      this.renderExpired();
       return;
     }
     this.confirmed = result.cart;
-    this.stale = result.stale;
+    if (result.kind === 'ok') {
+      this.failure = null;
+      this.stale = result.stale;
+    } else {
+      // Keep the saved cart on screen, but say why the server copy could not be read.
+      this.failure = result.error;
+      this.stale = true;
+    }
     this.update();
   }
 
@@ -142,7 +160,7 @@ export class CartView extends HTMLElement implements FeatureView {
 
   private onQuantity(line: CartLineDto, value: number): void {
     if (!this.service?.online) {
-      this.onProblem('offline');
+      this.onProblem(apiError('network-unavailable'));
       this.update(); // puts the stepper back to the saved quantity
       return;
     }
@@ -164,7 +182,7 @@ export class CartView extends HTMLElement implements FeatureView {
     // Only forget the edit if the shopper did not change it again meanwhile.
     if (this.quantities.get(lineKey) === pending) this.quantities.delete(lineKey);
     if (result.ok) this.confirmed = result.cart;
-    else this.onProblem(result.problem);
+    else this.onProblem(result.error);
     if (this.isConnected) this.update();
   }
 
@@ -172,7 +190,7 @@ export class CartView extends HTMLElement implements FeatureView {
     const copy = this.context?.strings.cart;
     if (!copy) return;
     if (!this.service?.online) {
-      this.onProblem('offline');
+      this.onProblem(apiError('network-unavailable'));
       return;
     }
     void this.commitRemoval(); // one undo at a time: the previous removal is saved now
@@ -213,7 +231,7 @@ export class CartView extends HTMLElement implements FeatureView {
     if (result.ok) this.confirmed = result.cart;
     else if (this.confirmed?.lines.some((l) => l.key === removal.line.key)) {
       // Not removed after all: the line is shown again, with the reason.
-      this.onProblem(result.problem);
+      this.onProblem(result.error);
     }
     if (this.isConnected) this.update();
   }
@@ -224,21 +242,19 @@ export class CartView extends HTMLElement implements FeatureView {
     await this.commitRemoval();
   }
 
-  private onProblem(problem: CartProblem): void {
+  /**
+   * A change the server refused. `expired` ends the visit (full screen); anything else is a
+   * persistent error state above the list, with retry and the support reference (ADR-0015).
+   */
+  private onProblem(error: AppError): void {
     const copy = this.context?.strings.cart;
     if (!copy || !this.isConnected) return;
-    if (problem === 'expired') {
-      this.expiredSheet.show();
+    if (error.kind === 'expired-visit') {
+      this.renderExpired();
       return;
     }
-    const message =
-      problem === 'offline'
-        ? copy.errors.offline
-        : problem === 'locked'
-          ? copy.locked.body
-          : copy.errors.unavailable;
-    this.showCard(message);
-    this.announce(message);
+    this.failure = error;
+    this.update();
   }
 
   private async pay(): Promise<void> {
@@ -300,6 +316,11 @@ export class CartView extends HTMLElement implements FeatureView {
   }
 
   private renderNotices(copy: Copy, pending: number, locked: boolean): void {
+    if (this.failure !== null) {
+      this.notices.replaceChildren(this.failurePanel(copy, this.failure));
+      this.notices.hidden = false;
+      return;
+    }
     const notices: HTMLElement[] = [];
     if (this.stale) notices.push(this.notice('offline', copy.savedCopy));
     if (pending > 0) notices.push(this.notice('cloud', copy.payPending(pending)));
@@ -401,6 +422,82 @@ export class CartView extends HTMLElement implements FeatureView {
     this.undoCard.replaceChildren();
   }
 
+  /**
+   * The change could not be saved: a persistent state with retry (and auto-retry when offline),
+   * the shared tone, and the `ALT-XXXXX` reference for staff (ADR-0015).
+   */
+  private failurePanel(copy: Copy, error: AppError): HTMLElement {
+    const offline = error.kind === 'offline';
+    const detail = offline ? copy.errors.offline : copy.errors.unavailable;
+    return this.panel(
+      error,
+      detail,
+      offline ? 'offline' : 'warning',
+      [{ label: detail.action, recovery: { kind: 'retry' }, primary: true }],
+      true,
+    );
+  }
+
+  /** The visit ended while the cart was open: full-screen state with the way back to the entry. */
+  private renderExpired(): void {
+    const copy = this.context?.strings.cart;
+    if (!copy) return;
+    const code = this.service?.entryCode();
+    const panel = this.panel(
+      appError({ kind: 'expired-visit', code: 'session-expired' }),
+      copy.errors.expired,
+      'clock',
+      [
+        {
+          label: copy.errors.expired.action,
+          recovery: { kind: 'navigate', path: code ? PATHS.storeEntry(code) : PATHS.home },
+          primary: true,
+        },
+      ],
+      false,
+    );
+    this.classList.remove('cart--no-session');
+    this.replaceChildren(panel);
+  }
+
+  /** Builds one error from the shared primitive; retry reads the cart again. */
+  private panel(
+    error: AppError,
+    errorCopy: ErrorCopy,
+    iconName: ErrorIcon,
+    actions: readonly ErrorAction[],
+    support: boolean,
+  ): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.cart : location.pathname,
+      at: new Date(),
+      online: this.service?.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: errorCopy,
+      icon: iconName,
+      actions,
+    });
+    return renderErrorState(
+      presentation,
+      {
+        onRetry: () => {
+          this.failure = null;
+          this.update();
+          void this.refresh();
+        },
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      {
+        headingLevel: error.kind === 'expired-visit' ? 1 : 2,
+        retryOnOnline: error.kind === 'offline',
+        showSupport: support,
+      },
+    );
+  }
+
   private announce(text: string): void {
     this.announcer.textContent = '';
     requestAnimationFrame(() => {
@@ -477,30 +574,18 @@ export class CartView extends HTMLElement implements FeatureView {
     this.announcer = el('p', 'at-visually-hidden');
     this.announcer.setAttribute('role', 'status');
 
-    this.expiredSheet = el('at-bottom-sheet') as AtBottomSheet;
-    const dialog = el('dialog');
-    const title = el('h2', '', copy.errors.expired.title);
-    title.id = 'cart-expired-title';
-    dialog.setAttribute('aria-labelledby', title.id);
-    const entry = el('a', 'at-button at-button--primary at-button--block', copy.errors.expired.action);
-    const code = this.service?.entryCode();
-    entry.href = code ? PATHS.storeEntry(code) : PATHS.home;
-    dialog.append(title, el('p', 'at-muted cart__sheet-text', copy.errors.expired.body), entry);
-    this.expiredSheet.append(dialog);
-
-    this.replaceChildren(band, content, footer, this.announcer, this.expiredSheet);
+    this.replaceChildren(band, content, footer, this.announcer);
   }
 
   private renderNoSession(copy: Copy): void {
-    const body = el('section', 'at-empty cart__no-session');
-    const badge = el('span', 'at-empty__icon');
-    badge.append(icon('qr-code'));
-    const h1 = el('h1', '', copy.noSession.title);
-    h1.tabIndex = -1;
-    const home = el('a', 'at-button at-button--secondary', copy.noSession.action);
-    home.href = PATHS.home;
-    body.append(badge, h1, el('p', 'at-empty__body', copy.noSession.body), home);
     this.classList.add('cart--no-session');
-    this.replaceChildren(body);
+    const panel = this.panel(
+      appError({ kind: 'expired-visit', code: 'session-expired' }),
+      copy.noSession,
+      'qr-code',
+      [{ label: copy.noSession.action, recovery: { kind: 'navigate', path: PATHS.home }, primary: true }],
+      false,
+    );
+    this.replaceChildren(panel);
   }
 }
