@@ -295,6 +295,17 @@ function authThrottle(env: NodeJS.ProcessEnv): AuthThrottleLimits {
       ...AUTH_THROTTLE_LIMITS.staffSignInStore,
       limit: limit('AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX', AUTH_THROTTLE_LIMITS.staffSignInStore.limit),
     },
+    shopperSessionBurst: {
+      ...AUTH_THROTTLE_LIMITS.shopperSessionBurst,
+      limit: limit('AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX', AUTH_THROTTLE_LIMITS.shopperSessionBurst.limit),
+    },
+    shopperSessionHourly: {
+      ...AUTH_THROTTLE_LIMITS.shopperSessionHourly,
+      limit: limit(
+        'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
+        AUTH_THROTTLE_LIMITS.shopperSessionHourly.limit,
+      ),
+    },
   };
 }
 

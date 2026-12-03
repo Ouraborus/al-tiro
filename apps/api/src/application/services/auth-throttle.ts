@@ -17,6 +17,10 @@ export interface AuthThrottleLimits {
   readonly merchantSignUpIp: AuthAttemptLimit;
   readonly staffSignInIp: AuthAttemptLimit;
   readonly staffSignInStore: AuthAttemptLimit;
+  /** Shopper session start, per client IP: a short burst window (#182). */
+  readonly shopperSessionBurst: AuthAttemptLimit;
+  /** Shopper session start, per client IP: a sustained window on top of the burst one (#182). */
+  readonly shopperSessionHourly: AuthAttemptLimit;
 }
 
 /**
@@ -37,10 +41,18 @@ export const AUTH_THROTTLE_LIMITS: AuthThrottleLimits = {
   staffSignInIp: { limit: 20, windowMs: 15 * 60_000 },
   /** Staff sign-in, per store code identity: 10 failures / 15 min. */
   staffSignInStore: { limit: 10, windowMs: 15 * 60_000 },
+  /**
+   * Shopper session start, per client IP: 10 creations / minute (#182). Starting a session is
+   * anonymous and writes rows, so a burst is the cheapest way to grow the database; real shoppers
+   * start one session per visit and are nowhere near this.
+   */
+  shopperSessionBurst: { limit: 10, windowMs: 60_000 },
+  /** Shopper session start, per client IP: 120 creations / hour, so a slow drip is bounded too. */
+  shopperSessionHourly: { limit: 120, windowMs: 60 * 60_000 },
 };
 
 export type AuthThrottleKind =
-  'merchant-sign-in' | 'merchant-google-sign-in' | 'merchant-sign-up' | 'staff-sign-in';
+  'merchant-sign-in' | 'merchant-google-sign-in' | 'merchant-sign-up' | 'staff-sign-in' | 'shopper-session';
 
 /** A request without a usable client IP shares one bucket instead of escaping the limiter. */
 const UNKNOWN_IP = 'unknown';
@@ -100,6 +112,16 @@ const staffSignInStoreBucket = (storeCode: string, limits: AuthThrottleLimits): 
 const staffSignInIpBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
   key: `staff-sign-in:ip:${clientIp(ip)}`,
   limit: limits.staffSignInIp,
+});
+
+const shopperSessionBurstBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
+  key: `shopper-session:ip:${clientIp(ip)}:burst`,
+  limit: limits.shopperSessionBurst,
+});
+
+const shopperSessionHourlyBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
+  key: `shopper-session:ip:${clientIp(ip)}:hour`,
+  limit: limits.shopperSessionHourly,
 });
 
 /**
@@ -182,6 +204,25 @@ export class AuthThrottle {
   /** A successful sign-in proves the store's PIN: forget that store's failures, keep the IP ones. */
   async clearStaffSignIn(storeCode: string): Promise<void> {
     await this.deps.attempts.clear(staffSignInStoreBucket(storeCode, this.limits).key);
+  }
+
+  /**
+   * Whether this client IP may start a shopper session. The endpoint is anonymous and writes a
+   * session plus its cart, so both windows are checked and the stricter one wins (#182).
+   */
+  async checkShopperSession(ip: string | null): Promise<AuthAttemptDecision> {
+    return this.check('shopper-session', [
+      shopperSessionBurstBucket(ip, this.limits),
+      shopperSessionHourlyBucket(ip, this.limits),
+    ]);
+  }
+
+  /** One created shopper session counts against both windows. */
+  async countShopperSession(ip: string | null): Promise<void> {
+    await this.register([
+      shopperSessionBurstBucket(ip, this.limits),
+      shopperSessionHourlyBucket(ip, this.limits),
+    ]);
   }
 
   private async check(kind: AuthThrottleKind, buckets: readonly Bucket[]): Promise<AuthAttemptDecision> {

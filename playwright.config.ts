@@ -64,6 +64,9 @@ export default defineConfig({
         AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: '1000',
         AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX: '1000',
         AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX: '1000',
+        // Every journey starts a session, so the per-IP shopper buckets (#182) would block a run.
+        AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX: '1000',
+        AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX: '1000',
       },
       url: `http://localhost:${API_PORT}/health`,
       reuseExistingServer: !process.env['CI'],
