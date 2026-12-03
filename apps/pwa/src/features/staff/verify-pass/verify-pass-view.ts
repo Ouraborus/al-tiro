@@ -1,4 +1,5 @@
 import type { FeatureView, ViewContext } from '../../../app/feature';
+import { createMenuTrigger } from '../../../app/app-menu';
 import { PATHS } from '../../../app/paths';
 import { formatMoney } from '../../../ui';
 import type { ScannerSession } from '../../../services/scanner/barcode-scanner';
@@ -143,9 +144,13 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     back.href = PATHS.staff;
     back.append(icon('arrow-left'), el('span', '', copy.back));
 
+    const bar = el('div', 'staff-verify__bar');
+    bar.append(back);
+    if (this.context) bar.append(createMenuTrigger(this.context.strings, this.context.openMenu));
+
     const h1 = el('h1', 'staff-verify__title', state.kind === 'result' ? copy.title : copy.heading);
     h1.tabIndex = -1;
-    head.append(back, h1);
+    head.append(bar, h1);
     if (state.kind === 'scanning') head.append(el('p', 'staff-verify__lede', copy.lede));
     return head;
   }

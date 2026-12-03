@@ -12,6 +12,8 @@ export interface RouterOptions {
   readonly outlet: HTMLElement;
   readonly strings: Strings;
   readonly services: AppServices;
+  /** Opens the shell's app menu; screens receive it as `ViewContext.openMenu` (#155). */
+  readonly openMenu?: () => void;
   readonly win?: Window;
 }
 
@@ -151,7 +153,7 @@ export class Router {
       }
     } else {
       order = 0;
-      view = createShellMessage(resolution.message, this.options.strings);
+      view = createShellMessage(resolution.message, this.options.strings, undefined, this.options.openMenu);
       title = `${this.options.strings.shell.notFound.title} · ${this.options.strings.app.name}`;
     }
 
@@ -182,6 +184,7 @@ export class Router {
       strings: this.options.strings,
       services: this.options.services,
       navigate: (path, options) => this.navigate(path, options),
+      ...(this.options.openMenu ? { openMenu: () => this.options.openMenu?.() } : {}),
     };
     view.context = context;
     view.dataset['feature'] = feature.id;

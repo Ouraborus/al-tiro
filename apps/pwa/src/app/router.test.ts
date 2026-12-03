@@ -13,10 +13,17 @@ const setup = (
     probeFeature('entry', '/s/:storeCode', 10),
     probeFeature('cart', '/carrito', 30),
   ],
+  openMenu?: () => void,
 ) => {
   const outlet = document.createElement('div');
   document.body.replaceChildren(outlet);
-  const router = new Router({ features, outlet, strings: esMX, services: testServices().services });
+  const router = new Router({
+    features,
+    outlet,
+    strings: esMX,
+    services: testServices().services,
+    ...(openMenu ? { openMenu } : {}),
+  });
   return { router, outlet };
 };
 
@@ -53,6 +60,19 @@ describe('Router', () => {
     expect(document.title).toBe('entry · Al Tiro');
     expect(document.activeElement).toBe(view.querySelector('h1'));
     expect(location.pathname).toBe('/s/demo');
+    router.stop();
+  });
+
+  it('gives every mounted screen the shell menu opener (#155)', async () => {
+    const openMenu = vi.fn();
+    const { router, outlet } = setup(undefined, openMenu);
+    await router.start();
+    const view = outlet.querySelector('[data-feature="home"]') as HTMLElement & {
+      context: { openMenu?: () => void };
+    };
+    expect(view.context.openMenu).toBeTypeOf('function');
+    view.context.openMenu?.();
+    expect(openMenu).toHaveBeenCalledTimes(1);
     router.stop();
   });
 
@@ -125,9 +145,13 @@ describe('Router', () => {
     const { router, outlet } = setup([broken, entry]);
     await router.start();
     await router.navigate('/roto');
-    expect(outlet.querySelector('[data-shell-message="load-failed"] button')?.textContent).toBe(
+    expect(outlet.querySelector('[data-shell-message="load-failed"] .at-button')?.textContent).toBe(
       esMX.shell.loadFailed.action,
     );
+    // The fallback still offers the app menu (#155): it is not a dead end either.
+    expect(
+      outlet.querySelector('[data-shell-message="load-failed"] [aria-label="Abrir el menú"]'),
+    ).not.toBeNull();
     await router.navigate('/roto');
     expect(attempts).toBe(2); // a failed load is retried on the next visit
     await router.navigate('/s/a');

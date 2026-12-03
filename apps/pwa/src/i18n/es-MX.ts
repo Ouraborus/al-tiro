@@ -932,6 +932,27 @@ export const esMX = {
   shell: {
     /** Read by screen readers when a screen is still loading its code. */
     loading: 'Cargando',
+    /**
+     * The app menu (#155), reachable from the top of every screen. The merchant destinations
+     * only show while this device has a merchant session.
+     */
+    menu: {
+      open: 'Abrir el menú',
+      title: 'Menú',
+      close: 'Cerrar el menú',
+      home: 'Inicio',
+      homeHint: 'Ver las tiendas y empezar una compra',
+      merchant: 'Mis tiendas',
+      merchantHint: 'Revisa el QR de tu tienda y sus cobros',
+      merchantGuest: 'Para comercios',
+      merchantGuestHint: 'Da de alta tu tienda y cobra con CoDi',
+      panel: 'Panel de ventas',
+      panelHint: 'Ventas, horas pico y revisiones',
+      staff: 'Personal de apoyo',
+      staffHint: 'Entra para verificar comprobantes',
+      signOut: 'Cerrar sesión',
+      signOutHint: 'Salir de tu cuenta en este teléfono',
+    },
     notFound: {
       title: 'No encontramos esta página',
       body: 'Puede que el enlace esté incompleto. Escanea de nuevo el QR de la entrada de la tienda.',

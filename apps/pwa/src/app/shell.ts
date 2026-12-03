@@ -1,5 +1,6 @@
 import type { Strings } from '../i18n/es-MX';
 import type { AtToastRegion } from '../ui';
+import { createAppMenu } from './app-menu';
 import type { AppServices } from './composition-root';
 import type { FeatureDefinition } from './feature';
 import { Router } from './router';
@@ -61,7 +62,24 @@ export function startShell({ root, strings, services, features, win = window }: 
     if (report.synced > 0) region.show(strings.shell.scanQueue.synced(report.synced), { tone: 'success' });
   });
 
-  const router = new Router({ features, outlet, strings, services, win });
+  const router = new Router({
+    features,
+    outlet,
+    strings,
+    services,
+    openMenu: () => menu.open(),
+    win,
+  });
+  // One sheet for the whole app (#155): screens render only the trigger, the shell owns the
+  // destinations. It is created after the router so its sign-out can navigate through it.
+  const menu = createAppMenu({
+    strings,
+    services,
+    navigate: (path, options) => router.navigate(path, options),
+    win,
+  });
+  doc.body.append(menu.element);
+
   const ready = router.start();
 
   return {
@@ -70,6 +88,7 @@ export function startShell({ root, strings, services, features, win = window }: 
     ready,
     stop() {
       router.stop();
+      menu.destroy();
       stopConnectivity();
       stopScans();
     },

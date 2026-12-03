@@ -442,6 +442,14 @@ at-price[size='lg'] .at-price__fraction {
   gap: var(--space-3);
 }
 
+/* Trailing controls of the top row (a status chip, the app menu) keep their own gap. */
+.at-band__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
 .at-band .at-wordmark {
   color: var(--color-on-band);
 }

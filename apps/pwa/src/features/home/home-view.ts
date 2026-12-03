@@ -1,4 +1,5 @@
 import type { DemoStoreDto } from '@al-tiro/contracts';
+import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { logoMarkSvg } from '../../ui';
@@ -68,7 +69,7 @@ export class HomeView extends HTMLElement implements FeatureView {
     const wordmark = el('span', 'at-wordmark');
     wordmark.innerHTML = logoMarkSvg;
     wordmark.append(context.strings.app.name);
-    top.append(wordmark);
+    top.append(wordmark, createMenuTrigger(context.strings, context.openMenu));
     band.append(top, el('p', 'at-display', context.strings.app.tagline));
 
     const content = el('div', 'home__content');

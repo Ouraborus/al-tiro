@@ -44,6 +44,12 @@ const ICONS = {
   produce: ['regular', 'carrot'],
   cloud: ['regular', 'cloud-arrow-up'],
   sun: ['regular', 'sun'],
+  // App menu (#155): the trigger and one glyph per destination.
+  list: ['regular', 'list'],
+  house: ['regular', 'house'],
+  'chart-bar': ['regular', 'chart-bar'],
+  user: ['regular', 'user'],
+  'sign-out': ['regular', 'sign-out'],
 };
 
 const dataUri = (svg) =>

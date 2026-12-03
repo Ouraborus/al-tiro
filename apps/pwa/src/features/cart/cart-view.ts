@@ -1,4 +1,5 @@
 import type { CartDto, CartLineDto } from '@al-tiro/contracts';
+import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { formatMoney, type AtBottomSheet, type AtQuantityStepper } from '../../ui';
@@ -416,7 +417,10 @@ export class CartView extends HTMLElement implements FeatureView {
     back.append(icon('arrow-left'));
     const chip = el('span', 'at-chip');
     chip.append(icon('store'), storeName);
-    top.append(back, chip);
+    const actions = el('div', 'at-band__actions');
+    actions.append(chip);
+    if (this.context) actions.append(createMenuTrigger(this.context.strings, this.context.openMenu));
+    top.append(back, actions);
     const body = el('div', 'at-band__body');
     const h1 = el('h1', 'at-display', copy.heading);
     h1.tabIndex = -1;
