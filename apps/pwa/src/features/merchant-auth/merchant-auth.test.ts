@@ -182,6 +182,13 @@ describe('merchant auth service', () => {
 });
 
 describe('merchant auth screen', () => {
+  it('links to the privacy notice below the form', () => {
+    const { view } = mount();
+    const link = view.querySelector<HTMLAnchorElement>('.merchant-auth__privacy');
+    expect(link?.getAttribute('href')).toBe('/privacidad');
+    expect(link?.textContent).toBe(copy.privacyLink);
+  });
+
   it('starts on sign in and offers creating an account', () => {
     const { view } = mount();
 
@@ -405,12 +412,14 @@ describe('merchant auth with Google', () => {
     expect(view.querySelector('.merchant-auth__google')?.getAttribute('aria-label')).toBe(copy.google.label);
     expect(view.querySelector('.merchant-auth__divider')?.textContent).toBe(copy.google.divider);
     expect(google.container).toBe(view.querySelector('.merchant-auth__google-slot'));
-    // Google, divider, then the form: the button never replaces the fallback.
+    // Google, divider, then the form: the button never replaces the fallback. The privacy
+    // notice link closes the screen (#118).
     const content = view.querySelector('.merchant-auth__content');
     expect([...(content?.children ?? [])].map((node) => node.className)).toEqual([
       'merchant-auth__google',
       'merchant-auth__divider',
       'merchant-auth__form',
+      'merchant-auth__privacy',
     ]);
     expect(view.querySelector('label[for="merchant-auth-email"]')?.textContent).toBe(copy.fields.email);
     expect(view.querySelector('label[for="merchant-auth-password"]')?.textContent).toBe(copy.fields.password);

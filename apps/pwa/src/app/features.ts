@@ -6,6 +6,7 @@ import { merchantAuthFeature } from '../features/merchant-auth';
 import { merchantMetricsFeature } from '../features/merchant-metrics';
 import { merchantOnboardingFeature } from '../features/merchant-onboarding';
 import { merchantPaymentsFeature } from '../features/merchant-payments';
+import { privacyFeature } from '../features/privacy';
 import { scannerFeature } from '../features/scanner';
 import { staffShellFeature } from '../features/staff/shell';
 import { staffVerifyFeature } from '../features/staff/verify-pass';
@@ -18,6 +19,7 @@ import type { FeatureDefinition } from './feature';
  */
 export const FEATURES: readonly FeatureDefinition[] = [
   homeFeature,
+  privacyFeature,
   merchantAuthFeature,
   merchantOnboardingFeature,
   merchantPaymentsFeature,

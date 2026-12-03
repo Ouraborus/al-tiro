@@ -100,7 +100,9 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     const content = el('div', 'merchant-auth__content');
     const google = this.googleSection(copy);
     if (google) content.append(google, el('p', 'merchant-auth__divider', copy.google.divider));
-    content.append(this.form(copy));
+    const privacy = el('a', 'merchant-auth__privacy', copy.privacyLink);
+    privacy.href = PATHS.privacy;
+    content.append(this.form(copy), privacy);
     return content;
   }
 

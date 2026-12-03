@@ -3,6 +3,11 @@
 > **Borrador.** Versión 0.3, 2 de diciembre de 2026. Pendiente de revisión por un abogado y de
 > completar los datos del responsable. **No usar en producción hasta entonces.**
 >
+> **El aviso vigente está publicado en [`/privacidad`](https://al-tiro.onrender.com/privacidad)**
+> (#118) y describe lo que el sistema guarda hoy. Este borrador describe los registros de cliente
+> **propuestos** en ADR-0005 (identificador derivado del celular, puntaje entre tiendas), que aún no
+> existen; cuando se implementen, este texto se integra al aviso publicado.
+>
 > Este texto es el que vería el cliente. La explicación técnica está en
 > [`docs/adr/0005-customer-identity-and-records.md`](../adr/0005-customer-identity-and-records.md).
 

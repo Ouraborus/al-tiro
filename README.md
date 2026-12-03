@@ -84,7 +84,8 @@ secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring of the public demo |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Lighthouse results against the performance and accessibility budget |
 | [`docs/evidence/production-test.md`](docs/evidence/production-test.md) | Real-money CoDi charges in production, with the pey transaction as evidence |
-| [`docs/legal/aviso-de-privacidad.md`](docs/legal/aviso-de-privacidad.md) | What Al Tiro stores about a shopper, why, for how long and how to delete it (draft) |
+| [`/privacidad`](https://al-tiro.onrender.com/privacidad) | Published privacy notice: what Al Tiro keeps today about shoppers and merchants (source: `privacy` in `apps/pwa/src/i18n/es-MX.ts`) |
+| [`docs/legal/aviso-de-privacidad.md`](docs/legal/aviso-de-privacidad.md) | Draft notice for the proposed shopper records of ADR-0005 (not in force) |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
 | [`DECLARACION.md`](DECLARACION.md) | Prior and third-party components |
 
