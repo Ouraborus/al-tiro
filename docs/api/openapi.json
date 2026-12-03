@@ -4664,6 +4664,16 @@
               }
             }
           },
+          "413": {
+            "description": "Error: payload-too-large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Error: invoicing-issuer-rejected, certificate-invalid, certificate-rfc-mismatch, certificate-expired, certificate-revoked",
             "content": {

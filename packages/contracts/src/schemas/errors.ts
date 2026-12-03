@@ -50,7 +50,7 @@ export const ERROR_CODES = [
   'certificate-rfc-mismatch',
   'certificate-expired',
   'certificate-revoked',
-  /** The request body is larger than the API accepts (32 KB). */
+  /** The request body is larger than the route accepts (32 KB for JSON, 64 KB for webhooks). */
   'payload-too-large',
   'internal-error',
 ] as const;

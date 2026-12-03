@@ -70,7 +70,7 @@ describe('createHttpApp', () => {
     });
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual({
-      error: { code: 'payload-too-large', message: 'Request body is larger than 32 KB' },
+      error: { code: 'payload-too-large', message: 'Request body is too large' },
     });
     expect(entries.slice(before).filter((e) => e.level === 'error')).toHaveLength(0);
 
