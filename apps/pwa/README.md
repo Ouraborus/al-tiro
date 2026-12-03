@@ -5,7 +5,7 @@ Mobile-first PWA for shoppers and store staff. TypeScript + native Web Component
 
 ```
 src/
-├─ app/        entry, shell, router, event bus, composition root, service worker
+├─ app/        entry, shell, router, app menu, event bus, composition root, service worker
 ├─ features/   one folder per screen; features never import each other
 ├─ ui/         design tokens + primitives (no copy, no features)
 ├─ services/   ports and adapters: API client, storage, connectivity, offline scan queue
@@ -38,6 +38,8 @@ Test on a real phone first (360×780 is the reference viewport). The component g
    ```
 
 3. Add it to `FEATURES` in `src/app/features.ts`. Nothing else in the shell changes.
+4. Give its top row the app menu trigger (`createMenuTrigger` from `src/app/app-menu.ts`) so the
+   screen is not a navigation dead end (#155).
 
 The view receives a `ViewContext` (`params`, `query`, `strings`, `services`, `navigate`) before it
 is connected, renders one `<h1>` (focused after navigation) and uses plain `<a href>` links.

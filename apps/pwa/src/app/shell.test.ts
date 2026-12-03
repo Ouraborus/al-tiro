@@ -21,7 +21,10 @@ describe('App shell', () => {
     // With no screens registered, `/` is simply an address nothing claims.
     expect(root.querySelector('.app-view [data-shell-message="not-found"]')).not.toBeNull();
     expect(document.querySelector('at-toast-region')).toBe(shell.toasts);
+    // The shell owns one app menu (#155), next to the toast region.
+    expect(document.querySelector('body > at-bottom-sheet dialog.app-menu')).not.toBeNull();
     shell.stop();
+    expect(document.querySelector('at-bottom-sheet')).toBeNull();
   });
 
   it('says when the connection drops and comes back, and marks the document', async () => {

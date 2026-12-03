@@ -1,4 +1,5 @@
 import type { MerchantStoreDto, StoreMetricsDto } from '@al-tiro/contracts';
+import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { formatMoney, logoMarkSvg } from '../../ui';
@@ -188,7 +189,10 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
     back.href = PATHS.merchantOnboarding;
     back.setAttribute('aria-label', copy.back);
     back.append(icon('arrow-left'));
-    top.append(wordmark, back);
+    const actions = el('div', 'at-band__actions');
+    actions.append(back);
+    if (this.context) actions.append(createMenuTrigger(this.context.strings, this.context.openMenu));
+    top.append(wordmark, actions);
 
     const body = el('div', 'at-band__body');
     if (this.selected) body.append(el('p', 'merchant-metrics__store', this.selected.name));

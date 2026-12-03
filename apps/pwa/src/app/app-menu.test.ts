@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AtBottomSheet } from '../ui';
+import { defineElements } from '../ui';
+import { esMX } from '../i18n/es-MX';
+import { InMemoryMerchantApi } from '../services/api/in-memory-merchant-api';
+import { createAppMenu, createMenuTrigger, type AppMenu } from './app-menu';
+import { signInTestMerchant, testServices } from './test-support';
+
+defineElements();
+
+const copy = esMX.shell.menu;
+
+const go = (path: string) => history.replaceState(null, '', path);
+
+const open = (menu: AppMenu) => {
+  menu.open();
+  const sheet = menu.element as AtBottomSheet;
+  const dialog = sheet.querySelector('dialog');
+  if (!dialog) throw new Error('missing dialog');
+  return dialog;
+};
+
+const rows = (menu: AppMenu): readonly HTMLElement[] => [
+  ...menu.element.querySelectorAll<HTMLElement>('.app-menu__link'),
+];
+
+const labels = (menu: AppMenu): readonly string[] =>
+  rows(menu).map((row) => row.querySelector('.at-row__title')?.textContent ?? '');
+
+const setup = (services = testServices().services) => {
+  const navigate = vi.fn(() => Promise.resolve());
+  const menu = createAppMenu({ services, strings: esMX, navigate, win: window });
+  document.body.replaceChildren(menu.element);
+  return { menu, services, navigate };
+};
+
+describe('the app menu', () => {
+  beforeEach(() => {
+    go('/');
+  });
+
+  it('lists the visitor destinations and marks the current one', () => {
+    const { menu } = setup();
+    const dialog = open(menu);
+
+    expect(dialog.querySelector('.app-menu__title')?.textContent).toBe(copy.title);
+    expect(labels(menu)).toEqual([copy.home, copy.merchantGuest, copy.staff]);
+    expect(rows(menu)[0]?.getAttribute('href')).toBe('/');
+    expect(rows(menu)[0]?.getAttribute('aria-current')).toBe('page');
+    expect(rows(menu)[1]?.getAttribute('href')).toBe('/alta/acceso');
+    expect(rows(menu)[2]?.getAttribute('href')).toBe('/staff');
+    // No merchant session: neither the panel nor "Cerrar sesión" are offered.
+    expect(labels(menu)).not.toContain(copy.panel);
+    expect(labels(menu)).not.toContain(copy.signOut);
+  });
+
+  it('gives a signed-in merchant their stores, the panel and a way to sign out', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setupServices = testServices(true, 'granted', null, { merchantApi });
+    await signInTestMerchant(merchantApi, setupServices.services);
+    go('/panel');
+    const { menu, services } = setup(setupServices.services);
+    open(menu);
+
+    expect(labels(menu)).toEqual([copy.home, copy.merchant, copy.panel, copy.staff, copy.signOut]);
+    expect(rows(menu)[1]?.getAttribute('href')).toBe('/alta');
+    expect(rows(menu)[2]?.getAttribute('aria-current')).toBe('page');
+
+    const signOut = rows(menu)[4] as HTMLButtonElement;
+    signOut.click();
+    expect(services.merchantSession.load()).toBeNull();
+    expect((menu.element as AtBottomSheet).open).toBe(false);
+  });
+
+  it('signing out navigates to the account screen replacing the current entry', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const services = testServices(true, 'granted', null, { merchantApi }).services;
+    await signInTestMerchant(merchantApi, services);
+    const { menu, navigate } = setup(services);
+    open(menu);
+
+    (rows(menu)[rows(menu).length - 1] as HTMLButtonElement).click();
+    expect(navigate).toHaveBeenCalledWith('/alta/acceso', { replace: true });
+  });
+
+  it('closes on the close button, on a link tap and on browser back', () => {
+    const { menu, navigate } = setup();
+    const sheet = menu.element as AtBottomSheet;
+
+    open(menu);
+    (menu.element.querySelector('.app-menu__close') as HTMLButtonElement).click();
+    expect(sheet.open).toBe(false);
+
+    open(menu);
+    const link = rows(menu)[0] as HTMLAnchorElement;
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(sheet.open).toBe(false);
+    expect(navigate).not.toHaveBeenCalled(); // the router's document listener navigates, not the menu
+
+    open(menu);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { index: 1 } }));
+    expect(sheet.open).toBe(false);
+  });
+
+  it('goes home from an unknown address, where the shell shows its 404 message', () => {
+    go('/no-existe');
+    const { menu } = setup();
+    open(menu);
+    expect(labels(menu)[0]).toBe(copy.home);
+    expect(rows(menu).some((row) => row.getAttribute('aria-current') === 'page')).toBe(false);
+    expect(menu.element.querySelector('.app-menu__list')?.textContent).toContain(copy.staff);
+  });
+
+  it('removes the sheet and stops listening when the shell stops', () => {
+    const { menu } = setup();
+    open(menu);
+    menu.destroy();
+    expect(document.querySelector('at-bottom-sheet')).toBeNull();
+    // A later popstate must not throw or resurrect the sheet.
+    expect(() => window.dispatchEvent(new PopStateEvent('popstate'))).not.toThrow();
+  });
+});
+
+describe('the menu trigger', () => {
+  it('is an icon button with an accessible name that opens the menu', () => {
+    const onOpen = vi.fn();
+    const trigger = createMenuTrigger(esMX, onOpen);
+
+    expect(trigger.className).toContain('at-icon-button');
+    expect(trigger.getAttribute('aria-label')).toBe(copy.open);
+    expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(trigger.textContent).toBe('');
+    expect(trigger.querySelector('.at-icon')).not.toBeNull();
+
+    trigger.click();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('is inert when a screen has no shell menu (view tests mounted in isolation)', () => {
+    const trigger = createMenuTrigger(esMX, undefined);
+    expect(() => trigger.click()).not.toThrow();
+  });
+});

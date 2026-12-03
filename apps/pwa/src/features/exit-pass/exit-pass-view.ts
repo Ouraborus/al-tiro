@@ -1,4 +1,5 @@
 import type { ReceiptDto } from '@al-tiro/contracts';
+import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { formatMoney, logoMarkSvg, renderQrSvg } from '../../ui';
@@ -282,6 +283,7 @@ export class ExitPassView extends HTMLElement implements FeatureView {
     wordmark.innerHTML = logoMarkSvg;
     wordmark.append(this.context?.strings.app.name ?? '');
     top.append(wordmark);
+    if (this.context) top.append(createMenuTrigger(this.context.strings, this.context.openMenu));
     band.append(top);
     if (heading) {
       const body = el('div', 'at-band__body');

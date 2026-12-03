@@ -33,7 +33,7 @@ purpose. Last reviewed: 2026-12-01.
 | Domain purity (no I/O, clock and randomness injected) | `packages/domain/src/shared/ports.ts`; the audit policy takes an injected `Random` (`packages/domain/src/audit/audit-policy.ts`) |
 | Payments are an explicit, idempotent state machine | `packages/domain/src/checkout/checkout.ts` (lifecycle comment and `confirmPayment`), tests in the same package |
 | Every port has a real and a fake adapter | pey / fake gateway, SQLite / in-memory repositories, camera / fake scanner, HTTP / in-memory staff API |
-| The suite is large and green | 1185 Vitest tests (unit, pwa, integration, architecture) and 39 Playwright specs at 360×780; CI badge in `README.md`; domain coverage floor is 90% (`vitest.config.ts`) |
+| The suite is large and green | 1441 Vitest tests (unit, pwa, integration, architecture) and 40 Playwright specs at 360×780; CI badge in `README.md`; domain coverage floor is 90% (`vitest.config.ts`) |
 | A merchant signs in with a verified email without sending email | Google ID-token flow: `apps/api/src/adapters/auth/google-identity-verifier.ts` (JWKS + `node:crypto`, issuer/audience/expiry/`email_verified`), `SignInMerchantWithGoogle` (create/link/sign in), [ADR-0012](adr/0012-google-sign-in.md); tests cover forged audience/issuer/expiry/signature, key rotation and account linking |
 | Contracts are shared, not duplicated | `packages/contracts` drives the Express routes, the PWA client and `docs/api/openapi.json` (regenerated in tests) |
 
@@ -44,6 +44,7 @@ purpose. Last reviewed: 2026-12-01.
 | A design system, followed on every screen | `DESIGN.md`, `apps/pwa/src/ui/` (tokens, primitives, icons) |
 | Every screen built at 360×780 first | `docs/screenshots/` (landing page, store entry simulated and real, scanner, cart, checkout, receipt, staff sign-in, staff home, staff verify, merchant onboarding, payments, key rotation form and rotated state, dashboard, store picker and store discovery; light and dark) |
 | Copy written against a glossary | `docs/UX_WRITING.md`, every string in `apps/pwa/src/i18n/es-MX.ts` |
+| Navigation: no screen is a dead end | App menu (`apps/pwa/src/app/app-menu.ts`, [ADR-0013](adr/0013-app-navigation-menu.md)): one bottom-sheet menu on every screen with the destinations valid for the current session, `aria-current="page"`, and the current page's `<h1>` focused after every router navigation; `e2e/navigation.spec.ts` walks visitor, merchant and staff journeys from previously dead-end screens. Screenshots: `docs/screenshots/app-menu.png`, `app-menu-dark.png` |
 | Accessibility: semantic forms, focus moves, live regions, reduced motion | e.g. `staff-shell-view.ts` (focus to the error and to the new heading), `verify-pass.css` (`prefers-reduced-motion`) |
 | Measured performance and accessibility | `docs/PERFORMANCE.md`: Lighthouse 12 mobile, simulated Slow 4G — **99 performance, 100 accessibility, 100 best practices** on `/s/demo`, `/staff` and `/staff/verificar`; LCP 1.8–1.9 s, CLS 0, 24 KB gzip of initial JS. A physical-device pass is still pending (#26) |
 

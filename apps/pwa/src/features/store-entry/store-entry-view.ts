@@ -1,3 +1,4 @@
+import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { logoMarkSvg } from '../../ui';
@@ -126,6 +127,7 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     wordmark.innerHTML = logoMarkSvg;
     wordmark.append(this.context?.strings.app.name ?? '');
     top.append(wordmark);
+    if (this.context) top.append(createMenuTrigger(this.context.strings, this.context.openMenu));
     band.append(top);
     if (heading === null) return band;
 
