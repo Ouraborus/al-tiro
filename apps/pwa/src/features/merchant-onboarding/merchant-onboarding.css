@@ -134,35 +134,10 @@
   gap: var(--space-5);
 }
 
-.onboarding__field {
-  display: grid;
-  gap: var(--space-2);
-  min-inline-size: 0;
-}
-
-.onboarding__label {
-  font-weight: var(--weight-semibold);
-}
-
-.onboarding__input {
-  inline-size: 100%;
-  min-inline-size: 0;
-  min-block-size: var(--tap-primary);
-  padding-inline: var(--space-4);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font-family: var(--font-text);
+.onboarding__field .at-input {
   font-size: var(--text-title-2);
-  font-weight: var(--weight-semibold);
 }
 
-.onboarding__input[aria-invalid='true'] {
-  border-color: var(--color-danger);
-}
-
-.onboarding__hint,
 .onboarding__error,
 .onboarding__note {
   margin: 0;

@@ -181,7 +181,7 @@ describe('checkout screen', () => {
 
     submit(view, '55');
     await vi.waitFor(() =>
-      expect(view.querySelector('.checkout__error')?.textContent).toBe(copy.phone.invalid),
+      expect(view.querySelector('.at-field__error')?.textContent).toBe(copy.phone.invalid),
     );
     submit(view, PHONE);
     await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
@@ -265,7 +265,7 @@ describe('checkout screen', () => {
     // The failure is brought into view and announced, not left below the ticket.
     expect(document.activeElement).toBe(view.querySelector('at-error-state h2'));
     // The field error belongs to the number only, and the number is fine.
-    expect(view.querySelector('.checkout__error')?.textContent).toBe('');
+    expect(view.querySelector('.at-field__error')?.textContent).toBe('');
     expect(view.querySelector('#checkout-phone')?.hasAttribute('aria-invalid')).toBe(false);
     // The failure is a section of its own, announced, with the support reference and no pay button.
     expect(view.querySelector('at-error-state')?.getAttribute('role')).toBe('alert');
@@ -300,7 +300,7 @@ describe('checkout screen', () => {
 
     await vi.waitFor(() => expect(panelHeading(view)).toBe(copy.errors.offline.title));
     expect(view.querySelector('at-error-state')?.hasAttribute('retry-on-online')).toBe(true);
-    expect(view.querySelector('.checkout__error')?.textContent).toBe('');
+    expect(view.querySelector('.at-field__error')?.textContent).toBe('');
 
     setup.connectivity.set(true);
     window.dispatchEvent(new Event('online'));

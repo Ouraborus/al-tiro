@@ -11,7 +11,7 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { createBand, renderQrSvg, el, icon } from '../../ui';
+import { createBand, createField, renderQrSvg, el, icon } from '../../ui';
 import {
   EMPTY_FORM,
   storeFromRecord,
@@ -288,22 +288,30 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     const form = el('form', 'onboarding__form');
     form.noValidate = true;
 
-    const name = this.field(copy.name, copy.nameHint, {
+    const name = createField({
       id: 'onboarding-name',
       name: 'name',
+      type: 'text',
+      label: copy.name,
+      hint: copy.nameHint,
+      value: this.draft.name,
       autocomplete: 'organization',
       enterKeyHint: 'next',
       maxLength: 80,
-      value: this.draft.name,
+      className: 'onboarding__field',
     });
     this.nameInput = name.input;
-    const branch = this.field(copy.branch, copy.branchHint, {
+    const branch = createField({
       id: 'onboarding-branch',
       name: 'branch',
+      type: 'text',
+      label: copy.branch,
+      hint: copy.branchHint,
+      value: this.draft.branch,
       autocomplete: 'off',
       enterKeyHint: 'done',
       maxLength: 60,
-      value: this.draft.branch,
+      className: 'onboarding__field',
     });
 
     const error = el('p', 'onboarding__error');
@@ -333,38 +341,6 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       void this.submit(name.input.value, branch.input.value);
     });
     return form;
-  }
-
-  private field(
-    label: string,
-    hint: string,
-    options: {
-      readonly id: string;
-      readonly name: string;
-      readonly autocomplete: AutoFill;
-      readonly enterKeyHint: 'next' | 'done';
-      readonly maxLength: number;
-      readonly value: string;
-    },
-  ): { field: HTMLElement; input: HTMLInputElement } {
-    const field = el('div', 'onboarding__field');
-    const labelNode = el('label', 'onboarding__label', label);
-    labelNode.htmlFor = options.id;
-
-    const input = el('input', 'onboarding__input');
-    input.id = options.id;
-    input.name = options.name;
-    input.type = 'text';
-    input.maxLength = options.maxLength;
-    input.autocomplete = options.autocomplete;
-    input.enterKeyHint = options.enterKeyHint;
-    input.value = options.value;
-    input.setAttribute('aria-describedby', `${options.id}-hint`);
-
-    const hintNode = el('p', 'onboarding__hint', hint);
-    hintNode.id = `${options.id}-hint`;
-    field.append(labelNode, input, hintNode);
-    return { field, input };
   }
 
   /** A create failure the shared error state renders; the copy is this screen's (ADR-0015). */

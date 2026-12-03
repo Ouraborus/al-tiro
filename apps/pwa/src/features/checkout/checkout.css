@@ -20,54 +20,20 @@
 }
 
 /* ---------- Review: phone number form inside the ticket ---------- */
-.checkout__field {
-  display: grid;
-  gap: var(--space-2);
-  min-inline-size: 0;
-}
-
-.checkout__label {
-  font-weight: var(--weight-semibold);
-}
-
-.checkout__input {
-  /* A big font gives the input a wide intrinsic size: keep it to the ticket's width. */
-  inline-size: 100%;
-  min-inline-size: 0;
-  min-block-size: var(--tap-primary);
-  padding-inline: var(--space-4);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
+/* The stack, label, hint and inline error come from `ui/forms.css`. Only the phone input inside
+   the ticket differs from the shared `.at-input`: canvas fill and bigger digits. */
+.checkout__field .at-input {
   background: var(--color-canvas);
-  color: var(--color-ink);
-  font-family: var(--font-text);
   font-size: var(--text-title-2);
-  font-weight: var(--weight-semibold);
   letter-spacing: 0.04em;
 }
 
-.checkout__input[aria-invalid='true'] {
-  border-color: var(--color-danger);
-}
-
-.checkout__help,
-.checkout__error,
 .checkout__note {
   margin: 0;
   font-size: var(--text-small);
-}
-
-.checkout__help,
-.checkout__note {
   color: var(--color-ink-subtle);
 }
 
-.checkout__error {
-  color: var(--color-danger-text);
-  font-weight: var(--weight-medium);
-}
-
-.checkout__error:empty,
 .checkout__note[hidden] {
   display: none;
 }

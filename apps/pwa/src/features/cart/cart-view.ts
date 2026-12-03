@@ -390,17 +390,18 @@ export class CartView extends HTMLElement implements FeatureView {
       badge.append(icon('scales'), copy.weighedBadge);
       controls.append(badge);
     }
+    body.append(el('span', 'at-row__title', line.name), meta, controls);
+
+    // Price on the title line, "Quitar" under it: the row keeps one measure for the text and
+    // one column for what the shopper can do with the line (DESIGN.md, proposal row).
+    const trail = el('span', 'at-row__trail cart-line__trail');
+    const price = el('at-price');
     const remove = el('button', 'at-icon-button cart-line__remove');
     remove.type = 'button';
     remove.setAttribute('aria-label', copy.remove(line.name));
     remove.append(icon('trash'));
     remove.addEventListener('click', () => this.onRemove(line));
-    controls.append(remove);
-    body.append(el('span', 'at-row__title', line.name), meta, controls);
-
-    const trail = el('span', 'at-row__trail cart-line__total');
-    const price = el('at-price');
-    trail.append(price);
+    trail.append(price, remove);
     row.append(lead, body, trail);
     return { row, meta, price, stepper, remove };
   }

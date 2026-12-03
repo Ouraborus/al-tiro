@@ -11,7 +11,7 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { createBand, el, icon } from '../../ui';
+import { createBand, createField, el, icon } from '../../ui';
 import {
   accountPhase,
   fieldsProblem,
@@ -261,51 +261,31 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
 
   private fieldsNodes(copy: Copy): HTMLElement[] {
     const nodes: HTMLElement[] = [];
-    const add = (
-      name: FieldName,
-      label: string,
-      hint: string,
-      type: 'text' | 'password',
-      autocomplete: 'off',
-    ) => {
-      nodes.push(this.secretField(name, label, hint, type, autocomplete));
+    const add = (name: FieldName, label: string, hint: string, type: 'text' | 'password') => {
+      const id = `merchant-payments-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+      const { field, input } = createField({
+        id,
+        name,
+        type,
+        label,
+        hint,
+        value: this.fields[name],
+        autocomplete: 'off',
+        maxLength: 512,
+        autocorrect: 'off',
+        autocapitalize: 'none',
+        spellcheck: false,
+      });
+      input.addEventListener('input', () => {
+        this.fields = { ...this.fields, [name]: input.value };
+      });
+      nodes.push(field);
     };
-    add('apiKey', copy.fields.apiKey, copy.fields.apiKeyHint, 'text', 'off');
-    add('webhookSecret', copy.fields.webhookSecret, copy.fields.webhookSecretHint, 'password', 'off');
-    add('apiKeyId', copy.fields.apiKeyId, copy.fields.apiKeyIdHint, 'text', 'off');
-    add('bankAccountId', copy.fields.bankAccountId, copy.fields.bankAccountIdHint, 'text', 'off');
+    add('apiKey', copy.fields.apiKey, copy.fields.apiKeyHint, 'text');
+    add('webhookSecret', copy.fields.webhookSecret, copy.fields.webhookSecretHint, 'password');
+    add('apiKeyId', copy.fields.apiKeyId, copy.fields.apiKeyIdHint, 'text');
+    add('bankAccountId', copy.fields.bankAccountId, copy.fields.bankAccountIdHint, 'text');
     return nodes;
-  }
-
-  private secretField(
-    name: FieldName,
-    label: string,
-    hint: string,
-    type: 'text' | 'password',
-    autocomplete: 'off',
-  ): HTMLElement {
-    const field = el('div', 'merchant-payments__field');
-    const id = `merchant-payments-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
-    const labelNode = el('label', 'merchant-payments__label', label);
-    labelNode.htmlFor = id;
-    const hintNode = el('p', 'merchant-payments__hint', hint);
-    hintNode.id = `${id}-hint`;
-    const input = el('input', 'merchant-payments__input');
-    input.id = id;
-    input.name = name;
-    input.type = type;
-    input.autocomplete = autocomplete;
-    input.maxLength = 512;
-    input.value = this.fields[name];
-    input.setAttribute('aria-describedby', hintNode.id);
-    input.setAttribute('autocorrect', 'off');
-    input.setAttribute('autocapitalize', 'none');
-    input.spellcheck = false;
-    input.addEventListener('input', () => {
-      this.fields = { ...this.fields, [name]: input.value };
-    });
-    field.append(labelNode, hintNode, input);
-    return field;
   }
 
   private webhookSection(copy: Copy, url: string): HTMLElement {

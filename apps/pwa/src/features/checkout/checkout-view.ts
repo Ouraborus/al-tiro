@@ -13,7 +13,7 @@ import {
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { PaymentOutcome } from '../../services/api/shopper-api';
-import { formatMoney, type AtBottomSheet, el, icon } from '../../ui';
+import { createField, formatMoney, type AtBottomSheet, el, icon } from '../../ui';
 import { formatCountdown, isValidPhone, stateFor, type CheckoutState } from './checkout-state';
 import { CheckoutService } from './checkout.service';
 
@@ -221,27 +221,22 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const form = el('form', 'at-ticket__part checkout__form');
     form.id = 'checkout-form';
     form.noValidate = true;
-    const field = el('div', 'checkout__field');
-    const label = el('label', 'checkout__label', copy.phone.label);
-    label.htmlFor = 'checkout-phone';
-    const input = el('input', 'checkout__input');
-    Object.assign(input, {
+    const { field, input, error } = createField({
       id: 'checkout-phone',
       name: 'phone',
       type: 'tel',
+      label: copy.phone.label,
+      hint: copy.phone.help,
+      error: true,
+      required: true,
+      value: this.draftPhone || this.service?.rememberedPhone() || '',
       inputMode: 'numeric',
       autocomplete: 'tel-national',
       enterKeyHint: 'go',
       maxLength: 10,
-      required: true,
-      value: this.draftPhone || this.service?.rememberedPhone() || '',
+      className: 'checkout__field',
     });
-    const help = el('p', 'checkout__help', copy.phone.help);
-    help.id = 'checkout-phone-help';
-    const error = el('p', 'checkout__error');
-    error.id = 'checkout-phone-error';
     error.setAttribute('aria-live', 'polite');
-    input.setAttribute('aria-describedby', `${help.id} ${error.id}`);
     input.addEventListener('input', () => {
       input.value = input.value.replace(/\D/g, '').slice(0, 10);
       input.removeAttribute('aria-invalid');
@@ -253,7 +248,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     checkbox.name = 'remember';
     checkbox.checked = this.draftRemember;
     remember.append(checkbox, el('span', '', copy.phone.remember));
-    field.append(label, input, help, error, remember);
+    field.append(remember);
     form.append(field);
     form.addEventListener('submit', (event) => {
       event.preventDefault();

@@ -1,0 +1,57 @@
+/*
+ * Form primitives: one field stack (label, hint, input, inline error) built by `ui/field.ts`.
+ *
+ * These declarations are the union of the four screens that used to own a copy of them
+ * (checkout, merchant-auth, merchant-onboarding and merchant-payments). A screen keeps only
+ * what is genuinely its own: the phone input inside checkout's ticket, or the larger type of
+ * an onboarding field. Focus comes from the global `:focus-visible` rule in `base.css`.
+ */
+
+.at-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.at-field__label {
+  font-weight: var(--weight-semibold);
+}
+
+.at-field__hint,
+.at-field__error {
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+.at-field__hint {
+  color: var(--color-ink-subtle);
+}
+
+.at-field__error {
+  color: var(--color-danger-text);
+  font-weight: var(--weight-medium);
+}
+
+/* The caller writes the message later: an empty error must not take up room. */
+.at-field__error:empty {
+  display: none;
+}
+
+.at-input {
+  /* A big font gives the input a wide intrinsic size: keep it to the column width. */
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--tap-primary);
+  padding-inline: var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.at-input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
