@@ -8,7 +8,7 @@ export type ErrorTone = 'danger' | 'warning' | 'info';
 
 /** Icon token names from `ui/icons.css`. The app decides; features may override when adopting. */
 export type ErrorIcon =
-  'warning' | 'offline' | 'info' | 'clock' | 'camera-off' | 'store' | 'shield' | 'receipt';
+  'warning' | 'offline' | 'info' | 'clock' | 'camera-off' | 'store' | 'shield' | 'receipt' | 'basket';
 
 /** What the shopper can do about the failure. Rendered by `render-error.ts`. */
 export type Recovery =

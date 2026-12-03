@@ -368,12 +368,37 @@ export const esMX = {
       body: 'Tu banco no aceptó el cobro y no se te cobró nada. Revisa tu app del banco o inténtalo de nuevo.',
       retry: 'Intentar de nuevo',
     },
+    /**
+     * A charge that could not be sent. Each one is a section-level error state below the ticket:
+     * what happened, what to do now, and the reference code to show staff (ADR-0015). The field
+     * error in `phone.invalid` is only for the number itself.
+     */
     errors: {
-      unavailable: 'No pudimos enviar el cobro. Inténtalo de nuevo en un momento.',
-      provider: 'El servicio de cobros CoDi no responde. Inténtalo de nuevo en un momento.',
-      storeNotConnected: 'Esta tienda todavía no puede cobrar con CoDi. Pide ayuda al personal de apoyo.',
-      rejected: 'El cobro no se pudo crear. Revisa tu número e inténtalo de nuevo.',
-      offline: 'Sin conexión no podemos enviar el cobro. Inténtalo al volver la señal.',
+      offline: {
+        title: 'Sin conexión no salió el cobro',
+        body: 'Tu carrito está guardado en el teléfono. Lo intentamos de nuevo en cuanto vuelva la señal.',
+        action: 'Intentar de nuevo',
+      },
+      provider: {
+        title: 'El servicio de cobros no responde',
+        body: 'No se te cobró nada. Inténtalo de nuevo en un momento.',
+        action: 'Intentar de nuevo',
+      },
+      storeNotConnected: {
+        title: 'Esta tienda no puede cobrar todavía',
+        body: 'La tienda no ha conectado sus cobros con CoDi. Pide ayuda al personal de apoyo y muéstrales el código de referencia.',
+        action: 'Volver al carrito',
+      },
+      rejected: {
+        title: 'Revisa tu número y vuelve a intentar',
+        body: 'El cobro no se pudo enviar y no se te cobró nada. Corrige tu número celular si hace falta.',
+        action: 'Intentar de nuevo',
+      },
+      unavailable: {
+        title: 'No pudimos enviar el cobro',
+        body: 'Algo falló de nuestro lado y no se te cobró nada. Inténtalo de nuevo en un momento.',
+        action: 'Intentar de nuevo',
+      },
     },
     empty: {
       title: 'No hay nada que pagar',
