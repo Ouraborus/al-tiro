@@ -1,4 +1,4 @@
-import { isValidPaymentAccountId } from '@al-tiro/domain';
+import { WEBHOOK_SECRET_OVERLAP_MS, isValidPaymentAccountId } from '@al-tiro/domain';
 
 /** Which adapter family the composition root wires. See docs/ARCHITECTURE.md. */
 export const ADAPTER_MODES = ['fake', 'sandbox', 'production'] as const;
@@ -58,6 +58,12 @@ export interface AppConfig {
   readonly seedDemoCatalog: boolean;
   /** pey credentials; `null` with `ADAPTERS=fake`. */
   readonly pey: PeyConfig | null;
+  /**
+   * How long a retired webhook secret keeps authenticating deliveries after a key/secret rotation
+   * (#109, ADR-0010). Defaults to the domain's 24 h. The same value is used by the webhook
+   * parsers, the merchant-facing deadline and the cleanup job, so they cannot disagree.
+   */
+  readonly webhookSecretOverlapMs: number;
   /** Directory of the built PWA to serve from the same origin; `null` when it runs apart. */
   readonly pwaDistPath: string | null;
   /** Master keys of the encrypted `SecretStore`; `null` when `SECRETS_MASTER_KEY` is unset. */
@@ -107,6 +113,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     staffTokens: parseStaffTokens(required('STAFF_TOKENS', DEV_DEFAULTS.staffTokens)),
     staffPins: parseStaffPins(env['STAFF_PINS']?.trim() || DEV_DEFAULTS.staffPins),
     fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
+    webhookSecretOverlapMs: webhookSecretOverlapMs(env['WEBHOOK_SECRET_OVERLAP_MS']),
     seedDemoCatalog: seedDemoCatalog(env, dev),
     pwaDistPath: env['PWA_DIST_PATH']?.trim() || null,
     pey: dev
@@ -178,6 +185,20 @@ function seedDemoCatalog(env: NodeJS.ProcessEnv, dev: boolean): boolean {
   if (flag === 'true') return true;
   if (flag === 'false') return false;
   return dev;
+}
+
+/**
+ * `WEBHOOK_SECRET_OVERLAP_MS`: how long a retired webhook secret stays accepted. Defaults to the
+ * domain's 24 h overlap; `0` disables the window (every delivery must use the current secret).
+ */
+function webhookSecretOverlapMs(raw: string | undefined): number {
+  const value = raw?.trim();
+  if (!value) return WEBHOOK_SECRET_OVERLAP_MS;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error('WEBHOOK_SECRET_OVERLAP_MS must be a non-negative integer (milliseconds)');
+  }
+  return parsed;
 }
 
 function peyApiKeyId(raw: string | undefined): string | null {

@@ -13,6 +13,7 @@ import type {
   ConnectPaymentAccountRequest,
   MerchantSignInRequest,
   MerchantSignUpRequest,
+  RotatePaymentAccountRequest,
 } from '@al-tiro/contracts';
 import type * as z from 'zod/mini';
 import { fillPath } from './fill-path';
@@ -28,6 +29,7 @@ export interface CreateStoreInput {
 export type SignUpInput = MerchantSignUpRequest;
 export type SignInInput = MerchantSignInRequest;
 export type ConnectPaymentAccountInput = ConnectPaymentAccountRequest;
+export type RotatePaymentAccountInput = RotatePaymentAccountRequest;
 
 /** The window the dashboard asks for: a merchant store and two UTC instants, `[from, to)`. */
 export interface MetricsWindowInput {
@@ -63,6 +65,16 @@ export interface MerchantApi {
     token: string,
     storeId: string,
     input: ConnectPaymentAccountInput,
+  ): Promise<ApiResult<PaymentAccountDto>>;
+  /**
+   * Replaces the key and webhook secret of an already connected store. Charging switches to the
+   * new key immediately; the retired webhook secret keeps verifying deliveries for the overlap
+   * window, and `previousWebhookSecretExpiresAt` says when it stops.
+   */
+  rotatePaymentAccount(
+    token: string,
+    storeId: string,
+    input: RotatePaymentAccountInput,
   ): Promise<ApiResult<PaymentAccountDto>>;
   refreshPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
   /** Offboarding: deletes the store's pey credentials and returns it to the simulated provider. */
@@ -127,6 +139,14 @@ export class HttpMerchantApi implements MerchantApi {
 
   connectPaymentAccount(token: string, storeId: string, input: ConnectPaymentAccountInput) {
     return this.send(ENDPOINTS.connectPaymentAccount, PaymentAccountDto, {
+      token,
+      params: { storeId },
+      body: input,
+    });
+  }
+
+  rotatePaymentAccount(token: string, storeId: string, input: RotatePaymentAccountInput) {
+    return this.send(ENDPOINTS.rotatePaymentAccount, PaymentAccountDto, {
       token,
       params: { storeId },
       body: input,

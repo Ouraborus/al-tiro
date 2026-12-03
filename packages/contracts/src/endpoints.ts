@@ -20,6 +20,7 @@ import {
   MerchantSignUpRequest,
   MerchantStoresResponse,
   PaymentAccountDto,
+  RotatePaymentAccountRequest,
 } from './schemas/merchant.js';
 import { CreateStoreRequest, DemoStoresResponse, StoreProfileDto } from './schemas/store.js';
 import { MerchantMetricsQuery, StoreMetricsDto } from './schemas/metrics.js';
@@ -237,6 +238,23 @@ export const ENDPOINTS = {
     audience: 'merchant',
     response: PaymentAccountDto,
     errors: ['unauthorized', 'store-not-found', 'store-not-connected', 'payment-provider-unavailable'],
+  },
+  rotatePaymentAccount: {
+    method: 'POST',
+    path: '/v1/merchant/stores/{storeId}/payment-account/rotate',
+    summary:
+      'Replace the pey key and webhook secret; the retired secret keeps verifying deliveries for the overlap window',
+    audience: 'merchant',
+    request: RotatePaymentAccountRequest,
+    response: PaymentAccountDto,
+    errors: [
+      'unauthorized',
+      'store-not-found',
+      'store-not-connected',
+      'validation-failed',
+      'payment-provider-unavailable',
+      'payment-rejected',
+    ],
   },
   disconnectPaymentAccount: {
     method: 'DELETE',

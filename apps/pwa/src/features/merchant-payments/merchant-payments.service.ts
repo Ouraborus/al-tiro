@@ -6,6 +6,7 @@ import {
   connectError,
   fieldsProblem,
   loadError,
+  rotateError,
   type ConnectFields,
   type PaymentsError,
 } from './merchant-payments-state';
@@ -55,6 +56,32 @@ export class PaymentsService {
       ...(bankAccountId ? { bankAccountId } : {}),
     });
     if (!result.ok) return this.failure(result.error, connectError);
+    return { ok: true, account: result.value };
+  }
+
+  /**
+   * Rotation (issue #109): replace the store's pey key and webhook secret. Charging switches to
+   * the new key immediately; the API keeps the retired webhook secret verifying deliveries during
+   * the overlap window and reports when it stops in `previousWebhookSecretExpiresAt`.
+   */
+  async rotate(storeId: string, fields: ConnectFields): Promise<PaymentsResult> {
+    const problem = fieldsProblem(fields);
+    if (problem) return { ok: false, error: problem };
+
+    const token = this.token();
+    if (!token) return { ok: false, error: 'session' };
+
+    const apiKey = fields.apiKey.trim();
+    const webhookSecret = fields.webhookSecret.trim();
+    const apiKeyId = fields.apiKeyId.trim();
+    const bankAccountId = fields.bankAccountId.trim();
+    const result = await this.services.merchantApi.rotatePaymentAccount(token, storeId, {
+      apiKey,
+      webhookSecret,
+      ...(apiKeyId ? { apiKeyId } : {}),
+      ...(bankAccountId ? { bankAccountId } : {}),
+    });
+    if (!result.ok) return this.failure(result.error, rotateError);
     return { ok: true, account: result.value };
   }
 

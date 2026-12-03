@@ -81,6 +81,9 @@ export class Store {
               // Snapshots written before suspension existed were never suspended.
               suspendedAt: account.suspendedAt ?? null,
               suspensionReason: account.suspensionReason ?? null,
+              // Snapshots written before rotation existed were never rotated.
+              webhookSecretRotatedAt: account.webhookSecretRotatedAt ?? null,
+              previousWebhookSecretRetiredAt: account.previousWebhookSecretRetiredAt ?? null,
             },
     });
   }

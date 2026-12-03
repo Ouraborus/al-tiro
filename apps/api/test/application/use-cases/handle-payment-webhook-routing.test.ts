@@ -44,7 +44,11 @@ const gatewaySignedWith = (secret: string): PaymentGateway => ({
   },
   parseWebhook: (webhook) => {
     if (webhook.headers['x-signature'] !== secret) return err('invalid-signature');
-    const body = JSON.parse(webhook.body) as { apiKeyId?: string; verifiedAccount?: string };
+    const body = JSON.parse(webhook.body) as {
+      apiKeyId?: string;
+      verifiedAccount?: string;
+      verifiedWith?: 'current' | 'previous';
+    };
     return ok({
       type: 'paid',
       eventId: 'evt-1',
@@ -54,13 +58,14 @@ const gatewaySignedWith = (secret: string): PaymentGateway => ({
       amount: Money.of(5_300),
       reference: 'SPEI-1',
       occurredAt: new Date('2026-12-01T12:01:00.000Z'),
+      ...(body.verifiedWith === undefined ? {} : { verifiedWith: body.verifiedWith }),
     });
   },
 });
 
 const delivery = (
   signedWith: string,
-  body: { apiKeyId?: string; verifiedAccount?: string } = {},
+  body: { apiKeyId?: string; verifiedAccount?: string; verifiedWith?: 'current' | 'previous' } = {},
 ): RawWebhook => ({ headers: { 'x-signature': signedWith }, body: JSON.stringify(body) });
 
 describe('HandlePaymentWebhook routing by provider account', () => {
@@ -194,6 +199,32 @@ describe('HandlePaymentWebhook routing by provider account', () => {
     await saveStore(STORE_A, 'tienda-a', null);
     expect(await handler().execute(STORE_A, delivery(SECRET_A))).toEqual({ status: 'applied' });
     expect(settled.map((s) => s.store)).toEqual([STORE_A]);
+  });
+
+  it('settles a pre-rotation charge whose delivery names the retired key, verified with its secret', async () => {
+    // The merchant rotated: the store is on `key_new`, the delivery was created with `key_a`.
+    await saveStore(STORE_A, 'tienda-a', 'key_new');
+
+    const result = await handler().execute(
+      STORE_A,
+      delivery(SECRET_A, { apiKeyId: 'key_a', verifiedWith: 'previous' }),
+    );
+    expect(result).toEqual({ status: 'applied' });
+    expect(settled.map((s) => s.store)).toEqual([STORE_A]);
+    expect(logs.find((l) => l.message === 'webhook from the previous payment key')?.context).toMatchObject({
+      storeId: STORE_A,
+      apiKeyId: 'key_a',
+      currentApiKeyId: 'key_new',
+    });
+  });
+
+  it('still rejects a mismatched key when the current secret verified the delivery', async () => {
+    await saveStore(STORE_A, 'tienda-a', 'key_new');
+
+    expect(
+      await handler().execute(STORE_A, delivery(SECRET_A, { apiKeyId: 'key_a', verifiedWith: 'current' })),
+    ).toEqual({ status: 'rejected', reason: 'invalid-webhook' });
+    expect(settled).toHaveLength(0);
   });
 
   it('ignores claims that are not plausible provider ids', async () => {

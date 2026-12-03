@@ -100,6 +100,26 @@ QR and the shopper pays from their bank app.
   `webhook-id` is the idempotency key. Verify against the **raw** body.
 - Delivery history lives in the portal (Developer → key → *Webhook Logs*).
 
+### Rotating a key without losing in-flight payments (#109, [ADR-0010](../adr/0010-webhook-secret-rotation.md))
+
+pey signs each delivery with the `whsec_…` that was in force when it was sent, and the URL and
+secret are configured **per key**. A merchant rotates their key and secret from `/alta/pagos`
+("Cambiar mis llaves"), so a delivery for a charge created before the rotation can arrive after
+the new secret is stored. Al Tiro keeps **two** secrets for the overlap window
+(`WEBHOOK_SECRET_OVERLAP_MS`, default `86400000` = 24 h):
+
+| Ref | Use |
+|---|---|
+| `<secretRef>/webhook-secret` | Current secret; always tried first. |
+| `<secretRef>/webhook-secret.previous` | Retired secret; tried only while the window is open, logged as `verified-with-previous-secret` when it matches. After the window it is `invalid-signature` and the hourly cleanup deletes the ref. |
+
+Charging always reads `<secretRef>/api-key`, so the retired key never creates another charge. A
+delivery authenticated with the retired secret legitimately names the **retired** `apiKeyId`; the
+handlers accept that mismatch only in that case (the store URL is what routes it), and every
+other cross-account mismatch is still rejected. The merchant configures the **same per-store
+webhook URL** for the new key — if the new key id is unknown, the URL is the only routing path,
+which is why the connect step shows it explicitly.
+
 Event `codi.qr.payment_received`
 ([QR webhook](https://docs.pey.mx/docs/webhooks/codi/qr/)):
 

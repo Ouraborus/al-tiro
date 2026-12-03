@@ -611,10 +611,10 @@ export const esMX = {
     },
     fields: {
       apiKey: 'Llave de API de pey',
-      apiKeyHint: 'Está en Developer, dentro de tu llave de producción. Solo la pedimos una vez.',
+      apiKeyHint: 'Está en Developer, dentro de tu llave de producción. No la volvemos a mostrar.',
       webhookSecret: 'Secreto del webhook',
       webhookSecretHint:
-        'Empieza con whsec_ y aparece al configurar el webhook en pey. Solo lo pedimos una vez.',
+        'Empieza con whsec_ y aparece al configurar el webhook en pey. No lo volvemos a mostrar.',
       apiKeyId: 'ID de la llave (opcional)',
       apiKeyIdHint: 'El identificador que pey manda en cada webhook. Si no lo tienes, déjalo vacío.',
       bankAccountId: 'Cuenta CoDi (opcional)',
@@ -623,9 +623,29 @@ export const esMX = {
     },
     submit: 'Guardar y revisar',
     submitting: 'Guardando tus llaves',
-    edit: 'Actualizar datos de cobro',
-    editNotice:
-      'Por seguridad, vuelve a escribir tu llave y el secreto. El ID de la llave y el de tu cuenta CoDi sí se conservan.',
+    /**
+     * Rotation (issue #109): a connected merchant replaces the key and webhook secret. The screen
+     * explains the overlap window *before* submitting it.
+     */
+    rotate: {
+      action: 'Cambiar mis llaves',
+      heading: 'Cambia tus llaves sin perder cobros',
+      points: [
+        'Los cobros usan tu llave nueva desde el momento en que la guardamos.',
+        'El secreto anterior del webhook sigue aceptando entregas de pagos en curso durante 24 horas. Después se borra solo.',
+      ],
+      notice:
+        'Por seguridad no podemos mostrarte tus llaves actuales. Pega las nuevas; el ID de la llave y el de tu cuenta CoDi se conservan.',
+      submit: 'Cambiar mis llaves',
+      submitting: 'Cambiando tus llaves',
+      cancel: 'Mejor no',
+      kept: 'No cambiamos tus llaves. Tus cobros siguen con la llave que tenías.',
+      success: (deadline: string) =>
+        `Listo. Ya guardamos tu llave nueva. El secreto anterior sigue aceptando pagos en curso hasta el ${deadline}`,
+      successNoDeadline: 'Listo. Ya guardamos tu llave nueva.',
+      overlap: (deadline: string) =>
+        `El secreto anterior de tu webhook sigue aceptando pagos en curso hasta el ${deadline}`,
+    },
     disconnect: 'Dar de baja mi cuenta de cobro',
     disconnecting: 'Dando de baja tu cuenta',
     disconnectConfirm: {
@@ -669,9 +689,9 @@ export const esMX = {
       },
     },
     suspensionReasons: {
-      'key-rejected': 'Pey ya no acepta tu llave de API. Actualiza tus datos de cobro con una llave nueva.',
+      'key-rejected': 'Pey ya no acepta tu llave de API. Cambia tus llaves con una nueva.',
       'account-error': 'Pey reportó un problema con tu cuenta CoDi. Revísala en tu portal de pey.',
-      merchant: 'Pusiste tus cobros en pausa. Actualiza tus datos para reactivarlos.',
+      merchant: 'Pusiste tus cobros en pausa. Reactívalos cuando quieras volver a cobrar.',
     },
     errors: {
       webhook: 'No pudimos obtener la URL de tu webhook. Vuelve a intentarlo.',

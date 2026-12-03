@@ -10,7 +10,15 @@ import type {
   StoreMetricsDto,
   VerificationDto,
 } from '@al-tiro/contracts';
-import type { Cart, CartLine, Checkout, Merchant, Receipt, Store } from '@al-tiro/domain';
+import {
+  previousWebhookSecretExpiresAt,
+  type Cart,
+  type CartLine,
+  type Checkout,
+  type Merchant,
+  type Receipt,
+  type Store,
+} from '@al-tiro/domain';
 import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { MerchantMetrics } from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type { ShopperContext } from '../../application/use-cases/shopping/session-access.js';
@@ -28,18 +36,35 @@ export const merchantToDto = (merchant: Merchant): MerchantDto => ({
  * The payment-account state. The credentials never leave the secret store, so this mapper only
  * sees identifiers. `webhookUrl` falls back to the URL derived from the request even before the
  * account exists: `/alta` step 2 shows it so the merchant can configure it in pey first.
+ *
+ * After a rotation the two instants make the overlap observable (#109): when the current secret
+ * was installed and when the retired one stops authenticating. Both are derived from the account
+ * (never stored twice); the deadline is
+ * `previousWebhookSecretRetiredAt + overlapMs`, the same window the webhook parsers accept and the
+ * cleanup job uses.
  */
-export const paymentAccountToDto = (store: Store, requestWebhookUrl: string): PaymentAccountDto => ({
-  storeId: store.id,
-  connected: store.paymentAccount !== null,
-  codiStatus: store.paymentAccount?.codiStatus ?? null,
-  apiKeyId: store.paymentAccount?.apiKeyId ?? null,
-  bankAccountId: store.paymentAccount?.bankAccountId ?? null,
-  webhookUrl: store.paymentAccount?.webhookUrl ?? requestWebhookUrl,
-  paymentMode: store.paymentMode,
-  suspendedAt: store.paymentAccount?.suspendedAt?.toISOString() ?? null,
-  suspensionReason: store.paymentAccount?.suspensionReason ?? null,
-});
+export const paymentAccountToDto = (
+  store: Store,
+  requestWebhookUrl: string,
+  overlapMs?: number,
+): PaymentAccountDto => {
+  const account = store.paymentAccount;
+  return {
+    storeId: store.id,
+    connected: account !== null,
+    codiStatus: account?.codiStatus ?? null,
+    apiKeyId: account?.apiKeyId ?? null,
+    bankAccountId: account?.bankAccountId ?? null,
+    webhookUrl: account?.webhookUrl ?? requestWebhookUrl,
+    paymentMode: store.paymentMode,
+    suspendedAt: account?.suspendedAt?.toISOString() ?? null,
+    suspensionReason: account?.suspensionReason ?? null,
+    webhookSecretRotatedAt: account?.webhookSecretRotatedAt?.toISOString() ?? null,
+    previousWebhookSecretExpiresAt: account
+      ? (previousWebhookSecretExpiresAt(account, overlapMs)?.toISOString() ?? null)
+      : null,
+  };
+};
 
 /**
  * One store as `/alta` and `/panel` list it: the payment-account summary is what lets the screen

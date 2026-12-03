@@ -1,6 +1,8 @@
 import {
   Money,
+  WEBHOOK_SECRET_OVERLAP_MS,
   err,
+  isWebhookSecretOverlapActive,
   ok,
   checkoutId,
   paymentRequestId,
@@ -22,6 +24,7 @@ import {
   type RawWebhook,
   type StatusError,
   type WebhookError,
+  type WebhookSecretMatch,
 } from '../../application/ports/payment-gateway.js';
 import { header } from './webhook-signature.js';
 import {
@@ -39,6 +42,20 @@ export interface PeyCodiGatewayOptions {
   readonly apiKey: string;
   /** `whsec_…` secret shown when the API key's webhook is created. */
   readonly webhookSecret: string;
+  /**
+   * The retired `whsec_…` of a rotation (#109, ADR-0010), accepted only while the overlap window
+   * is open. `null`/absent when the account was never rotated or the cleanup dropped it. A
+   * delivery signed with it is authentic and reported as `verifiedWith: 'previous'`; the current
+   * secret is always tried first.
+   */
+  readonly previousWebhookSecret?: string | null;
+  /** When the retired secret was retired; required for it to be accepted at all. */
+  readonly previousWebhookSecretRetiredAt?: Date | null;
+  /**
+   * How long a retired secret keeps authenticating deliveries. Defaults to
+   * `WEBHOOK_SECRET_OVERLAP_MS`; the composition root passes the configured value.
+   */
+  readonly webhookSecretOverlapMs?: number;
   /**
    * The merchant's destination account at pey, sent on every charge when set. `null` or absent:
    * the account linked to the key by default (correct while one key has one account).
@@ -119,14 +136,9 @@ export class PeyCodiGateway implements PaymentGateway {
   }
 
   parseWebhook(webhook: RawWebhook): Result<PaymentWebhookEvent, WebhookError> {
-    const verified = verifyStandardWebhook({
-      secret: this.options.webhookSecret,
-      headers: webhook.headers,
-      body: webhook.body,
-      now: this.options.clock.now(),
-      toleranceSeconds: this.options.webhookToleranceSeconds ?? DEFAULTS.webhookToleranceSeconds,
-    });
-    if (!verified) return err('invalid-signature');
+    const now = this.options.clock.now();
+    const verifiedWith = this.verifySignature(webhook, now);
+    if (verifiedWith === null) return err('invalid-signature');
 
     let payload: unknown;
     try {
@@ -168,6 +180,17 @@ export class PeyCodiGateway implements PaymentGateway {
     const apiKeyId = payload['apiKeyId'];
     if (apiKeyId !== undefined && typeof apiKeyId !== 'string') return err('malformed-payload');
 
+    if (verifiedWith === 'previous') {
+      // The delivery belongs to the key retired by a rotation: log which secret matched so the
+      // merchant's window is observable. The secret itself is never logged.
+      this.options.logger?.info('webhook verified with the previous webhook secret', {
+        verifiedWith: 'previous',
+        eventId,
+        apiKeyId: typeof apiKeyId === 'string' ? apiKeyId : null,
+        retiredAt: this.options.previousWebhookSecretRetiredAt?.toISOString() ?? null,
+      });
+    }
+
     return ok({
       type: 'paid',
       eventId,
@@ -177,6 +200,33 @@ export class PeyCodiGateway implements PaymentGateway {
       amount: money.value,
       reference: typeof transactionId === 'string' ? transactionId : null,
       occurredAt: new Date(paidAtSeconds * 1_000),
+      verifiedWith,
+    });
+  }
+
+  /**
+   * The secret that authenticates `webhook`: the current one first, then the retired one of a
+   * rotation while its overlap window is open. `null` when neither matches, which is the only
+   * answer once the window closed or when the delivery is forged.
+   */
+  private verifySignature(webhook: RawWebhook, now: Date): WebhookSecretMatch | null {
+    const toleranceSeconds = this.options.webhookToleranceSeconds ?? DEFAULTS.webhookToleranceSeconds;
+    if (this.matchesSecret(this.options.webhookSecret, webhook, now, toleranceSeconds)) return 'current';
+
+    const previous = this.options.previousWebhookSecret ?? null;
+    const retiredAt = this.options.previousWebhookSecretRetiredAt ?? null;
+    const overlapMs = this.options.webhookSecretOverlapMs ?? WEBHOOK_SECRET_OVERLAP_MS;
+    if (previous === null || !isWebhookSecretOverlapActive(retiredAt, now, overlapMs)) return null;
+    return this.matchesSecret(previous, webhook, now, toleranceSeconds) ? 'previous' : null;
+  }
+
+  private matchesSecret(secret: string, webhook: RawWebhook, now: Date, toleranceSeconds: number): boolean {
+    return verifyStandardWebhook({
+      secret,
+      headers: webhook.headers,
+      body: webhook.body,
+      now,
+      toleranceSeconds,
     });
   }
 

@@ -81,8 +81,15 @@ export class HandleBankAccountWebhook {
     const account = store.paymentAccount;
     if (account === null) return { status: 'ignored' };
     // Signed with this store's secret, but describing someone else's key or bank account: never
-    // apply it. This is the cross-tenant guard the payment path has too.
-    if (event.apiKeyId !== null && account.apiKeyId !== null && event.apiKeyId !== account.apiKeyId) {
+    // apply it. This is the cross-tenant guard the payment path has too. A delivery verified with
+    // the retired webhook secret during a rotation overlap (#109) legitimately names the previous
+    // key id, so it is accepted while the window is open.
+    if (
+      event.apiKeyId !== null &&
+      account.apiKeyId !== null &&
+      event.apiKeyId !== account.apiKeyId &&
+      event.verifiedWith !== 'previous'
+    ) {
       this.deps.logger.warn('account webhook for another payment key', {
         storeId: store.id,
         eventId: event.eventId,

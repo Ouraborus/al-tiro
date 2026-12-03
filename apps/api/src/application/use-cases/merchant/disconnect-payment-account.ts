@@ -29,9 +29,10 @@ export interface DisconnectPaymentAccountDependencies {
  * Offboarding: removes the merchant's pey account from a store.
  *
  * 1. The store must belong to the signed-in merchant (otherwise: not found, never a leak).
- * 2. Both secrets are deleted from the `SecretStore` **before** the account is forgotten: a crash
- *    in between leaves unreferenced secrets (harmless), never a store that keeps charging with
- *    credentials its merchant asked us to drop.
+ * 2. Every credential ref is deleted from the `SecretStore` — the API key, the current webhook
+ *    secret and the retired one a rotation may keep for its overlap window — **before** the
+ *    account is forgotten: a crash in between leaves unreferenced secrets (harmless), never a
+ *    store that keeps charging with credentials its merchant asked us to drop.
  * 3. The store returns to the simulated provider with the account, the CoDi status and any
  *    suspension cleared. Receipts stay verifiable: they are our signature, not pey's.
  *
@@ -49,9 +50,10 @@ export class DisconnectPaymentAccount {
     if (account === null) return ok(store);
 
     const refs = paymentAccountSecretRefs(account);
-    // Rotation (#109) will keep a previous webhook secret for an overlap window; until then the
-    // account owns exactly these two refs. Deleting is idempotent, so a retry after a crash works.
-    for (const ref of [refs.apiKey, refs.webhookSecret]) {
+    // Offboarding deletes every ref the account owns: the key, the current webhook secret and the
+    // retired one a rotation may still keep for its overlap window (#109). Deleting is idempotent,
+    // so a retry after a crash works.
+    for (const ref of [refs.apiKey, refs.webhookSecret, refs.previousWebhookSecret]) {
       const deleted = await this.deps.secrets.delete(ref);
       if (!deleted.ok) return err('internal-error');
     }

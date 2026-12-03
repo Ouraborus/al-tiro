@@ -57,10 +57,35 @@ export interface PaymentAccount {
    */
   readonly suspendedAt: Date | null;
   readonly suspensionReason: SuspensionReason | null;
+  /**
+   * When the current webhook secret was installed by a rotation (#109, ADR-0010). `null` for the
+   * secret of the first connection: an account that was never rotated. Audit trail only, never a
+   * credential; older snapshots restore it as `null`.
+   */
+  readonly webhookSecretRotatedAt: Date | null;
+  /**
+   * When the retired webhook secret was retired, or `null` when there is none (never rotated, or
+   * the scheduled cleanup already dropped it). The retired secret keeps authenticating deliveries
+   * for `WEBHOOK_SECRET_OVERLAP_MS` after this instant, so a charge created before the rotation
+   * still settles; after it the delivery is `invalid-signature` and the cleanup deletes the ref.
+   */
+  readonly previousWebhookSecretRetiredAt: Date | null;
 }
 
+/**
+ * How long a retired webhook secret keeps authenticating deliveries after a rotation (ADR-0010).
+ * One 24 h window is the working assumption (pey's retry schedule is still an open question, see
+ * `docs/integrations/pey.md`), and a second rotation inside the window replaces the previous slot:
+ * the screen always shows the deadline of the secret currently retired.
+ */
+export const WEBHOOK_SECRET_OVERLAP_MS = 24 * 60 * 60 * 1_000;
+
 export type PaymentAccountError =
-  'invalid-account-id' | 'invalid-secret-ref' | 'invalid-webhook-url' | 'invalid-suspension';
+  | 'invalid-account-id'
+  | 'invalid-secret-ref'
+  | 'invalid-webhook-url'
+  | 'invalid-suspension'
+  | 'invalid-rotation';
 
 /** Provider ids are ULIDs or short tokens; anything else is a typo or an injection attempt. */
 const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -75,8 +100,18 @@ export function isValidPaymentAccountId(value: string): boolean {
 export function paymentAccountSecretRefs(account: Pick<PaymentAccount, 'secretRef'>): {
   readonly apiKey: string;
   readonly webhookSecret: string;
+  /**
+   * The retired `whsec_…`, kept only while the overlap window is open. `paymentAccountSecretRefs`
+   * names it even when there is none: the ref is where a rotation copies the current secret
+   * *before* overwriting it, and where the cleanup deletes it afterwards.
+   */
+  readonly previousWebhookSecret: string;
 } {
-  return { apiKey: `${account.secretRef}/api-key`, webhookSecret: `${account.secretRef}/webhook-secret` };
+  return {
+    apiKey: `${account.secretRef}/api-key`,
+    webhookSecret: `${account.secretRef}/webhook-secret`,
+    previousWebhookSecret: `${account.secretRef}/webhook-secret.previous`,
+  };
 }
 
 export function paymentAccount(props: {
@@ -90,12 +125,18 @@ export function paymentAccount(props: {
   /** When the account is suspended; must come with a reason. */
   readonly suspendedAt?: Date | null;
   readonly suspensionReason?: SuspensionReason | null;
+  /** Set by a rotation (#109); absent on the first connection and on old snapshots. */
+  readonly webhookSecretRotatedAt?: Date | null;
+  /** When the retired webhook secret was retired; absent/null when there is none. */
+  readonly previousWebhookSecretRetiredAt?: Date | null;
 }): Result<PaymentAccount, PaymentAccountError> {
   const apiKeyId = props.apiKeyId?.trim() || null;
   const bankAccountId = props.bankAccountId?.trim() || null;
   const webhookUrl = props.webhookUrl?.trim() || null;
   const suspendedAt = props.suspendedAt ?? null;
   const suspensionReason = props.suspensionReason ?? null;
+  const webhookSecretRotatedAt = props.webhookSecretRotatedAt ?? null;
+  const previousWebhookSecretRetiredAt = props.previousWebhookSecretRetiredAt ?? null;
   if (apiKeyId !== null && !isValidPaymentAccountId(apiKeyId)) return err('invalid-account-id');
   if (bankAccountId !== null && !isValidPaymentAccountId(bankAccountId)) return err('invalid-account-id');
   if (!SECRET_REF_PREFIX_PATTERN.test(props.secretRef)) return err('invalid-secret-ref');
@@ -105,6 +146,10 @@ export function paymentAccount(props: {
   if (webhookUrl !== null && !/^https?:\/\/\S+$/.test(webhookUrl)) return err('invalid-webhook-url');
   // A suspended account always says when and why; both are absent while it can charge.
   if ((suspendedAt === null) !== (suspensionReason === null)) return err('invalid-suspension');
+  // A retired secret always belongs to a rotation: without one there is nothing to retire.
+  if (previousWebhookSecretRetiredAt !== null && webhookSecretRotatedAt === null) {
+    return err('invalid-rotation');
+  }
   return ok({
     provider: props.provider,
     apiKeyId,
@@ -115,6 +160,8 @@ export function paymentAccount(props: {
     connectedAt: props.connectedAt,
     suspendedAt,
     suspensionReason,
+    webhookSecretRotatedAt,
+    previousWebhookSecretRetiredAt,
   });
 }
 
@@ -149,4 +196,71 @@ export function suspendPaymentAccount(
 export function resumePaymentAccount(account: PaymentAccount): PaymentAccount {
   if (account.suspendedAt === null) return account;
   return { ...account, suspendedAt: null, suspensionReason: null };
+}
+
+/** The end of the overlap window, or `null` when there is no retired webhook secret. */
+export function previousWebhookSecretExpiresAt(
+  account: PaymentAccount,
+  overlapMs: number = WEBHOOK_SECRET_OVERLAP_MS,
+): Date | null {
+  const retiredAt = account.previousWebhookSecretRetiredAt;
+  return retiredAt === null ? null : new Date(retiredAt.getTime() + overlapMs);
+}
+
+/**
+ * Whether `retiredAt` is inside the overlap window at `now`. Optional `overlapMs` lets the
+ * adapters use the configured window; the public DTO and the cleanup job use the domain constant
+ * (ADR-0010). A retirement instant in the future (clock skew) is not an open window.
+ */
+export function isWebhookSecretOverlapActive(
+  retiredAt: Date | null,
+  now: Date,
+  overlapMs: number = WEBHOOK_SECRET_OVERLAP_MS,
+): boolean {
+  if (retiredAt === null) return false;
+  const age = now.getTime() - retiredAt.getTime();
+  return age >= 0 && age < overlapMs;
+}
+
+/** True while the retired webhook secret of `account` still authenticates deliveries. */
+export function hasActivePreviousWebhookSecret(
+  account: PaymentAccount,
+  now: Date,
+  overlapMs: number = WEBHOOK_SECRET_OVERLAP_MS,
+): boolean {
+  return isWebhookSecretOverlapActive(account.previousWebhookSecretRetiredAt, now, overlapMs);
+}
+
+/**
+ * The account after a key/secret rotation: the new identifiers and CoDi status, and both rotation
+ * instants set to `now` (the retired secret was retired and the new one installed at the same
+ * instant). The caller copies the current webhook secret to the previous ref **before** calling
+ * the secret-store writes; this helper only computes the aggregate.
+ */
+export function rotatePaymentAccountSecrets(
+  account: PaymentAccount,
+  rotation: {
+    readonly apiKeyId: string | null;
+    readonly bankAccountId: string | null;
+    readonly codiStatus: CodiStatus | null;
+    readonly now: Date;
+  },
+): PaymentAccount {
+  return {
+    ...account,
+    apiKeyId: rotation.apiKeyId?.trim() || null,
+    bankAccountId: rotation.bankAccountId?.trim() || null,
+    codiStatus: rotation.codiStatus,
+    webhookSecretRotatedAt: rotation.now,
+    previousWebhookSecretRetiredAt: rotation.now,
+  };
+}
+
+/**
+ * Drops the retired secret's instant once the cleanup deleted its ref. Idempotent: no retired
+ * secret is already clean, and the rotation audit instant (`webhookSecretRotatedAt`) is kept.
+ */
+export function clearPreviousWebhookSecret(account: PaymentAccount): PaymentAccount {
+  if (account.previousWebhookSecretRetiredAt === null) return account;
+  return { ...account, previousWebhookSecretRetiredAt: null };
 }

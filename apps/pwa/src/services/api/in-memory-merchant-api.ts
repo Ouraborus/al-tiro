@@ -16,6 +16,7 @@ import type {
   CreateStoreInput,
   MerchantApi,
   MetricsWindowInput,
+  RotatePaymentAccountInput,
   SignInInput,
   SignUpInput,
 } from './merchant-api';
@@ -68,6 +69,12 @@ interface Account {
 const SESSION_HOURS = 12;
 const DEFAULT_WEBHOOK_BASE = 'https://api.altiro.mx';
 
+/**
+ * How long the retired webhook secret keeps verifying deliveries after a rotation (issue #109).
+ * The API owns the real window; the fake only mirrors it so the screen can show the deadline.
+ */
+const ROTATION_OVERLAP_HOURS = 24;
+
 /** How many stores a single test can register before the fake runs out of ids. */
 const MAX_STORES = 100;
 
@@ -87,6 +94,7 @@ export class InMemoryMerchantApi implements MerchantApi {
 
   readonly requests: CreateStoreInput[] = [];
   readonly connectRequests: ConnectPaymentAccountInput[] = [];
+  readonly rotateRequests: RotatePaymentAccountInput[] = [];
   readonly disconnectRequests: string[] = [];
   readonly signUpRequests: SignUpInput[] = [];
   readonly signInRequests: SignInInput[] = [];
@@ -215,9 +223,53 @@ export class InMemoryMerchantApi implements MerchantApi {
       paymentMode: codiStatus === 'ACTIVE' ? 'live' : 'demo',
       suspendedAt: suspensionReason === null ? null : this.now().toISOString(),
       suspensionReason,
+      // The first secret: nothing was retired, so there is no overlap window yet.
+      webhookSecretRotatedAt: null,
+      previousWebhookSecretExpiresAt: null,
     };
     this.paymentAccounts.set(storeId, account);
     return Promise.resolve(success(account, 200));
+  }
+
+  /**
+   * Replaces the key and webhook secret of a connected account (issue #109). The new key charges
+   * from now on and the retired secret keeps verifying deliveries until the overlap window ends.
+   * Like the API, rotating a key that pey rejected clears the suspension: the store can charge
+   * again. Suspensions pey still reports (CoDi `ERROR`, merchant pause) survive the rotation.
+   */
+  rotatePaymentAccount(
+    token: string,
+    storeId: string,
+    input: RotatePaymentAccountInput,
+  ): Promise<ApiResult<PaymentAccountDto>> {
+    this.rotateRequests.push(input);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
+    const current = this.paymentAccounts.get(storeId);
+    if (!current?.connected) return Promise.resolve(failure('store-not-connected', 409));
+    if (input.apiKey.trim().length < 8 || input.webhookSecret.trim().length < 8) {
+      return Promise.resolve(failure('validation-failed', 400));
+    }
+
+    const rotatedAt = this.now();
+    const resumed = current.suspensionReason === 'key-rejected';
+    const codiStatus = current.codiStatus;
+    const next: PaymentAccountDto = {
+      ...current,
+      // Omitted optional fields keep what is on file, as the API does.
+      apiKeyId: input.apiKeyId?.trim() || current.apiKeyId,
+      bankAccountId: input.bankAccountId?.trim() || current.bankAccountId,
+      paymentMode: resumed && codiStatus === 'ACTIVE' ? 'live' : current.paymentMode,
+      suspendedAt: resumed ? null : current.suspendedAt,
+      suspensionReason: resumed ? null : current.suspensionReason,
+      webhookSecretRotatedAt: rotatedAt.toISOString(),
+      previousWebhookSecretExpiresAt: new Date(
+        rotatedAt.getTime() + ROTATION_OVERLAP_HOURS * 60 * 60 * 1000,
+      ).toISOString(),
+    };
+    this.paymentAccounts.set(storeId, next);
+    return Promise.resolve(success(next, 200));
   }
 
   refreshPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>> {
@@ -366,6 +418,8 @@ export class InMemoryMerchantApi implements MerchantApi {
         paymentMode: 'demo',
         suspendedAt: null,
         suspensionReason: null,
+        webhookSecretRotatedAt: null,
+        previousWebhookSecretExpiresAt: null,
       }
     );
   }

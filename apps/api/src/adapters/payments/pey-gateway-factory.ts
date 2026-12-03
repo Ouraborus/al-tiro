@@ -25,9 +25,19 @@ export interface PeyGatewayFactoryOptions {
   readonly clock: Clock;
   readonly ids: IdGenerator;
   readonly logger: Logger;
+  /** How long a retired webhook secret keeps authenticating deliveries (rotation overlap). */
+  readonly webhookSecretOverlapMs?: number;
   /** Extra gateway options (tests: retries, `fetch`). Never credentials. */
   readonly gatewayOptions?: Partial<
-    Omit<PeyCodiGatewayOptions, 'apiKey' | 'webhookSecret' | 'bankAccountId' | 'baseUrl'>
+    Omit<
+      PeyCodiGatewayOptions,
+      | 'apiKey'
+      | 'webhookSecret'
+      | 'previousWebhookSecret'
+      | 'previousWebhookSecretRetiredAt'
+      | 'bankAccountId'
+      | 'baseUrl'
+    >
   >;
 }
 
@@ -43,8 +53,13 @@ export interface PeyGatewayFactoryOptions {
  * old key created: those settle by their webhook (verified with the secret in force when it
  * arrives), not by status polling.
  *
+ * A rotation (#109) also leaves the **retired webhook secret** readable for the overlap window.
+ * The fingerprint includes it (and its retirement instant), so a cached gateway never verifies
+ * with a stale pair; charging always uses the current `<secretRef>/api-key`, never the old one.
+ *
  * Every call re-reads the store's credentials, so instances never disagree for long; the cost
- * is two secret reads per resolution, acceptable at checkout rates.
+ * is two secret reads per resolution, plus one during a rotation's overlap window, acceptable at
+ * checkout rates.
  */
 export class PeyGatewayFactory implements LiveGatewayFactory {
   private readonly cache = new Map<
@@ -87,8 +102,32 @@ export class PeyGatewayFactory implements LiveGatewayFactory {
       return null;
     }
 
+    // Only read the retired secret while the account says there is one: after a rotation, until
+    // the cleanup drops it. A missing ref here means the cleanup raced this resolution or the
+    // rotation did not finish; the gateway then simply verifies only the current secret.
+    const retiredAt = account.previousWebhookSecretRetiredAt;
+    const previous = retiredAt === null ? null : await this.options.secrets.get(refs.previousWebhookSecret);
+    const previousWebhookSecret = previous?.ok ? previous.value : null;
+    if (previous !== null && !previous.ok && previous.error !== 'not-found') {
+      this.options.logger.warn('previous webhook secret unavailable', {
+        storeId: store.id,
+        secretRef: account.secretRef,
+        reason: previous.error,
+      });
+    }
+
+    // The fingerprint covers the retired pair too: a cached gateway must not keep accepting a
+    // secret the cleanup already dropped, nor miss a newer one a second rotation installed.
     const fingerprint = createHash('sha256')
-      .update(JSON.stringify([apiKey.value, webhookSecret.value, account.bankAccountId]))
+      .update(
+        JSON.stringify([
+          apiKey.value,
+          webhookSecret.value,
+          account.bankAccountId,
+          previousWebhookSecret,
+          retiredAt?.getTime() ?? null,
+        ]),
+      )
       .digest('hex');
     const cached = this.cache.get(store.id);
     if (cached?.fingerprint === fingerprint) return cached.gateway;
@@ -98,6 +137,11 @@ export class PeyGatewayFactory implements LiveGatewayFactory {
       baseUrl: this.options.baseUrl,
       apiKey: apiKey.value,
       webhookSecret: webhookSecret.value,
+      previousWebhookSecret,
+      previousWebhookSecretRetiredAt: retiredAt,
+      ...(this.options.webhookSecretOverlapMs === undefined
+        ? {}
+        : { webhookSecretOverlapMs: this.options.webhookSecretOverlapMs }),
       bankAccountId: account.bankAccountId,
       clock: this.options.clock,
       ids: this.options.ids,

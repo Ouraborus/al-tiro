@@ -231,9 +231,18 @@ silently (#101):
   key (401/403 → `key-rejected`), `CreateCheckout` and `RefreshPaymentAccount` suspend the
   account and degrade the store to `demo`, so no later charge uses stale credentials.
 - `DELETE /v1/merchant/stores/{storeId}/payment-account` (`DisconnectPaymentAccount`) deletes
-  both secret refs through `SecretStore`, clears the account, the CoDi status and the
+  all three secret refs through `SecretStore`, clears the account, the CoDi status and the
   suspension, returns the store to `demo`, and is idempotent. Receipts stay verifiable (they are
-  our signature, not pey's). Key rotation with an overlap window is #109.
+  our signature, not pey's).
+- Rotation (#109, [ADR-0010](adr/0010-webhook-secret-rotation.md)) replaces the key and webhook
+  secret without losing an in-flight payment: `RotatePaymentAccount` verifies the new key, copies
+  the current secret to `<secretRef>/webhook-secret.previous`, stores the new pair and records
+  `webhookSecretRotatedAt`/`previousWebhookSecretRetiredAt`. Webhook verification tries the current
+  secret then the retired one while the overlap window (`WEBHOOK_SECRET_OVERLAP_MS`, 24 h by
+  default) is open, and a delivery authenticated that way may name the retired `apiKeyId` (only
+  then). Charging always reads `<secretRef>/api-key`, so the retired key never charges again.
+  `CleanupRetiredWebhookSecrets` runs at boot and hourly and deletes the retired ref once the
+  window closes; the merchant-facing deadline is the same instant.
 
 ## Digital receipt verification
 

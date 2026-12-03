@@ -14,6 +14,7 @@ purpose. Last reviewed: 2026-12-01.
 | A lost or late webhook does not lose the sale | `apps/api/src/application/use-cases/payments/reconcile-payments.ts` (polls waiting and recently expired checkouts), tests in `apps/api/test/application/use-cases/reconcile-payments.test.ts` |
 | The same contract runs against the fake and the real gateways | `apps/api/test/contracts/payment-gateway.contract.ts` and `apps/api/test/adapters/payments/pey/pey-codi-gateway.test.ts`, plus a local HTTP stand-in `apps/api/test/support/fake-pey-server.ts` |
 | Real money in production | **One real charge settled** on 2026-12-01 19:31 for MXN 1.00: pey reports `PAID` for `01M8T6177G9W1T1TE7DBQ2Q2NV`, the webhook settled the checkout and Al Tiro issued the receipt — [`docs/evidence/production-test.md`](evidence/production-test.md), screenshot `docs/evidence/charge-1-receipt.jpg`. Pending for #23: two more charges and one expired request |
+| A merchant can rotate their key without losing an in-flight payment, and the retired key never charges again | `POST …/payment-account/rotate` (`rotate-payment-account.ts`, [ADR-0010](adr/0010-webhook-secret-rotation.md)), dual-secret verification in `pey-codi-gateway.ts`/`pey-bank-account-updated-parser.ts`, hourly `CleanupRetiredWebhookSecrets`; `apps/api/test/integration/payment-account-rotation.test.ts` proves the pre-rotation charge settles with the old secret, is rejected after 24 h, and that the ref is deleted |
 
 ## Impact and relevance — 25%
 
@@ -32,7 +33,7 @@ purpose. Last reviewed: 2026-12-01.
 | Domain purity (no I/O, clock and randomness injected) | `packages/domain/src/shared/ports.ts`; the audit policy takes an injected `Random` (`packages/domain/src/audit/audit-policy.ts`) |
 | Payments are an explicit, idempotent state machine | `packages/domain/src/checkout/checkout.ts` (lifecycle comment and `confirmPayment`), tests in the same package |
 | Every port has a real and a fake adapter | pey / fake gateway, SQLite / in-memory repositories, camera / fake scanner, HTTP / in-memory staff API |
-| The suite is large and green | 925 Vitest tests (unit, pwa, integration, architecture) and 37 Playwright specs at 360×780; CI badge in `README.md`; domain coverage floor is 90% (`vitest.config.ts`) |
+| The suite is large and green | 1010 Vitest tests (unit, pwa, integration, architecture) and 37 Playwright specs at 360×780; CI badge in `README.md`; domain coverage floor is 90% (`vitest.config.ts`) |
 | Contracts are shared, not duplicated | `packages/contracts` drives the Express routes, the PWA client and `docs/api/openapi.json` (regenerated in tests) |
 
 ## Experience and design — 15%
@@ -40,7 +41,7 @@ purpose. Last reviewed: 2026-12-01.
 | Claim | Evidence |
 |---|---|
 | A design system, followed on every screen | `DESIGN.md`, `apps/pwa/src/ui/` (tokens, primitives, icons) |
-| Every screen built at 360×780 first | `docs/screenshots/` (landing page, store entry simulated and real, scanner, cart, checkout, receipt, staff sign-in, staff home, staff verify, merchant onboarding, payments, dashboard, store picker and store discovery; light and dark) |
+| Every screen built at 360×780 first | `docs/screenshots/` (landing page, store entry simulated and real, scanner, cart, checkout, receipt, staff sign-in, staff home, staff verify, merchant onboarding, payments, key rotation form and rotated state, dashboard, store picker and store discovery; light and dark) |
 | Copy written against a glossary | `docs/UX_WRITING.md`, every string in `apps/pwa/src/i18n/es-MX.ts` |
 | Accessibility: semantic forms, focus moves, live regions, reduced motion | e.g. `staff-shell-view.ts` (focus to the error and to the new heading), `verify-pass.css` (`prefers-reduced-motion`) |
 | Measured performance and accessibility | `docs/PERFORMANCE.md`: Lighthouse 12 mobile, simulated Slow 4G — **99 performance, 100 accessibility, 100 best practices** on `/s/demo`, `/staff` and `/staff/verificar`; LCP 1.8–1.9 s, CLS 0, 24 KB gzip of initial JS. A physical-device pass is still pending (#26) |

@@ -58,6 +58,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `PEY_API_KEY` | from portal.pey.mx → Developer | The key of the real demonstration store (`katia`), linked to its own bank account. Required with `ADAPTERS=production` (it also enables the pey adapter for every live store). Only `katia` charges with it: every other live store charges with its own key from the secret store (#98) |
 | `PEY_WEBHOOK_SECRET` | `whsec_…` from the webhook setup | Verifies deliveries |
 | `PEY_API_KEY_ID` | the key's `apiKeyId` (not a secret; in every webhook payload) | Routes deliveries to `katia` whatever URL the key's webhook points at. Optional: without it the URL decides |
+| `WEBHOOK_SECRET_OVERLAP_MS` | optional; default `86400000` (24 h) | How long a retired webhook secret is accepted after a merchant rotation ([ADR-0010](adr/0010-webhook-secret-rotation.md)). `0` disables the overlap. The same value drives the deadline shown in `/alta/pagos` and the hourly cleanup |
 | `DATABASE_PATH` | `/var/data/al-tiro.db` | SQLite file on the persistent disk ([ADR-0007](adr/0007-persistent-demo-database.md)). `:memory:` loses stores, secrets and receipts on restart; `/health` reports `database: "file"` when it is set |
 | `SECRETS_MASTER_KEY` | optional; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable. Without it the API logs a warning at boot and merchant credentials can only be held in memory (lost on restart): only `katia` can charge |
 | `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with every encrypted value; change it when rotating |
@@ -210,7 +211,7 @@ What the merchant does from `/alta/pagos`:
 
 | Cause | Fix |
 |---|---|
-| `key-rejected` | Create a new key in portal.pey.mx (Developer → key) and reconnect with "Actualizar datos de cobro". Reconnecting clears the suspension and stores the new key and secret. |
+| `key-rejected` | Create a new key in portal.pey.mx (Developer → key), configure the store's webhook URL for it, and use "Cambiar mis llaves" in `/alta/pagos`. Rotation verifies the new key, clears the suspension and keeps the retired secret alive for the overlap window. |
 | `account-error` | Fix the CoDi account in pey (Finanzas). When pey reports `ACTIVE` again the webhook clears the suspension; "Revisar de nuevo" does the same, and only then can the store go back to `live`. |
 | `merchant` | Reserved for an explicit merchant pause; reconnecting resumes charging. |
 
@@ -223,12 +224,48 @@ disconnected`. The last known state of an account is also readable without logs 
 **Offboarding.** The merchant can drop the account from the PWA ("Dar de baja mi cuenta de
 cobro", behind a confirmation) or with
 `DELETE /v1/merchant/stores/{storeId}/payment-account` and their merchant bearer. The API
-deletes `<secretRef>/api-key` and `<secretRef>/webhook-secret` from the secret store, forgets
-the account (identifiers, CoDi status and suspension included), returns the store to `demo` and
-answers `200` with the empty account DTO. It is idempotent: repeating it is also `200`. Receipts
-stay verifiable because their signature is ours, not pey's. Key rotation with an overlap window
-is #109: until then reconnecting overwrites the same two refs and old deliveries signed with the
-previous secret are rejected.
+deletes `<secretRef>/api-key`, `<secretRef>/webhook-secret` and
+`<secretRef>/webhook-secret.previous` from the secret store, forgets the account (identifiers,
+CoDi status and suspension included), returns the store to `demo` and answers `200` with the
+empty account DTO. It is idempotent: repeating it is also `200`. Receipts stay verifiable because
+their signature is ours, not pey's.
+
+## Rotating a merchant's pey credentials (without losing a payment)
+
+A merchant rotates their key when they suspect a leak, when pey forces it, or on a schedule.
+`POST /v1/merchant/stores/{storeId}/payment-account/rotate` is the only rotation path (#109,
+[ADR-0010](adr/0010-webhook-secret-rotation.md)); it is **not** a reconnect.
+
+1. Verify the new key with pey and re-read the CoDi status with it. Nothing is written if either
+   fails, and a rejected key never replaces a working pair.
+2. Copy the current secret to `<secretRef>/webhook-secret.previous`, then store the new
+   `api-key` and `webhook-secret`. The order means a crash can only leave a harmless duplicate,
+   never lose the secret in-flight deliveries are signed with.
+3. Record `webhookSecretRotatedAt` and `previousWebhookSecretRetiredAt`; the DTO reports the
+   deadline as `retiredAt + WEBHOOK_SECRET_OVERLAP_MS` (24 h by default). Rotating resumes a
+   `key-rejected` suspension (the new key is the fix) and goes back to `live` only on an `ACTIVE`
+   CoDi account.
+4. Deliveries signed with the retired secret are accepted until the deadline and logged as
+   `webhook verified with the previous webhook secret` / `account webhook verified with the
+   previous webhook secret` (ids and refs only, never the secret). After the deadline they are
+   `401 invalid-webhook`.
+5. `CleanupRetiredWebhookSecrets` runs at boot and hourly: it deletes
+   `<secretRef>/webhook-secret.previous` and clears the retirement instant, logging
+   `retired webhook secret deleted` with the store and ref. It is idempotent, so a missed run is
+   repaired by the next one.
+
+Operational notes:
+
+- The merchant must paste the **same per-store webhook URL** into pey for the new key: pey
+  configures the URL per key, and the retired key's `apiKeyId` no longer routes to the store.
+  The rotation screen shows this before submitting.
+- A second rotation inside the window replaces the previous slot; the screen always shows the
+  deadline of the secret currently retired.
+- A crash between the copy and the store save leaves an unreferenced
+  `webhook-secret.previous` with no retirement timestamp: it is never verified (the account has
+  no window open) and the next successful rotation overwrites it.
+- `WEBHOOK_SECRET_OVERLAP_MS=0` disables the overlap (only the current secret is accepted); the
+  screen then shows no deadline and in-flight deliveries settle only by reconciliation.
 
 ## Logs and incidents
 

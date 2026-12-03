@@ -4,6 +4,7 @@ import {
   MerchantMetricsQuery,
   MerchantSignInRequest,
   MerchantSignUpRequest,
+  RotatePaymentAccountRequest,
   type ErrorCode,
 } from '@al-tiro/contracts';
 import { storeId as toStoreId } from '@al-tiro/domain';
@@ -27,6 +28,10 @@ import type {
   RefreshPaymentAccount,
   RefreshPaymentAccountError,
 } from '../../application/use-cases/merchant/refresh-payment-account.js';
+import type {
+  RotatePaymentAccount,
+  RotatePaymentAccountError,
+} from '../../application/use-cases/merchant/rotate-payment-account.js';
 import type {
   SignInMerchant,
   SignInMerchantError,
@@ -70,6 +75,15 @@ const REFRESH_ERRORS: Record<RefreshPaymentAccountError, ErrorCode> = {
   'internal-error': 'internal-error',
 };
 
+const ROTATE_ERRORS: Record<RotatePaymentAccountError, ErrorCode> = {
+  'store-not-found': 'store-not-found',
+  'store-not-connected': 'store-not-connected',
+  'validation-failed': 'validation-failed',
+  'payment-rejected': 'payment-rejected',
+  'payment-provider-unavailable': 'payment-provider-unavailable',
+  'internal-error': 'internal-error',
+};
+
 const METRICS_ERRORS: Record<GetMerchantMetricsError, ErrorCode> = {
   'store-not-found': 'store-not-found',
   'validation-failed': 'validation-failed',
@@ -88,8 +102,11 @@ export interface MerchantRoutesDependencies {
   readonly readPaymentAccount: ReadPaymentAccount;
   readonly connectPaymentAccount: ConnectPaymentAccount;
   readonly refreshPaymentAccount: RefreshPaymentAccount;
+  readonly rotatePaymentAccount: RotatePaymentAccount;
   readonly disconnectPaymentAccount: DisconnectPaymentAccount;
   readonly getMerchantMetrics: GetMerchantMetrics;
+  /** The configured rotation overlap, so the advertised deadline matches the accepted window. */
+  readonly webhookSecretOverlapMs?: number;
 }
 
 /**
@@ -148,7 +165,7 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     if (!result.ok) return sendError(res, 'store-not-found', 'Unknown store for this merchant');
     res
       .set('cache-control', 'no-store')
-      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue)));
+      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue), deps.webhookSecretOverlapMs));
   });
 
   router.patch(route(ENDPOINTS.connectPaymentAccount), async (req, res) => {
@@ -172,7 +189,7 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     }
     res
       .set('cache-control', 'no-store')
-      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue)));
+      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue), deps.webhookSecretOverlapMs));
   });
 
   router.post(route(ENDPOINTS.refreshPaymentAccount), async (req, res) => {
@@ -189,7 +206,30 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     }
     res
       .set('cache-control', 'no-store')
-      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue)));
+      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue), deps.webhookSecretOverlapMs));
+  });
+
+  router.post(route(ENDPOINTS.rotatePaymentAccount), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const input = body(RotatePaymentAccountRequest, req, res);
+    if (!input) return;
+    const result = await deps.rotatePaymentAccount.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+      apiKey: input.apiKey,
+      webhookSecret: input.webhookSecret,
+      apiKeyId: input.apiKeyId ?? null,
+      bankAccountId: input.bankAccountId ?? null,
+    });
+    if (!result.ok) {
+      return sendError(res, ROTATE_ERRORS[result.error], 'Could not rotate the payment account');
+    }
+    res
+      .set('cache-control', 'no-store')
+      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue), deps.webhookSecretOverlapMs));
   });
 
   router.delete(route(ENDPOINTS.disconnectPaymentAccount), async (req, res) => {
@@ -206,7 +246,7 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     }
     res
       .set('cache-control', 'no-store')
-      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue)));
+      .json(paymentAccountToDto(result.value, webhookUrlFor(req, storeIdValue), deps.webhookSecretOverlapMs));
   });
 
   router.get(route(ENDPOINTS.getMerchantMetrics), async (req, res) => {

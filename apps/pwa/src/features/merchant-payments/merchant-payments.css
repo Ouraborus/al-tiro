@@ -144,6 +144,36 @@
   color: inherit;
 }
 
+/* ---------- Rotation: replace the keys without losing in-flight payments (#109) ---------- */
+.merchant-payments__rotate {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.merchant-payments__rotate-heading {
+  outline: none;
+}
+
+.merchant-payments__rotate-heading:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.merchant-payments__rotate-points {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+.merchant-payments__rotate-cancel {
+  margin-block-start: var(--space-1);
+}
+
 /* ---------- After the credentials are stored ---------- */
 .merchant-payments__status-card {
   display: grid;
@@ -196,6 +226,31 @@
 .merchant-payments__note {
   background: var(--color-brand-soft);
   color: var(--color-brand-text);
+}
+
+.merchant-payments__rotated {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+.merchant-payments__rotated:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.merchant-payments__overlap {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-sunken);
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  text-wrap: pretty;
 }
 
 .merchant-payments__checked {

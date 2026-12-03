@@ -1,5 +1,5 @@
 import type { CodiStatus, Result, Store } from '@al-tiro/domain';
-import type { RawWebhook, WebhookError } from './payment-gateway.js';
+import type { RawWebhook, WebhookError, WebhookSecretMatch } from './payment-gateway.js';
 
 /**
  * A verified `bank.account.updated` delivery: pey reported a new state for the merchant's bank
@@ -15,6 +15,8 @@ export interface BankAccountUpdatedEvent {
   /** pey's `apiKeyId` for the key that owns the account, when the payload names it. */
   readonly apiKeyId: string | null;
   readonly codiStatus: CodiStatus;
+  /** `previous` when the retired webhook secret verified this delivery (rotation overlap). */
+  readonly verifiedWith?: WebhookSecretMatch;
 }
 
 /**

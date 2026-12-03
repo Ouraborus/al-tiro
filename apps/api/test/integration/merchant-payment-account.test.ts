@@ -13,6 +13,8 @@ import {
 
 const API_KEY = 'key_secret_value_123';
 const WEBHOOK_SECRET = 'whsec_secret_value_456';
+const ROTATED_API_KEY = 'key_secret_value_rotated_789';
+const ROTATED_WEBHOOK_SECRET = 'whsec_secret_value_rotated_012';
 
 describe('merchant payment account over HTTP', () => {
   let server: TestServer;
@@ -49,6 +51,24 @@ describe('merchant payment account over HTTP', () => {
       authorization(merchant.token),
     );
 
+  const rotate = (
+    http: ReturnType<typeof client>,
+    merchant: SignedUpMerchant,
+    storeId: string,
+    overrides: Record<string, unknown> = {},
+    headers = authorization(merchant.token),
+  ) =>
+    http.post(
+      `/v1/merchant/stores/${storeId}/payment-account/rotate`,
+      {
+        apiKey: ROTATED_API_KEY,
+        webhookSecret: ROTATED_WEBHOOK_SECRET,
+        apiKeyId: 'key_new',
+        ...overrides,
+      },
+      headers,
+    );
+
   it('returns the empty state and the webhook URL before the merchant connects anything', () =>
     withServer(async (http) => {
       const merchant = await signUpMerchant(http);
@@ -70,6 +90,8 @@ describe('merchant payment account over HTTP', () => {
         paymentMode: 'demo',
         suspendedAt: null,
         suspensionReason: null,
+        webhookSecretRotatedAt: null,
+        previousWebhookSecretExpiresAt: null,
       });
     }));
 
@@ -103,6 +125,11 @@ describe('merchant payment account over HTTP', () => {
       expect(await server.secrets.get(`store/${storeId}/pey/webhook-secret`)).toEqual({
         ok: true,
         value: WEBHOOK_SECRET,
+      });
+      // A first connection has no retired secret: there was no rotation.
+      expect(await server.secrets.get(`store/${storeId}/pey/webhook-secret.previous`)).toEqual({
+        ok: false,
+        error: 'not-found',
       });
       const stored = await server.repositories.stores.findById(toStoreId(storeId));
       expect(JSON.stringify(stored?.toSnapshot())).not.toContain(API_KEY);
@@ -220,6 +247,129 @@ describe('merchant payment account over HTTP', () => {
       expect(PaymentAccountDto.parse(stillOwned.body).bankAccountId).toBe('01JBANKOWNER');
     }));
 
+  it('rotates the pair: the retired webhook secret stays, the old key is gone, the DTO shows the deadline', () =>
+    withServer(async (http) => {
+      const merchant = await signUpMerchant(http);
+      const storeId = await createStore(http, merchant);
+      await connect(http, merchant, storeId, { apiKeyId: 'key_old', bankAccountId: '01JBANKROT' });
+
+      const response = await rotate(http, merchant, storeId);
+      expect(response.status).toBe(200);
+      const account = PaymentAccountDto.parse(response.body);
+      const rotatedAt = server.clock.now();
+      expect(account).toMatchObject({
+        storeId,
+        connected: true,
+        apiKeyId: 'key_new',
+        bankAccountId: '01JBANKROT',
+        codiStatus: 'PENDING',
+        paymentMode: 'demo',
+        webhookSecretRotatedAt: rotatedAt.toISOString(),
+        previousWebhookSecretExpiresAt: new Date(rotatedAt.getTime() + 24 * 60 * 60 * 1_000).toISOString(),
+        suspendedAt: null,
+        suspensionReason: null,
+      });
+
+      // New pair current; the old webhook secret is only the retired slot.
+      expect(await server.secrets.get(`store/${storeId}/pey/api-key`)).toEqual({
+        ok: true,
+        value: ROTATED_API_KEY,
+      });
+      expect(await server.secrets.get(`store/${storeId}/pey/webhook-secret`)).toEqual({
+        ok: true,
+        value: ROTATED_WEBHOOK_SECRET,
+      });
+      expect(await server.secrets.get(`store/${storeId}/pey/webhook-secret.previous`)).toEqual({
+        ok: true,
+        value: WEBHOOK_SECRET,
+      });
+      // No secret ever travels in a response body.
+      expect(JSON.stringify(response.body)).not.toContain(ROTATED_API_KEY);
+      expect(JSON.stringify(response.body)).not.toContain(ROTATED_WEBHOOK_SECRET);
+      expect(JSON.stringify(response.body)).not.toContain(WEBHOOK_SECRET);
+
+      // The read reflects the same deadline.
+      const read = await http.get(
+        `/v1/merchant/stores/${storeId}/payment-account`,
+        authorization(merchant.token),
+      );
+      expect(PaymentAccountDto.parse(read.body)).toEqual(account);
+    }));
+
+  it('keeps a live store live on rotation when pey still reports the account ACTIVE', () =>
+    withServer(async (http) => {
+      const merchant = await signUpMerchant(http);
+      const storeId = await createStore(http, merchant);
+      server.fakePaymentAccountVerifier?.setCodiStatus('01JBANKACTIVE2', 'ACTIVE');
+      await connect(http, merchant, storeId, { bankAccountId: '01JBANKACTIVE2' });
+
+      const response = await rotate(http, merchant, storeId);
+      expect(response.status).toBe(200);
+      expect(PaymentAccountDto.parse(response.body)).toMatchObject({
+        codiStatus: 'ACTIVE',
+        paymentMode: 'live',
+        apiKeyId: 'key_new',
+      });
+    }));
+
+  it('answers store-not-connected when rotating a store with no account', () =>
+    withServer(async (http) => {
+      const merchant = await signUpMerchant(http);
+      const storeId = await createStore(http, merchant);
+
+      const response = await rotate(http, merchant, storeId);
+      expect([response.status, errorCode(response.body)]).toEqual([409, 'store-not-connected']);
+    }));
+
+  it('validates the rotation request and answers store-not-found for another merchant', () =>
+    withServer(async (http) => {
+      const owner = await signUpMerchant(http, { name: 'Tienda de Katia' });
+      const storeId = await createStore(http, owner);
+      await connect(http, owner, storeId);
+
+      const invalid = await rotate(http, owner, storeId, { webhookSecret: undefined });
+      expect([invalid.status, errorCode(invalid.body)]).toEqual([400, 'validation-failed']);
+
+      const intruder = await signUpMerchant(http, { name: 'Tienda Ajena' });
+      const intruded = await rotate(http, intruder, storeId);
+      expect([intruded.status, errorCode(intruded.body)]).toEqual([404, 'store-not-found']);
+
+      // The owner's pair is untouched by the refused calls.
+      expect(await server.secrets.get(`store/${storeId}/pey/webhook-secret`)).toEqual({
+        ok: true,
+        value: WEBHOOK_SECRET,
+      });
+    }));
+
+  it('deletes the retired secret on disconnect, not only the current pair', () =>
+    withServer(async (http) => {
+      const merchant = await signUpMerchant(http);
+      const storeId = await createStore(http, merchant);
+      await connect(http, merchant, storeId);
+      await rotate(http, merchant, storeId);
+      expect(await server.secrets.get(`store/${storeId}/pey/webhook-secret.previous`)).toEqual({
+        ok: true,
+        value: WEBHOOK_SECRET,
+      });
+
+      const response = await http.delete(
+        `/v1/merchant/stores/${storeId}/payment-account`,
+        authorization(merchant.token),
+      );
+      expect(response.status).toBe(200);
+      for (const ref of ['api-key', 'webhook-secret', 'webhook-secret.previous']) {
+        expect(await server.secrets.get(`store/${storeId}/pey/${ref}`)).toEqual({
+          ok: false,
+          error: 'not-found',
+        });
+      }
+      expect(PaymentAccountDto.parse(response.body)).toMatchObject({
+        connected: false,
+        webhookSecretRotatedAt: null,
+        previousWebhookSecretExpiresAt: null,
+      });
+    }));
+
   it('requires a merchant session on every payment-account route', () =>
     withServer(async (http) => {
       const merchant = await signUpMerchant(http);
@@ -232,6 +382,10 @@ describe('merchant payment account over HTTP', () => {
           webhookSecret: WEBHOOK_SECRET,
         }),
         await http.post(`/v1/merchant/stores/${storeId}/payment-account/refresh`, {}),
+        await http.post(`/v1/merchant/stores/${storeId}/payment-account/rotate`, {
+          apiKey: API_KEY,
+          webhookSecret: WEBHOOK_SECRET,
+        }),
       ]) {
         expect([response.status, errorCode(response.body)]).toEqual([401, 'unauthorized']);
       }

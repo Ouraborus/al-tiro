@@ -54,6 +54,16 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ PORT: port })).toThrow(/Invalid PORT/);
   });
 
+  it('reads the webhook secret overlap window from the environment, 24 h by default', () => {
+    expect(loadConfig({}).webhookSecretOverlapMs).toBe(24 * 60 * 60 * 1_000);
+    expect(loadConfig({ WEBHOOK_SECRET_OVERLAP_MS: '3600000' }).webhookSecretOverlapMs).toBe(3_600_000);
+    // 0 is allowed: it disables the overlap, rejecting retired secrets immediately.
+    expect(loadConfig({ WEBHOOK_SECRET_OVERLAP_MS: '0' }).webhookSecretOverlapMs).toBe(0);
+    for (const invalid of ['-1', 'abc', '3.5']) {
+      expect(() => loadConfig({ WEBHOOK_SECRET_OVERLAP_MS: invalid })).toThrow(/WEBHOOK_SECRET_OVERLAP_MS/);
+    }
+  });
+
   it('rejects unknown adapter modes', () => {
     expect(() => loadConfig({ ADAPTERS: 'mock' })).toThrow(/Invalid ADAPTERS/);
   });

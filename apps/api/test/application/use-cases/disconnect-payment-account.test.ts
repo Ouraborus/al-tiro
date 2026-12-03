@@ -23,6 +23,7 @@ const API_KEY = 'key_secret_value_123';
 const WEBHOOK_SECRET = 'whsec_secret_value_456';
 const API_KEY_REF = `store/${STORE}/pey/api-key`;
 const WEBHOOK_SECRET_REF = `store/${STORE}/pey/webhook-secret`;
+const PREVIOUS_WEBHOOK_SECRET_REF = `store/${STORE}/pey/webhook-secret.previous`;
 
 const unwrapCode = (raw: string) => {
   const parsed = EntryCode.parse(raw);
@@ -73,6 +74,8 @@ describe('DisconnectPaymentAccount', () => {
     await stores.save(store);
     await secrets.put(API_KEY_REF, API_KEY);
     await secrets.put(WEBHOOK_SECRET_REF, WEBHOOK_SECRET);
+    // A rotation (#109) may have left a retired webhook secret for its overlap window.
+    await secrets.put(PREVIOUS_WEBHOOK_SECRET_REF, 'whsec_retired_secret_value');
     return STORE;
   };
 
@@ -97,6 +100,7 @@ describe('DisconnectPaymentAccount', () => {
 
     expect(await secrets.get(API_KEY_REF)).toEqual({ ok: false, error: 'not-found' });
     expect(await secrets.get(WEBHOOK_SECRET_REF)).toEqual({ ok: false, error: 'not-found' });
+    expect(await secrets.get(PREVIOUS_WEBHOOK_SECRET_REF)).toEqual({ ok: false, error: 'not-found' });
     expect(result.value.paymentAccount).toBeNull();
     expect(result.value.paymentMode).toBe('demo');
     expect(result.value.isSuspended).toBe(false);

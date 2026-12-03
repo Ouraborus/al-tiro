@@ -5,7 +5,14 @@ import { signInTestMerchant, testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
 import { InMemoryMerchantApi } from '../../services/api/in-memory-merchant-api';
 import { defineElements } from '../../ui';
-import { accountPhase, connectError, fieldsProblem, loadError } from './merchant-payments-state';
+import {
+  accountPhase,
+  connectError,
+  fieldsProblem,
+  formatOverlapDeadline,
+  loadError,
+  rotateError,
+} from './merchant-payments-state';
 import { PaymentsService } from './merchant-payments.service';
 import { MerchantPaymentsView } from './merchant-payments-view';
 
@@ -25,7 +32,13 @@ const ACCOUNT = {
   paymentMode: 'demo' as const,
   suspendedAt: null,
   suspensionReason: null,
+  webhookSecretRotatedAt: null,
+  previousWebhookSecretExpiresAt: null,
 };
+
+/** The fake rotates at this instant so the deadline the screen shows is deterministic. */
+const ROTATED_AT = new Date('2026-12-02T18:00:00.000Z');
+const DEADLINE = new Date(ROTATED_AT.getTime() + 24 * 60 * 60 * 1000).toISOString();
 
 const setupServices = (merchantApi: InMemoryMerchantApi) =>
   testServices(true, 'granted', null, { merchantApi });
@@ -162,6 +175,13 @@ describe('merchant payments state', () => {
     expect(loadError('store-not-found')).toBe('storeNotFound');
     expect(connectError('payment-rejected')).toBe('rejected');
     expect(connectError('payment-provider-unavailable')).toBe('provider');
+    expect(rotateError('store-not-connected')).toBe('notConnected');
+    expect(rotateError('network-unavailable')).toBe('offline');
+  });
+
+  it('formats the retired-secret deadline in es-MX, in Mexico City time', () => {
+    // 2026-12-03T18:00Z is 12:00 p.m. in America/Mexico_City (UTC−6), whatever the device clock.
+    expect(formatOverlapDeadline('2026-12-03T18:00:00.000Z')).toBe('3 de diciembre de 2026 a las 12:00 p.m.');
   });
 });
 
@@ -219,6 +239,103 @@ describe('merchant payments service', () => {
     expect(result.ok && result.account.connected).toBe(false);
     expect(result.ok && result.account.paymentMode).toBe('demo');
     expect(merchantApi.disconnectRequests).toEqual([store.id]);
+  });
+
+  it('rotates the keys of a connected store and returns the overlap deadline', async () => {
+    const merchantApi = new InMemoryMerchantApi({ now: () => ROTATED_AT });
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const store = await createStore(merchantApi, setup.services);
+    const service = new PaymentsService(setup.services);
+    await service.connect(store.id, {
+      apiKey: 'pk_live_123456',
+      webhookSecret: 'whsec_123456',
+      apiKeyId: '',
+      bankAccountId: '',
+    });
+
+    const result = await service.rotate(store.id, {
+      apiKey: 'pk_live_rotated_1',
+      webhookSecret: 'whsec_rotated_1',
+      apiKeyId: 'key-2',
+      bankAccountId: '01codi',
+    });
+
+    expect(result.ok && result.account.webhookSecretRotatedAt).toBe(ROTATED_AT.toISOString());
+    expect(result.ok && result.account.previousWebhookSecretExpiresAt).toBe(DEADLINE);
+    expect(merchantApi.rotateRequests).toEqual([
+      {
+        apiKey: 'pk_live_rotated_1',
+        webhookSecret: 'whsec_rotated_1',
+        apiKeyId: 'key-2',
+        bankAccountId: '01codi',
+      },
+    ]);
+    // The response carries the state, never the credentials.
+    expect(JSON.stringify(result)).not.toContain('pk_live_rotated_1');
+    expect(JSON.stringify(result)).not.toContain('whsec_rotated_1');
+  });
+
+  it('checks both secrets before spending a rotation request', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const store = await createStore(merchantApi, setup.services);
+    const service = new PaymentsService(setup.services);
+
+    expect(
+      await service.rotate(store.id, {
+        apiKey: 'pk_live',
+        webhookSecret: 'whsec_123456',
+        apiKeyId: '',
+        bankAccountId: '',
+      }),
+    ).toEqual({ ok: false, error: 'apiKey' });
+    expect(
+      await service.rotate(store.id, {
+        apiKey: 'pk_live_123456',
+        webhookSecret: 'whsec',
+        apiKeyId: '',
+        bankAccountId: '',
+      }),
+    ).toEqual({ ok: false, error: 'webhookSecret' });
+    expect(merchantApi.rotateRequests).toEqual([]);
+  });
+
+  it('maps a failed rotation and asks for a new session when it was rejected', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const store = await createStore(merchantApi, setup.services);
+    const service = new PaymentsService(setup.services);
+    await service.connect(store.id, {
+      apiKey: 'pk_live_123456',
+      webhookSecret: 'whsec_123456',
+      apiKeyId: '',
+      bankAccountId: '',
+    });
+
+    merchantApi.fail = 'network-unavailable';
+    expect(
+      await service.rotate(store.id, {
+        apiKey: 'pk_live_rotated_1',
+        webhookSecret: 'whsec_rotated_1',
+        apiKeyId: '',
+        bankAccountId: '',
+      }),
+    ).toEqual({ ok: false, error: 'offline' });
+
+    merchantApi.fail = null;
+    merchantApi.unauthorized = true;
+    expect(
+      await service.rotate(store.id, {
+        apiKey: 'pk_live_rotated_1',
+        webhookSecret: 'whsec_rotated_1',
+        apiKeyId: '',
+        bankAccountId: '',
+      }),
+    ).toEqual({ ok: false, error: 'session' });
+    expect(setup.services.merchantSession.load()).toBeNull();
   });
 
   it('asks the merchant to sign in again when the token is rejected', async () => {
@@ -468,7 +585,7 @@ describe('merchant payments screen', () => {
       copy.suspensionReasons['key-rejected'],
     );
     expect(view.querySelector('.merchant-payments__refresh')?.textContent).toBe(copy.refresh);
-    expect(view.querySelector('.merchant-payments__edit')).not.toBeNull();
+    expect(view.querySelector('.merchant-payments__rotate-action')?.textContent).toBe(copy.rotate.action);
     expect(view.querySelector('.merchant-payments__disconnect')?.textContent).toBe(copy.disconnect);
     // Nothing to celebrate: the store cannot charge.
     expect(view.querySelector('.merchant-payments__celebrate')).toBeNull();
@@ -546,5 +663,164 @@ describe('merchant payments screen', () => {
     expect(navigate).toHaveBeenCalledWith(`${PATHS.merchantAuth}?motivo=sesion`, {
       replace: true,
     });
+  });
+});
+
+describe('merchant payments rotation screen', () => {
+  /** Connects a store through the screen and leaves it on the connected status. */
+  const mountConnected = async (
+    options: {
+      readonly now?: () => Date;
+      readonly suspension?: 'key-rejected';
+    } = {},
+  ) => {
+    const merchantApi = new InMemoryMerchantApi({
+      ...(options.now ? { now: options.now } : {}),
+      ...(options.suspension ? { suspension: options.suspension } : {}),
+    });
+    const mounted = await mount({ merchantApi });
+    await vi.waitFor(() => expect(mounted.view.querySelector('form')).not.toBeNull());
+    fill(mounted.view, {
+      apiKey: 'pk_live_123456',
+      webhookSecret: 'whsec_123456',
+      apiKeyId: 'key-1',
+      bankAccountId: '01codi',
+    });
+    submit(mounted.view);
+    await vi.waitFor(() => expect(mounted.view.querySelector('.merchant-payments__status')).not.toBeNull());
+    return mounted;
+  };
+
+  const openRotation = async (view: HTMLElement): Promise<void> => {
+    view.querySelector<HTMLButtonElement>('.merchant-payments__rotate-action')?.click();
+    await vi.waitFor(() => expect(view.querySelector('.merchant-payments__rotate-heading')).not.toBeNull());
+  };
+
+  it('explains the overlap window before asking for the new keys', async () => {
+    const { view } = await mountConnected();
+
+    await openRotation(view);
+
+    expect(view.querySelector('.merchant-payments__rotate-heading')?.textContent).toBe(copy.rotate.heading);
+    // The two facts that matter: charges switch now, deliveries keep verifying for 24 h.
+    expect(view.querySelector('.merchant-payments__rotate-points')?.textContent).toContain(
+      'Los cobros usan tu llave nueva desde el momento en que la guardamos.',
+    );
+    expect(view.querySelector('.merchant-payments__rotate-points')?.textContent).toContain(
+      'durante 24 horas',
+    );
+    expect(view.querySelector('.merchant-payments__note')?.textContent).toBe(copy.rotate.notice);
+    expect(view.querySelector('.merchant-payments__submit')?.textContent).toBe(copy.rotate.submit);
+    expect(view.querySelector('.merchant-payments__rotate-cancel')?.textContent).toBe(copy.rotate.cancel);
+    // The IDs on file are not secrets: they are kept, prefilled, and can be changed.
+    expect(view.querySelector<HTMLInputElement>('input[name="apiKeyId"]')?.value).toBe('key-1');
+    expect(view.querySelector<HTMLInputElement>('input[name="bankAccountId"]')?.value).toBe('01codi');
+    // The webhook URL did not change and is not part of this step.
+    expect(view.querySelector('.merchant-payments__url')).toBeNull();
+    expect(document.activeElement).toBe(view.querySelector('.merchant-payments__rotate-heading'));
+  });
+
+  it('rotates the keys and shows the exact deadline of the retired webhook secret', async () => {
+    const { view, merchantApi } = await mountConnected({ now: () => ROTATED_AT });
+    await openRotation(view);
+    fill(view, {
+      apiKey: 'pk_live_rotated_1',
+      webhookSecret: 'whsec_rotated_1',
+      apiKeyId: 'key-2',
+    });
+
+    submit(view);
+
+    const expected = copy.rotate.success(formatOverlapDeadline(DEADLINE));
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__rotated')?.textContent).toBe(expected),
+    );
+    expect(view.textContent).toContain('3 de diciembre de 2026 a las 12:00 p.m.');
+    // The secrets are gone from the DOM and the merchant is still on the connected screen.
+    expect(view.querySelector('input[name="apiKey"]')).toBeNull();
+    expect(view.textContent).not.toContain('pk_live_rotated_1');
+    expect(view.querySelector('.merchant-payments__status-title')?.textContent).toBe(
+      copy.states.pending.heading,
+    );
+    expect(merchantApi.rotateRequests).toHaveLength(1);
+    expect(document.activeElement).toBe(view.querySelector('.merchant-payments__rotated'));
+
+    // The deadline stays visible after the one-shot note is gone.
+    view.querySelector<HTMLButtonElement>('.merchant-payments__refresh')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__overlap')?.textContent).toBe(
+        copy.rotate.overlap(formatOverlapDeadline(DEADLINE)),
+      ),
+    );
+    expect(view.querySelector('.merchant-payments__rotated')).toBeNull();
+  });
+
+  it('keeps the form and says the current key is still in force when the rotation fails', async () => {
+    const { view, merchantApi } = await mountConnected();
+    await openRotation(view);
+    fill(view, { apiKey: 'pk_live_rotated_1', webhookSecret: 'whsec_rotated_1' });
+    merchantApi.fail = 'payment-rejected';
+
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__error')?.textContent).toBe(copy.errors.rejected),
+    );
+    expect(view.querySelector('.merchant-payments__rotate-kept')?.textContent).toBe(copy.rotate.kept);
+    expect(view.querySelector<HTMLInputElement>('input[name="apiKey"]')?.value).toBe('pk_live_rotated_1');
+    expect(merchantApi.rotateRequests).toHaveLength(1);
+
+    // Backing out returns to the connected screen: nothing was rotated.
+    view.querySelector<HTMLButtonElement>('.merchant-payments__rotate-cancel')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__status-title')?.textContent).toBe(
+        copy.states.pending.heading,
+      ),
+    );
+    expect(view.querySelector('.merchant-payments__rotated')).toBeNull();
+  });
+
+  it('asks for the new API key before spending a rotation request', async () => {
+    const { view, merchantApi } = await mountConnected();
+    await openRotation(view);
+
+    submit(view);
+
+    expect(view.querySelector('.merchant-payments__error')?.textContent).toBe(copy.errors.apiKey);
+    expect(document.activeElement).toBe(view.querySelector('input[name="apiKey"]'));
+    expect(merchantApi.rotateRequests).toEqual([]);
+  });
+
+  it('sends the merchant back to sign in when the session is rejected during a rotation', async () => {
+    const { view, merchantApi, navigate, services } = await mountConnected();
+    await openRotation(view);
+    fill(view, { apiKey: 'pk_live_rotated_1', webhookSecret: 'whsec_rotated_1' });
+    merchantApi.unauthorized = true;
+
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(`${PATHS.merchantAuth}?motivo=sesion`, {
+        replace: true,
+      }),
+    );
+    expect(services.merchantSession.load()).toBeNull();
+  });
+
+  it('resumes charging after rotating a key pey had rejected', async () => {
+    const { view } = await mountConnected({ suspension: 'key-rejected' });
+    expect(view.querySelector('.merchant-payments__status-title')?.textContent).toBe(
+      copy.states.suspended.heading,
+    );
+
+    await openRotation(view);
+    fill(view, { apiKey: 'pk_live_rotated_1', webhookSecret: 'whsec_rotated_1' });
+    submit(view);
+
+    await vi.waitFor(() => expect(view.querySelector('.merchant-payments__rotated')).not.toBeNull());
+    expect(view.querySelector('.merchant-payments__reason')).toBeNull();
+    expect(view.querySelector('.merchant-payments__status-title')?.textContent).toBe(
+      copy.states.pending.heading,
+    );
   });
 });

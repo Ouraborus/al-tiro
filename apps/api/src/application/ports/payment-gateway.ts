@@ -70,6 +70,14 @@ export interface RawWebhook {
   readonly body: string;
 }
 
+/**
+ * Which stored webhook secret authenticated a delivery. A rotation (#109, ADR-0010) keeps the
+ * retired secret for an overlap window; a delivery accepted with it is authentic but belongs to
+ * the *previous* provider key, so routing may accept the account id it claims. Adapters that keep
+ * a single secret always report `current` (the field is optional for adapters of other providers).
+ */
+export type WebhookSecretMatch = 'current' | 'previous';
+
 export type PaymentWebhookEvent =
   | {
       readonly type: 'paid';
@@ -84,6 +92,8 @@ export type PaymentWebhookEvent =
       /** SPEI tracking key or provider reference, when available. */
       readonly reference: string | null;
       readonly occurredAt: Date;
+      /** `previous` when the retired webhook secret verified this delivery (rotation overlap). */
+      readonly verifiedWith?: WebhookSecretMatch;
     }
   | {
       readonly type: 'expired' | 'failed';
@@ -93,6 +103,8 @@ export type PaymentWebhookEvent =
       readonly accountId: string | null;
       readonly reason: string | null;
       readonly occurredAt: Date;
+      /** `previous` when the retired webhook secret verified this delivery (rotation overlap). */
+      readonly verifiedWith?: WebhookSecretMatch;
     };
 
 export type WebhookError = 'invalid-signature' | 'malformed-payload' | 'unsupported-event';

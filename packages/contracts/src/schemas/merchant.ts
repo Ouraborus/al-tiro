@@ -58,6 +58,22 @@ export const ConnectPaymentAccountRequest = z.object({
 export type ConnectPaymentAccountRequest = z.infer<typeof ConnectPaymentAccountRequest>;
 
 /**
+ * What `/alta/pagos` sends to **replace** an already connected pey key and webhook secret
+ * (rotation). The shape is the connect form's, but the meaning is different: the retired webhook
+ * secret keeps authenticating deliveries for an overlap window, so a payment created before the
+ * rotation still settles. Charging always uses the new key; the old one is never used again.
+ */
+export const RotatePaymentAccountRequest = z.object({
+  apiKey: z.string().check(z.minLength(8), z.maxLength(512)),
+  webhookSecret: z.string().check(z.minLength(8), z.maxLength(512)),
+  /** pey's id for the **new** key; omitted keeps the webhook routable by the store URL. */
+  apiKeyId: z.optional(z.string().check(z.maxLength(64))),
+  /** The CoDi account, when it changed; omitted keeps the account already on file. */
+  bankAccountId: z.optional(z.string().check(z.maxLength(64))),
+});
+export type RotatePaymentAccountRequest = z.infer<typeof RotatePaymentAccountRequest>;
+
+/**
  * One store the signed-in merchant owns, as `/alta` and `/panel` list it. The payment-account
  * summary is what lets the screen say which step is next; the credentials never leave the API.
  */
@@ -103,5 +119,16 @@ export const PaymentAccountDto = z.object({
    */
   suspendedAt: z.nullable(Instant),
   suspensionReason: z.nullable(SuspensionReasonDto),
+  /**
+   * When the current webhook secret was installed by a rotation; `null` when it was never rotated
+   * (the account's first secret). Audit trail for "which credential is in force".
+   */
+  webhookSecretRotatedAt: z.nullable(Instant),
+  /**
+   * When the retired webhook secret stops authenticating deliveries: the end of the overlap
+   * window that keeps in-flight payments settleable after a rotation. `null` when there is no
+   * retired secret (never rotated, or the cleanup already dropped it).
+   */
+  previousWebhookSecretExpiresAt: z.nullable(Instant),
 });
 export type PaymentAccountDto = z.infer<typeof PaymentAccountDto>;

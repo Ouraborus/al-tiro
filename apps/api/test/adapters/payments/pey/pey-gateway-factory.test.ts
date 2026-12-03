@@ -1,4 +1,12 @@
-import { EntryCode, Store, paymentAccount, storeId, type StoreId } from '@al-tiro/domain';
+import {
+  EntryCode,
+  Store,
+  clearPreviousWebhookSecret,
+  paymentAccount,
+  rotatePaymentAccountSecrets,
+  storeId,
+  type StoreId,
+} from '@al-tiro/domain';
 import { FixedClock, SequentialIds } from '@al-tiro/testing';
 import { afterAll, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../../../src/adapters/logging/json-logger.js';
@@ -161,6 +169,112 @@ describe('PeyGatewayFactory', () => {
     });
     const logged = JSON.stringify(logger.entries);
     expect(logged).not.toContain(KEYS.a.apiKey);
+    expect(logged).not.toContain(KEYS.a.webhookSecret);
+  });
+});
+
+describe('PeyGatewayFactory rotation overlap (#109)', () => {
+  const rotatedKey = {
+    apiKey: 'sk_store_a_rotated',
+    apiKeyId: '01JKEYAROTATED',
+    webhookSecret: `whsec_${Buffer.from('secret-a-rotated').toString('base64')}`,
+  };
+  server.addKey(rotatedKey);
+
+  const base = () => {
+    const secrets = new InMemorySecretStore();
+    const logger = new MemoryLogger();
+    const clock = new FixedClock('2026-12-02T12:00:00.000Z');
+    const factory = new PeyGatewayFactory({
+      baseUrl: server.url,
+      secrets,
+      clock,
+      ids: new SequentialIds('r'),
+      logger,
+      gatewayOptions: { maxRetries: 0 },
+    });
+    return { secrets, logger, clock, factory };
+  };
+
+  const rotatedStore = (retiredAt: Date): Store => {
+    const account = A.paymentAccount;
+    if (!account) throw new Error('setup');
+    const rotated = rotatePaymentAccountSecrets(account, {
+      apiKeyId: rotatedKey.apiKeyId,
+      bankAccountId: '01JBANKA',
+      codiStatus: 'ACTIVE',
+      now: retiredAt,
+    });
+    return A.connectPaymentAccount(rotated);
+  };
+
+  const putRotatedPair = async (secrets: InMemorySecretStore): Promise<void> => {
+    await secrets.put(`store/${A.id}/pey/api-key`, rotatedKey.apiKey);
+    await secrets.put(`store/${A.id}/pey/webhook-secret`, rotatedKey.webhookSecret);
+    await secrets.put(`store/${A.id}/pey/webhook-secret.previous`, KEYS.a.webhookSecret);
+  };
+
+  it('builds the gateway with the retired secret too, and verifies an in-flight delivery with it', async () => {
+    const { secrets, clock, factory } = await base();
+    const retiredAt = new Date(clock.now().getTime() - 60_000);
+    const store = rotatedStore(retiredAt);
+    await putRotatedPair(secrets);
+
+    const gateway = await factory.forStore(store);
+    if (!gateway) throw new Error('expected gateway');
+
+    const created = await gateway.createRequest(validRequest({ idempotencyKey: 'rot-1' }));
+    if (!created.ok) throw new Error('setup');
+    // Charging always reads the current api-key: the retired key is never used.
+    expect(server.calls.at(-1)?.auth).toBe(`Bearer ${rotatedKey.apiKey}`);
+
+    const genuine = server.settle(created.value.id);
+    const inFlight = server.signedWebhook(genuine.body, KEYS.a.webhookSecret);
+    const parsed = gateway.parseWebhook(inFlight);
+    expect(parsed.ok && parsed.value).toMatchObject({ verifiedWith: 'previous' });
+  });
+
+  it('rebuilds the gateway when the retired pair changes, so a cached one cannot accept a stale secret', async () => {
+    const { secrets, clock, factory } = await base();
+    const retiredAt = new Date(clock.now().getTime() - 60_000);
+    const withPrevious = rotatedStore(retiredAt);
+    await putRotatedPair(secrets);
+    const cached = await factory.forStore(withPrevious);
+    if (!cached) throw new Error('expected gateway');
+
+    // The scheduled cleanup dropped the retired secret and cleared the instant.
+    const account = withPrevious.paymentAccount;
+    if (!account) throw new Error('setup');
+    const cleaned = withPrevious.connectPaymentAccount(clearPreviousWebhookSecret(account));
+    const fresh = await factory.forStore(cleaned);
+    expect(fresh).not.toBe(cached);
+    if (!fresh) throw new Error('expected gateway');
+
+    const created = await cached.createRequest(validRequest({ idempotencyKey: 'rot-2' }));
+    if (!created.ok) throw new Error('setup');
+    const genuine = server.settle(created.value.id);
+    const inFlight = server.signedWebhook(genuine.body, KEYS.a.webhookSecret);
+    expect(cached.parseWebhook(inFlight)).toMatchObject({ ok: true });
+    // The new gateway only knows the current secret.
+    expect(fresh.parseWebhook(inFlight)).toEqual({ ok: false, error: 'invalid-signature' });
+  });
+
+  it('keeps charging with the current key when the retired ref is already gone, and logs no secret', async () => {
+    const { secrets, logger, clock, factory } = await base();
+    const retiredAt = new Date(clock.now().getTime() - 60_000);
+    const store = rotatedStore(retiredAt);
+    await secrets.put(`store/${A.id}/pey/api-key`, rotatedKey.apiKey);
+    await secrets.put(`store/${A.id}/pey/webhook-secret`, rotatedKey.webhookSecret);
+
+    const gateway = await factory.forStore(store);
+    if (!gateway) throw new Error('expected gateway');
+    const created = await gateway.createRequest(validRequest({ idempotencyKey: 'rot-missing' }));
+    expect(created.ok).toBe(true);
+    expect(server.calls.at(-1)?.auth).toBe(`Bearer ${rotatedKey.apiKey}`);
+
+    const logged = JSON.stringify(logger.entries);
+    expect(logged).not.toContain(rotatedKey.apiKey);
+    expect(logged).not.toContain(rotatedKey.webhookSecret);
     expect(logged).not.toContain(KEYS.a.webhookSecret);
   });
 });

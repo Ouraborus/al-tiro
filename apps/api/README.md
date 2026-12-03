@@ -82,6 +82,12 @@ Merchants authenticate with email + password and an opaque bearer session
   URL per store: `/v1/webhooks/payments/{storeId}`). The store stays `demo` until the CoDi account
   is `ACTIVE`; `/refresh` re-reads the status and flips it `live`, or degrades it to `demo` when
   the key was revoked.
+- `POST .../payment-account/rotate` replaces the key and webhook secret and keeps the retired
+  secret verifying deliveries for the overlap window (`WEBHOOK_SECRET_OVERLAP_MS`, 24 h default),
+  so a payment created before the rotation still settles; charging only uses the new key. The DTO
+  reports `webhookSecretRotatedAt` and `previousWebhookSecretExpiresAt`.
+- `DELETE .../payment-account` offboards: all credentials are deleted and the store returns to the
+  simulated provider (idempotent).
 
 ## Endpoints
 

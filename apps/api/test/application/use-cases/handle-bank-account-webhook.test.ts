@@ -2,6 +2,7 @@ import {
   EntryCode,
   Store,
   merchantId,
+  ok,
   paymentAccount,
   storeId,
   type CodiStatus,
@@ -15,6 +16,10 @@ import { FAKE_SIGNATURE_HEADER } from '../../../src/adapters/payments/fake-payme
 import { signHmacSha256 } from '../../../src/adapters/payments/webhook-signature.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
+import type {
+  BankAccountUpdatedEvent,
+  PaymentAccountWebhookParsers,
+} from '../../../src/application/ports/payment-account-webhook.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import { HandleBankAccountWebhook } from '../../../src/application/use-cases/payments/handle-bank-account-webhook.js';
 
@@ -44,6 +49,17 @@ const body = (overrides: Record<string, unknown> = {}): string =>
 const delivery = (payload: string, secret = SECRET) => ({
   headers: { [FAKE_SIGNATURE_HEADER]: signHmacSha256(secret, payload) },
   body: payload,
+});
+
+const previousKeyEvent = (
+  options: { verifiedWith?: 'current' | 'previous' } = {},
+): BankAccountUpdatedEvent => ({
+  type: 'bank.account.updated',
+  eventId: 'evt_retired_key',
+  bankAccountId: BANK_ID,
+  apiKeyId: '01JOLDKEY',
+  codiStatus: 'ACTIVE',
+  verifiedWith: options.verifiedWith ?? 'previous',
 });
 
 describe('HandleBankAccountWebhook', () => {
@@ -272,5 +288,46 @@ describe('HandleBankAccountWebhook', () => {
     expect(await handler.execute(OTHER_STORE, delivery(body()))).toEqual({ status: 'applied' });
     expect((await current(STORE)).paymentAccount?.codiStatus).toBe('ACTIVE');
     expect((await current(OTHER_STORE)).paymentAccount?.codiStatus).toBe('PENDING');
+  });
+
+  it('accepts an ACTIVE from the retired key when the retired secret verified the delivery', async () => {
+    await saveStore(STORE, { code: 'katia-tienda', apiKeyId: '01JNEWKEY' });
+    // The retired secret authenticates a delivery that still names the previous key id; the
+    // account is now on 01JNEWKEY, and the retired key must not be treated as a stranger.
+    const parsers: PaymentAccountWebhookParsers = {
+      forStore: async () => ok({ parse: () => ok(previousKeyEvent()) }),
+    };
+    const rotating = new HandleBankAccountWebhook({
+      repos,
+      parsers,
+      hint: new BankAccountUpdatedHint(),
+      clock,
+      logger,
+    });
+
+    expect(await rotating.execute(null, delivery(body({ ownerId: '01JOLDKEY' })))).toEqual({
+      status: 'applied',
+    });
+    expect((await current()).paymentAccount?.codiStatus).toBe('ACTIVE');
+  });
+
+  it('ignores a delivery claiming another key when the current secret verified it', async () => {
+    await saveStore(STORE, { code: 'katia-tienda', apiKeyId: '01JNEWKEY' });
+    const parsers: PaymentAccountWebhookParsers = {
+      forStore: async () => ok({ parse: () => ok(previousKeyEvent({ verifiedWith: 'current' })) }),
+    };
+    const rotating = new HandleBankAccountWebhook({
+      repos,
+      parsers,
+      hint: new BankAccountUpdatedHint(),
+      clock,
+      logger,
+    });
+
+    expect(await rotating.execute(null, delivery(body({ ownerId: '01JOLDKEY' })))).toEqual({
+      status: 'ignored',
+    });
+    expect(logs.map((l) => l.message)).toContain('account webhook for another payment key');
+    expect((await current()).paymentAccount?.codiStatus).toBe('PENDING');
   });
 });

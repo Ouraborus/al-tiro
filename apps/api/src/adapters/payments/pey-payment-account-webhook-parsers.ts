@@ -20,6 +20,8 @@ export interface PeyPaymentAccountWebhookParsersOptions {
   readonly secrets: SecretReader;
   readonly clock: Clock;
   readonly logger: Logger;
+  /** How long a retired webhook secret keeps authenticating deliveries (rotation overlap). */
+  readonly webhookSecretOverlapMs?: number;
   readonly webhookToleranceSeconds?: number;
 }
 
@@ -28,9 +30,11 @@ export interface PeyPaymentAccountWebhookParsersOptions {
  * delivery is only accepted when it is signed with the secret of the account it claims, so one
  * merchant can never mark another merchant's account active or broken.
  *
- * The secret is read on every delivery (the parser is cheap and the value must not be cached
- * across a rotation). A store with no account, a foreign ref or an unreadable secret answers
- * `store-not-connected`: nothing can authenticate the delivery.
+ * The secrets are read on every delivery (the parser is cheap and the value must not be cached
+ * across a rotation). During a rotation's overlap window (#109) the retired secret from
+ * `<secretRef>/webhook-secret.previous` is read too, so an in-flight delivery signed with the
+ * old secret still authenticates. A store with no account, a foreign ref or an unreadable
+ * current secret answers `store-not-connected`: nothing can authenticate the delivery.
  */
 export class PeyPaymentAccountWebhookParsers implements PaymentAccountWebhookParsers {
   constructor(private readonly options: PeyPaymentAccountWebhookParsersOptions) {}
@@ -57,11 +61,28 @@ export class PeyPaymentAccountWebhookParsers implements PaymentAccountWebhookPar
       });
       return err('store-not-connected');
     }
+
+    const retiredAt = account.previousWebhookSecretRetiredAt;
+    const previous = retiredAt === null ? null : await this.options.secrets.get(refs.previousWebhookSecret);
+    const previousWebhookSecret = previous !== null && previous.ok ? previous.value : null;
+    if (previous !== null && !previous.ok && previous.error !== 'not-found') {
+      this.options.logger.warn('previous webhook secret unavailable', {
+        storeId: store.id,
+        secretRef: account.secretRef,
+        reason: previous.error,
+      });
+    }
+
     return ok(
       new PeyBankAccountUpdatedParser({
         webhookSecret: secret.value,
+        previousWebhookSecret,
+        previousWebhookSecretRetiredAt: retiredAt,
         clock: this.options.clock,
         logger: this.options.logger,
+        ...(this.options.webhookSecretOverlapMs === undefined
+          ? {}
+          : { webhookSecretOverlapMs: this.options.webhookSecretOverlapMs }),
         ...(this.options.webhookToleranceSeconds === undefined
           ? {}
           : { webhookToleranceSeconds: this.options.webhookToleranceSeconds }),

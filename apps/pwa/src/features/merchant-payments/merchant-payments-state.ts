@@ -13,13 +13,23 @@ export type PaymentsError =
   | 'notConnected'
   | 'storeNotFound';
 
+/**
+ * Which credentials the form collects: the first pair of a store that is not connected yet, or a
+ * replacement pair for an account that already charges (`rotate`, issue #109).
+ */
+export type FormMode = 'connect' | 'rotate';
+
 export type PaymentsState =
   /** Reading the store's payment account. */
   | { readonly kind: 'loading' }
-  /** Not connected yet: the webhook URL and the one-time credential form. */
+  /**
+   * The credential form. `mode` decides the endpoint and the copy: `connect` stores the first
+   * key, `rotate` replaces it and keeps the retired webhook secret alive for the overlap window.
+   */
   | {
       readonly kind: 'form';
       readonly account: PaymentAccountDto;
+      readonly mode: FormMode;
       readonly submitting: boolean;
       readonly error: PaymentsError | null;
     }
@@ -33,6 +43,8 @@ export type PaymentsState =
       readonly checked: boolean;
       /** The credentials were just stored: say they will not be shown again. */
       readonly saved: boolean;
+      /** The keys were just rotated: say when the retired webhook secret stops. */
+      readonly rotated: boolean;
       /** Asking the merchant to confirm the offboarding before deleting the credentials. */
       readonly confirmingDisconnect: boolean;
       /** The delete request is in flight. */
@@ -59,7 +71,7 @@ export const accountPhase = (account: PaymentAccountDto): AccountPhase => {
   return account.connected ? 'pending' : 'demo';
 };
 
-/** The form fields the PATCH needs, as the merchant typed them. */
+/** The form fields the PATCH/rotate requests need, as the merchant typed them. */
 export interface ConnectFields {
   readonly apiKey: string;
   readonly webhookSecret: string;
@@ -73,6 +85,23 @@ export const fieldsProblem = (fields: ConnectFields): 'apiKey' | 'webhookSecret'
   if (fields.webhookSecret.trim().length < 8) return 'webhookSecret';
   return null;
 };
+
+/**
+ * The retired webhook secret stops verifying deliveries at this instant (the end of the 24 h
+ * overlap). The merchant lives in Mexico City, so the deadline is always shown in that zone,
+ * whatever the device clock is set to.
+ */
+const overlapDeadline = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'America/Mexico_City',
+});
+
+/** `2026-12-03T23:00:00.000Z` → `4 de diciembre de 2026 a las 5:00 p.m.` (Mexico City). */
+export const formatOverlapDeadline = (iso: string): string => overlapDeadline.format(new Date(iso));
 
 /** Maps a failed read to what the screen shows. */
 export const loadError = (code: ApiErrorCode): PaymentsError =>
@@ -95,3 +124,7 @@ export const connectError = (code: ApiErrorCode): PaymentsError =>
         : code === 'payment-provider-unavailable'
           ? 'provider'
           : 'unavailable';
+
+/** Maps a failed rotation to the message; a store that lost its account says so. */
+export const rotateError = (code: ApiErrorCode): PaymentsError =>
+  code === 'store-not-connected' ? 'notConnected' : connectError(code);

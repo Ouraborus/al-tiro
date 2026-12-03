@@ -59,11 +59,13 @@ import type { Logger } from '../application/ports/logger.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
 import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
+import { CleanupRetiredWebhookSecrets } from '../application/use-cases/merchant/cleanup-retired-webhook-secrets.js';
 import { ConnectPaymentAccount } from '../application/use-cases/merchant/connect-payment-account.js';
 import { DisconnectPaymentAccount } from '../application/use-cases/merchant/disconnect-payment-account.js';
 import { ListMerchantStores } from '../application/use-cases/merchant/list-merchant-stores.js';
 import { ReadPaymentAccount } from '../application/use-cases/merchant/read-payment-account.js';
 import { RefreshPaymentAccount } from '../application/use-cases/merchant/refresh-payment-account.js';
+import { RotatePaymentAccount } from '../application/use-cases/merchant/rotate-payment-account.js';
 import { RegisterStore } from '../application/use-cases/merchant/register-store.js';
 import { SignInMerchant } from '../application/use-cases/merchant/sign-in-merchant.js';
 import { SignUpMerchant } from '../application/use-cases/merchant/sign-up-merchant.js';
@@ -108,6 +110,8 @@ export interface ComposedApp {
   readonly repositories: Repositories;
   /** Run periodically: settles checkouts whose webhook is late or lost. */
   readonly reconcile: ReconcilePayments;
+  /** Run at boot and hourly: drops retired webhook secrets whose overlap window closed (#109). */
+  readonly cleanupRetiredWebhookSecrets: CleanupRetiredWebhookSecrets;
   /** The simulated provider (fake mode): lets tests and demos act as the shopper's bank. */
   readonly fakeGateway: FakePaymentGateway;
   /**
@@ -162,6 +166,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
             clock,
             ids,
             logger,
+            webhookSecretOverlapMs: config.webhookSecretOverlapMs,
           }),
     demo: fakeGateway,
   });
@@ -215,7 +220,12 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const paymentAccountWebhookParsers: PaymentAccountWebhookParsers =
     config.adapters === 'fake'
       ? new FakePaymentAccountWebhookParsers({ webhookSecret: config.fakeWebhookSecret })
-      : new PeyPaymentAccountWebhookParsers({ secrets: secretReader, clock, logger });
+      : new PeyPaymentAccountWebhookParsers({
+          secrets: secretReader,
+          clock,
+          logger,
+          webhookSecretOverlapMs: config.webhookSecretOverlapMs,
+        });
   const handleAccountWebhook = new HandleBankAccountWebhook({
     repos,
     parsers: paymentAccountWebhookParsers,
@@ -228,6 +238,13 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     bankAccounts: handleAccountWebhook,
   });
   const reconcile = new ReconcilePayments({ repos, gateways, settlement, clock, logger });
+  const cleanupRetiredWebhookSecrets = new CleanupRetiredWebhookSecrets({
+    stores: repos.stores,
+    secrets,
+    clock,
+    logger,
+    overlapMs: config.webhookSecretOverlapMs,
+  });
 
   /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
   const isDemoStore = async (id: Parameters<typeof gateways.forStore>[0]): Promise<boolean> => {
@@ -328,6 +345,14 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           clock,
           logger,
         }),
+        rotatePaymentAccount: new RotatePaymentAccount({
+          stores: repos.stores,
+          secrets,
+          verifier: paymentAccountVerifier,
+          clock,
+          logger,
+          overlapMs: config.webhookSecretOverlapMs,
+        }),
         disconnectPaymentAccount: new DisconnectPaymentAccount({
           stores: repos.stores,
           secrets,
@@ -337,6 +362,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           stores: repos.stores,
           metrics: repos.metrics,
         }),
+        webhookSecretOverlapMs: config.webhookSecretOverlapMs,
       }),
       storeRoutes({
         merchantAuth,
@@ -363,6 +389,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     app,
     repositories: repos,
     reconcile,
+    cleanupRetiredWebhookSecrets,
     fakeGateway,
     fakePaymentAccountVerifier,
     secrets,

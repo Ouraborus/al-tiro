@@ -3,9 +3,11 @@ import { merchantId, storeId } from '../shared/ids.js';
 import { EntryCode } from './entry-code.js';
 import {
   CODI_STATUSES,
+  clearPreviousWebhookSecret,
   isValidPaymentAccountId,
   paymentAccount,
   paymentAccountSecretRefs,
+  rotatePaymentAccountSecrets,
 } from './payment-account.js';
 import { Store, defaultSecretRef, ownsSecretRef, type StoreSnapshot } from './store.js';
 
@@ -135,6 +137,8 @@ describe('Store payment account', () => {
       connectedAt,
       suspendedAt: null,
       suspensionReason: null,
+      webhookSecretRotatedAt: null,
+      previousWebhookSecretRetiredAt: null,
     });
     expect(connected.paymentMode).toBe('demo');
 
@@ -201,6 +205,34 @@ describe('Store payment account', () => {
     expect(ownsSecretRef(storeId('store-1'), 'store/store-1/2026-12/pey')).toBe(true);
     expect(ownsSecretRef(storeId('store-1'), 'store/store-10/pey')).toBe(false);
   });
+
+  it('round-trips the rotation instants through a snapshot and restores them as null when absent', () => {
+    const account = paymentAccount({
+      provider: 'pey',
+      secretRef: 'store/store-1/pey',
+      apiKeyId: '01JKEYA',
+      bankAccountId: '01JBANK',
+      connectedAt,
+    });
+    if (!account.ok) throw new Error('fixture');
+    const rotated = rotatePaymentAccountSecrets(account.value, {
+      apiKeyId: '01JKEYB',
+      bankAccountId: '01JBANK',
+      codiStatus: 'ACTIVE',
+      now: new Date('2026-12-02T13:00:00.000Z'),
+    });
+    const saved = store().connectPaymentAccount(rotated);
+    const restored = Store.restore(saved.toSnapshot()).paymentAccount;
+    expect(restored?.webhookSecretRotatedAt).toEqual(rotated.webhookSecretRotatedAt);
+    expect(restored?.previousWebhookSecretRetiredAt).toEqual(rotated.previousWebhookSecretRetiredAt);
+
+    // The cleanup clears only the retired instant; the audit one survives the snapshot too.
+    const cleaned = store().connectPaymentAccount(clearPreviousWebhookSecret(rotated)).toSnapshot();
+    expect(Store.restore(cleaned).paymentAccount).toMatchObject({
+      webhookSecretRotatedAt: rotated.webhookSecretRotatedAt,
+      previousWebhookSecretRetiredAt: null,
+    });
+  });
 });
 
 describe('paymentAccount', () => {
@@ -226,6 +258,8 @@ describe('paymentAccount', () => {
         connectedAt,
         suspendedAt: null,
         suspensionReason: null,
+        webhookSecretRotatedAt: null,
+        previousWebhookSecretRetiredAt: null,
       },
     });
   });
@@ -252,6 +286,7 @@ describe('paymentAccount', () => {
     expect(paymentAccountSecretRefs({ secretRef: 'store/s/pey' })).toEqual({
       apiKey: 'store/s/pey/api-key',
       webhookSecret: 'store/s/pey/webhook-secret',
+      previousWebhookSecret: 'store/s/pey/webhook-secret.previous',
     });
     expect(paymentAccount({ provider: 'pey', secretRef: 'has space', apiKeyId: null, connectedAt })).toEqual({
       ok: false,
@@ -332,6 +367,8 @@ describe('paymentAccount', () => {
       connectedAt,
       suspendedAt: null,
       suspensionReason: null,
+      webhookSecretRotatedAt: null,
+      previousWebhookSecretRetiredAt: null,
     });
     expect(defaultSecretRef(storeId('store-old'))).toBe('store/store-old/pey');
   });

@@ -67,13 +67,26 @@ export class HandlePaymentWebhook {
 
     const event = parsed.value;
     if (route.expectedAccountId !== null && event.accountId !== route.expectedAccountId) {
-      // Signed with this store's secret but for another key: never settle across accounts.
-      this.deps.logger.warn('webhook rejected', {
-        storeId,
-        reason: 'account-mismatch',
-        apiKeyId: event.accountId,
-      });
-      return { status: 'rejected', reason: 'invalid-webhook' };
+      // A rotation (#109) retires the previous key but keeps its webhook secret for the overlap
+      // window: a delivery created before the rotation is signed with that retired secret and
+      // names the retired key id. Authentic for this store, so it still settles. Anything else
+      // that claims another key is rejected before it can touch a checkout.
+      if (event.verifiedWith === 'previous') {
+        this.deps.logger.info('webhook from the previous payment key', {
+          storeId,
+          apiKeyId: event.accountId,
+          currentApiKeyId: route.expectedAccountId,
+          eventId: event.eventId,
+        });
+      } else {
+        // Signed with this store's secret but for another key: never settle across accounts.
+        this.deps.logger.warn('webhook rejected', {
+          storeId,
+          reason: 'account-mismatch',
+          apiKeyId: event.accountId,
+        });
+        return { status: 'rejected', reason: 'invalid-webhook' };
+      }
     }
 
     const checkout = await this.checkoutFor(event);

@@ -216,7 +216,7 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 | Account status feedback | `bank.account.updated` webhook moves `codiStatus`; "Revisar de nuevo" re-reads `GET /bank-account/{id}` (#101) | A scheduled poll independent of the webhook |
 | Suspension | Key rejection and CoDi `ERROR` suspend the account; checkout refuses before calling pey; the screen shows the reason (#101, [ADR-0009](adr/0009-payment-account-suspension-and-offboarding.md)) | An operator alert when a store stays suspended |
 | Offboarding | "Dar de baja" in `/alta/pagos` and `DELETE …/payment-account`: secrets deleted, store back to `demo`, idempotent (#101) | — |
-| Rotation | Reconnecting replaces the key and secret under the same refs | Overlap window that keeps in-flight payments settleable (#109) |
+| Rotation | "Cambiar mis llaves" (`POST …/payment-account/rotate`) replaces the key and secret, keeps the retired `whsec_…` for a 24 h overlap and shows the deadline; an hourly job deletes it (#109, [ADR-0010](adr/0010-webhook-secret-rotation.md)) | A pre-rotation verification charge for the new key |
 
 The runtime supports several live merchants, each with its own key, secret and account (proved
 by `apps/api/test/integration/two-live-stores.test.ts`), and a merchant connects their own
@@ -252,10 +252,16 @@ stays pointed at `store-demo`; with `PEY_API_KEY_ID` set, routing by `apiKeyId` 
 - A store whose key stops working is suspended automatically (`key-rejected`) or by pey's
   `ERROR` webhook (`account-error`); see the runbook in `docs/OPERATIONS.md`. Reconnecting a new
   key clears the suspension.
-- Rotation is **not** the same as offboarding and is #109: today reconnecting overwrites the two
-  secret refs, so a delivery for a charge created before the rotation that is signed with the
-  old webhook secret is rejected (it settles by reconciliation or not at all). #109 adds the
-  overlap window that keeps old deliveries verifiable and deletes the retired secret after it.
+- Rotation is **not** the same as offboarding. "Cambiar mis llaves" in `/alta/pagos`
+  (`POST /v1/merchant/stores/{storeId}/payment-account/rotate`, #109) verifies the new key with
+  pey, copies the current webhook secret to `<secretRef>/webhook-secret.previous`, stores the new
+  pair and shows when the retired secret stops being accepted (`WEBHOOK_SECRET_OVERLAP_MS`,
+  24 h by default). Delivery for a payment created before the rotation therefore still settles,
+  and charging only ever uses the new key. A second rotation inside the window replaces the
+  previous slot. The hourly maintenance job deletes the retired ref at the deadline; see
+  [ADR-0010](adr/0010-webhook-secret-rotation.md) and the runbook in `docs/OPERATIONS.md`.
+  The merchant must paste the **same per-store webhook URL** into pey for the new key, because
+  pey configures the URL per key and the retired key id no longer routes to the store.
 - Never delete a store that has settled checkouts: `Checkout` and `Receipt` records are the
   merchant's audit trail.
 

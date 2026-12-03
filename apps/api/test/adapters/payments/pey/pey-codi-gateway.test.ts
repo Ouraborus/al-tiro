@@ -1,3 +1,4 @@
+import { WEBHOOK_SECRET_OVERLAP_MS } from '@al-tiro/domain';
 import { FixedClock, SequentialIds } from '@al-tiro/testing';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -259,5 +260,101 @@ describe('PeyCodiGateway', () => {
       ok: false,
       error: 'malformed-payload',
     });
+  });
+});
+
+describe('PeyCodiGateway rotation overlap (#109)', () => {
+  const OLD_SECRET = `whsec_${Buffer.from('al-tiro-retired-secret').toString('base64')}`;
+  const STRANGER_SECRET = `whsec_${Buffer.from('somebody-else').toString('base64')}`;
+
+  const capturingLogger = (): {
+    logger: Logger;
+    entries: { level: 'info' | 'warn' | 'error'; message: string; context: Record<string, unknown> }[];
+  } => {
+    const entries: {
+      level: 'info' | 'warn' | 'error';
+      message: string;
+      context: Record<string, unknown>;
+    }[] = [];
+    return {
+      entries,
+      logger: {
+        info: (message, context = {}) => entries.push({ level: 'info', message, context }),
+        warn: (message, context = {}) => entries.push({ level: 'warn', message, context }),
+        error: (message, context = {}) => entries.push({ level: 'error', message, context }),
+      },
+    };
+  };
+
+  /** A real pey payment webhook body, re-signed with another secret (a pre-rotation delivery). */
+  const deliverySignedWith = async (secret: string) => {
+    const creator = makeGateway();
+    const created = await creator.createRequest(validRequest());
+    if (!created.ok) throw new Error('setup');
+    const genuine = server.settle(created.value.id);
+    return server.signedWebhook(genuine.body, secret);
+  };
+
+  it('accepts a delivery signed with the retired secret inside the window and says so', async () => {
+    const { logger, entries } = capturingLogger();
+    const gateway = makeGateway({
+      webhookSecret: server.webhookSecret,
+      previousWebhookSecret: OLD_SECRET,
+      previousWebhookSecretRetiredAt: new Date(clock.now().getTime() - 60_000),
+      logger,
+    });
+    const delivery = await deliverySignedWith(OLD_SECRET);
+
+    const parsed = gateway.parseWebhook(delivery);
+    expect(parsed.ok && parsed.value).toMatchObject({
+      type: 'paid',
+      checkoutId: CONTRACT_CHECKOUT,
+      accountId: 'key_test',
+      verifiedWith: 'previous',
+    });
+    const verified = entries.find((e) => e.message === 'webhook verified with the previous webhook secret');
+    expect(verified?.context).toMatchObject({ verifiedWith: 'previous', retiredAt: expect.any(String) });
+    // Never the secret: refs, ids and instants only.
+    expect(JSON.stringify(entries)).not.toContain(OLD_SECRET);
+  });
+
+  it('prefers the current secret, and labels a current match as such', async () => {
+    const gateway = makeGateway({
+      webhookSecret: server.webhookSecret,
+      previousWebhookSecret: OLD_SECRET,
+      previousWebhookSecretRetiredAt: new Date(clock.now().getTime() - 60_000),
+    });
+    const creator = makeGateway();
+    const created = await creator.createRequest(validRequest());
+    if (!created.ok) throw new Error('setup');
+
+    const parsed = gateway.parseWebhook(server.settle(created.value.id));
+    expect(parsed.ok && parsed.value.type === 'paid' && parsed.value.verifiedWith).toBe('current');
+  });
+
+  it('rejects the retired secret once the 24 h window closed', async () => {
+    const delivery = await deliverySignedWith(OLD_SECRET);
+    const gateway = makeGateway({
+      webhookSecret: server.webhookSecret,
+      previousWebhookSecret: OLD_SECRET,
+      previousWebhookSecretRetiredAt: new Date(clock.now().getTime() - WEBHOOK_SECRET_OVERLAP_MS),
+    });
+    expect(gateway.parseWebhook(delivery)).toEqual({ ok: false, error: 'invalid-signature' });
+  });
+
+  it('rejects the retired secret when no retirement instant is stored (window unknown)', async () => {
+    const delivery = await deliverySignedWith(OLD_SECRET);
+    const gateway = makeGateway({ webhookSecret: server.webhookSecret, previousWebhookSecret: OLD_SECRET });
+    expect(gateway.parseWebhook(delivery)).toEqual({ ok: false, error: 'invalid-signature' });
+  });
+
+  it('rejects a delivery signed with neither secret', async () => {
+    const delivery = await deliverySignedWith(STRANGER_SECRET);
+    const gateway = makeGateway({
+      webhookSecret: server.webhookSecret,
+      previousWebhookSecret: OLD_SECRET,
+      previousWebhookSecretRetiredAt: new Date(clock.now().getTime() - 60_000),
+    });
+    expect(gateway.parseWebhook(delivery)).toEqual({ ok: false, error: 'invalid-signature' });
   });
 });
