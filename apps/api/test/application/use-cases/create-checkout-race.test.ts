@@ -98,6 +98,10 @@ class RaceInjectingCheckouts implements CheckoutRepository {
     this.inner.findLatestBySessionId(id);
   listRequested: CheckoutRepository['listRequested'] = () => this.inner.listRequested();
   listExpiredSince: CheckoutRepository['listExpiredSince'] = (since) => this.inner.listExpiredSince(since);
+  findNeedsReview: CheckoutRepository['findNeedsReview'] = (store) => this.inner.findNeedsReview(store);
+  countNeedsReview: CheckoutRepository['countNeedsReview'] = () => this.inner.countNeedsReview();
+  markNeedsReview: CheckoutRepository['markNeedsReview'] = (id, mark) => this.inner.markNeedsReview(id, mark);
+  clearNeedsReview: CheckoutRepository['clearNeedsReview'] = (id) => this.inner.clearNeedsReview(id);
 
   async save(checkout: Checkout): Promise<CheckoutSaveResult> {
     if (!this.injected) {

@@ -28,8 +28,10 @@ export type PaymentOutcome =
  * - `duplicate`: already settled — a repeated webhook, or this writer lost the race to one that
  *   stored the outcome first (e.g. reconciliation vs. the webhook). Nothing to do.
  * - `needs-review`: the provider reports something our state cannot accept (e.g. a different
- *   amount), or the stored checkout is in a state a fresh outcome cannot be reconciled with.
- *   Logged for a human; never silently applied.
+ *   amount, or the stored checkout is in a state a fresh outcome cannot be reconciled with).
+ *   The checkout gets a persisted mark and one `error` line with the stable code
+ *   `payment-needs-review`; operations lists it per store (#180). A later accepted outcome clears
+ *   the mark. Never silently applied.
  */
 export type SettlementResult = 'applied' | 'duplicate' | 'needs-review';
 
@@ -71,9 +73,19 @@ export class PaymentSettlement {
           : checkout.fail(outcome.reason, now);
 
     if (!transition.ok) {
-      this.deps.logger.warn('payment outcome rejected by checkout state', {
-        checkoutId: checkout.id,
+      // The money may have moved at the provider while we have no receipt: an error line is not
+      // enough, the checkout keeps a queryable mark until a human reconciles it (#180).
+      // Metadata-only, so it also sticks on a `paid` checkout the guarded save would refuse.
+      await this.deps.repos.checkouts.markNeedsReview(checkout.id, {
+        reason: transition.error,
+        outcome: outcome.type,
+        recordedAt: now,
+      });
+      this.deps.logger.error('payment needs review', {
+        code: 'payment-needs-review',
         storeId: checkout.storeId,
+        checkoutId: checkout.id,
+        paymentRequestId: outcome.paymentRequestId,
         outcome: outcome.type,
         reason: transition.error,
         status: checkout.status,
@@ -99,6 +111,10 @@ export class PaymentSettlement {
       }
       this.deps.events.publish(event);
     }
+
+    // An accepted outcome resolves a previous mark (corrected/replayed webhook or successful
+    // reconciliation). Metadata-only, so it also clears a mark on an already `paid` checkout.
+    if (checkout.needsReview !== null) await this.deps.repos.checkouts.clearNeedsReview(checkout.id);
 
     if (updated.status === 'paid') {
       const issued = await this.ensureReceipt(updated, now);

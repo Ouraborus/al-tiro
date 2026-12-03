@@ -1,4 +1,11 @@
-import type { Checkout, CheckoutId, PaymentRequestId, SessionId } from '@al-tiro/domain';
+import type {
+  Checkout,
+  CheckoutId,
+  CheckoutNeedsReview,
+  PaymentRequestId,
+  SessionId,
+  StoreId,
+} from '@al-tiro/domain';
 
 /**
  * Why a checkout write was refused. A refused write changed nothing: the caller must use the
@@ -37,6 +44,22 @@ export interface CheckoutRepository {
    * uses it to catch a payment that landed just before the deadline but arrived late.
    */
   listExpiredSince(since: Date): Promise<readonly Checkout[]>;
+  /**
+  /**
+   * Checkouts of one store whose last provider outcome could not be applied, oldest first (#180).
+   * Store-scoped on purpose: this is an operations read, never a cross-tenant one.
+   */
+  findNeedsReview(storeId: StoreId): Promise<readonly Checkout[]>;
+  /** How many checkouts (any store) are waiting for a human to reconcile. A counter, never PII. */
+  countNeedsReview(): Promise<number>;
+  /**
+   * Persists the needs-review mark on the current stored row, whatever its status (#180). This is
+   * a metadata-only write: it never changes the payment state and therefore works on a `paid`
+   * checkout, which the guarded `save` refuses to rewrite.
+   */
+  markNeedsReview(id: CheckoutId, mark: CheckoutNeedsReview): Promise<void>;
+  /** Clears the mark on the current stored row; a no-op when it has none. Metadata-only (#180). */
+  clearNeedsReview(id: CheckoutId): Promise<void>;
   /**
    * Inserts or replaces by id, guarded by the payment-lifecycle invariants. Both adapters
    * enforce the same rules, reported through `CheckoutSaveResult` instead of thrown errors so

@@ -283,4 +283,17 @@ export const MIGRATIONS: readonly Migration[] = [
         WHERE status IN ('created', 'requested', 'paid');
     `,
   },
+  {
+    version: 14,
+    name: 'checkouts needing review',
+    // Provider outcomes the checkout could not apply (#180): the reason and outcome stay in the
+    // JSON snapshot; the column only enables the store-scoped operator query and the health
+    // counter, so `/health` never decodes every checkout. Old rows get NULL and need no review.
+    // Numbered after #174's migration 13: the two branches merged in that order.
+    sql: `
+      ALTER TABLE checkouts ADD COLUMN needs_review_at TEXT;
+      CREATE INDEX checkouts_store_needs_review ON checkouts (store_id, needs_review_at)
+        WHERE needs_review_at IS NOT NULL;
+    `,
+  },
 ];

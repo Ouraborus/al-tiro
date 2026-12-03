@@ -521,6 +521,63 @@ No email provider is involved in this flow. For password-only accounts, email ve
 and password reset (#112) stay open; the 2026-12-03 decision is to use a **verified sender identity**
 (Brevo/SendGrid, no custom domain) when those are implemented, not a domain.
 
+## Payments needing review (unreconciled settlements, #180)
+
+`PaymentSettlement` is the only path that marks a checkout paid and issues its receipt. When the
+provider reports an outcome the checkout cannot accept — a different amount, an impossible
+transition, a duplicate delivery for another amount — the money may already have moved at pey
+while Al Tiro has no receipt and staff sees "not paid". Since #180 that is a first-class signal,
+not one warn line:
+
+- The checkout snapshot keeps a small `needsReview` mark (`reason`, `outcome`, `recordedAt`); old
+  snapshots and normal checkouts stay `null` (migration 14 adds only a `needs_review_at` column and
+  its index).
+- The API logs **one `error`** with `message: "payment needs review"` and
+  `code: "payment-needs-review"`, plus `storeId`, `checkoutId`, `paymentRequestId`, `outcome`
+  (what pey reported), `reason` and the checkout `status`. No key, secret, provider payload or
+  shopper data appears.
+- `/health` includes `payments: { needsReview: n }`, a cross-store integer counter with no PII.
+  Use it for alerting: **page someone when it stays above 0 for 15 minutes**, or immediately when
+  a single mark is older than 2 hours (a sale may be stuck).
+- Staff of the store can list it, oldest first, with the age in minutes:
+
+  ```bash
+  # Bearer token from POST /v1/staff/sessions (or the configured STAFF_TOKENS value).
+  curl -s https://<service>.onrender.com/v1/staff/payments/needs-review \
+    -H "authorization: Bearer <staff-token>"
+  ```
+
+  The response is store-scoped by the credential: `{ storeId, count, payments: [{ checkoutId,
+  sessionId, totalCentavos, checkoutStatus, outcome, reason, detectedAt, ageMinutes }] }`. A staff
+  token of another store never sees these payments.
+
+### Runbook
+
+1. **Find it.** Filter Render logs by `code: "payment-needs-review"` or by the `checkoutId`; note
+   `outcome` and `reason` (`amount-mismatch` vs `invalid-transition`).
+2. **Confirm the charge in pey.** Open the merchant's portal (`portal.pey.mx` → the API key →
+   payments) and find the `paymentRequestId`. Confirm whether money moved and for how much. Do not
+   assume the log is right: the provider is the source of truth for the money.
+3. **Resolve without inventing a payment.** Al Tiro only settles with a provider-confirmed outcome,
+   so:
+   - *The provider corrects the report (right amount, late delivery, replay):* re-deliver the
+     webhook from pey's portal (or wait for reconciliation, which asks pey every 15 s for 30 min
+     after expiry). The next accepted outcome settles the checkout, issues the receipt and
+     **clears the mark automatically**.
+   - *The amount really differs (tip, duplicate charge, partial refund):* refund or void the extra
+     in the pey portal and record the reference in the incident; the checkout stays flagged until a
+     matching outcome arrives. Never hand-write a paid checkout or a receipt to close the counter:
+     that breaks the signed-receipt chain.
+   - *The store is `ADAPTERS=fake`/sandbox:* use the `dev` settle endpoints to reproduce the state;
+     it never moves real money.
+4. **Tell the shopper/staff what to do.** Staff should verify in the pey confirmation (bank app) and
+   let the shopper leave only once the payment is confirmed at pey; the receipt QR appears in the
+   shopper's screen once settlement succeeds. If the receipt cannot be issued, support re-sends the
+   link after reconciliation.
+5. **Close the loop.** Set the alert back to zero by resolving the payments; if a case cannot be
+   resolved with the current tools, file a follow-up with the `checkoutId` and the pey reference —
+   there is no manual settle endpoint yet.
+
 ## Logs and incidents
 
 - Render → **Logs** shows the JSON log lines (`pey request failed` includes pey's
@@ -536,6 +593,8 @@ and password reset (#112) stay open; the 2026-12-03 decision is to use a **verif
 - If a secret leaks, rotate it in the provider, then in Render, then redeploy. Report a
   security incident within 24 hours, as the hackathon rules require.
 - `/health` returns the adapter mode; a wrong mode after a deploy is the first thing to check.
+- `/health` also returns `payments.needsReview`. An `error` line `payment needs review` is never
+  routine: follow the runbook above, not just the alert.
 - `/health` also returns `webhook`: `ok` (secret present and usable), `placeholder`,
   `malformed`, `missing`, or `null` in fake mode. It never returns the secret. A value other
   than `ok` with `ADAPTERS=production` means the fast webhook path is lost: push charges created

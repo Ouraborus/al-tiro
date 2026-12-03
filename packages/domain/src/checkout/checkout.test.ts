@@ -140,3 +140,43 @@ describe('payment lifecycle', () => {
     expect(paid.expire(at(999_999))).toEqual({ ok: false, error: 'invalid-transition' });
   });
 });
+
+describe('needs-review mark (#180)', () => {
+  it('records reason, outcome and instant, and clears them without touching the status', () => {
+    const checkout = aRequestedCheckout(t0);
+    expect(checkout.needsReview).toBeNull();
+
+    const marked = checkout.markNeedsReview({ reason: 'amount-mismatch', outcome: 'paid', now: at(1_000) });
+    expect(marked.needsReview).toEqual({
+      reason: 'amount-mismatch',
+      outcome: 'paid',
+      recordedAt: at(1_000),
+    });
+    // The mark is metadata: the payment state machine does not move.
+    expect(marked.status).toBe('requested');
+    expect(marked.toSnapshot().needsReview).toEqual(marked.needsReview);
+
+    expect(marked.clearNeedsReview().needsReview).toBeNull();
+    // Clearing an unmarked checkout returns the same instance: no spurious save.
+    expect(checkout.clearNeedsReview()).toBe(checkout);
+  });
+
+  it('restores a snapshot written before the mark existed', () => {
+    const legacy = aRequestedCheckout(t0).toSnapshot() as unknown as Record<string, unknown>;
+    delete legacy['needsReview'];
+    const restored = Checkout.restore(legacy as never);
+    expect(restored.needsReview).toBeNull();
+  });
+
+  it('treats a paid checkout re-confirmed with a different amount as a mismatch, not a duplicate', () => {
+    // The provider charging another amount is exactly the silent inconsistency a human must see.
+    const requested = aRequestedCheckout(t0);
+    const paid = value(requested.confirmPayment(confirmation(requested), at(30_000))).checkout;
+    expect(paid.confirmPayment(confirmation(requested, { amount: Money.of(1) }), at(31_000))).toEqual({
+      ok: false,
+      error: 'amount-mismatch',
+    });
+    // The same amount stays an idempotent duplicate.
+    expect(value(paid.confirmPayment(confirmation(requested), at(32_000))).event).toBeNull();
+  });
+});

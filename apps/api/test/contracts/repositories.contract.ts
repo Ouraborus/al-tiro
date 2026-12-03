@@ -395,6 +395,76 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         ]);
         expect((await repos.checkouts.listRequested()).map((c) => c.id)).toHaveLength(1);
       });
+
+      it('lists and counts the checkouts that need review, scoped by store and oldest first (#180)', async () => {
+        const marked = (id: string, store: typeof DEMO_STORE, at: Date, reason: string): Checkout => {
+          const base = aRequestedCheckout().toSnapshot();
+          return Checkout.restore({
+            ...base,
+            id: checkoutId(id),
+            sessionId: sessionId(`session-${id}`),
+            storeId: store,
+            paymentRequest: base.paymentRequest && {
+              ...base.paymentRequest,
+              id: paymentRequestId(`pr-${id}`),
+            },
+            needsReview: { reason, outcome: 'paid', recordedAt: at },
+          });
+        };
+        await repos.checkouts.save(
+          marked('co-new', DEMO_STORE, new Date('2026-12-01T12:05:00.000Z'), 'invalid-transition'),
+        );
+        await repos.checkouts.save(
+          marked('co-old', DEMO_STORE, new Date('2026-12-01T12:01:00.000Z'), 'amount-mismatch'),
+        );
+        await repos.checkouts.save(
+          marked('co-other', OTHER_STORE, new Date('2026-12-01T12:02:00.000Z'), 'amount-mismatch'),
+        );
+        // A normal checkout is never listed.
+        await repos.checkouts.save(aPaidCheckout());
+
+        const forDemo = await repos.checkouts.findNeedsReview(DEMO_STORE);
+        expect(forDemo.map((c) => [c.id, c.needsReview?.reason])).toEqual([
+          ['co-old', 'amount-mismatch'],
+          ['co-new', 'invalid-transition'],
+        ]);
+        expect((await repos.checkouts.findNeedsReview(OTHER_STORE)).map((c) => c.id)).toEqual(['co-other']);
+        expect(await repos.checkouts.countNeedsReview()).toBe(3);
+
+        // Accepting a later outcome clears the mark: the query stops returning the checkout.
+        const cleared = marked(
+          'co-new',
+          DEMO_STORE,
+          new Date('2026-12-01T12:05:00.000Z'),
+          'x',
+        ).clearNeedsReview();
+        await repos.checkouts.save(cleared);
+        expect((await repos.checkouts.findNeedsReview(DEMO_STORE)).map((c) => c.id)).toEqual(['co-old']);
+        expect(await repos.checkouts.countNeedsReview()).toBe(2);
+      });
+
+      it('updates the needs-review mark on a paid checkout without rewriting it (#180)', async () => {
+        const paid = aPaidCheckout();
+        expect(await repos.checkouts.save(paid)).toEqual({ saved: true });
+
+        await repos.checkouts.markNeedsReview(paid.id, {
+          reason: 'invalid-transition',
+          outcome: 'expired',
+          recordedAt: new Date('2026-12-01T12:02:00.000Z'),
+        });
+        const stored = await repos.checkouts.findById(paid.id);
+        expect(stored?.status).toBe('paid');
+        expect(stored?.needsReview).toMatchObject({ reason: 'invalid-transition', outcome: 'expired' });
+        expect((await repos.checkouts.findNeedsReview(DEMO_STORE)).map((c) => c.id)).toContain(paid.id);
+
+        // The mark is metadata: the paid-terminal guard still refuses a stale status rewrite.
+        expect((await repos.checkouts.save(asStale(paid, 'expired'))).saved).toBe(false);
+
+        await repos.checkouts.clearNeedsReview(paid.id);
+        expect((await repos.checkouts.findById(paid.id))?.needsReview).toBeNull();
+        // Clearing a missing checkout is a no-op, like the other idempotent writes.
+        await repos.checkouts.clearNeedsReview(checkoutId('co-missing'));
+      });
     });
 
     describe('stores', () => {

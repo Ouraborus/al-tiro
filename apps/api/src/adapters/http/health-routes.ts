@@ -18,6 +18,11 @@ export interface HealthRoutesDependencies {
    * `SECRETS_MASTER_KEY` is missing, so per-store credentials would not survive a restart.
    */
   readonly secrets?: 'encrypted' | 'memory';
+  /**
+   * How many checkouts are waiting for a human to reconcile a rejected settlement (#180).
+   * A counter feeds alerting; `/health` never lists the payments and never carries PII.
+   */
+  readonly needsReview?: () => Promise<number>;
 }
 
 /**
@@ -31,9 +36,10 @@ export function healthRoutes({
   webhook = null,
   database = 'memory',
   secrets = 'memory',
+  needsReview,
 }: HealthRoutesDependencies): Router {
   const router = Router();
-  router.get('/health', (_req, res) => {
+  router.get('/health', async (_req, res) => {
     res.set('cache-control', 'no-store').json({
       status: 'ok',
       service: 'al-tiro-api',
@@ -41,6 +47,7 @@ export function healthRoutes({
       webhook,
       database,
       secrets,
+      payments: { needsReview: needsReview === undefined ? 0 : await needsReview() },
       time: clock.now().toISOString(),
     });
   });

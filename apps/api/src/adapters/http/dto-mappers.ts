@@ -1,6 +1,7 @@
 import type {
   CartDto,
   InvoicingSetupDto,
+  NeedsReviewPaymentsDto,
   CartLineDto,
   CheckoutDto,
   MerchantDto,
@@ -27,6 +28,7 @@ import {
 import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { MerchantMetrics } from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type { ShopperContext } from '../../application/use-cases/shopping/session-access.js';
+import type { NeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import type { VerifyReceiptOutput } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 
 /** Domain → public DTOs. The only place that knows both shapes. */
@@ -228,4 +230,20 @@ export const merchantProductToDto = (product: Product): MerchantProductDto => ({
     ? { productKey: product.tax.productKey, unitKey: product.tax.unitKey, iva: product.tax.iva }
     : null,
   taxConfirmedAt: product.taxConfirmation?.at.toISOString() ?? null,
+});
+
+/** Operations view of rejected settlements (#180): ids, integer centavos, reason and age only. */
+export const needsReviewPaymentsToDto = (result: NeedsReviewPayments): NeedsReviewPaymentsDto => ({
+  storeId: result.storeId,
+  count: result.count,
+  payments: result.payments.map((payment) => ({
+    checkoutId: payment.checkoutId,
+    sessionId: payment.sessionId,
+    totalCentavos: payment.totalCentavos,
+    checkoutStatus: payment.checkoutStatus,
+    outcome: payment.outcome,
+    reason: payment.reason,
+    detectedAt: payment.detectedAt.toISOString(),
+    ageMinutes: payment.ageMinutes,
+  })),
 });

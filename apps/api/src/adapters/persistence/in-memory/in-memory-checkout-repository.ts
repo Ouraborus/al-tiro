@@ -1,4 +1,12 @@
-import type { Checkout, CheckoutId, CheckoutStatus, PaymentRequestId, SessionId } from '@al-tiro/domain';
+import type {
+  Checkout,
+  CheckoutId,
+  CheckoutNeedsReview,
+  CheckoutStatus,
+  PaymentRequestId,
+  SessionId,
+  StoreId,
+} from '@al-tiro/domain';
 import type {
   CheckoutRepository,
   CheckoutSaveResult,
@@ -38,6 +46,32 @@ export class InMemoryCheckoutRepository implements CheckoutRepository {
         (c) => c.status === 'expired' && (c.paymentRequest?.expiresAt.getTime() ?? 0) >= since.getTime(),
       )
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
+
+  async findNeedsReview(storeId: StoreId): Promise<readonly Checkout[]> {
+    return [...this.checkouts.values()]
+      .filter((checkout) => checkout.storeId === storeId && checkout.needsReview !== null)
+      .sort(
+        (a, b) => (a.needsReview?.recordedAt.getTime() ?? 0) - (b.needsReview?.recordedAt.getTime() ?? 0),
+      );
+  }
+
+  async countNeedsReview(): Promise<number> {
+    return [...this.checkouts.values()].filter((checkout) => checkout.needsReview !== null).length;
+  }
+
+  async markNeedsReview(id: CheckoutId, mark: CheckoutNeedsReview): Promise<void> {
+    const stored = this.checkouts.get(id);
+    if (!stored) return;
+    this.checkouts.set(
+      id,
+      stored.markNeedsReview({ reason: mark.reason, outcome: mark.outcome, now: mark.recordedAt }),
+    );
+  }
+
+  async clearNeedsReview(id: CheckoutId): Promise<void> {
+    const stored = this.checkouts.get(id);
+    if (stored) this.checkouts.set(id, stored.clearNeedsReview());
   }
 
   /**

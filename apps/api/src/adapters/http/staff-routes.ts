@@ -6,8 +6,9 @@ import type { AuthThrottle } from '../../application/services/auth-throttle.js';
 import type { StaffSignIn } from '../../application/use-cases/staff/staff-sign-in.js';
 import type { ReadAuditSummary } from '../../application/use-cases/audit/read-audit-summary.js';
 import type { RecordAuditCheck } from '../../application/use-cases/audit/record-audit-check.js';
+import type { ListNeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import type { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
-import { verificationToDto } from './dto-mappers.js';
+import { needsReviewPaymentsToDto, verificationToDto } from './dto-mappers.js';
 import { body, route, sendError, sendRateLimited } from './http-support.js';
 
 export interface StaffRoutesDependencies {
@@ -18,6 +19,8 @@ export interface StaffRoutesDependencies {
   readonly verifyReceipt: VerifyReceipt;
   readonly recordAuditCheck: RecordAuditCheck;
   readonly readAuditSummary: ReadAuditSummary;
+  /** Rejected settlements of this store, for the operations surface (#180). */
+  readonly listNeedsReviewPayments: ListNeedsReviewPayments;
 }
 
 const bearer = (req: Request): string | null => {
@@ -61,6 +64,16 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
     const staff = credential ? await deps.auth.authenticate(credential) : null;
     if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
     res.set('cache-control', 'no-store').json(await deps.readAuditSummary.execute(staff.storeId));
+  });
+
+  router.get(route(ENDPOINTS.staffNeedsReviewPayments), async (req, res) => {
+    const credential = bearer(req);
+    const staff = credential ? await deps.auth.authenticate(credential) : null;
+    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    // Store-scoped by the credential: one store's staff never sees another store's payments.
+    res
+      .set('cache-control', 'no-store')
+      .json(needsReviewPaymentsToDto(await deps.listNeedsReviewPayments.execute(staff.storeId)));
   });
 
   router.post(route(ENDPOINTS.recordAuditCheck), async (req, res) => {
