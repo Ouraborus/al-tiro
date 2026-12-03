@@ -197,7 +197,13 @@ export const ENDPOINTS = {
     audience: 'merchant',
     request: GoogleSignInRequest,
     response: MerchantSessionDto,
-    errors: ['validation-failed', 'invalid-credentials', 'rate-limited', 'identity-provider-unavailable'],
+    errors: [
+      'validation-failed',
+      'invalid-credentials',
+      'rate-limited',
+      'identity-provider-unavailable',
+      'account-requires-password',
+    ],
   },
   merchantSignOut: {
     method: 'POST',

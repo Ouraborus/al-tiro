@@ -100,6 +100,8 @@ const KIND_BY_API_CODE: Record<ApiErrorCode, ErrorKind> = {
   forbidden: 'auth',
   'rate-limited': 'rate-limited',
   'identity-provider-unavailable': 'unavailable',
+  // A password account owns the verified Google email: the merchant signs in with that password.
+  'account-requires-password': 'conflict',
   // Invoicing (#122, #139): the merchant fixes the profile or the certificate, or the PAC is down.
   'invoicing-unavailable': 'unavailable',
   'invoicing-not-configured': 'unavailable',

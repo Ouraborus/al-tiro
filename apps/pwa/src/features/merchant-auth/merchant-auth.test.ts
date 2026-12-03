@@ -7,7 +7,13 @@ import { InMemoryMerchantApi } from '../../services/api/in-memory-merchant-api';
 import { FakeGoogleSignIn } from '../../services/google-sign-in';
 import type { GoogleSignIn } from '../../services/google-sign-in';
 import { defineElements } from '../../ui';
-import { emailProblem, googleAuthError, nameProblem, passwordProblem } from './merchant-auth-state';
+import {
+  emailProblem,
+  googleAuthError,
+  googleEmailHint,
+  nameProblem,
+  passwordProblem,
+} from './merchant-auth-state';
 import { MerchantAuthService } from './merchant-auth.service';
 import { MerchantAuthView } from './merchant-auth-view';
 
@@ -64,6 +70,13 @@ const switchMode = (view: HTMLElement): void => {
   view.querySelector<HTMLButtonElement>('.merchant-auth__switch')?.click();
 };
 
+/** A JWT-shaped ID token: the payload is what Google asserted, the rest is opaque to the PWA. */
+const googleJwt = (email: string): string => {
+  const encode = (value: unknown): string =>
+    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${encode({ alg: 'RS256' })}.${encode({ email })}.signature`;
+};
+
 describe('merchant auth state', () => {
   it('validates what the form can check before spending a request', () => {
     expect(nameProblem(' A ')).toBe(true);
@@ -83,6 +96,15 @@ describe('merchant auth state', () => {
     expect(googleAuthError('rate-limited')).toBe('rateLimited');
     expect(googleAuthError('network-unavailable')).toBe('offline');
     expect(googleAuthError('internal-error')).toBe('unavailable');
+    // A password account owns the address: the merchant must sign in with that password (#173).
+    expect(googleAuthError('account-requires-password')).toBe('accountRequiresPassword');
+  });
+
+  it('reads the Google email from the ID token as a form hint only', () => {
+    // A malformed token is not a problem here: the API is the one that verifies credentials.
+    expect(googleEmailHint('not-a-jwt')).toBeNull();
+    expect(googleEmailHint('a.%%%.c')).toBeNull();
+    expect(googleEmailHint(googleJwt('katia@ejemplo.mx'))).toBe('katia@ejemplo.mx');
   });
 });
 
@@ -500,6 +522,38 @@ describe('merchant auth with Google', () => {
       expect(googleMessage(view)?.textContent).toBe(copy.google.errors.providerUnavailable),
     );
     expect(view.querySelector('input[name="password"]')).not.toBeNull();
+  });
+
+  it('tells the merchant a password account owns that Google email and moves them to it', async () => {
+    const token = googleJwt('katia@ejemplo.mx');
+    const merchantApi = googleMerchantApi();
+    await merchantApi.signUp({
+      name: 'Katia López',
+      email: 'katia@ejemplo.mx',
+      password: 'frijoles con pan',
+    });
+    merchantApi.scriptGoogleAccount(token, { name: 'Katia desde Google', email: 'katia@ejemplo.mx' });
+    const google = new FakeGoogleSignIn({ idToken: token });
+    const { view, navigate, services } = mount({ merchantApi, googleSignIn: google });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    google.signIn();
+
+    await vi.waitFor(() =>
+      expect(googleMessage(view)?.textContent).toContain(copy.google.errors.accountRequiresPassword),
+    );
+    // Google opened nothing: no session, no navigation to the store form.
+    expect(services.merchantSession.load()).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+
+    // The message names and offers the next step: use the password of that account.
+    const action = view.querySelector<HTMLButtonElement>('.merchant-auth__google-action');
+    expect(action?.textContent).toBe(copy.google.usePassword);
+    action?.click();
+    await vi.waitFor(() => expect(view.querySelector('h1')?.textContent).toBe(copy.signIn.heading));
+    // The address Google verified is prefilled as a hint; the password is the missing piece.
+    expect(view.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('katia@ejemplo.mx');
+    expect(view.querySelector<HTMLInputElement>('input[name="password"]')).toBe(document.activeElement);
   });
 
   it('explains a Google rate limit and keeps what the merchant typed in the form', async () => {

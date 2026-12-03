@@ -117,36 +117,71 @@ describe('merchant Google sign-in over HTTP (#117)', () => {
       }),
   );
 
-  it(
-    'links an existing email + password account, which keeps signing in both ways',
-    { timeout: 20_000 },
-    () =>
-      withServer(async (http, server) => {
-        const created = await signUpMerchant(http, {
-          email: GOOGLE_IDENTITY.email,
-          password: PASSWORD,
-        });
-        registerToken(server, GOOGLE_TOKEN, {
-          ...GOOGLE_IDENTITY,
-          email: GOOGLE_IDENTITY.email.toUpperCase(),
-        });
+  it('refuses to link a Google identity to an existing password account (#173)', { timeout: 20_000 }, () =>
+    withServer(async (http, server) => {
+      const created = await signUpMerchant(http, {
+        email: GOOGLE_IDENTITY.email,
+        password: PASSWORD,
+      });
+      registerToken(server, GOOGLE_TOKEN, {
+        ...GOOGLE_IDENTITY,
+        email: GOOGLE_IDENTITY.email.toUpperCase(),
+      });
 
-        const google = await signInWithGoogle(http);
-        expect(google.status).toBe(200);
-        expect(MerchantSessionDto.parse(google.body).merchant.id).toBe(created.merchantId);
+      const google = await signInWithGoogle(http);
 
-        const password = await http.post('/v1/merchant/sessions', {
-          email: GOOGLE_IDENTITY.email,
-          password: PASSWORD,
-        });
-        expect(password.status).toBe(200);
-        expect(MerchantSessionDto.parse(password.body).merchant.id).toBe(created.merchantId);
+      // A documented account conflict, not a generic failure: the merchant can act on it.
+      expect([google.status, errorCode(google.body)]).toEqual([409, 'account-requires-password']);
+      // No session was opened and no identity was attached to the password account.
+      expect(google.headers.get('set-cookie')).toBeNull();
+      expect(await server.repositories.merchantIdentities.find('google', GOOGLE_IDENTITY.subject)).toBeNull();
+      // The existing account is untouched and its password still works.
+      const stored = await server.repositories.merchants.findByEmail(GOOGLE_IDENTITY.email);
+      expect([stored?.id, stored?.password === null]).toEqual([created.merchantId, false]);
+      const password = await http.post('/v1/merchant/sessions', {
+        email: GOOGLE_IDENTITY.email,
+        password: PASSWORD,
+      });
+      expect([password.status, MerchantSessionDto.parse(password.body).merchant.id]).toEqual([
+        200,
+        created.merchantId,
+      ]);
+    }),
+  );
 
-        // The linked identity is stored exactly once.
-        expect(
-          (await server.repositories.merchantIdentities.find('google', GOOGLE_IDENTITY.subject))?.merchantId,
-        ).toBe(created.merchantId);
-      }),
+  it('does not let the account-takeover sequence complete (#173)', { timeout: 20_000 }, () =>
+    withServer(async (http, server) => {
+      // 1. The attacker registers the victim's address with a password of their own.
+      const attacker = await signUpMerchant(http, {
+        email: 'victima@example.com',
+        password: 'contrasena-del-atacante',
+      });
+
+      // 2-3. The victim proves the address with Google: the identity is never attached.
+      registerToken(server, 'victim-google-id-token-for-victima.apps.googleusercontent.com', {
+        subject: 'victim-google-subject',
+        email: 'victima@example.com',
+        name: 'Víctima',
+        emailVerified: true,
+      });
+      const victim = await signInWithGoogle(
+        http,
+        'victim-google-id-token-for-victima.apps.googleusercontent.com',
+      );
+      expect([victim.status, errorCode(victim.body)]).toEqual([409, 'account-requires-password']);
+      expect(victim.headers.get('set-cookie')).toBeNull();
+      expect(await server.repositories.merchantIdentities.find('google', 'victim-google-subject')).toBeNull();
+
+      // The attacker keeps the account they registered, and nothing changed its name or email.
+      const owner = await server.repositories.merchants.findByEmail('victima@example.com');
+      expect(owner?.id).toBe(attacker.merchantId);
+      const password = await http.post('/v1/merchant/sessions', {
+        email: 'victima@example.com',
+        password: 'contrasena-del-atacante',
+      });
+      expect(password.status).toBe(200);
+      expect(MerchantSessionDto.parse(password.body).merchant.name).toBe('Abarrotes La Esquina');
+    }),
   );
 
   it(

@@ -214,7 +214,7 @@ describe('InMemoryMerchantApi Google sign-in', () => {
     expect(second).toMatchObject({ ok: true, value: { merchant: { id: first.value.merchant.id } } });
   });
 
-  it('links an existing password account with the same verified email, casing included', async () => {
+  it('refuses to link a Google identity to an existing password account (#173)', async () => {
     const api = new InMemoryMerchantApi({
       googleAccounts: { [googleToken]: { name: 'Katia desde Google', email: 'KATIA@ejemplo.mx' } },
     });
@@ -222,12 +222,13 @@ describe('InMemoryMerchantApi Google sign-in', () => {
 
     const signedInWithGoogle = await api.signInWithGoogle(googleToken);
 
-    // Linked, not duplicated: the original account (and its name) is kept.
-    expect(signedInWithGoogle).toMatchObject({
-      ok: true,
-      value: { merchant: { id: created.merchant.id, name: 'Katia López' } },
+    // Like the API: an account with a password must prove it before an identity is attached.
+    expect(signedInWithGoogle).toEqual({
+      ok: false,
+      error: 'account-requires-password',
+      status: 409,
     });
-    // Both methods keep working after the link.
+    // The password account is untouched and still signs in with its password.
     expect(await api.signIn({ email: 'katia@ejemplo.mx', password })).toMatchObject({
       ok: true,
       value: { merchant: { id: created.merchant.id } },

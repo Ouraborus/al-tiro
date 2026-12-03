@@ -37,6 +37,7 @@ export type GoogleAuthError =
   | 'cancelled'
   | 'invalidToken'
   | 'providerUnavailable'
+  | 'accountRequiresPassword'
   | 'rateLimited'
   | 'offline'
   | 'unavailable';
@@ -83,8 +84,31 @@ export const googleAuthError = (code: ApiErrorCode): GoogleAuthError =>
     ? 'invalidToken'
     : code === 'identity-provider-unavailable'
       ? 'providerUnavailable'
-      : code === 'rate-limited'
-        ? 'rateLimited'
-        : code === 'network-unavailable'
-          ? 'offline'
-          : 'unavailable';
+      : code === 'account-requires-password'
+        ? 'accountRequiresPassword'
+        : code === 'rate-limited'
+          ? 'rateLimited'
+          : code === 'network-unavailable'
+            ? 'offline'
+            : 'unavailable';
+
+/**
+ * The email Google asserted, read from the ID token payload to prefill the form after a
+ * `account-requires-password` refusal (#173). It is a hint, never a credential: the API verifies
+ * the token before trusting anything, and this only saves the merchant from retyping an address
+ * Google already proved. A malformed or non-JWT token answers `null`.
+ */
+export const googleEmailHint = (idToken: string): string | null => {
+  const payload = idToken.split('.')[1];
+  if (!payload) return null;
+  try {
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const claims: unknown = JSON.parse(atob(padded));
+    if (typeof claims !== 'object' || claims === null) return null;
+    const email = (claims as { email?: unknown }).email;
+    return typeof email === 'string' && email.includes('@') ? email : null;
+  } catch {
+    return null;
+  }
+};

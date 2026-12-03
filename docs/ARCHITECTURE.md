@@ -243,9 +243,11 @@ belong to no merchant.
 Merchants can also sign in with **Google** ([ADR-0012](adr/0012-google-sign-in.md)): the PWA sends
 the Google ID token, the API verifies it against Google's JWKS (issuer, audience, expiry,
 `email_verified`) and maps the stable `sub` to a `MerchantIdentity`; first use creates a passwordless
-merchant, and a verified email that already belongs to a password account links the identity to it.
-Email + password stays the fallback. The feature is optional (`GOOGLE_CLIENT_ID`); without it the
-button is hidden and the endpoint answers `503`.
+merchant, and a verified email that already belongs to a passwordless account links the identity to
+it. A password account is never linked until it verifies its email (#111): the attempt answers
+`409 account-requires-password` and the merchant signs in with the password (#173). Email + password
+stays the fallback. The feature is optional (`GOOGLE_CLIENT_ID`); without it the button is hidden and
+the endpoint answers `503`.
 
 Anonymous credential endpoints are rate limited (#110): `AuthThrottle` composes a per-identity and
 a per-client-IP fixed window on top of `AuthAttemptStore`, merchant sign-in and sign-up and staff

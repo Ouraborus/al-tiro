@@ -676,6 +676,7 @@ export const esMX = {
       label: 'Continuar con Google',
       connecting: 'Conectando con tu cuenta de Google',
       divider: 'o usa tu correo y contraseña',
+      usePassword: 'Entrar con mi contraseña',
       errors: {
         scriptUnavailable: 'No pudimos cargar el botón de Google. Entra con tu correo y contraseña.',
         cancelled:
@@ -684,6 +685,8 @@ export const esMX = {
           'Google no pudo confirmar tu cuenta. Vuelve a intentarlo o entra con tu correo y contraseña.',
         providerUnavailable:
           'El servicio de Google no está disponible ahora. Entra con tu correo y contraseña mientras se restablece.',
+        accountRequiresPassword:
+          'Ese correo ya tiene una cuenta con contraseña. Entra con tu correo y tu contraseña para abrir tu cuenta.',
         rateLimited:
           'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar. Tu cuenta sigue ahí.',
         offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',

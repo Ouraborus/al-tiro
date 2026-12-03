@@ -35,6 +35,12 @@ export const ERROR_CODES = [
   'rate-limited',
   /** The external identity provider (Google) could not be reached or is not configured. */
   'identity-provider-unavailable',
+  /**
+   * The verified Google email belongs to a merchant that signs in with a password. Until email
+   * verification exists (#111), that account has not proven ownership, so the Google identity is
+   * not linked (#173): the merchant signs in with the password and can link Google afterwards.
+   */
+  'account-requires-password',
   /** No PAC is configured on this deployment, or it cannot be reached right now (#122). */
   'invoicing-unavailable',
   /** The store has no issuer profile, or another system invoices its sales. */

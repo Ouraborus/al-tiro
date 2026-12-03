@@ -12,6 +12,7 @@ import type { GoogleSignIn, GoogleSignInFailure } from '../../services/google-si
 import { logoMarkSvg } from '../../ui';
 import {
   EMPTY_AUTH,
+  googleEmailHint,
   type AuthError,
   type AuthMode,
   type AuthState,
@@ -143,6 +144,18 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
         : copy.google.errors[error];
     message.textContent = text;
     message.hidden = text.length === 0;
+    // A password account owns the verified email (#173): the note names the way out and offers
+    // it, instead of leaving the merchant to guess which form to use.
+    if (error === 'accountRequiresPassword') {
+      const action = el(
+        'button',
+        'at-button at-button--ghost at-button--small merchant-auth__google-action',
+        copy.google.usePassword,
+      );
+      action.type = 'button';
+      action.addEventListener('click', () => this.usePasswordInstead());
+      message.append(action);
+    }
     // A closed Google window is not a failure: it is a neutral note, never red.
     message.className =
       error === 'cancelled'
@@ -197,10 +210,25 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     const result = await service.signInWithGoogle(idToken);
     if (!this.isConnected) return;
     if (!result.ok) {
+      // The address Google proved is the account that already exists: prefill it so the merchant
+      // only has to type the password. The token is not trusted here, only read as a hint.
+      if (result.error === 'accountRequiresPassword') {
+        const email = googleEmailHint(idToken);
+        if (email !== null) this.values.email = email;
+      }
       this.setState({ ...this.state, googlePending: false, googleError: result.error });
       return;
     }
     await this.context?.navigate(PATHS.merchantOnboarding, { replace: true });
+  }
+
+  /**
+   * The next step after `account-requires-password` (#173): move to the password form and focus
+   * the field that is still missing. The email came from Google, so it is usually not it.
+   */
+  private usePasswordInstead(): void {
+    if (this.state.mode === 'sign-up') this.switchMode('sign-in');
+    this.inputs.password?.focus();
   }
 
   private band(copy: Copy): HTMLElement {
