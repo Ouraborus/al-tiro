@@ -175,10 +175,12 @@ export class InMemoryMerchantApi implements MerchantApi {
   }
 
   /**
-   * Mirrors `SignInMerchantWithGoogle` (#117): an ID token scripted by the test signs in the
-   * merchant Google asserted; first use creates a passwordless merchant, and an existing password
-   * account with the same verified email is linked instead of duplicated. An unscripted token is
-   * rejected as forged (`401`), and `googleUnavailable` scripts the unreachable-JWKS answer.
+   * Mirrors `SignInMerchantWithGoogle` (#117, #173): an ID token scripted by the test signs in the
+   * merchant Google asserted; first use creates a passwordless merchant, and an existing
+   * passwordless account with the same verified email is linked instead of duplicated. A password
+   * account is not linked until it proves ownership (#111): it answers `account-requires-password`
+   * and the merchant signs in with the password. An unscripted token is rejected as forged (`401`),
+   * and `googleUnavailable` scripts the unreachable-JWKS answer.
    */
   signInWithGoogle(idToken: string): Promise<ApiResult<MerchantSessionDto>> {
     const request: GoogleSignInRequest = { idToken };
@@ -192,7 +194,14 @@ export class InMemoryMerchantApi implements MerchantApi {
     // Google verified the email, so casing never creates a second account (ADR-0012).
     const email = googleAccount.email.trim().toLowerCase();
     const existing = this.accounts.get(email);
-    if (existing) return Promise.resolve(success(this.openSession(existing.merchant), 200));
+    if (existing) {
+      // Only a passwordless account may be linked: password sign-up never proved the address.
+      return Promise.resolve(
+        existing.password === null
+          ? success(this.openSession(existing.merchant), 200)
+          : failure('account-requires-password', 409),
+      );
+    }
 
     const merchant: MerchantDto = {
       id: `merchant-${++this.merchantCount}`,

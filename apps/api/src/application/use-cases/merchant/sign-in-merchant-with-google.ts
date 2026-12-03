@@ -32,10 +32,12 @@ export interface SignInMerchantWithGoogleInput {
  * `invalid-credentials`: the ID token was rejected (forged, expired, wrong audience, unverified
  * email) — the caller answers the same generic 401 as a wrong password.
  * `identity-provider-unavailable`: no verifier is configured, or Google's JWKS is unreachable.
+ * `account-requires-password`: the verified email belongs to a merchant with a password, which
+ * cannot be linked until that account proves the address (#111, #173).
  * `internal-error`: a repository race survived the retry (never expected in practice).
  */
 export type SignInMerchantWithGoogleError =
-  'invalid-credentials' | 'identity-provider-unavailable' | 'internal-error';
+  'invalid-credentials' | 'identity-provider-unavailable' | 'account-requires-password' | 'internal-error';
 
 export interface SignInMerchantWithGoogleDependencies {
   /** `null` when no Google client id is configured: the endpoint answers 503 (ADR-0012). */
@@ -53,14 +55,21 @@ export interface SignInMerchantWithGoogleDependencies {
  *
  * 1. Verify the token (signature, issuer, audience, expiry, verified email).
  * 2. Identity `(google, sub)` found → open that merchant's normal session.
- * 3. No identity, but a merchant already owns the verified email → link a new identity to it, so
- *    the existing password account keeps working with both methods.
- * 4. Neither → create a **passwordless** merchant (name from the token or the email local part),
+ * 3. No identity, but a **passwordless** merchant owns the verified email → link a new identity to
+ *    it: it was created by an external identity, so Google proving the address is not a takeover.
+ * 4. No identity, but a merchant with a **password** owns the verified email → `account-requires-
+ *    password`, without linking or opening a session. Password sign-up accepts any address without
+ *    proving ownership (#111), so linking here would let whoever registered the address first keep
+ *    the account while the real owner attaches their Google identity (#173). The merchant proves
+ *    the account with the password and can link Google once email verification exists.
+ * 5. Neither → create a **passwordless** merchant (name from the token or the email local part),
  *    link the identity and open its first session. Emails are normalised, so casing differences
  *    never create a second account.
  *
  * Races between two simultaneous sign-ins are resolved by the adapters' unique keys: the loser
- * reloads the winning merchant (or identity) instead of creating a duplicate.
+ * reloads the winning merchant (or identity) instead of creating a duplicate. The password-account
+ * refusal is re-applied after a race too, so a concurrent password sign-up cannot be linked by
+ * losing the unique-email race.
  */
 export class SignInMerchantWithGoogle {
   constructor(private readonly deps: SignInMerchantWithGoogleDependencies) {}
@@ -78,7 +87,7 @@ export class SignInMerchantWithGoogle {
     }
 
     const now = this.deps.clock.now();
-    let merchant: Merchant;
+    let merchant: Result<Merchant, SignInMerchantWithGoogleError>;
     try {
       merchant = await this.resolveMerchant(verified.value, now);
     } catch (error) {
@@ -89,14 +98,18 @@ export class SignInMerchantWithGoogle {
       }
       throw error;
     }
+    if (!merchant.ok) return merchant;
 
-    return ok(await openMerchantSession(this.deps, merchant));
+    return ok(await openMerchantSession(this.deps, merchant.value));
   }
 
   /** Finds, links or creates the merchant behind a verified Google identity. */
-  private async resolveMerchant(identity: GoogleIdentity, now: Date): Promise<Merchant> {
+  private async resolveMerchant(
+    identity: GoogleIdentity,
+    now: Date,
+  ): Promise<Result<Merchant, SignInMerchantWithGoogleError>> {
     const linked = await this.deps.identities.find(GOOGLE_IDENTITY_PROVIDER, identity.subject);
-    if (linked) return this.merchantOf(linked.merchantId);
+    if (linked) return ok(await this.merchantOf(linked.merchantId));
 
     const email = normalizeMerchantEmail(identity.email);
     const owner = await this.deps.merchants.findByEmail(email);
@@ -129,17 +142,21 @@ export class SignInMerchantWithGoogle {
   }
 
   /**
-   * Links the external identity to the merchant. A concurrent save for the same merchant is
-   * idempotent; if another request linked the same `(provider, subject)` to a different merchant
-   * (a concurrent sign-in with an older email claim), the stored link is the source of truth and
-   * its merchant signs in.
+   * Links the external identity to the merchant, unless the merchant has a password: that account
+   * has not proven ownership of the address until email verification ships (#111, #173).
+   *
+   * A concurrent save for the same merchant is idempotent; if another request linked the same
+   * `(provider, subject)` to a different merchant (a concurrent sign-in with an older email claim),
+   * the stored link is the source of truth and its merchant signs in.
    */
   private async link(
     identity: GoogleIdentity,
     email: string,
     merchant: Merchant,
     now: Date,
-  ): Promise<Merchant> {
+  ): Promise<Result<Merchant, SignInMerchantWithGoogleError>> {
+    if (merchant.password !== null) return err('account-requires-password');
+
     const linked = MerchantIdentity.link({
       provider: GOOGLE_IDENTITY_PROVIDER,
       subject: identity.subject,
@@ -151,12 +168,12 @@ export class SignInMerchantWithGoogle {
 
     try {
       await this.deps.identities.save(linked.value);
-      return merchant;
+      return ok(merchant);
     } catch (error) {
       if (!(error instanceof IdentityInUseError)) throw error;
       const winner = await this.deps.identities.find(GOOGLE_IDENTITY_PROVIDER, identity.subject);
       if (!winner) throw error;
-      return this.merchantOf(winner.merchantId);
+      return ok(await this.merchantOf(winner.merchantId));
     }
   }
 

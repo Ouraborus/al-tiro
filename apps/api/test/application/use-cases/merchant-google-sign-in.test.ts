@@ -1,3 +1,4 @@
+import { Merchant, merchantId } from '@al-tiro/domain';
 import { FixedClock, SequentialIds } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeGoogleIdentityVerifier } from '../../../src/adapters/auth/fake-google-identity-verifier.js';
@@ -107,20 +108,75 @@ describe('SignInMerchantWithGoogle', () => {
     expect(second.value.token).not.toBe(first.value.token);
   });
 
-  it('links an existing email + password account, which keeps working with both methods', async () => {
+  it('refuses to link a Google identity to a password account (#173)', async () => {
     const created = await signUp.execute({ name: 'Katia', email: 'katia@example.com', password: PASSWORD });
     if (!created.ok) throw new Error(created.error);
 
     googleToken('google-token', { email: ' KATIA@Example.COM ' });
     const google = await signInWithGoogle.execute({ idToken: 'google-token' });
-    if (!google.ok) throw new Error(google.error);
-    expect(google.value.merchant.id).toBe(created.value.merchant.id);
-    expect(google.value.merchant.password).not.toBeNull();
 
-    // The password login of the linked account still works.
+    // A password account has not proven its email: Google's proof must not attach to it (#111).
+    expect(google).toEqual({ ok: false, error: 'account-requires-password' });
+    expect(await repos.merchantIdentities.find('google', 'google-subject-1')).toBeNull();
+
+    // The attacker's password account is untouched and still opens with the password.
+    const owner = await repos.merchants.findByEmail('katia@example.com');
+    expect(owner?.id).toBe(created.value.merchant.id);
+    expect(owner?.password).not.toBeNull();
     const password = await signIn.execute({ email: 'katia@example.com', password: PASSWORD });
     if (!password.ok) throw new Error(password.error);
     expect(password.value.merchant.id).toBe(created.value.merchant.id);
+  });
+
+  it('does not let the account-takeover sequence complete (#173)', async () => {
+    // 1. The attacker registers the victim's address with a password of their own.
+    const attacker = await signUp.execute({
+      name: 'Atacante',
+      email: 'victima@example.com',
+      password: 'contrasena-del-atacante',
+    });
+    if (!attacker.ok) throw new Error(attacker.error);
+
+    // 2-3. The victim proves the address with Google, but the identity is not attached.
+    googleToken('google-token', { subject: 'victim-google-subject', email: 'victima@example.com' });
+    expect(await signInWithGoogle.execute({ idToken: 'google-token' })).toEqual({
+      ok: false,
+      error: 'account-requires-password',
+    });
+    expect(await repos.merchantIdentities.find('google', 'victim-google-subject')).toBeNull();
+
+    // 5. The attacker still owns the account and nothing the victim did touched it.
+    const owner = await repos.merchants.findByEmail('victima@example.com');
+    expect(owner?.id).toBe(attacker.value.merchant.id);
+    expect(owner?.name).toBe('Atacante');
+    const password = await signIn.execute({
+      email: 'victima@example.com',
+      password: 'contrasena-del-atacante',
+    });
+    if (!password.ok) throw new Error(password.error);
+    expect(password.value.merchant.id).toBe(attacker.value.merchant.id);
+  });
+
+  it('still links a passwordless merchant that owns the verified email (#173)', async () => {
+    const passwordless = Merchant.register({
+      id: merchantId('merchant-passwordless'),
+      name: 'Katia',
+      email: 'katia@example.com',
+      password: null,
+      now: new Date(NOW),
+    });
+    if (!passwordless.ok) throw new Error(passwordless.error);
+    await repos.merchants.save(passwordless.value);
+
+    googleToken('google-token', { email: ' KATIA@Example.COM ' });
+    const result = await signInWithGoogle.execute({ idToken: 'google-token' });
+    if (!result.ok) throw new Error(result.error);
+
+    // A passwordless account was created by an external identity: linking it is not a takeover.
+    expect(result.value.merchant.id).toBe(passwordless.value.id);
+    expect((await repos.merchantIdentities.find('google', 'google-subject-1'))?.merchantId).toBe(
+      passwordless.value.id,
+    );
   });
 
   it('refuses email + password for a passwordless merchant with the generic invalid-credentials', async () => {

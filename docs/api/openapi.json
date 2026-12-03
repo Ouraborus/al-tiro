@@ -2268,6 +2268,16 @@
               }
             }
           },
+          "409": {
+            "description": "Error: account-requires-password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Error: rate-limited",
             "content": {
@@ -5927,6 +5937,7 @@
                   "forbidden",
                   "rate-limited",
                   "identity-provider-unavailable",
+                  "account-requires-password",
                   "invoicing-unavailable",
                   "invoicing-not-configured",
                   "invoicing-time-zone-locked",

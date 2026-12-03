@@ -103,6 +103,7 @@ const SIGN_IN_ERRORS: Record<SignInMerchantError, ErrorCode> = {
 const GOOGLE_SIGN_IN_ERRORS: Record<SignInMerchantWithGoogleError, ErrorCode> = {
   'invalid-credentials': 'invalid-credentials',
   'identity-provider-unavailable': 'identity-provider-unavailable',
+  'account-requires-password': 'account-requires-password',
   'internal-error': 'internal-error',
 };
 
@@ -110,6 +111,8 @@ const GOOGLE_SIGN_IN_ERRORS: Record<SignInMerchantWithGoogleError, ErrorCode> = 
 const GOOGLE_SIGN_IN_MESSAGES: Record<SignInMerchantWithGoogleError, string> = {
   'invalid-credentials': 'Invalid Google credential',
   'identity-provider-unavailable': 'Could not verify the Google identity right now',
+  'account-requires-password':
+    'The verified Google email belongs to a password account; sign in with the password first (#111)',
   'internal-error': 'Could not complete the Google sign-in',
 };
 

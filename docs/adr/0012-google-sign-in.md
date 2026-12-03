@@ -49,10 +49,16 @@ several identities later (Apple, another Google account).
 Sign-in rules, in order:
 
 1. Identity found → open the merchant's normal session.
-2. No identity, but a merchant already owns that verified email → **link** the new identity to it.
-   Google proved ownership of the address, so linking cannot steal the account. Existing password
-   login keeps working; the merchant can use either method.
-3. Neither → create a **passwordless** merchant with the verified name/email, save the identity and
+2. No identity, but a **passwordless** merchant already owns that verified email → **link** the new
+   identity to it. That account was created by an external identity, so Google proving the address
+   is not a takeover; the merchant can use either method from then on.
+3. No identity, but a merchant **with a password** owns that verified email → answer
+   `account-requires-password` (HTTP 409) without linking or opening a session. Password sign-up
+   accepts any address while email verification is pending (#111), so linking here would attach the
+   real owner's Google identity to the account whoever registered the address first still controls
+   (#173). The merchant signs in with their password; the PWA prefills the address Google proved and
+   offers that form.
+4. Neither → create a **passwordless** merchant with the verified name/email, save the identity and
    open the session.
 
 Emails are normalised exactly as `normalizeMerchantEmail` does, so casing differences never create
@@ -105,8 +111,11 @@ ID-token flow.
 
 - A merchant (and a judge) can create and access an account in seconds with a Google account; the
   email is verified by Google, which is the honest state of the account for #111.
-- Existing email + password accounts and their sessions are unaffected. Linking a Google identity
-  to them is additive; nothing is deleted.
+- Existing email + password accounts and their sessions are unaffected. They are not linked from
+  Google until email verification (#111) proves the address; the attempt answers
+  `account-requires-password` and the merchant keeps using the password (#173). Identities linked
+  before #173 keep signing in: revoking them would lock out accounts that still work, and the
+  follow-up to reconcile them is documented in the issue.
 - Password accounts still lack verification and reset (#111/#112) until the Brevo/SendGrid sender is
   wired; passwordless merchants do not need either (Google owns recovery), but cannot set a
   password yet.
