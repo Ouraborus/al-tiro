@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { signInTestMerchant, testServices } from '../../app/test-support';
@@ -39,6 +39,18 @@ const ACCOUNT = {
 /** The fake rotates at this instant so the deadline the screen shows is deterministic. */
 const ROTATED_AT = new Date('2026-12-02T18:00:00.000Z');
 const DEADLINE = new Date(ROTATED_AT.getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+/**
+ * Runs the test with the device clock at `ROTATED_AT` (moving forward in real time), not only the
+ * fake API's. The merchant session the PWA keeps expires against the device clock, so a fixed API
+ * clock alone made these tests fail once the real date passed the session's expiry.
+ */
+const atRotationTime = (): void => {
+  vi.useFakeTimers({ toFake: ['Date'], now: ROTATED_AT, shouldAdvanceTime: true });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+};
 
 const setupServices = (merchantApi: InMemoryMerchantApi) =>
   testServices(true, 'granted', null, { merchantApi });
@@ -240,6 +252,7 @@ describe('merchant payments service', () => {
   });
 
   it('rotates the keys of a connected store and returns the overlap deadline', async () => {
+    atRotationTime();
     const merchantApi = new InMemoryMerchantApi({ now: () => ROTATED_AT });
     const setup = setupServices(merchantApi);
     await signInTestMerchant(merchantApi, setup.services);
@@ -719,6 +732,7 @@ describe('merchant payments rotation screen', () => {
   });
 
   it('rotates the keys and shows the exact deadline of the retired webhook secret', async () => {
+    atRotationTime();
     const { view, merchantApi } = await mountConnected({ now: () => ROTATED_AT });
     await openRotation(view);
     fill(view, {
