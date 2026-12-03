@@ -182,4 +182,21 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX stores_bank_account_id ON stores (bank_account_id) WHERE bank_account_id IS NOT NULL;
     `,
   },
+  {
+    version: 10,
+    name: 'authentication attempts',
+    // Fixed-window authentication rate limiting (#110, AuthAttemptStore). `key` is built by the
+    // application service and never contains plaintext: identity keys carry a SHA-256 digest of
+    // the lowercased/trimmed email or store code, IP keys the client address. `expires_at` is an
+    // ISO instant like the rest of the schema; the window starts at the first failure and is not
+    // extended by later ones. The index serves the expiry cleanup job (#113).
+    sql: `
+      CREATE TABLE auth_throttle (
+        key         TEXT PRIMARY KEY,
+        failures    INTEGER NOT NULL,
+        expires_at  TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX auth_throttle_expires ON auth_throttle (expires_at);
+    `,
+  },
 ];

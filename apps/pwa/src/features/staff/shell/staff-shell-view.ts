@@ -2,7 +2,7 @@ import type { FeatureView, ViewContext } from '../../../app/feature';
 import { PATHS } from '../../../app/paths';
 import { logoMarkSvg } from '../../../ui';
 import type { SignedOutState, StaffShellState } from './staff-shell-state';
-import { SIGNED_OUT } from './staff-shell-state';
+import { fieldProblem, SIGNED_OUT } from './staff-shell-state';
 import { StaffShellService } from './staff-shell.service';
 
 type Copy = ViewContext['strings']['staff'];
@@ -35,6 +35,8 @@ export class StaffShellView extends HTMLElement implements FeatureView {
   private service: StaffShellService | null = null;
   private state: StaffShellState = SIGNED_OUT;
   private storeCodeInput: HTMLInputElement | null = null;
+  /** What was typed, kept across the re-render a failed sign-in triggers (store code is prefilled). */
+  private values = { storeCode: 'demo', pin: '' };
 
   connectedCallback(): void {
     const context = this.context;
@@ -102,7 +104,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       name: 'storeCode',
       autocomplete: 'off',
       enterKeyHint: 'next',
-      value: 'demo',
+      value: this.values.storeCode,
     });
     this.storeCodeInput = storeCode.input;
     const pin = this.field(copy.signIn.pin, copy.signIn.pinHint, {
@@ -112,6 +114,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       autocomplete: 'current-password',
       pattern: '\\d{4,8}',
       enterKeyHint: 'done',
+      value: this.values.pin,
     });
 
     const error = el('p', 'staff-shell__error');
@@ -127,7 +130,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     submit.type = 'submit';
     submit.disabled = state.submitting;
 
-    if (state.error !== null) {
+    if (state.error !== null && fieldProblem(state.error)) {
       storeCode.input.setAttribute('aria-invalid', 'true');
       pin.input.setAttribute('aria-invalid', 'true');
     }
@@ -166,7 +169,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     input.autocomplete = options.autocomplete;
     if (options.inputmode) input.inputMode = options.inputmode;
     if (options.pattern) input.pattern = options.pattern;
-    if (options.value) input.value = options.value;
+    if (options.value !== undefined) input.value = options.value;
     input.enterKeyHint = options.enterKeyHint as 'next' | 'done';
     input.setAttribute('aria-describedby', `${id}-hint`);
 
@@ -178,6 +181,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
 
   private async submit(storeCode: string, pin: string): Promise<void> {
     if (!this.service || this.state.kind !== 'signed-out' || this.state.submitting) return;
+    this.values = { storeCode, pin };
     this.setState({ kind: 'signed-out', submitting: true, error: null });
 
     const result = await this.service.signIn(storeCode, pin);
@@ -203,6 +207,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
 
   private signOut(): void {
     this.service?.signOut();
+    this.values = { ...this.values, pin: '' };
     this.setState(SIGNED_OUT);
     this.storeCodeInput?.focus();
   }

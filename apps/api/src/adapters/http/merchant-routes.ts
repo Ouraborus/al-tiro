@@ -10,6 +10,7 @@ import {
 import { storeId as toStoreId } from '@al-tiro/domain';
 import { Router } from 'express';
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
+import type { AuthThrottle } from '../../application/services/auth-throttle.js';
 import type {
   ConnectPaymentAccount,
   ConnectPaymentAccountError,
@@ -47,6 +48,7 @@ import {
   query,
   route,
   sendError,
+  sendRateLimited,
   storeParam,
   webhookUrlFor,
 } from './http-support.js';
@@ -98,6 +100,8 @@ export interface MerchantRoutesDependencies {
   readonly auth: MerchantAuthenticator;
   readonly signUp: SignUpMerchant;
   readonly signIn: SignInMerchant;
+  /** Rate limiting for the two anonymous credential routes (#110). */
+  readonly throttle: AuthThrottle;
   readonly listMerchantStores: ListMerchantStores;
   readonly readPaymentAccount: ReadPaymentAccount;
   readonly connectPaymentAccount: ConnectPaymentAccount;
@@ -119,6 +123,11 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
   router.post(route(ENDPOINTS.merchantSignUp), async (req, res) => {
     const input = body(MerchantSignUpRequest, req, res);
     if (!input) return;
+    // Sign-up has no credential to reject, so every accepted request counts before the use case:
+    // the endpoint creates accounts and spends scrypt CPU, so it is the one worth limiting first.
+    const decision = await deps.throttle.checkMerchantSignUp(req.ip ?? null);
+    if (!decision.allowed) return sendRateLimited(res, decision.retryAfterSeconds);
+    await deps.throttle.countMerchantSignUpAttempt(req.ip ?? null);
     const result = await deps.signUp.execute(input);
     if (!result.ok) return sendError(res, SIGN_UP_ERRORS[result.error], 'Could not create the account');
     res.set('cache-control', 'no-store').json({
@@ -131,8 +140,16 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
   router.post(route(ENDPOINTS.merchantSignIn), async (req, res) => {
     const input = body(MerchantSignInRequest, req, res);
     if (!input) return;
+    const decision = await deps.throttle.checkMerchantSignIn(input.email, req.ip ?? null);
+    if (!decision.allowed) return sendRateLimited(res, decision.retryAfterSeconds);
     const result = await deps.signIn.execute(input);
-    if (!result.ok) return sendError(res, SIGN_IN_ERRORS[result.error], 'Wrong email or password');
+    if (!result.ok) {
+      await deps.throttle.registerMerchantSignInFailure(input.email, req.ip ?? null);
+      // The generic 401 for a wrong password and an unknown email (ADR-0008): no enumeration.
+      return sendError(res, SIGN_IN_ERRORS[result.error], 'Wrong email or password');
+    }
+    // The password was proved: the email identity starts fresh, while the IP keeps its count.
+    await deps.throttle.clearMerchantSignIn(input.email);
     res.set('cache-control', 'no-store').json({
       token: result.value.token,
       expiresAt: result.value.expiresAt.toISOString(),

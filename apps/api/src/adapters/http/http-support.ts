@@ -18,6 +18,16 @@ export function sendError(res: Response, code: ErrorCode, message?: string): voi
   res.status(statusForError(code)).json(body);
 }
 
+/**
+ * A blocked authentication attempt: `429` with the contract's `rate-limited` code and a
+ * `Retry-After` header in whole seconds. The body is identical for a known and an unknown
+ * account, so a blocked answer never reveals whether the account exists (#110).
+ */
+export function sendRateLimited(res: Response, retryAfterSeconds: number): void {
+  res.set('retry-after', String(retryAfterSeconds));
+  sendError(res, 'rate-limited', 'Too many attempts; wait and try again');
+}
+
 /** Express path for a contract endpoint: `/v1/sessions/{sessionId}` → `/v1/sessions/:sessionId`. */
 export const route = (endpoint: Endpoint): string => endpoint.path.replace(/\{(\w+)\}/g, ':$1');
 

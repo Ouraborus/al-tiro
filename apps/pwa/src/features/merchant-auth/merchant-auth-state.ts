@@ -14,6 +14,7 @@ export type AuthError =
   | 'newPassword'
   | 'emailTaken'
   | 'invalidCredentials'
+  | 'rateLimited'
   | 'offline'
   | 'unavailable';
 
@@ -47,15 +48,20 @@ export const nameProblem = (value: string): boolean => {
 /** A password is long, not decorated: length is what actually helps (AGENTS.md / contracts). */
 export const passwordProblem = (value: string): boolean => value.length < 10;
 
-/** Which half of the form the API failure belongs to. */
+/**
+ * Which half of the form the API failure belongs to. A rate limit is about the form as a whole:
+ * the email and password may be right, so it never marks a field.
+ */
 export const authError = (code: ApiErrorCode): AuthError =>
   code === 'email-taken'
     ? 'emailTaken'
     : code === 'invalid-credentials'
       ? 'invalidCredentials'
-      : code === 'network-unavailable'
-        ? 'offline'
-        : 'unavailable';
+      : code === 'rate-limited'
+        ? 'rateLimited'
+        : code === 'network-unavailable'
+          ? 'offline'
+          : 'unavailable';
 
 /** Field errors mark their input; the rest belong to the whole form. */
 export const fieldError = (error: AuthError): boolean =>

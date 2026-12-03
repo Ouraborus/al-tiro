@@ -116,6 +116,7 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `PaymentAccountWebhookParser` / `PaymentAccountWebhookParsers` (`bank.account.updated`: authenticate with the store's own webhook secret, then read the CoDi status) | `PeyBankAccountUpdatedParser` (Standard Webhooks, per-store `whsec_…`) | `FakeBankAccountUpdatedParser` (the simulated provider's HMAC) |
 | `BankAccountWebhookHint` (pre-verification `apiKeyId`/`bankAccountId` claim: only selects whose secret authenticates the delivery) | `BankAccountUpdatedHint` (pey's documented payload) | same adapter: the simulated provider answers with pey's shape |
 | `MerchantRepository`, `MerchantSessionRepository` (merchant accounts and opaque sessions) | SQLite ([ADR-0008](adr/0008-merchant-auth.md)) | in-memory |
+| `AuthAttemptStore` (fixed-window authentication failures by hashed identity and client IP) | SQLite `auth_throttle` (migration 10), window expiry index for the maintenance job | in-memory |
 | `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window) | `SqliteMetricsRepository`: aggregate SQL over `receipts`, `checkouts` and `audit_checks`, using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
 | `PasswordHasher`, `MerchantTokens`, `MerchantAuthenticator` | `ScryptPasswordHasher` (N=16384, per-account salt), `HashedMerchantTokens` (SHA-256 digest, 12 h TTL), `SessionMerchantAuthenticator` | scripted in tests |
 | `EventPublisher` (domain events) | `InMemoryEventBus` + Server-Sent Events to the PWA | in-memory recorder |
@@ -196,6 +197,13 @@ Merchant accounts are `Merchant` aggregates with email + password (scrypt) and o
 sessions, described in [ADR-0008](adr/0008-merchant-auth.md); the bearer session is unrelated to
 the staff token. A store records its owning `merchantId`; the seeded demonstration stores have
 none and belong to no merchant.
+
+Anonymous credential endpoints are rate limited (#110): `AuthThrottle` composes a per-identity and
+a per-client-IP fixed window on top of `AuthAttemptStore`, merchant sign-in and sign-up and staff
+sign-in consult it before running, and a blocked request answers `429 rate-limited` with
+`Retry-After`. Only a SHA-256 digest of the email/store code is persisted, never the plaintext, and
+the counters live in SQLite so a second instance shares the limit. Email verification (#111) and
+password reset (#112) are the remaining gaps of the account model.
 
 `GET /v1/merchant/stores` (`ListMerchantStores`, issue #107) is the list every merchant screen
 uses: scoped in the repository by `merchantId`, oldest first, with the payment-account summary

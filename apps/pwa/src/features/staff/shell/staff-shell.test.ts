@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ViewContext } from '../../../app/feature';
 import { testServices } from '../../../app/test-support';
 import { esMX } from '../../../i18n/es-MX';
+import { InMemoryStaffApi } from '../../../services/api/in-memory-staff-api';
 import { defineElements } from '../../../ui';
 import { StaffShellView } from './staff-shell-view';
-import { signInFailure, SIGNED_OUT } from './staff-shell-state';
+import { fieldProblem, signInFailure, SIGNED_OUT } from './staff-shell-state';
 import { StaffShellService } from './staff-shell.service';
 
 defineElements();
@@ -36,8 +37,12 @@ const submit = (view: HTMLElement, storeCode: string, pin: string): void => {
 describe('staff shell service', () => {
   it('maps failures to what the counter needs to know', () => {
     expect(signInFailure('invalid-credentials')).toBe('invalid');
+    expect(signInFailure('rate-limited')).toBe('rateLimited');
     expect(signInFailure('network-unavailable')).toBe('offline');
     expect(signInFailure('internal-error')).toBe('unavailable');
+    // Only a rejected credential points at the PIN; a rate limit does not.
+    expect(fieldProblem('invalid')).toBe(true);
+    expect(fieldProblem('rateLimited')).toBe(false);
   });
 
   it('keeps the session while the tab lives and drops it on sign out', async () => {
@@ -79,6 +84,24 @@ describe('staff shell screen', () => {
     expect(view.querySelector('form')).not.toBeNull();
     expect(view.querySelector('#staff-pin')?.getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(view.querySelector('.staff-shell__error'));
+  });
+
+  it('explains a rate limit, keeps the typed PIN and leaves the form usable', async () => {
+    const staffApi = new InMemoryStaffApi({ fail: 'rate-limited' });
+    const { view } = shell(testServices(true, 'granted', null, { staffApi }));
+    submit(view, 'demo', '4821');
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-shell__error')?.textContent).toBe(copy.signIn.errors.rateLimited),
+    );
+    expect(view.querySelector('form')).not.toBeNull();
+    // What they typed survives, so the next attempt after the wait is one tap away.
+    expect(view.querySelector<HTMLInputElement>('#staff-storeCode')?.value).toBe('demo');
+    expect(view.querySelector<HTMLInputElement>('#staff-pin')?.value).toBe('4821');
+    // The PIN is not the problem: no field is marked invalid.
+    expect(view.querySelector('#staff-pin')?.getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(view.querySelector('.staff-shell__error'));
+    expect(view.querySelector<HTMLButtonElement>('.at-button--primary')?.disabled).toBe(false);
   });
 
   it('shows the checks the store has performed', async () => {

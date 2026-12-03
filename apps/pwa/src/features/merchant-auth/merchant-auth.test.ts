@@ -60,10 +60,13 @@ describe('merchant auth state', () => {
   it('maps API failures to what the form shows and which fields they mark', () => {
     expect(authError('email-taken')).toBe('emailTaken');
     expect(authError('invalid-credentials')).toBe('invalidCredentials');
+    expect(authError('rate-limited')).toBe('rateLimited');
     expect(authError('network-unavailable')).toBe('offline');
     expect(authError('internal-error')).toBe('unavailable');
     expect(fieldError('email')).toBe(true);
     expect(fieldError('emailTaken')).toBe(false);
+    // A rate limit is not the merchant's email or password: it belongs to the whole form.
+    expect(fieldError('rateLimited')).toBe(false);
   });
 });
 
@@ -218,6 +221,49 @@ describe('merchant auth screen', () => {
       expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.offline),
     );
     expect(view.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('katia@ejemplo.mx');
+  });
+
+  it('explains a rate limit calmly, keeps the typed values and leaves the form usable', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({ name: 'Katia', email: 'katia@ejemplo.mx', password: 'frijoles con pan' });
+    const { view } = mount({ merchantApi });
+    merchantApi.fail = 'rate-limited';
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.rateLimited),
+    );
+    const email = view.querySelector<HTMLInputElement>('input[name="email"]');
+    const password = view.querySelector<HTMLInputElement>('input[name="password"]');
+    // What they typed survives: the next attempt does not start from scratch.
+    expect(email?.value).toBe('katia@ejemplo.mx');
+    expect(password?.value).toBe('frijoles con pan');
+    // The credentials are not the problem, so no field is marked invalid.
+    expect(email?.getAttribute('aria-invalid')).toBeNull();
+    expect(password?.getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(view.querySelector('.merchant-auth__error'));
+    expect(view.querySelector<HTMLButtonElement>('.at-button--primary')?.disabled).toBe(false);
+  });
+
+  it('gives the same rate-limit answer when creating the account', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const { view } = mount({ merchantApi });
+    switchMode(view);
+    merchantApi.fail = 'rate-limited';
+
+    setValue(view, 'name', 'Katia López');
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.rateLimited),
+    );
+    expect(view.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe('Katia López');
+    expect(view.querySelector('form')).not.toBeNull();
   });
 
   it('says why the merchant is signing in again after an expired session', () => {

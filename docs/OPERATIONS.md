@@ -267,6 +267,48 @@ Operational notes:
 - `WEBHOOK_SECRET_OVERLAP_MS=0` disables the overlap (only the current secret is accepted); the
   screen then shows no deadline and in-flight deliveries settle only by reconciliation.
 
+## Authentication abuse (rate limits)
+
+Anonymous credential endpoints are rate limited in the application layer (#110; policy in
+`apps/api/src/application/services/auth-throttle.ts`). Fixed windows: the first failure opens the
+window, later failures count inside it and do not extend it.
+
+| Route | Bucket | Limit |
+|---|---|---|
+| `POST /v1/merchant/sessions` | per email identity | 5 failures / 15 min |
+| `POST /v1/merchant/sessions` | per client IP | 20 failures / 15 min |
+| `POST /v1/merchant/accounts` | per client IP | 5 accepted requests / 60 min |
+| `POST /v1/staff/sessions` | per store code identity | 10 failures / 15 min |
+| `POST /v1/staff/sessions` | per client IP | 20 failures / 15 min |
+
+A blocked request answers `429` with `{"error":{"code":"rate-limited",…}}` and a `Retry-After`
+header in whole seconds; the body is identical for a known and an unknown account. A successful
+merchant sign-in clears that email's bucket; a successful staff sign-in clears that store code's
+bucket. IP buckets keep counting failures on purpose.
+
+Storage and privacy: `auth_throttle` (migration 10) keeps a row per bucket with the failure count
+and the window end. Email and store-code keys are **SHA-256 digests**, never plaintext; IP keys
+contain the client address (required to bucket per client). No identifier or IP is logged: the
+only line is `auth rate limited` with `kind` and `retryAfterSeconds`. Rows expire with the window
+and are deleted by the hourly maintenance job (#113).
+
+Operating it:
+
+- A wave of `auth rate limited` lines from one `kind` is what an online guessing attempt looks
+  like; identity buckets stop the account being guessed, IP buckets stop one host spreading
+  guesses. Both are per bucket, so the legitimate owner is only affected while the window lasts.
+- False positive (shared office/CGNAT IP, or a merchant who forgot their password): wait for the
+  window (≤ 15 min, or ≤ 60 min for sign-up) or send the merchant to password reset once it
+  exists (#112). There is no admin unlock endpoint.
+- Emergency reset of every counter: `DELETE FROM auth_throttle;` on the database. It is **not**
+  selective (you cannot reverse a SHA-256 without the email), it lets every current attack through
+  once, and rows rebuild on the next attempts. Prefer waiting.
+- `/health` does not report the limiter; a blocked request is observable in the logs and in the
+  `429` answer. The counters are in SQLite, so restarting the service does not clear them.
+- Not covered here, on purpose: email verification (#111), password reset (#112) and moving the
+  session cookie out of `localStorage` (#115). Rate limits make guessing expensive; they do not
+  prove who owns an email.
+
 ## Logs and incidents
 
 - Render → **Logs** shows the JSON log lines (`pey request failed` includes pey's

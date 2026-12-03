@@ -166,7 +166,7 @@ export const ENDPOINTS = {
     audience: 'merchant',
     request: MerchantSignUpRequest,
     response: MerchantSessionDto,
-    errors: ['validation-failed', 'email-taken'],
+    errors: ['validation-failed', 'email-taken', 'rate-limited'],
   },
   merchantSignIn: {
     method: 'POST',
@@ -175,7 +175,7 @@ export const ENDPOINTS = {
     audience: 'merchant',
     request: MerchantSignInRequest,
     response: MerchantSessionDto,
-    errors: ['validation-failed', 'invalid-credentials'],
+    errors: ['validation-failed', 'invalid-credentials', 'rate-limited'],
   },
   merchantMe: {
     method: 'GET',
@@ -281,7 +281,7 @@ export const ENDPOINTS = {
     audience: 'staff',
     request: StaffSignInRequest,
     response: StaffSessionDto,
-    errors: ['validation-failed', 'invalid-credentials'],
+    errors: ['validation-failed', 'invalid-credentials', 'rate-limited'],
   },
   verifyReceipt: {
     method: 'POST',

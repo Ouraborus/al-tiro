@@ -90,7 +90,7 @@ export async function listen(app: Express) {
   };
 }
 
-/** Small JSON client returning status + parsed body. */
+/** Small JSON client returning status, headers and parsed body. */
 export function client(baseUrl: string) {
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const res = await fetch(`${baseUrl}${path}`, {
@@ -99,7 +99,11 @@ export function client(baseUrl: string) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await res.text();
-    return { status: res.status, body: (text ? JSON.parse(text) : null) as unknown };
+    return {
+      status: res.status,
+      headers: res.headers,
+      body: (text ? JSON.parse(text) : null) as unknown,
+    };
   };
   return {
     get: (path: string, headers?: Record<string, string>) => call('GET', path, undefined, headers),

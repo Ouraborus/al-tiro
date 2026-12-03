@@ -364,6 +364,8 @@ export const esMX = {
       submitting: 'Entrando',
       errors: {
         invalid: 'Ese código o PIN no coinciden. Revísalos y vuelve a intentar.',
+        rateLimited:
+          'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar; si sigue, avisa a tu encargado.',
         offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
         unavailable: 'No pudimos entrar en este momento. Inténtalo de nuevo.',
       },
@@ -521,6 +523,8 @@ export const esMX = {
       newPassword: 'Tu contraseña necesita al menos 10 caracteres.',
       emailTaken: 'Ese correo ya tiene una cuenta. Entra con él o usa otro correo.',
       invalidCredentials: 'Ese correo o esa contraseña no coinciden. Revísalos y vuelve a intentar.',
+      rateLimited:
+        'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar. Tu cuenta sigue ahí.',
       offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
       unavailable: 'No pudimos abrir tu cuenta en este momento. Inténtalo de nuevo.',
     },

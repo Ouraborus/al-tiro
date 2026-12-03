@@ -29,6 +29,8 @@ export const ERROR_CODES = [
   'email-taken',
   'invalid-entry-code',
   'unauthorized',
+  /** Too many failed attempts: the client must wait and retry (HTTP 429 + `Retry-After`). */
+  'rate-limited',
   'internal-error',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

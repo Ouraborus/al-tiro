@@ -2,16 +2,19 @@ import { ENDPOINTS, RecordCheckRequest, StaffSignInRequest, VerifyReceiptRequest
 import { receiptId } from '@al-tiro/domain';
 import { Router, type Request } from 'express';
 import type { StaffAuthenticator } from '../../application/ports/staff-authenticator.js';
+import type { AuthThrottle } from '../../application/services/auth-throttle.js';
 import type { StaffSignIn } from '../../application/use-cases/staff/staff-sign-in.js';
 import type { ReadAuditSummary } from '../../application/use-cases/audit/read-audit-summary.js';
 import type { RecordAuditCheck } from '../../application/use-cases/audit/record-audit-check.js';
 import type { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 import { verificationToDto } from './dto-mappers.js';
-import { body, route, sendError } from './http-support.js';
+import { body, route, sendError, sendRateLimited } from './http-support.js';
 
 export interface StaffRoutesDependencies {
   readonly auth: StaffAuthenticator;
   readonly signIn: StaffSignIn;
+  /** Rate limiting for the anonymous PIN route (#110). */
+  readonly throttle: AuthThrottle;
   readonly verifyReceipt: VerifyReceipt;
   readonly recordAuditCheck: RecordAuditCheck;
   readonly readAuditSummary: ReadAuditSummary;
@@ -28,8 +31,15 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
   router.post(route(ENDPOINTS.staffSignIn), async (req, res) => {
     const input = body(StaffSignInRequest, req, res);
     if (!input) return;
+    const decision = await deps.throttle.checkStaffSignIn(input.storeCode, req.ip ?? null);
+    if (!decision.allowed) return sendRateLimited(res, decision.retryAfterSeconds);
     const result = await deps.signIn.execute({ storeCode: input.storeCode, pin: input.pin });
-    if (!result.ok) return sendError(res, result.error, 'Wrong store code or PIN');
+    if (!result.ok) {
+      await deps.throttle.registerStaffSignInFailure(input.storeCode, req.ip ?? null);
+      return sendError(res, result.error, 'Wrong store code or PIN');
+    }
+    // The PIN was proved: the store code identity starts fresh, while the IP keeps its count.
+    await deps.throttle.clearStaffSignIn(input.storeCode);
     res.set('cache-control', 'no-store').json({
       token: result.value.token,
       store: { id: result.value.store.id, name: result.value.store.name },

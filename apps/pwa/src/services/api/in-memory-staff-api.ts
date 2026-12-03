@@ -1,5 +1,5 @@
 import type { AuditSummaryDto, VerificationDto } from '@al-tiro/contracts';
-import { failure, success, type ApiResult } from './shopper-api';
+import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
 import type { StaffApi } from './staff-api';
 
 export interface InMemoryStaffApiOptions {
@@ -9,6 +9,8 @@ export interface InMemoryStaffApiOptions {
   readonly store?: { readonly id: string; readonly name: string };
   /** What verification answers. Defaults to a valid, paid receipt of two products. */
   readonly verification?: VerificationDto | ((qrToken: string) => VerificationDto);
+  /** When set, sign-in fails with this API code (429 for `rate-limited`, 400 otherwise). */
+  readonly fail?: ApiErrorCode | null;
 }
 
 const VALID_RECEIPT: VerificationDto = {
@@ -56,6 +58,8 @@ export class InMemoryStaffApi implements StaffApi {
 
   async signIn(storeCode: string, pin: string): Promise<ApiResult<ReturnType<typeof session>>> {
     this.signInRequests.push(`${storeCode}:${pin}`);
+    const fail = this.options.fail ?? null;
+    if (fail !== null) return failure(fail, fail === 'rate-limited' ? 429 : 400);
     const expectedCode = this.options.storeCode ?? 'demo';
     const expectedPin = this.options.pin ?? '4821';
     if (storeCode !== expectedCode || pin !== expectedPin) return failure('invalid-credentials', 401);

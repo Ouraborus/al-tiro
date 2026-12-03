@@ -29,6 +29,12 @@ import {
   type StoreSnapshot,
 } from '@al-tiro/domain';
 import {
+  retryAfterSeconds,
+  type AuthAttemptDecision,
+  type AuthAttemptLimit,
+  type AuthAttemptStore,
+} from '../../../application/ports/auth-attempt-store.js';
+import {
   EmailInUseError,
   type MerchantRepository,
   type MerchantSessionRepository,
@@ -324,6 +330,47 @@ export class SqliteMerchantSessionRepository implements MerchantSessionRepositor
   }
 }
 
+/** Fixed-window authentication attempts in the `auth_throttle` table (migration 10, #110). */
+export class SqliteAuthAttemptStore implements AuthAttemptStore {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async check(key: string, limit: AuthAttemptLimit, now: Date): Promise<AuthAttemptDecision> {
+    const row = this.db.prepare('SELECT failures, expires_at FROM auth_throttle WHERE key = ?').get(key) as
+      { failures: number; expires_at: string } | undefined;
+    if (!row) return { allowed: true };
+    const expiresAt = new Date(row.expires_at);
+    if (expiresAt.getTime() <= now.getTime() || row.failures < limit.limit) return { allowed: true };
+    return { allowed: false, retryAfterSeconds: retryAfterSeconds(expiresAt, now) };
+  }
+
+  /**
+   * One SQL statement, so two API instances cannot lose an increment: the row is created on the
+   * first failure, kept (failures + 1, same deadline) while the window is live, and restarted
+   * after it ended. ISO timestamps compare correctly as text.
+   */
+  async registerFailure(key: string, limit: AuthAttemptLimit, now: Date): Promise<void> {
+    const expiresAt = new Date(now.getTime() + limit.windowMs).toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO auth_throttle (key, failures, expires_at) VALUES (?, 1, ?)
+         ON CONFLICT (key) DO UPDATE SET
+           failures = CASE WHEN auth_throttle.expires_at <= ? THEN 1 ELSE auth_throttle.failures + 1 END,
+           expires_at = CASE WHEN auth_throttle.expires_at <= ?
+             THEN excluded.expires_at ELSE auth_throttle.expires_at END`,
+      )
+      .run(key, expiresAt, now.toISOString(), now.toISOString());
+  }
+
+  async clear(key: string): Promise<void> {
+    this.db.prepare('DELETE FROM auth_throttle WHERE key = ?').run(key);
+  }
+
+  async deleteExpired(now: Date): Promise<number> {
+    const result = this.db.prepare('DELETE FROM auth_throttle WHERE expires_at <= ?').run(now.toISOString());
+    return Number(result.changes);
+  }
+}
+
 /** All SQLite repositories over one database connection. */
 export function sqliteRepositories(db: DatabaseSync): Repositories {
   return {
@@ -336,6 +383,7 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     auditChecks: new SqliteAuditCheckRepository(db),
     merchants: new SqliteMerchantRepository(db),
     merchantSessions: new SqliteMerchantSessionRepository(db),
+    authAttempts: new SqliteAuthAttemptStore(db),
     metrics: new SqliteMetricsRepository(db),
   };
 }

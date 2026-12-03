@@ -9,6 +9,7 @@ export { EmailInUseError, type MerchantRepository } from './merchant-repository.
 export type { MerchantSessionRepository } from './merchant-session-repository.js';
 export type { HourlySales, MetricsRepository, MetricsSample, MetricsWindow } from './metrics-repository.js';
 
+import type { AuthAttemptStore } from '../auth-attempt-store.js';
 import type { CartRepository } from './cart-repository.js';
 import type { CatalogRepository } from './catalog-repository.js';
 import type { CheckoutRepository } from './checkout-repository.js';
@@ -31,6 +32,8 @@ export interface Repositories {
   readonly auditChecks: AuditCheckRepository;
   readonly merchants: MerchantRepository;
   readonly merchantSessions: MerchantSessionRepository;
+  /** Fixed-window authentication attempts: hashed identity and IP keys (#110). */
+  readonly authAttempts: AuthAttemptStore;
   /** Aggregated sales and check numbers, read from the other repositories' tables. */
   readonly metrics: MetricsRepository;
 }

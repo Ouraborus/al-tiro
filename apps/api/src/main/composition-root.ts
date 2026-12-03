@@ -56,6 +56,7 @@ import { SecureIds } from '../adapters/system/secure-ids.js';
 import { SecureRandom } from '../adapters/system/secure-random.js';
 import { SystemClock } from '../adapters/system/system-clock.js';
 import type { Logger } from '../application/ports/logger.js';
+import { AuthThrottle } from '../application/services/auth-throttle.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
 import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
@@ -193,6 +194,9 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     tokens: merchantTokens,
     clock,
   });
+  // One throttle for the three anonymous credential routes. The policy lives in the service; the
+  // counters live in `auth_throttle`, so a second API instance sees the same windows (#110).
+  const authThrottle = new AuthThrottle({ attempts: repos.authAttempts, clock, logger });
   // Fake mode gets the scriptable stand-in; sandbox/production ask pey with the merchant's key.
   const fakePaymentAccountVerifier =
     config.adapters === 'fake' ? new FakePaymentAccountVerifier({ defaultCodiStatus: 'PENDING' }) : null;
@@ -293,6 +297,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           config.staffTokens.map((t) => ({ token: t.token, storeId: storeId(t.storeId) })),
         ),
         signIn: new StaffSignIn({ stores, credentials: staffCredentials }),
+        throttle: authThrottle,
         verifyReceipt: new VerifyReceipt({
           qr,
           receipts: repos.receipts,
@@ -329,6 +334,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           tokens: merchantTokens,
           clock,
         }),
+        throttle: authThrottle,
         readPaymentAccount: new ReadPaymentAccount({ stores: repos.stores }),
         listMerchantStores: new ListMerchantStores({ stores: repos.stores }),
         connectPaymentAccount: new ConnectPaymentAccount({

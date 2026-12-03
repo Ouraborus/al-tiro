@@ -1983,6 +1983,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Error: rate-limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2078,6 +2088,16 @@
           },
           "401": {
             "description": "Error: invalid-credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error: rate-limited",
             "content": {
               "application/json": {
                 "schema": {
@@ -3671,6 +3691,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Error: rate-limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4189,6 +4219,7 @@
                   "email-taken",
                   "invalid-entry-code",
                   "unauthorized",
+                  "rate-limited",
                   "internal-error"
                 ]
               },
