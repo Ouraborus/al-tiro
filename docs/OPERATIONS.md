@@ -412,11 +412,18 @@ window, later failures count inside it and do not extend it.
 | `POST /v1/merchant/accounts` | per client IP | 5 accepted requests / 60 min |
 | `POST /v1/staff/sessions` | per store code identity | 10 failures / 15 min |
 | `POST /v1/staff/sessions` | per client IP | 20 failures / 15 min |
+| `POST /v1/sessions` | per client IP, burst | 10 creations / 1 min |
+| `POST /v1/sessions` | per client IP, sustained | 120 creations / 1 h |
 
 A blocked request answers `429` with `{"error":{"code":"rate-limited",…}}` and a `Retry-After`
 header in whole seconds; the body is identical for a known and an unknown account. A successful
 merchant sign-in clears that email's bucket; a successful staff sign-in clears that store code's
 bucket. IP buckets keep counting failures on purpose.
+
+The shopper session start is anonymous and writes a session plus its cart, so it is counted **per
+created session** and only after the store code is accepted (a bad code writes nothing and does not
+spend the budget). Real shoppers start one session per visit; a family entering together, or a
+reviewer testing several stores in a minute, stays under the burst limit.
 
 The defaults are the policy; `AUTH_THROTTLE_*_MAX` environment variables override one bucket's
 limit (never the window) for load tests, and the E2E suite raises them because its workers share

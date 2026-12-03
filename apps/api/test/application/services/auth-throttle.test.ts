@@ -5,7 +5,11 @@ import { InMemoryAuthAttemptStore } from '../../../src/adapters/persistence/in-m
 import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
 import { openSqliteDatabase } from '../../../src/adapters/persistence/sqlite/sqlite-database.js';
 import { sqliteRepositories } from '../../../src/adapters/persistence/sqlite/sqlite-repositories.js';
-import { AUTH_THROTTLE_LIMITS, AuthThrottle } from '../../../src/application/services/auth-throttle.js';
+import {
+  AUTH_THROTTLE_LIMITS,
+  AuthThrottle,
+  type AuthThrottleLimits,
+} from '../../../src/application/services/auth-throttle.js';
 
 const START = '2026-12-01T12:00:00.000Z';
 const EMAIL = 'katia@example.com';
@@ -202,5 +206,84 @@ describe('AuthThrottle', () => {
 
     clock.advance(AUTH_THROTTLE_LIMITS.merchantSignInEmail.windowMs);
     expect(await throttle.checkMerchantSignIn(EMAIL, IP)).toEqual({ allowed: true });
+  });
+});
+
+describe('shopper session starts (#182)', () => {
+  let clock: FixedClock;
+  let attempts: InMemoryAuthAttemptStore;
+  let logger: MemoryLogger;
+
+  beforeEach(() => {
+    clock = new FixedClock(START);
+    attempts = new InMemoryAuthAttemptStore();
+    logger = new MemoryLogger();
+  });
+
+  /** The production policy with one bucket overridden, to prove the wiring without long loops. */
+  const throttleWith = (limits: Partial<AuthThrottleLimits>): AuthThrottle =>
+    new AuthThrottle({ attempts, clock, logger, limits: { ...AUTH_THROTTLE_LIMITS, ...limits } });
+
+  const countSessions = async (
+    throttle: AuthThrottle,
+    count: number,
+    ip: string | null = IP,
+  ): Promise<void> => {
+    for (let session = 0; session < count; session += 1) {
+      expect(await throttle.checkShopperSession(ip)).toEqual({ allowed: true });
+      await throttle.countShopperSession(ip);
+    }
+  };
+
+  it('blocks the burst window and counts both windows for the client IP', async () => {
+    const throttle = throttleWith({ shopperSessionBurst: { limit: 2, windowMs: 60_000 } });
+    await countSessions(throttle, 2);
+
+    expect(await throttle.checkShopperSession(IP)).toEqual({ allowed: false, retryAfterSeconds: 60 });
+    const keys = attempts.snapshot().map((row) => row.key);
+    expect(keys).toContain(`shopper-session:ip:${IP}:burst`);
+    expect(keys).toContain(`shopper-session:ip:${IP}:hour`);
+  });
+
+  it('keeps the sustained window even when the burst is still under its limit', async () => {
+    const throttle = throttleWith({ shopperSessionHourly: { limit: 2, windowMs: 3_600_000 } });
+    await countSessions(throttle, 2);
+
+    expect(await throttle.checkShopperSession(IP)).toEqual({
+      allowed: false,
+      retryAfterSeconds: 60 * 60,
+    });
+  });
+
+  it('allows the next session once the burst window expired', async () => {
+    const throttle = throttleWith({ shopperSessionBurst: { limit: 1, windowMs: 60_000 } });
+    await countSessions(throttle, 1);
+    expect(await throttle.checkShopperSession(IP)).toMatchObject({ allowed: false });
+
+    clock.advance(60_000);
+    expect(await throttle.checkShopperSession(IP)).toEqual({ allowed: true });
+  });
+
+  it('limits each client IP independently and shares the unknown bucket', async () => {
+    const throttle = throttleWith({ shopperSessionBurst: { limit: 1, windowMs: 60_000 } });
+    await countSessions(throttle, 1);
+
+    expect(await throttle.checkShopperSession(IP)).toMatchObject({ allowed: false });
+    expect(await throttle.checkShopperSession('198.51.100.7')).toEqual({ allowed: true });
+
+    const unknown = throttleWith({ shopperSessionBurst: { limit: 1, windowMs: 60_000 } });
+    await countSessions(unknown, 1, null);
+    expect(await unknown.checkShopperSession(null)).toMatchObject({ allowed: false });
+    expect(attempts.snapshot().map((row) => row.key)).toContain('shopper-session:ip:unknown:burst');
+  });
+
+  it('writes neither the client IP nor the store code as a personal identifier', async () => {
+    const throttle = throttleWith({ shopperSessionBurst: { limit: 1, windowMs: 60_000 } });
+    await countSessions(throttle, 1);
+    // The key shape is the contract: changing it would make the SQLite window unreadable to the
+    // limiter, and the row must never grow an email, store code or name.
+    const keys = attempts.snapshot().map((row) => row.key);
+    expect(keys.every((key) => key.startsWith('shopper-session:ip:'))).toBe(true);
+    expect(JSON.stringify(keys)).not.toContain('demo');
   });
 });

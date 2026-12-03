@@ -354,6 +354,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     routers: [
       shopperRoutes({
         startSession: new StartSession({ repos, stores, clock, secureIds: ids }),
+        throttle: authThrottle,
         cart: new ShopperCart({ repos, stores, clock }),
         createCheckout: new CreateCheckout({ repos, stores, gateways, clock, ids, events: bus, logger }),
         receipts: new ShopperReceipt({ repos, qr, clock }),

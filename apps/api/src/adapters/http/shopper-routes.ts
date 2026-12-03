@@ -9,15 +9,18 @@ import {
 import type { DomainEvent } from '@al-tiro/domain';
 import { Router } from 'express';
 import type { EventSubscriber } from '../../application/ports/event-subscriber.js';
+import type { AuthThrottle } from '../../application/services/auth-throttle.js';
 import type { CreateCheckout } from '../../application/use-cases/shopping/create-checkout.js';
 import type { ShopperCart } from '../../application/use-cases/shopping/shopper-cart.js';
 import type { StartSession } from '../../application/use-cases/shopping/start-session.js';
 import type { ShopperReceipt } from '../../application/use-cases/receipts/shopper-receipt.js';
 import { cartToDto, checkoutToDto, receiptToDto, sessionToDto } from './dto-mappers.js';
-import { body, route, sendError, sessionParam } from './http-support.js';
+import { body, route, sendError, sendRateLimited, sessionParam } from './http-support.js';
 
 export interface ShopperRoutesDependencies {
   readonly startSession: StartSession;
+  /** Per-client-IP limits for the anonymous, row-writing session start (#182). */
+  readonly throttle: AuthThrottle;
   readonly cart: ShopperCart;
   readonly createCheckout: CreateCheckout;
   readonly receipts: ShopperReceipt;
@@ -41,8 +44,14 @@ export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
   router.post(route(ENDPOINTS.startSession), async (req, res) => {
     const input = body(StartSessionRequest, req, res);
     if (!input) return;
+    // One session = one session row plus its cart. The endpoint is anonymous, so the client IP is
+    // the only identity available; a real shopper starts one session per visit (#182).
+    const decision = await deps.throttle.checkShopperSession(req.ip ?? null);
+    if (!decision.allowed) return sendRateLimited(res, decision.retryAfterSeconds);
     const result = await deps.startSession.execute(input.storeCode);
     if (!result.ok) return sendError(res, result.error);
+    // Counted after creation: a bad store code writes nothing and should not spend the budget.
+    await deps.throttle.countShopperSession(req.ip ?? null);
     res.status(201).json(sessionToDto(result.value));
   });
 
