@@ -6,13 +6,7 @@ import { esMX } from '../../i18n/es-MX';
 import { InMemoryMerchantApi } from '../../services/api/in-memory-merchant-api';
 import { defineElements } from '../../ui';
 import { MerchantOnboardingView } from './merchant-onboarding-view';
-import {
-  EMPTY_FORM,
-  nameProblem,
-  onboardingError,
-  storeFromRecord,
-  storeStatus,
-} from './merchant-onboarding-state';
+import { EMPTY_FORM, nameProblem, storeFromRecord, storeStatus } from './merchant-onboarding-state';
 import { OnboardingService } from './merchant-onboarding.service';
 
 defineElements();
@@ -89,13 +83,6 @@ describe('onboarding state', () => {
     expect(nameProblem('Abarrotes La Esquina')).toBe(false);
   });
 
-  it('maps API failures to what the form shows', () => {
-    expect(onboardingError('validation-failed')).toBe('name');
-    expect(onboardingError('entry-code-taken')).toBe('name');
-    expect(onboardingError('network-unavailable')).toBe('offline');
-    expect(onboardingError('internal-error')).toBe('unavailable');
-  });
-
   it('folds the payment-account summary into one row status', () => {
     const store = {
       id: 'store-1',
@@ -169,7 +156,10 @@ describe('onboarding service', () => {
     await signInTestMerchant(merchantApi, setup.services);
     const service = new OnboardingService(setup.services);
 
-    expect(await service.create(' ', '')).toEqual({ ok: false, error: 'name' });
+    expect(await service.create(' ', '')).toEqual({
+      ok: false,
+      failure: { kind: 'field', field: 'name' },
+    });
     expect(merchantApi.requests).toEqual([]);
   });
 
@@ -215,7 +205,11 @@ describe('onboarding service', () => {
     expect(await service.listStores()).toEqual({ ok: false, error: 'offline', record: null });
 
     merchantApi.fail = 'internal-error';
-    expect(await service.listStores()).toEqual({ ok: false, error: 'unavailable' });
+    expect(await service.listStores()).toEqual({
+      ok: false,
+      error: 'unavailable',
+      failure: expect.objectContaining({ kind: 'bug', code: 'internal-error' }),
+    });
   });
 
   it('copies the demo catalog so the new store is shoppable', async () => {
@@ -383,7 +377,9 @@ describe('onboarding screen', () => {
 
     const { view } = mountView(setup.services);
     await vi.waitFor(() =>
-      expect(view.querySelector('.onboarding__stores-error')?.textContent).toBe(copy.stores.errors.offline),
+      expect(view.querySelector('at-error-state .at-error__heading')?.textContent).toBe(
+        copy.stores.errors.offline.title,
+      ),
     );
     expect(storeRows(view)).toHaveLength(0);
     expect(view.querySelector('form')).not.toBeNull();
@@ -397,11 +393,13 @@ describe('onboarding screen', () => {
     merchantApi.fail = 'network-unavailable';
 
     const { view } = mountView(setup.services);
-    await vi.waitFor(() => expect(view.querySelector('.onboarding__stores-error')).not.toBeNull());
+    await vi.waitFor(() => expect(view.querySelector('at-error-state')).not.toBeNull());
     (view.querySelector('#onboarding-name') as HTMLInputElement).value = 'Mi tienda';
 
     merchantApi.fail = null;
-    view.querySelector<HTMLButtonElement>('.onboarding__stores-retry')?.click();
+    [...view.querySelectorAll<HTMLButtonElement>('at-error-state button')]
+      .find((button) => button.textContent === copy.stores.retry)
+      ?.click();
 
     await vi.waitFor(() => expect(storeRows(view)).toHaveLength(1));
     expect((view.querySelector('#onboarding-name') as HTMLInputElement).value).toBe('Mi tienda');
@@ -464,12 +462,14 @@ describe('onboarding screen', () => {
     submit(view, 'Abarrotes La Esquina');
 
     await vi.waitFor(() =>
-      expect(view.querySelector('.onboarding__error')?.textContent).toBe(copy.errors.offline),
+      expect(view.querySelector('at-error-state .at-error__heading')?.textContent).toBe(
+        copy.errors.offline.title,
+      ),
     );
     expect(view.querySelector('form')).not.toBeNull();
     // The draft survives the re-render, so the merchant can fix it without retyping.
     expect((view.querySelector('#onboarding-name') as HTMLInputElement).value).toBe('Abarrotes La Esquina');
-    expect(document.activeElement).toBe(view.querySelector('.onboarding__error'));
+    expect(document.activeElement).toBe(view.querySelector('at-error-state .at-error__heading'));
   });
 
   it('sends the merchant back to sign in when the session expired while creating, saying why', async () => {
@@ -508,6 +508,6 @@ describe('onboarding screen', () => {
     view.querySelector<HTMLButtonElement>('.onboarding__again')?.click();
 
     await vi.waitFor(() => expect(view.querySelector('h1')?.textContent).toBe(copy.heading));
-    expect(EMPTY_FORM).toEqual({ kind: 'form', submitting: false, error: null });
+    expect(EMPTY_FORM).toEqual({ kind: 'form', submitting: false, error: null, failure: null });
   });
 });

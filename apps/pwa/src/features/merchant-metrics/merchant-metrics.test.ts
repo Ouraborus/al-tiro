@@ -7,17 +7,12 @@ import { signInTestMerchant, testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
 import { failure } from '../../services/api/shopper-api';
 import { InMemoryMerchantApi, type InMemoryMetricsScript } from '../../services/api/in-memory-merchant-api';
-import {
-  chooseStore,
-  formatHour,
-  localMidnight,
-  metricsError,
-  metricsWindow,
-  peakHour,
-} from './merchant-metrics-state';
+import { defineElements } from '../../ui';
+import { chooseStore, formatHour, localMidnight, metricsWindow, peakHour } from './merchant-metrics-state';
 import { MetricsService } from './merchant-metrics.service';
 import { MerchantMetricsView } from './merchant-metrics-view';
 
+defineElements();
 if (!customElements.get('at-merchant-metrics')) {
   customElements.define('at-merchant-metrics', MerchantMetricsView);
 }
@@ -133,12 +128,6 @@ describe('merchant metrics state', () => {
     expect(formatHour(23)).toBe('23:00');
   });
 
-  it('maps API failures to the messages the screen can show', () => {
-    expect(metricsError('network-unavailable')).toBe('offline');
-    expect(metricsError('store-not-found')).toBe('storeNotFound');
-    expect(metricsError('internal-error')).toBe('unavailable');
-  });
-
   it('picks the preferred store only when the API list contains it', () => {
     const stores = [
       {
@@ -216,10 +205,22 @@ describe('MetricsService', () => {
     const service = new MetricsService(services);
 
     merchantApi.fail = 'network-unavailable';
-    expect(await service.load('today', store.id)).toEqual({ ok: false, error: 'offline' });
-    expect(await service.listStores()).toEqual({ ok: false, error: 'offline' });
+    expect(await service.load('today', store.id)).toEqual({
+      ok: false,
+      error: 'failed',
+      failure: expect.objectContaining({ kind: 'offline', code: 'network-unavailable' }),
+    });
+    expect(await service.listStores()).toEqual({
+      ok: false,
+      error: 'failed',
+      failure: expect.objectContaining({ kind: 'offline' }),
+    });
     merchantApi.fail = 'store-not-found';
-    expect(await service.load('today', store.id)).toEqual({ ok: false, error: 'storeNotFound' });
+    expect(await service.load('today', store.id)).toEqual({
+      ok: false,
+      error: 'failed',
+      failure: expect.objectContaining({ kind: 'not-found', code: 'store-not-found' }),
+    });
 
     merchantApi.fail = null;
     merchantApi.unauthorized = true;
@@ -337,7 +338,7 @@ describe('MerchantMetricsView', () => {
     });
     await settle(view);
     expect(view.querySelector('.merchant-metrics__empty')?.textContent).toContain(copy.empty.heading);
-    expect(view.textContent).not.toContain(copy.errors.heading);
+    expect(view.textContent).not.toContain(copy.errors.unavailable.title);
   });
 
   it('shows the offline error and retries with the same period', async () => {
@@ -354,9 +355,9 @@ describe('MerchantMetricsView', () => {
     };
     const { view } = mountView(services);
     await settle(view);
-    expect(view.querySelector('.merchant-metrics__error')?.textContent).toContain(copy.errors.offline);
+    expect(view.querySelector('.merchant-metrics__error')?.textContent).toContain(copy.errors.offline.title);
 
-    view.querySelector<HTMLButtonElement>('.merchant-metrics__actions .at-button')?.click();
+    view.querySelector<HTMLButtonElement>('at-error-state button')?.click();
     await vi.waitFor(() => {
       expect(view.querySelector('.merchant-metrics__amount')?.textContent).toBe('$106.00');
     });

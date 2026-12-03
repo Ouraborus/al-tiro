@@ -681,12 +681,27 @@ export const esMX = {
       email: 'Escribe un correo como nombre@dominio.com.',
       password: 'Escribe tu contraseña.',
       newPassword: 'Tu contraseña necesita al menos 10 caracteres.',
-      emailTaken: 'Ese correo ya tiene una cuenta. Entra con él o usa otro correo.',
-      invalidCredentials: 'Ese correo o esa contraseña no coinciden. Revísalos y vuelve a intentar.',
-      rateLimited:
-        'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar. Tu cuenta sigue ahí.',
-      offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
-      unavailable: 'No pudimos abrir tu cuenta en este momento. Inténtalo de nuevo.',
+      /** Account and transport failures: the shared error state renders these (ADR-0015). */
+      emailTaken: {
+        title: 'Ese correo ya tiene una cuenta',
+        body: 'Entra con él o usa otro correo para crear otra cuenta.',
+      },
+      invalidCredentials: {
+        title: 'Ese correo o esa contraseña no coinciden',
+        body: 'Revísalos y vuelve a intentar. Tu cuenta sigue ahí.',
+      },
+      rateLimited: {
+        title: 'Espera un momento',
+        body: 'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar.',
+      },
+      offline: {
+        title: 'Sin conexión',
+        body: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+      },
+      unavailable: {
+        title: 'No pudimos abrir tu cuenta',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+      },
     },
   },
 
@@ -720,8 +735,14 @@ export const esMX = {
       offline: 'Sin conexión. Esta es la última tienda que diste de alta en este teléfono.',
       retry: 'Intentar de nuevo',
       errors: {
-        offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
-        unavailable: 'No pudimos cargar tus tiendas en este momento. Inténtalo de nuevo.',
+        offline: {
+          title: 'Sin conexión',
+          body: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+        },
+        unavailable: {
+          title: 'No pudimos cargar tus tiendas',
+          body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+        },
       },
       status: {
         simulated: 'Pagos simulados',
@@ -733,9 +754,17 @@ export const esMX = {
       },
     },
     errors: {
+      /** Field error, shown on the input. */
       name: 'Escribe un nombre de al menos 2 caracteres.',
-      offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
-      unavailable: 'No pudimos crear tu tienda en este momento. Inténtalo de nuevo.',
+      /** Transport failures, rendered by the shared error state (ADR-0015). */
+      offline: {
+        title: 'Sin conexión',
+        body: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+      },
+      unavailable: {
+        title: 'No pudimos crear tu tienda',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+      },
     },
     done: {
       heading: 'Tu tienda está lista',
@@ -930,11 +959,20 @@ export const esMX = {
       body: 'Las métricas aparecen cuando tu tienda ya vende. Crear tu tienda toma menos de un minuto.',
       action: 'Dar de alta mi tienda',
     },
+    /** Load failures, rendered by the shared error state (ADR-0015). */
     errors: {
-      heading: 'No pudimos cargar tus métricas',
-      offline: 'No hay conexión. Revisa tu señal y vuelve a intentarlo.',
-      unavailable: 'Inténtalo de nuevo en un momento.',
-      storeNotFound: 'No encontramos esta tienda en tu cuenta.',
+      offline: {
+        title: 'Sin conexión',
+        body: 'Revisa tu señal y vuelve a intentarlo. No perdimos nada de lo que ya cargamos.',
+      },
+      unavailable: {
+        title: 'No pudimos cargar tus métricas',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+      },
+      storeNotFound: {
+        title: 'No encontramos esta tienda',
+        body: 'La tienda no está en tu cuenta. Elige otra o vuelve a dar de alta tu tienda.',
+      },
     },
     retry: 'Intentar de nuevo',
   },

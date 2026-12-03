@@ -1,5 +1,13 @@
 import type { MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
+import {
+  presentError,
+  renderErrorState,
+  type AppError,
+  type ErrorAction,
+  type ErrorCopy,
+  type ErrorIcon,
+} from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { logoMarkSvg, renderQrSvg } from '../../ui';
@@ -110,7 +118,9 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
         return;
       }
       this.stores =
-        result.error === 'offline' ? { kind: 'offline', record: result.record } : { kind: 'error' };
+        result.error === 'offline'
+          ? { kind: 'offline', record: result.record }
+          : { kind: 'error', error: result.failure };
       this.renderStores();
       return;
     }
@@ -163,13 +173,15 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       section.hidden = false;
       const children: HTMLElement[] = [this.storesHeading(copy)];
       // With no record the screen does not pretend a store exists: it explains the failure.
-      children.push(this.storesNote(copy, stores.record ? copy.stores.offline : copy.stores.errors.offline));
+      children.push(
+        stores.record ? this.storesNote(copy, copy.stores.offline) : this.storesPanel(copy, null),
+      );
       if (stores.record) children.push(this.storeList(copy, [storeFromRecord(stores.record)]));
       section.replaceChildren(...children);
       return;
     }
     section.hidden = false;
-    section.replaceChildren(this.storesHeading(copy), this.storesNote(copy, copy.stores.errors.unavailable));
+    section.replaceChildren(this.storesHeading(copy), this.storesPanel(copy, stores.error));
   }
 
   private storesHeading(copy: Copy): HTMLElement {
@@ -201,6 +213,48 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     retry.addEventListener('click', () => void this.loadStores());
     wrapper.append(note, retry);
     return wrapper;
+  }
+
+  /** The stores list could not be read: a shared error state with retry (ADR-0015). */
+  private storesPanel(copy: Copy, error: AppError | null): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const offline = error?.kind === 'offline';
+    const detail = error === null || offline ? copy.stores.errors.offline : copy.stores.errors.unavailable;
+    const failure =
+      error ??
+      (offline
+        ? // No error object: the offline branch without a record still says the same thing.
+          null
+        : null);
+    const appError: AppError = failure ?? {
+      kind: 'offline',
+      code: 'network-unavailable',
+      source: 'api',
+      status: 0,
+      retryable: true,
+    };
+    const presentation = presentError(appError, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.merchantOnboarding : location.pathname,
+      at: new Date(),
+      online: this.context?.services.connectivity.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: detail as ErrorCopy,
+      icon: (offline ? 'offline' : 'warning') as ErrorIcon,
+      actions: [
+        {
+          label: copy.stores.retry,
+          recovery: { kind: 'retry' },
+          primary: true,
+        },
+      ],
+    });
+    return renderErrorState(
+      presentation,
+      { onRetry: () => void this.loadStores() },
+      { headingLevel: 2, retryOnOnline: offline, showSupport: !offline },
+    );
   }
 
   private storeList(copy: Copy, stores: readonly MerchantStoreDto[]): HTMLElement {
@@ -304,7 +358,11 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
 
     if (state.error === 'name') name.input.setAttribute('aria-invalid', 'true');
 
-    form.append(name.field, branch.field, error, submit);
+    form.append(name.field, branch.field, error);
+    // An account or transport failure is a section of its own (ADR-0015); the field keeps the
+    // local name error only.
+    if (state.failure !== null) form.append(this.failurePanel(state.failure));
+    form.append(submit);
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -345,18 +403,49 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     return { field, input };
   }
 
+  /** A create failure the shared error state renders; the copy is this screen's (ADR-0015). */
+  private failurePanel(error: AppError): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const copy = strings.merchantOnboarding;
+    const offline = error.kind === 'offline';
+    const detail = offline ? copy.errors.offline : copy.errors.unavailable;
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.merchantOnboarding : location.pathname,
+      at: new Date(),
+      online: this.context?.services.connectivity.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: detail as ErrorCopy,
+      icon: (offline ? 'offline' : 'warning') as ErrorIcon,
+      actions: [] as readonly ErrorAction[],
+    });
+    const panel = renderErrorState(
+      presentation,
+      { onNavigate: (path) => void this.context?.navigate(path) },
+      { headingLevel: 2, retryOnOnline: false, showSupport: true },
+    );
+    panel.classList.add('onboarding__failure');
+    return panel;
+  }
+
   private async submit(name: string, branch: string): Promise<void> {
     if (!this.service || this.state.kind !== 'form' || this.state.submitting) return;
     this.draft = { name, branch };
-    this.setState({ kind: 'form', submitting: true, error: null });
+    this.setState({ kind: 'form', submitting: true, error: null, failure: null });
 
     const result = await this.service.create(name, branch);
     if (!result.ok) {
-      if (result.error === 'session') {
+      if ('error' in result) {
+        // The only failure that carries `error` instead of `failure` is the lost session.
         void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
         return;
       }
-      this.setState({ kind: 'form', submitting: false, error: result.error });
+      if (result.failure.kind === 'field') {
+        this.setState({ kind: 'form', submitting: false, error: result.failure.field, failure: null });
+      } else {
+        this.setState({ kind: 'form', submitting: false, error: null, failure: result.failure.error });
+      }
       this.announceError();
       return;
     }
@@ -394,6 +483,13 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
   }
 
   private announceError(): void {
+    const failure = this.querySelector<HTMLElement>(
+      '.onboarding__form .at-error__heading, at-error-state .at-error__heading',
+    );
+    if (failure) {
+      failure.focus({ preventScroll: true });
+      return;
+    }
     const error = this.querySelector<HTMLElement>('.onboarding__error');
     if (error) {
       error.tabIndex = -1;
