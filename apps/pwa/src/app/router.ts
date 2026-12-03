@@ -15,6 +15,11 @@ export interface RouterOptions {
   /** Opens the shell's app menu; screens receive it as `ViewContext.openMenu` (#155). */
   readonly openMenu?: () => void;
   readonly win?: Window;
+  /**
+   * A screen threw while rendering (its element failed to mount, the swap failed). The shell
+   * replaces the screen with the last-resort error state; without it the rejection is rethrown.
+   */
+  readonly onRenderError?: (error: unknown) => void;
 }
 
 type Resolution =
@@ -26,7 +31,10 @@ interface HistoryState {
 }
 
 interface ViewTransitionLike {
+  /** Rejects with an AbortError when a newer transition skips this one. */
+  readonly ready: Promise<void>;
   readonly updateCallbackDone: Promise<void>;
+  /** Rejects with an AbortError when a newer transition skips this one. */
   readonly finished: Promise<void>;
 }
 
@@ -130,11 +138,26 @@ export class Router {
     void this.navigate(`${url.pathname}${url.search}${url.hash}`);
   }
 
-  /** `direction` null: derive it from the journey order of the destination. */
+  /**
+   * Renders the current address. A screen that throws while rendering is reported to
+   * `onRenderError` (the shell's last-resort boundary) instead of leaving a half-swapped screen.
+   */
   private async render(direction: NavigationDirection | null): Promise<void> {
     const generation = ++this.generation;
+    try {
+      await this.renderView(direction, generation);
+    } catch (error) {
+      if (generation !== this.generation) return;
+      if (this.options.onRenderError) this.options.onRenderError(error);
+      else throw error;
+    }
+  }
+
+  /** `direction` null: derive it from the journey order of the destination. */
+  private async renderView(direction: NavigationDirection | null, generation: number): Promise<void> {
     const { pathname, search } = this.win.location;
     const resolution = this.resolve(pathname);
+    const context = { route: pathname, online: this.win.navigator.onLine };
 
     let view: HTMLElement;
     let title: string;
@@ -148,12 +171,19 @@ export class Router {
         view = this.createView(tag, feature, params, new URLSearchParams(search));
       } catch {
         this.loads.delete(feature.id);
-        view = createShellMessage('load-failed', this.options.strings, () => this.win.location.reload());
+        view = createShellMessage('load-failed', this.options.strings, {
+          retry: () => this.win.location.reload(),
+          ...(this.options.openMenu ? { openMenu: this.options.openMenu } : {}),
+          ...context,
+        });
         title = this.options.strings.shell.loadFailed.title;
       }
     } else {
       order = 0;
-      view = createShellMessage(resolution.message, this.options.strings, undefined, this.options.openMenu);
+      view = createShellMessage(resolution.message, this.options.strings, {
+        ...(this.options.openMenu ? { openMenu: this.options.openMenu } : {}),
+        ...context,
+      });
       title = `${this.options.strings.shell.notFound.title} · ${this.options.strings.app.name}`;
     }
 
@@ -209,9 +239,15 @@ export class Router {
     const root = doc.documentElement;
     root.dataset['navDirection'] = direction;
     const transition = doc.startViewTransition(update);
-    void transition.finished.finally(() => {
-      if (root.dataset['navDirection'] === direction) delete root.dataset['navDirection'];
-    });
+    // A newer navigation can start another transition, which skips this one: the browser rejects
+    // both `ready` and `finished` with an AbortError. It is expected, not a failure of the
+    // screen, so neither may reach the last-resort boundary as an unhandled rejection.
+    void transition.ready.catch(() => undefined);
+    void transition.finished
+      .catch(() => undefined)
+      .finally(() => {
+        if (root.dataset['navDirection'] === direction) delete root.dataset['navDirection'];
+      });
     await transition.updateCallbackDone.catch(update);
   }
 }

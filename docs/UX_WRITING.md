@@ -27,6 +27,25 @@ in English for contributors; examples are in Spanish.
 8. No English leftovers, no lorem ipsum, no "TODO" in UI.
 9. Strings live in `apps/pwa/src/i18n/es-MX.ts`, grouped by feature.
 
+## Error states (ADR-0015)
+
+Every error uses the shared system (`apps/pwa/src/app/errors/`); a screen keeps the wording for
+its own failures and lets the system decide the recovery, the reference and the supporting UI.
+
+- The state says three things in order: **what happened**, **what to do now**, and (when the
+  shopper cannot continue) **how to get help**. One sentence per idea.
+- Never a generic system error. If a failure has no screen copy, the shared fallback for its
+  kind applies; "algo falló" alone is not an answer.
+- Attribute the failure to the right thing: a payment-provider outage is not a wrong phone
+  number, and a server error is not the staff member's connection.
+- A recovery action is verb-first and names the destination ("Volver a la entrada", "Ir al
+  pago"), never "OK".
+- Offline copy says what is safe ("tu carrito está guardado en el teléfono") and that the app
+  keeps trying.
+- The state shows `Código de referencia: ALT-XXXXX`; "Copiar detalles" copies the diagnosis.
+  Never put a session id, a phone number, a token or a URL query value in that block.
+- A bug (last resort) is honest and calm: "Algo se rompió", what is safe, retry and go home.
+
 ## Glossary (use these words, consistently)
 
 | Concept | Use | Avoid |
@@ -44,5 +63,6 @@ in English for contributors; examples are in Spanish.
 - [ ] Follows the glossary
 - [ ] Buttons are verb-first and specific
 - [ ] Errors include a next step
+- [ ] Error UI uses the shared system and shows the reference code
 - [ ] Read aloud: sounds like a person, not a system
 - [ ] Fits on a 360 px wide screen at 200% text size without truncation

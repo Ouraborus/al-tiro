@@ -174,6 +174,31 @@ fake webhook. `POST /v1/dev/sessions/{sessionId}/checkout/settle` does the same 
 latest checkout; the PWA's demo panel uses it when `/health` reports `adapters: "fake"`. Neither
 is part of the public contract, and they are never mounted with real adapters.
 
+## User-facing errors
+
+Every failure reaches the shopper through one system ([ADR-0015](adr/0015-error-handling.md)),
+never through markup built inside a screen:
+
+- `apps/pwa/src/app/errors/app-error.ts` normalises anything that failed into an `AppError`
+  (kind, stable code, source, HTTP status, retryable). The API-code map is exhaustive over
+  `ApiErrorCode`, so a new code in `packages/contracts` fails the typecheck until it is
+  classified. Expected failures stay `Result` values; `AppError` exists only at the UI edge.
+- `present-error.ts` decides the copy (the screen's own, else the fallback for the kind), the
+  tone, the actions and the recovery rule: an ended visit goes to the store entry, a locked cart
+  to checkout, a sign-in failure to `/alta/acceso`. A screen may override copy and recovery.
+- `render-error.ts` builds `<at-error-state>` (`apps/pwa/src/ui`), the only error markup: a
+  focusable heading, `role="alert"`, one primary action, the `ALT-XXXXX` reference and "Copiar
+  detalles", and `retry-on-online` so an offline failure recovers when the signal returns.
+- `diagnostics.ts` produces the copyable block. It is a privacy boundary: reference, instant,
+  screen path (no query), code, kind, HTTP status, online state and user agent only — no session
+  id, phone, token, cart contents or developer detail.
+- `boundary.ts` catches `error`, `unhandledrejection` and screens the router could not render
+  and shows the last-resort state (retry, full-page home, copy details). Expected failures never
+  reach it.
+
+Server-side correlation (`x-request-id` in the response and in every log line) is a separate
+slice with the error tracking of #77; the contract keeps stable codes and developer messages.
+
 ## Multi-tenancy and money flow
 
 - `Store` is the tenant root; every aggregate carries `storeId` and every repository
