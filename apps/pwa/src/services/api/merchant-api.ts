@@ -21,7 +21,7 @@ import type {
 } from '@al-tiro/contracts';
 import type * as z from 'zod/mini';
 import { fillPath } from './fill-path';
-import { failure, success, type ApiResult } from './shopper-api';
+import { failure, responseMeta, success, type ApiResult } from './shopper-api';
 
 export interface CreateStoreInput {
   readonly name: string;
@@ -222,14 +222,15 @@ export class HttpMerchantApi implements MerchantApi {
       return failure('network-unavailable', 0);
     }
 
+    const meta = responseMeta(response);
     const json = await response.json().catch(() => undefined);
     if (response.ok) {
       const parsed = schema.safeParse(json);
       return parsed.success
         ? success(parsed.data as z.infer<S>, response.status)
-        : failure('invalid-response', response.status);
+        : failure('invalid-response', response.status, meta);
     }
     const error = ErrorDto.safeParse(json);
-    return failure(error.success ? error.data.error.code : 'invalid-response', response.status);
+    return failure(error.success ? error.data.error.code : 'invalid-response', response.status, meta);
   }
 }

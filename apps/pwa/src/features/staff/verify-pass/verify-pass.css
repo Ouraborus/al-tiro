@@ -225,3 +225,8 @@
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
+
+/* A camera or verification failure uses the shared error state; centre it in the free row. */
+.staff-verify at-error-state {
+  align-self: center;
+}

@@ -1,17 +1,13 @@
 import type { MerchantStoreDto, StoreMetricsDto } from '@al-tiro/contracts';
+import { apiError, type AppError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
 import { isSessionInvalid } from '../../services/merchant-session';
-import {
-  metricsError,
-  metricsWindow,
-  type MetricsError,
-  type MetricsPeriod,
-  type StoresError,
-} from './merchant-metrics-state';
+import { metricsWindow, type MetricsPeriod } from './merchant-metrics-state';
 
 export type ListStoresResult =
   | { readonly ok: true; readonly stores: readonly MerchantStoreDto[] }
-  | { readonly ok: false; readonly error: 'session' | StoresError };
+  | { readonly ok: false; readonly error: 'session' }
+  | { readonly ok: false; readonly error: 'failed'; readonly failure: AppError };
 
 export type MetricsResult =
   | {
@@ -21,7 +17,8 @@ export type MetricsResult =
       readonly from: Date;
       readonly to: Date;
     }
-  | { readonly ok: false; readonly error: 'session' | MetricsError };
+  | { readonly ok: false; readonly error: 'session' }
+  | { readonly ok: false; readonly error: 'failed'; readonly failure: AppError };
 
 /**
  * Reads the merchant's stores and their dashboard from the API.
@@ -54,10 +51,7 @@ export class MetricsService {
         this.services.merchantSession.clear();
         return { ok: false, error: 'session' };
       }
-      return {
-        ok: false,
-        error: result.error === 'network-unavailable' ? 'offline' : 'unavailable',
-      };
+      return { ok: false, error: 'failed', failure: apiError(result.error, result.status, result) };
     }
     return { ok: true, stores: result.value.stores };
   }
@@ -86,7 +80,7 @@ export class MetricsService {
         this.services.merchantSession.clear();
         return { ok: false, error: 'session' };
       }
-      return { ok: false, error: metricsError(result.error) };
+      return { ok: false, error: 'failed', failure: apiError(result.error, result.status, result) };
     }
     return {
       ok: true,

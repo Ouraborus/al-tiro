@@ -79,10 +79,33 @@ describe('App shell', () => {
     connectivity.set(true);
     await vi.waitFor(() => expect(carts).toEqual([1]));
     expect(rejected).toEqual(['product-not-found']);
+    // The rejection is announced, not only emitted on the bus (it used to disappear silently).
+    expect(show).toHaveBeenCalledWith(
+      esMX.shell.scanQueue.rejected(1),
+      expect.objectContaining({ tone: 'danger' }),
+    );
     expect(services.session.load()?.cart.itemCount).toBe(1);
     expect(show).toHaveBeenCalledWith(esMX.shell.scanQueue.synced(1), { tone: 'success' });
     expect(esMX.shell.scanQueue.synced(3)).toBe('Agregamos 3 productos que escaneaste sin conexión');
     shell.stop();
+  });
+
+  it('replaces the app with the last-resort screen when an unexpected error escapes', async () => {
+    const root = document.getElementById('app') as HTMLElement;
+    const shell = startShell({ root, strings: esMX, services: testServices().services, features: [] });
+    await shell.ready;
+
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('boom') }));
+
+    expect(root.querySelector('at-error-state h1')?.textContent).toBe(esMX.errorSystem.lastResort.title);
+    expect(document.title).toBe(`${esMX.errorSystem.lastResort.title} · Al Tiro`);
+    expect(document.activeElement).toBe(root.querySelector('at-error-state h1'));
+
+    // stop() detaches the boundary: the same error later changes nothing.
+    shell.stop();
+    root.replaceChildren();
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('after stop') }));
+    expect(root.querySelector('at-error-state')).toBeNull();
   });
 });
 

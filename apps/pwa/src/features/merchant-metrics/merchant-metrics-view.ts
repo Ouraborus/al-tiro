@@ -1,5 +1,13 @@
 import type { MerchantStoreDto, StoreMetricsDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
+import {
+  presentError,
+  renderErrorState,
+  type AppError,
+  type ErrorAction,
+  type ErrorCopy,
+  type ErrorIcon,
+} from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { createBand, formatMoney, el, icon } from '../../ui';
@@ -7,7 +15,6 @@ import {
   chooseStore,
   formatHour,
   peakHour,
-  type MetricsError,
   type MetricsPeriod,
   type MetricsState,
 } from './merchant-metrics-state';
@@ -74,7 +81,7 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
         void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
         return;
       }
-      this.setState({ kind: 'error', error: result.error });
+      this.setState({ kind: 'error', error: result.failure });
       return;
     }
     this.stores = result.stores;
@@ -112,7 +119,7 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
         void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
         return;
       }
-      this.setState({ kind: 'error', error: result.error });
+      this.setState({ kind: 'error', error: result.failure });
       this.focusTitle();
       return;
     }
@@ -440,25 +447,50 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
 
   /* ---------- Errors ---------- */
 
-  private errorBody(copy: Copy, error: MetricsError): HTMLElement {
-    const wrapper = el('div', 'merchant-metrics__stack');
-    const card = el('div', 'at-empty merchant-metrics__empty merchant-metrics__error');
-    const iconNode = el('span', 'at-empty__icon');
-    iconNode.append(icon(error === 'offline' ? 'offline' : 'warning'));
-    const heading = el('h2', 'merchant-metrics__section-title', copy.errors.heading);
-    heading.tabIndex = -1;
-    card.append(iconNode, heading, el('p', 'at-empty__body', copy.errors[error]));
-
-    const actions = el('div', 'merchant-metrics__actions');
-    const retry = el('button', 'at-button at-button--primary at-button--block', copy.retry);
-    retry.type = 'button';
-    retry.addEventListener('click', () => {
-      if (this.selected) void this.load(this.period);
-      else void this.start();
+  /** A load failure, rendered by the shared error state (ADR-0015). */
+  private errorBody(copy: Copy, error: AppError): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const offline = error.kind === 'offline';
+    const storeNotFound = error.code === 'store-not-found';
+    const detail = offline
+      ? copy.errors.offline
+      : storeNotFound
+        ? copy.errors.storeNotFound
+        : copy.errors.unavailable;
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.merchantMetrics : location.pathname,
+      at: new Date(),
+      online: this.context?.services.connectivity.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: detail as ErrorCopy,
+      icon: (offline ? 'offline' : storeNotFound ? 'store' : 'warning') as ErrorIcon,
+      actions: [
+        {
+          label: copy.retry,
+          recovery: { kind: 'retry' },
+          primary: true,
+        } as ErrorAction,
+      ],
     });
-    actions.append(retry);
-    wrapper.append(card, actions);
-    return wrapper;
+    const panel = renderErrorState(
+      presentation,
+      {
+        onRetry: () => {
+          if (this.selected) void this.load(this.period);
+          else void this.start();
+        },
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      {
+        headingLevel: 2,
+        retryOnOnline: offline,
+        showSupport: !offline && !storeNotFound,
+      },
+    );
+    panel.classList.add('merchant-metrics__error');
+    return panel;
   }
 
   private focusTitle(): void {

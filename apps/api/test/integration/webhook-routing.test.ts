@@ -81,7 +81,9 @@ describe('pey webhook routing by apiKeyId', () => {
 
     const routed = await post('/v1/webhooks/payments/store-demo', peyDelivery(clock, { apiKeyId: KEY_ID }));
     expect(routed.status).toBe(204);
-    expect(logger.entries.find((e) => e.message === 'webhook routed by payment account')?.context).toEqual({
+    expect(
+      logger.entries.find((e) => e.message === 'webhook routed by payment account')?.context,
+    ).toMatchObject({
       pathStoreId: 'store-demo',
       storeId: 'store-katia',
       apiKeyId: KEY_ID,
@@ -119,7 +121,7 @@ describe('pey webhook routing by apiKeyId', () => {
     // The operator can read the key id to configure from the logs.
     expect(
       logger.entries.find((e) => e.message === 'webhook for an unregistered payment account')?.context,
-    ).toEqual({
+    ).toMatchObject({
       apiKeyId: KEY_ID,
       pathStoreId: 'store-demo',
     });

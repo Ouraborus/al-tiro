@@ -1,7 +1,5 @@
 import type { SessionDto } from '@al-tiro/contracts';
-import type { ApiErrorCode } from '../../services/api/shopper-api';
-
-export type EntryError = 'not-found' | 'offline' | 'unavailable';
+import type { AppError } from '../../app/errors';
 
 /**
  * What the entry screen shows.
@@ -20,11 +18,5 @@ export type EntryState =
       readonly askCamera: boolean;
     }
   | { readonly kind: 'resume'; readonly session: SessionDto }
-  | { readonly kind: 'error'; readonly error: EntryError };
-
-/** Turns an API failure into what the shopper can do about it. */
-export function entryErrorFor(code: ApiErrorCode): EntryError {
-  if (code === 'store-not-found' || code === 'validation-failed') return 'not-found';
-  if (code === 'network-unavailable') return 'offline';
-  return 'unavailable';
-}
+  /** The store could not be opened: classified by the shared error system (ADR-0015). */
+  | { readonly kind: 'error'; readonly error: AppError };

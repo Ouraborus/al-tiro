@@ -2,6 +2,7 @@ import type { Strings } from '../i18n/es-MX';
 import type { AtToastRegion } from '../ui';
 import { createAppMenu } from './app-menu';
 import type { AppServices } from './composition-root';
+import { installErrorBoundary, type ErrorBoundary } from './errors';
 import type { FeatureDefinition } from './feature';
 import { Router } from './router';
 
@@ -17,6 +18,8 @@ export interface ShellOptions {
 export interface Shell {
   readonly router: Router;
   readonly toasts: AtToastRegion;
+  /** The last-resort boundary: unexpected failures never leave a blank screen. */
+  readonly errors: ErrorBoundary;
   /** Resolves once the first screen is in the document. */
   readonly ready: Promise<void>;
   stop(): void;
@@ -24,7 +27,8 @@ export interface Shell {
 
 /**
  * The frame every screen plugs into. It owns what no single screen should: routing, the toast
- * region, connectivity feedback and sending scans that were made offline.
+ * region, the app menu, connectivity feedback, sending scans that were made offline, and the
+ * last-resort error boundary.
  */
 export function startShell({ root, strings, services, features, win = window }: ShellOptions): Shell {
   const doc = win.document;
@@ -60,7 +64,15 @@ export function startShell({ root, strings, services, features, win = window }: 
     }
     for (const rejected of report.rejected) services.bus.emit('scan-rejected', rejected);
     if (report.synced > 0) region.show(strings.shell.scanQueue.synced(report.synced), { tone: 'success' });
+    // A scan kept while offline that the server refuses on flush used to vanish silently: the
+    // shopper believed it was in the cart. It is announced now, not just emitted.
+    if (report.rejected.length > 0) {
+      region.show(strings.shell.scanQueue.rejected(report.rejected.length), { tone: 'danger' });
+    }
   });
+
+  // Installed before the first screen renders, so a screen that throws has somewhere to land.
+  const errors = installErrorBoundary({ win, root, strings });
 
   const router = new Router({
     features,
@@ -69,6 +81,7 @@ export function startShell({ root, strings, services, features, win = window }: 
     services,
     openMenu: () => menu.open(),
     win,
+    onRenderError: (error) => errors.show(error),
   });
   // One sheet for the whole app (#155): screens render only the trigger, the shell owns the
   // destinations. It is created after the router so its sign-out can navigate through it.
@@ -85,10 +98,12 @@ export function startShell({ root, strings, services, features, win = window }: 
   return {
     router,
     toasts: region,
+    errors,
     ready,
     stop() {
       router.stop();
       menu.destroy();
+      errors.stop();
       stopConnectivity();
       stopScans();
     },

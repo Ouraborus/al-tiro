@@ -7,14 +7,7 @@ import { InMemoryMerchantApi } from '../../services/api/in-memory-merchant-api';
 import { FakeGoogleSignIn } from '../../services/google-sign-in';
 import type { GoogleSignIn } from '../../services/google-sign-in';
 import { defineElements } from '../../ui';
-import {
-  authError,
-  emailProblem,
-  fieldError,
-  googleAuthError,
-  nameProblem,
-  passwordProblem,
-} from './merchant-auth-state';
+import { emailProblem, googleAuthError, nameProblem, passwordProblem } from './merchant-auth-state';
 import { MerchantAuthService } from './merchant-auth.service';
 import { MerchantAuthView } from './merchant-auth-view';
 
@@ -24,6 +17,10 @@ if (!customElements.get('at-merchant-auth')) {
 }
 
 const copy = esMX.merchantAuth;
+
+/** The text of the selection inside the mounted screen (the shared error heading, a field note). */
+const text = (view: HTMLElement, selector: string): string | null | undefined =>
+  view.querySelector(selector)?.textContent;
 
 const mount = (
   options: {
@@ -77,18 +74,6 @@ describe('merchant auth state', () => {
     expect(passwordProblem('frijoles con pan')).toBe(false);
   });
 
-  it('maps API failures to what the form shows and which fields they mark', () => {
-    expect(authError('email-taken')).toBe('emailTaken');
-    expect(authError('invalid-credentials')).toBe('invalidCredentials');
-    expect(authError('rate-limited')).toBe('rateLimited');
-    expect(authError('network-unavailable')).toBe('offline');
-    expect(authError('internal-error')).toBe('unavailable');
-    expect(fieldError('email')).toBe(true);
-    expect(fieldError('emailTaken')).toBe(false);
-    // A rate limit is not the merchant's email or password: it belongs to the whole form.
-    expect(fieldError('rateLimited')).toBe(false);
-  });
-
   it('maps Google sign-in failures to specific messages', () => {
     // A rejected or malformed ID token is the same story for the merchant: Google was not believed.
     expect(googleAuthError('invalid-credentials')).toBe('invalidToken');
@@ -138,11 +123,11 @@ describe('merchant auth service', () => {
 
     expect(await service.signUp('Katia', 'katia@ejemplo.mx', 'corta')).toEqual({
       ok: false,
-      error: 'newPassword',
+      failure: { kind: 'field', field: 'newPassword' },
     });
     expect(await service.signIn('katia@ejemplo', 'frijoles con pan')).toEqual({
       ok: false,
-      error: 'email',
+      failure: { kind: 'field', field: 'email' },
     });
     expect(merchantApi.signUpRequests).toEqual([]);
     expect(merchantApi.signInRequests).toEqual([]);
@@ -271,7 +256,7 @@ describe('merchant auth screen', () => {
     submit(view);
 
     await vi.waitFor(() =>
-      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.emailTaken),
+      expect(text(view, 'at-error-state .at-error__heading')).toBe(copy.errors.emailTaken.title),
     );
     expect(view.querySelector('input[name="email"]')?.getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(view.querySelector('input[name="email"]'));
@@ -287,7 +272,7 @@ describe('merchant auth screen', () => {
     submit(view);
 
     await vi.waitFor(() =>
-      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.invalidCredentials),
+      expect(text(view, 'at-error-state .at-error__heading')).toBe(copy.errors.invalidCredentials.title),
     );
     expect(view.querySelector('input[name="email"]')?.getAttribute('aria-invalid')).toBe('true');
     expect(view.querySelector('input[name="password"]')?.getAttribute('aria-invalid')).toBe('true');
@@ -305,8 +290,10 @@ describe('merchant auth screen', () => {
     submit(view);
 
     await vi.waitFor(() =>
-      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.offline),
+      expect(text(view, 'at-error-state .at-error__heading')).toBe(copy.errors.offline.title),
     );
+    // A failure to reach the API is not the merchant's fields.
+    expect(view.querySelector('.merchant-auth__error')?.textContent).toBe('');
     expect(view.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('katia@ejemplo.mx');
   });
 
@@ -321,7 +308,7 @@ describe('merchant auth screen', () => {
     submit(view);
 
     await vi.waitFor(() =>
-      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.rateLimited),
+      expect(text(view, 'at-error-state .at-error__heading')).toBe(copy.errors.rateLimited.title),
     );
     const email = view.querySelector<HTMLInputElement>('input[name="email"]');
     const password = view.querySelector<HTMLInputElement>('input[name="password"]');
@@ -331,7 +318,7 @@ describe('merchant auth screen', () => {
     // The credentials are not the problem, so no field is marked invalid.
     expect(email?.getAttribute('aria-invalid')).toBeNull();
     expect(password?.getAttribute('aria-invalid')).toBeNull();
-    expect(document.activeElement).toBe(view.querySelector('.merchant-auth__error'));
+    expect(document.activeElement).toBe(view.querySelector('at-error-state .at-error__heading'));
     expect(view.querySelector<HTMLButtonElement>('.at-button--primary')?.disabled).toBe(false);
   });
 
@@ -347,7 +334,7 @@ describe('merchant auth screen', () => {
     submit(view);
 
     await vi.waitFor(() =>
-      expect(view.querySelector('.merchant-auth__error')?.textContent).toBe(copy.errors.rateLimited),
+      expect(text(view, 'at-error-state .at-error__heading')).toBe(copy.errors.rateLimited.title),
     );
     expect(view.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe('Katia López');
     expect(view.querySelector('form')).not.toBeNull();

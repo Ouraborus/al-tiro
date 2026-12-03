@@ -73,3 +73,50 @@ test('the payment screen fits the phone width (no sideways scroll)', async ({ pa
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('a provider outage is the charge failing, not a wrong phone number', async ({ page }) => {
+  await reachCheckout(page);
+
+  // The CoDi provider refuses the request: a 503, exactly what the API returns when it is down.
+  let attempts = 0;
+  await page.route('**/v1/sessions/*/checkout', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    attempts += 1;
+    await route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      headers: { 'x-request-id': 'e2e-request-1' },
+      body: JSON.stringify({
+        error: {
+          code: 'payment-provider-unavailable',
+          message: 'down',
+          requestId: 'e2e-request-1',
+        },
+      }),
+    });
+  });
+
+  await page.getByLabel('Tu número celular').fill(PHONE);
+  await page.getByRole('button', { name: 'Pagar $28.50 con CoDi' }).click();
+
+  const panel = page.locator('at-error-state');
+  await expect(
+    panel.getByRole('heading', { level: 2, name: 'El servicio de cobros no responde' }),
+  ).toBeVisible();
+  // The number was fine: the field says nothing and is not marked invalid.
+  await expect(page.locator('#checkout-phone-error')).toHaveText('');
+  await expect(page.getByLabel('Tu número celular')).not.toHaveAttribute('aria-invalid', 'true');
+  // The state is actionable and reportable, not a generic system error.
+  await expect(panel.getByText(/Código de referencia: ALT-/)).toBeVisible();
+  // The server's handle for the request travels from the API to the report (#171).
+  await expect(panel.getByText('Solicitud: e2e-request-1')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Copiar detalles' })).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Volver al carrito' })).toHaveAttribute('href', '/carrito');
+
+  // Sending again while the provider is still down repeats the same, specific explanation.
+  await panel.getByRole('button', { name: 'Intentar de nuevo' }).click();
+  await expect.poll(() => attempts).toBe(2);
+  await expect(
+    panel.getByRole('heading', { level: 2, name: 'El servicio de cobros no responde' }),
+  ).toBeVisible();
+});

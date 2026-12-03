@@ -1,3 +1,4 @@
+import { apiError } from '../../../app/errors';
 import type { AppServices } from '../../../app/composition-root';
 import type { StaffSession } from '../../../services/staff-session';
 import { resultState, type VerifyState } from './verify-pass-state';
@@ -22,6 +23,9 @@ export class VerifyPassService {
 
     const result = await this.services.staffApi.verifyReceipt(session.token, qrToken);
     if (result.ok) return resultState(result.value);
-    return result.error === 'unauthorized' ? { kind: 'unauthorized' } : { kind: 'network' };
+    if (result.error === 'unauthorized') return { kind: 'unauthorized' };
+    // Every other refusal keeps its stable code so the screen can say what actually happened
+    // (a server error is not the staff member's connection; #157).
+    return { kind: 'failure', error: apiError(result.error, result.status, result) };
   }
 }

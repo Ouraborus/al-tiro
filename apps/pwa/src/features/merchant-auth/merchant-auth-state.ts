@@ -1,4 +1,5 @@
 import type { ApiErrorCode } from '../../services/api/shopper-api';
+import type { AppError } from '../../app/errors';
 
 /** The screen is one form with two modes: the same email and password create or open the account. */
 export type AuthMode = 'sign-in' | 'sign-up';
@@ -7,16 +8,8 @@ export type AuthMode = 'sign-in' | 'sign-up';
  * What the form can tell the merchant. Field errors point at the input to fix; the rest are
  * transport or account failures shown above the submit button.
  */
-export type AuthError =
-  | 'name'
-  | 'email'
-  | 'password'
-  | 'newPassword'
-  | 'emailTaken'
-  | 'invalidCredentials'
-  | 'rateLimited'
-  | 'offline'
-  | 'unavailable';
+/** A field the merchant must fix locally; the rest of the failures use the shared error state. */
+export type AuthError = 'name' | 'email' | 'password' | 'newPassword';
 
 export interface AuthState {
   readonly mode: AuthMode;
@@ -29,6 +22,8 @@ export interface AuthState {
    */
   readonly googleError: GoogleAuthError | null;
   readonly error: AuthError | null;
+  /** An account or transport failure, classified by the shared error system (ADR-0015). */
+  readonly failure: AppError | null;
   /** Shown once, when the merchant was sent here because their session expired or was rejected. */
   readonly sessionEnded: boolean;
 }
@@ -52,6 +47,7 @@ export const EMPTY_AUTH: AuthState = {
   googlePending: false,
   googleError: null,
   error: null,
+  failure: null,
   sessionEnded: false,
 };
 
@@ -71,23 +67,11 @@ export const nameProblem = (value: string): boolean => {
 export const passwordProblem = (value: string): boolean => value.length < 10;
 
 /**
- * Which half of the form the API failure belongs to. A rate limit is about the form as a whole:
- * the email and password may be right, so it never marks a field.
+ * A failed sign-in/sign-up: a local field the merchant must fix, or an account/transport failure
+ * that the shared error system classifies (a rate limit is about the form, never a field).
  */
-export const authError = (code: ApiErrorCode): AuthError =>
-  code === 'email-taken'
-    ? 'emailTaken'
-    : code === 'invalid-credentials'
-      ? 'invalidCredentials'
-      : code === 'rate-limited'
-        ? 'rateLimited'
-        : code === 'network-unavailable'
-          ? 'offline'
-          : 'unavailable';
-
-/** Field errors mark their input; the rest belong to the whole form. */
-export const fieldError = (error: AuthError): boolean =>
-  error === 'name' || error === 'email' || error === 'password' || error === 'newPassword';
+export type AuthFailure =
+  { readonly kind: 'field'; readonly field: AuthError } | { readonly kind: 'api'; readonly error: AppError };
 
 /**
  * What a failed Google sign-in tells the merchant. A rejected token (`401`) and a malformed

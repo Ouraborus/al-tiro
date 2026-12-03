@@ -227,3 +227,9 @@
   font-size: var(--text-title-2);
   outline: none;
 }
+
+/* ---------- Persistent change error (shared error state) ---------- */
+.cart__notices .at-error {
+  padding-block: var(--space-4) var(--space-2);
+  padding-inline: 0;
+}

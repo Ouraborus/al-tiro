@@ -13,7 +13,7 @@ import {
 } from '@al-tiro/contracts';
 import type * as z from 'zod/mini';
 import { fillPath } from './fill-path';
-import { failure, isSettled, success, type ApiResult, type ShopperApi } from './shopper-api';
+import { failure, isSettled, responseMeta, success, type ApiResult, type ShopperApi } from './shopper-api';
 
 /** Catch-up interval when live updates are not available (no EventSource, dropped stream). */
 const POLL_MS = 3_000;
@@ -154,14 +154,15 @@ export class HttpShopperApi implements ShopperApi {
       return failure('network-unavailable', 0);
     }
 
+    const meta = responseMeta(response);
     const json = await response.json().catch(() => undefined);
     if (response.ok) {
       const parsed = schema.safeParse(json);
       return parsed.success
         ? success(parsed.data as z.infer<S>, response.status)
-        : failure('invalid-response', response.status);
+        : failure('invalid-response', response.status, meta);
     }
     const error = ErrorDto.safeParse(json);
-    return failure(error.success ? error.data.error.code : 'invalid-response', response.status);
+    return failure(error.success ? error.data.error.code : 'invalid-response', response.status, meta);
   }
 }

@@ -1,13 +1,15 @@
 import type { MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
-import type { ApiErrorCode } from '../../services/api/shopper-api';
+import type { AppError } from '../../app/errors';
 
-/** What the form can tell the merchant. `name` points at the field; the rest are transport. */
-export type OnboardingError = 'name' | 'offline' | 'unavailable';
+/** What the form can tell the merchant: a local field, or a classified API failure (ADR-0015). */
+export type OnboardingError = 'name';
 
 export interface FormState {
   readonly kind: 'form';
   readonly submitting: boolean;
   readonly error: OnboardingError | null;
+  /** An account or transport failure, rendered by the shared error state. */
+  readonly failure: AppError | null;
 }
 
 export interface DoneState {
@@ -27,7 +29,7 @@ export interface StoreView {
   readonly copiedProducts: number;
 }
 
-export const EMPTY_FORM: FormState = { kind: 'form', submitting: false, error: null };
+export const EMPTY_FORM: FormState = { kind: 'form', submitting: false, error: null, failure: null };
 
 /** A store name has to be readable on the entry QR page: 2 to 80 characters. */
 export const nameProblem = (name: string): boolean => {
@@ -36,15 +38,12 @@ export const nameProblem = (name: string): boolean => {
 };
 
 /**
- * `validation-failed` here means the server refused the name (the only field it validates beyond
- * the contract), so it is shown on the field instead of as a generic failure.
+ * A create failure is either the name field (the only field the server validates beyond the
+ * contract) or an `AppError` the shared state renders.
  */
-export const onboardingError = (code: ApiErrorCode): OnboardingError =>
-  code === 'validation-failed' || code === 'invalid-entry-code' || code === 'entry-code-taken'
-    ? 'name'
-    : code === 'network-unavailable'
-      ? 'offline'
-      : 'unavailable';
+export type OnboardingFailure =
+  | { readonly kind: 'field'; readonly field: OnboardingError }
+  | { readonly kind: 'api'; readonly error: AppError };
 
 /**
  * The store rows above the create form.
@@ -57,8 +56,8 @@ export type StoresState =
   | { readonly kind: 'ready'; readonly stores: readonly MerchantStoreDto[] }
   /** No network: show the remembered store if there is one, with an explicit offline note. */
   | { readonly kind: 'offline'; readonly record: StoreProfileDto | null }
-  /** The list could not be read for another reason. */
-  | { readonly kind: 'error' };
+  /** The list could not be read for another reason (classified by the shared error system). */
+  | { readonly kind: 'error'; readonly error: AppError };
 
 /** The payment state a store row badges, folded from the DTO's summary. */
 export type StoreStatus = 'simulated' | 'waiting' | 'processing' | 'active' | 'suspended' | 'attention';
