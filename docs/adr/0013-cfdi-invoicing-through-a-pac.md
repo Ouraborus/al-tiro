@@ -69,6 +69,14 @@ H5). Research in #120 established that:
 - IEPS is deferred to #137: art. 12 LIVA puts IEPS inside the IVA base, rates of 100 % or more break
   the one-centavo bound, and whether a reseller to the public breaks IEPS out at all goes to #128.
   The port keeps the `IEPS` tax shape for that work. Border-region IVA (8 %) is not modelled.
+- The global invoice (#125) is built in the domain (`buildGlobalInvoice`) from the period's receipts
+  without a nominative CFDI. Periods (daily, weekly Monday to Sunday, biweekly 1–15 and 16–end,
+  monthly) are computed in America/Mexico_City and **never cross a month boundary**, because
+  `InformacionGlobal` names one month: a week spanning two months becomes two periods. Each receipt
+  becomes one concept per IVA treatment (`01010101`, `ACT`, "Venta", `NoIdentificacion` = receipt id),
+  split once per concept, so rounding is at most one centavo per concept (#134). Both choices are
+  conservative readings of SAT's filling guide, to confirm with the advisor (#128). Tax data comes
+  from the catalog at build time until receipt lines snapshot it (#141).
 - Production use waits for #132 (provider, sandbox numbers) and #128 (advisor answers).
 
 ## Alternatives considered
