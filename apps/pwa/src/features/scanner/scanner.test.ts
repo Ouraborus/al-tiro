@@ -9,7 +9,7 @@ import { esMX } from '../../i18n/es-MX';
 import type { ScannerFailure } from '../../services/scanner/barcode-scanner';
 import { defineElements } from '../../ui';
 import { scannerFeature } from './index';
-import { changedLine, problemFor } from './scanner-state';
+import { changedLine } from './scanner-state';
 import { ScannerView } from './scanner-view';
 import { CODE_RELEASE_MS, ScannerService } from './scanner.service';
 
@@ -64,10 +64,16 @@ describe('scanner service', () => {
     const { services } = await withVisit();
     const service = new ScannerService(services);
     service.observe(UNKNOWN);
-    expect(await service.add(UNKNOWN, 'camera')).toEqual({ kind: 'problem', problem: 'not-found' });
+    expect(await service.add(UNKNOWN, 'camera')).toEqual({
+      kind: 'problem',
+      error: expect.objectContaining({ kind: 'not-found', code: 'product-not-found' }),
+    });
     // The failing code stays counted while it is in view: no retry storm.
     expect(await service.add(UNKNOWN, 'camera')).toEqual({ kind: 'ignored' });
-    expect(await service.add('123', 'manual')).toEqual({ kind: 'problem', problem: 'invalid' });
+    expect(await service.add('123', 'manual')).toEqual({
+      kind: 'problem',
+      error: expect.objectContaining({ kind: 'invalid-input', code: 'invalid-barcode' }),
+    });
     expect(await service.add('123', 'camera')).toEqual({ kind: 'ignored' });
 
     const offline = await withVisit(false);
@@ -79,18 +85,12 @@ describe('scanner service', () => {
     const none = testServices();
     expect(await new ScannerService(none.services).add(MILK, 'manual')).toEqual({
       kind: 'problem',
-      problem: 'expired',
+      error: expect.objectContaining({ kind: 'expired-visit', code: 'session-expired' }),
     });
     expect(new ScannerService(none.services).pending()).toBe(0);
   });
 
-  it('maps API refusals and finds the changed line', () => {
-    expect(problemFor('product-not-found')).toBe('not-found');
-    expect(problemFor('invalid-barcode')).toBe('invalid');
-    expect(problemFor('session-expired')).toBe('expired');
-    expect(problemFor('cart-locked')).toBe('locked');
-    expect(problemFor('internal-error')).toBe('unavailable');
-
+  it('finds the changed line', () => {
     const line: CartLineDto = {
       kind: 'unit',
       key: 'a',
@@ -199,7 +199,9 @@ describe('scanner screen', () => {
     await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
     setup.scanner.read(UNKNOWN);
     await vi.waitFor(() =>
-      expect(view.querySelector('dialog[open] h2')?.textContent).toBe(copy.problems.notFound.title),
+      expect(view.querySelector('dialog[open] .at-error__heading')?.textContent).toBe(
+        copy.problems.notFound.title,
+      ),
     );
     setup.scanner.read(MILK); // ignored while the sheet is open
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -210,9 +212,11 @@ describe('scanner screen', () => {
     const setup = await withVisit(true, 'denied');
     const view = await mount(setup);
     await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('denied'));
-    expect(view.querySelector('.scanner__camera-title')?.textContent).toBe(copy.camera.denied.title);
+    expect(view.querySelector('.scanner__camera-message .at-error__heading')?.textContent).toBe(
+      copy.camera.denied.title,
+    );
 
-    view.querySelector<HTMLButtonElement>('.scanner__camera-actions button')?.click();
+    view.querySelector<HTMLButtonElement>('.scanner__camera-message .at-error__actions button')?.click();
     const input = view.querySelector<HTMLInputElement>('#scanner-manual-code');
     const form = view.querySelector<HTMLFormElement>('.scanner__manual');
     const error = () => view.querySelector('.scanner__field-error')?.textContent;
@@ -253,7 +257,7 @@ describe('scanner screen', () => {
     const setup = await withVisit(true, 'unavailable');
     const view = await mount(setup);
     await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('unavailable'));
-    expect(view.querySelectorAll('.scanner__camera-actions button')).toHaveLength(2);
+    expect(view.querySelectorAll('.scanner__camera-message .at-error__actions button')).toHaveLength(2);
 
     const expired = await withVisit();
     const screen = await mount(expired);
@@ -265,7 +269,9 @@ describe('scanner screen', () => {
     // The visit vanished on the device; the next scan is answered as expired.
     expired.scanner.read(MILK);
     await vi.waitFor(() =>
-      expect(screen.querySelector('dialog[open] h2')?.textContent).toBe(copy.problems.expired.title),
+      expect(screen.querySelector('dialog[open] .at-error__heading')?.textContent).toBe(
+        copy.problems.expired.title,
+      ),
     );
     expect(screen.querySelector('dialog[open] a')?.getAttribute('href')).toBe(PATHS.home);
   });

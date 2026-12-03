@@ -116,32 +116,26 @@
   display: none;
 }
 
-.scanner__camera-icon {
-  display: grid;
-  place-items: center;
-  inline-size: 4.5rem;
-  block-size: 4.5rem;
-  margin-block-end: var(--space-2);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-on-band) 10%, transparent);
-  color: var(--color-band-brand);
-  --icon-size: 2rem;
+/* The camera problem is the shared error state (ADR-0015), on the dark camera stage. */
+.scanner__camera-message .at-error {
+  gap: var(--space-2);
+  padding: 0;
 }
 
-.scanner__camera-title {
-  font-size: var(--text-title-2);
+.scanner__camera-message .at-error__icon {
+  background: color-mix(in srgb, var(--color-on-band) 10%, transparent);
+  color: var(--color-band-brand);
+}
+
+.scanner__camera-message .at-error__heading {
   color: var(--color-on-band);
 }
 
-.scanner__camera-body {
-  margin: 0;
-  max-inline-size: 30ch;
+.scanner__camera-message .at-error__body {
   color: var(--color-on-band-muted);
 }
 
-.scanner__camera-actions {
-  display: grid;
-  gap: var(--space-2);
+.scanner__camera-message .at-error__actions {
   inline-size: 100%;
   margin-block-start: var(--space-3);
 }
