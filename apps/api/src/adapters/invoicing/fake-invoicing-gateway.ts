@@ -1,4 +1,5 @@
 import {
+  cfdiCancellationDeadline,
   err,
   isGenericRfc,
   normalizeRfc,
@@ -235,19 +236,13 @@ export class FakeInvoicingGateway implements InvoicingGateway {
   }
 }
 
-/** Mexico City has no daylight saving time since 2022: UTC−6 all year. */
-const MEXICO_CITY_OFFSET_MS = 6 * 60 * 60 * 1_000;
-
 /**
- * Last instant a CFDI can be cancelled: the end of the month the annual ISR return of its fiscal
- * year is due (art. 29-A CFF), in Mexico City time. Personas morales (12-character RFC) file by
- * March 31, personas físicas by April 30. The fiscal year is the issue date in Mexico City time.
+ * Last instant a CFDI can be cancelled (art. 29-A CFF), from the domain rule. The draft carries no
+ * time zone, so the fake reads it in Mexico City time; a real PAC derives it from the place of
+ * issue (#153).
  */
 export function cancellationDeadline(draft: CfdiDraft): Date {
-  const localIssue = new Date(draft.issuedAt.getTime() - MEXICO_CITY_OFFSET_MS);
-  const year = localIssue.getUTCFullYear() + 1;
-  const isMoral = normalizeRfc(draft.issuer.rfc).length === 12;
-  return new Date(Date.UTC(year, isMoral ? 3 : 4, 1) + MEXICO_CITY_OFFSET_MS - 1);
+  return cfdiCancellationDeadline(draft.issuedAt, draft.issuer.rfc);
 }
 
 function normalizeName(name: string): string {

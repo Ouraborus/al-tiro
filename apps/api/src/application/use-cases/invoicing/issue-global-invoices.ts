@@ -445,17 +445,13 @@ export class IssueGlobalInvoices {
   }
 
   /** The store's confirmed tax data, in one query (store-scoped by construction). */
-  private async taxData(storeId: StoreId): Promise<Map<ProductId, TaxProfile>> {
-    const result = new Map<ProductId, TaxProfile>();
-    for (const product of await this.deps.catalog.listByStore(storeId)) {
-      if (product.storeId === storeId && product.tax) result.set(product.id, product.tax);
-    }
-    return result;
+  private taxData(storeId: StoreId): Promise<Map<ProductId, TaxProfile>> {
+    return storeTaxData(this.deps.catalog, storeId);
   }
 }
 
 function isDone(record: GlobalInvoiceRecord | null): boolean {
-  return record?.status === 'stamped' || record?.status === 'empty';
+  return record?.status === 'stamped' || record?.status === 'empty' || record?.status === 'cancelled';
 }
 
 /** Errors someone must fix; anything else (outages, timeouts) is retried as `pending`. */
@@ -468,16 +464,28 @@ function blockingReason(error: IssueError): GlobalInvoiceBlockReason | null {
   return 'provider-rejected';
 }
 
+/**
+ * A reissue of a global invoice (#126): its record key (`<periodKey>#r<n>`), revision number and
+ * the UUID it replaces, related with `TipoRelacion 04` (sustitución de los CFDI previos).
+ */
+export interface GlobalReplacement {
+  readonly key: string;
+  readonly revision: number;
+  readonly replacesUuid: string;
+}
+
 /** The global CFDI for a draft, as SAT's filling guide asks (ADR-0013). */
 export function toCfdiDraft(
   draft: GlobalInvoiceDraft,
   issuer: CfdiDraft['issuer'],
   issuedAt: Date,
+  replacement: GlobalReplacement | null = null,
 ): CfdiDraft {
   const { period } = draft;
   const firstDay = period.key.slice(period.key.indexOf(':') + 1).replaceAll('-', '');
+  const revision = replacement ? `-R${replacement.revision}` : '';
   return {
-    invoiceId: `global:${period.key}`,
+    invoiceId: `global:${replacement?.key ?? period.key}`,
     storeId: draft.storeId,
     issuer,
     receiver: {
@@ -487,8 +495,9 @@ export function toCfdiDraft(
       year: period.year,
     },
     series: GLOBAL_INVOICE_SERIES,
-    // `daily:2026-12-02` → `01-20261202`: periodicity code and first day, unique per store.
-    folio: `${GLOBAL_PERIODICITY_CODES[period.periodicity]}-${firstDay}`,
+    // `daily:2026-12-02` → `01-20261202` (`01-20261202-R1` for its first reissue): periodicity
+    // code, first day and revision, unique per store.
+    folio: `${GLOBAL_PERIODICITY_CODES[period.periodicity]}-${firstDay}${revision}`,
     issuedAt,
     paymentForm: PAYMENT_FORM_TRANSFER,
     paymentMethod: 'PUE',
@@ -502,6 +511,18 @@ export function toCfdiDraft(
       taxObject: concept.split.taxObject,
       taxes: concept.split.taxes.map((tax) => ({ ...tax })),
     })),
-    relation: null,
+    relation: replacement ? { type: '04', uuids: [replacement.replacesUuid] } : null,
   };
+}
+
+/** A store's merchant-confirmed tax data, in one query (store-scoped by construction). */
+export async function storeTaxData(
+  catalog: CatalogRepository,
+  storeId: StoreId,
+): Promise<Map<ProductId, TaxProfile>> {
+  const result = new Map<ProductId, TaxProfile>();
+  for (const product of await catalog.listByStore(storeId)) {
+    if (product.storeId === storeId && product.tax) result.set(product.id, product.tax);
+  }
+  return result;
 }

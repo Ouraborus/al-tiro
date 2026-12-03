@@ -10,6 +10,7 @@ export { IdentityInUseError, type MerchantIdentityRepository } from './merchant-
 export type { MerchantSessionRepository } from './merchant-session-repository.js';
 export type {
   GlobalInvoiceBlockReason,
+  GlobalInvoiceReissue,
   GlobalInvoiceRecord,
   GlobalInvoiceRepository,
   GlobalInvoiceStatus,
