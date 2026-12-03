@@ -67,9 +67,10 @@ test('a merchant signs out and back in with the account created on the device', 
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill('otra frase larga');
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(
-    page.getByText('Ese correo o esa contraseña no coinciden. Revísalos y vuelve a intentar.'),
-  ).toBeVisible();
+  // The shared error state says what happened; the title and body are separate nodes now.
+  const wrong = page.getByRole('alert').filter({ hasText: 'Ese correo o esa contraseña no coinciden' });
+  await expect(wrong).toBeVisible();
+  await expect(wrong).toContainText('Revísalos y vuelve a intentar');
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeEnabled();
 
   await page.getByLabel('Contraseña', { exact: true }).fill('frijoles con pan');
