@@ -1,8 +1,15 @@
 import type { Product } from '../catalog/product.js';
+import type { TaxProfile } from '../catalog/tax-profile.js';
 import { MAX_GRAMS, Money } from '../money/money.js';
 import type { CartId, ProductId, SessionId, StoreId } from '../shared/ids.js';
 import { err, ok, type Result } from '../shared/result.js';
 
+/**
+ * A line of the basket. `tax` is the product's merchant-confirmed tax data at the moment it was
+ * added (#141), so an invoice uses the rate in force at the sale even if the catalog changes later.
+ * Absent when the product had none, and on lines stored before #141 (callers then fall back to the
+ * catalog's current data).
+ */
 export type CartLine =
   | {
       readonly kind: 'unit';
@@ -12,6 +19,7 @@ export type CartLine =
       readonly unitPrice: Money;
       readonly quantity: number;
       readonly total: Money;
+      readonly tax?: TaxProfile;
     }
   | {
       readonly kind: 'weighed';
@@ -21,6 +29,7 @@ export type CartLine =
       readonly pricePerKg: Money;
       readonly grams: number;
       readonly total: Money;
+      readonly tax?: TaxProfile;
     };
 
 export type CartStatus = 'open' | 'locked';
@@ -124,6 +133,7 @@ export class Cart {
       unitPrice: product.pricing.price,
       quantity: newQuantity,
       total: product.pricing.price.times(newQuantity),
+      ...taxOf(product),
     };
     const lines = existing
       ? this.lines.map((l) => (l.key === existing.key ? line : l))
@@ -147,6 +157,7 @@ export class Cart {
       pricePerKg: product.pricing.pricePerKg,
       grams,
       total: product.pricing.pricePerKg.forGrams(grams),
+      ...taxOf(product),
     };
     return ok(this.with([...this.lines, line], sequence));
   }
@@ -193,5 +204,8 @@ export class Cart {
     return new Cart(this.id, this.storeId, this.sessionId, lines, this.status, weighedSequence);
   }
 }
+
+/** Copies the product's tax data onto a line only when it has some, so lines without it stay as before. */
+const taxOf = (product: Product): { tax?: TaxProfile } => (product.tax ? { tax: product.tax } : {});
 
 const isPositiveInteger = (n: number): boolean => Number.isInteger(n) && n > 0;

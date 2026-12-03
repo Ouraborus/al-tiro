@@ -75,8 +75,11 @@ H5). Research in #120 established that:
   `InformacionGlobal` names one month: a week spanning two months becomes two periods. Each receipt
   becomes one concept per IVA treatment (`01010101`, `ACT`, "Venta", `NoIdentificacion` = receipt id),
   split once per concept, so rounding is at most one centavo per concept (#134). Both choices are
-  conservative readings of SAT's filling guide, to confirm with the advisor (#128). Tax data comes
-  from the catalog at build time until receipt lines snapshot it (#141). Every store uses Mexico City
+  conservative readings of SAT's filling guide, to confirm with the advisor (#128). Tax data is
+  snapshotted on each cart line when the product is added (#141), so an invoice uses the rate in
+  force at the sale; lines stored before that fall back to the catalog's current data. The flip
+  side: correcting a wrongly confirmed rate in the catalog does not fix sales already made; their
+  CFDI must be cancelled and reissued with an explicit correction (#126). Every store uses Mexico City
   time for now; stores in other Mexican zones need a per-store time zone (#146).
 - Production use waits for #132 (provider, sandbox numbers) and #128 (advisor answers).
 
