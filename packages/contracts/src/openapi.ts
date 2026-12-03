@@ -30,6 +30,12 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'store-not-connected': 409,
   'payment-rejected': 402,
   'payment-provider-unavailable': 503,
+  'invoicing-unavailable': 503,
+  'invoicing-not-configured': 409,
+  'certificate-invalid': 422,
+  'certificate-rfc-mismatch': 422,
+  'certificate-expired': 422,
+  'certificate-revoked': 422,
 };
 
 /** HTTP status for an error code (shared by the API and the OpenAPI document). */

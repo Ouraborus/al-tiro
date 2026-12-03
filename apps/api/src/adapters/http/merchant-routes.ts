@@ -1,10 +1,12 @@
 import {
+  ConfigureInvoicingRequest,
   ConnectPaymentAccountRequest,
   ENDPOINTS,
   GoogleSignInRequest,
   MerchantMetricsQuery,
   MerchantSignInRequest,
   MerchantSignUpRequest,
+  RegisterInvoicingCertificateRequest,
   RotatePaymentAccountRequest,
   type ErrorCode,
   type MerchantSignedOutResponse,
@@ -50,7 +52,21 @@ import type {
   SignUpMerchant,
   SignUpMerchantError,
 } from '../../application/use-cases/merchant/sign-up-merchant.js';
-import { merchantStoreToDto, merchantToDto, metricsToDto, paymentAccountToDto } from './dto-mappers.js';
+import type {
+  ConfigureInvoicing,
+  ConfigureInvoicingError,
+} from '../../application/use-cases/merchant/configure-invoicing.js';
+import type {
+  RegisterInvoicingCertificate,
+  RegisterInvoicingCertificateError,
+} from '../../application/use-cases/merchant/register-invoicing-certificate.js';
+import {
+  invoicingSetupToDto,
+  merchantStoreToDto,
+  merchantToDto,
+  metricsToDto,
+  paymentAccountToDto,
+} from './dto-mappers.js';
 import {
   body,
   clearMerchantSessionCookie,
@@ -122,6 +138,26 @@ const DISCONNECT_ERRORS: Record<DisconnectPaymentAccountError, ErrorCode> = {
   'internal-error': 'internal-error',
 };
 
+/** Every profile error is a validation problem the console shows next to its field. */
+const CONFIGURE_INVOICING_MESSAGES: Record<ConfigureInvoicingError, string> = {
+  'store-not-found': 'Unknown store for this merchant',
+  'invalid-rfc': 'rfc: not a valid RFC',
+  'generic-rfc': 'rfc: a generic RFC cannot issue CFDI',
+  'invalid-name': 'name: required, up to 254 characters',
+  'invalid-regime': 'regime: a 3-digit c_RegimenFiscal key',
+  'invalid-postal-code': 'postalCode: 5 digits',
+};
+
+const CERTIFICATE_ERRORS: Record<RegisterInvoicingCertificateError, ErrorCode> = {
+  'store-not-found': 'store-not-found',
+  'invoicing-unavailable': 'invoicing-unavailable',
+  'invoicing-not-configured': 'invoicing-not-configured',
+  'certificate-invalid': 'certificate-invalid',
+  'certificate-rfc-mismatch': 'certificate-rfc-mismatch',
+  'certificate-expired': 'certificate-expired',
+  'certificate-revoked': 'certificate-revoked',
+};
+
 export interface MerchantRoutesDependencies {
   readonly auth: MerchantAuthenticator;
   readonly signUp: SignUpMerchant;
@@ -140,6 +176,12 @@ export interface MerchantRoutesDependencies {
   readonly rotatePaymentAccount: RotatePaymentAccount;
   readonly disconnectPaymentAccount: DisconnectPaymentAccount;
   readonly getMerchantMetrics: GetMerchantMetrics;
+  /** CFDI setup (#122): issuer profile and who invoices. */
+  readonly configureInvoicing: ConfigureInvoicing;
+  /** Hands the merchant's CSD to the PAC; `invoicing-unavailable` when none is configured. */
+  readonly registerInvoicingCertificate: RegisterInvoicingCertificate;
+  /** Whether this deployment has a PAC (`INVOICING_PROVIDER` other than `off`). */
+  readonly invoicingAvailable: boolean;
   /** The configured rotation overlap, so the advertised deadline matches the accepted window. */
   readonly webhookSecretOverlapMs?: number;
 }
@@ -359,6 +401,60 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
       );
     }
     res.set('cache-control', 'no-store').json(metricsToDto(result.value));
+  });
+
+  router.get(route(ENDPOINTS.getInvoicingSetup), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const result = await deps.readPaymentAccount.execute({ merchantId: merchant.id, storeId: storeIdValue });
+    if (!result.ok) return sendError(res, 'store-not-found', 'Unknown store for this merchant');
+    res
+      .set('cache-control', 'no-store')
+      .json(invoicingSetupToDto(result.value, deps.invoicingAvailable, deps.clock.now()));
+  });
+
+  router.patch(route(ENDPOINTS.configureInvoicing), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const input = body(ConfigureInvoicingRequest, req, res);
+    if (!input) return;
+    const result = await deps.configureInvoicing.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+      ...input,
+    });
+    if (!result.ok) {
+      const code: ErrorCode = result.error === 'store-not-found' ? 'store-not-found' : 'validation-failed';
+      return sendError(res, code, CONFIGURE_INVOICING_MESSAGES[result.error]);
+    }
+    res
+      .set('cache-control', 'no-store')
+      .json(invoicingSetupToDto(result.value, deps.invoicingAvailable, deps.clock.now()));
+  });
+
+  router.post(route(ENDPOINTS.registerInvoicingCertificate), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const input = body(RegisterInvoicingCertificateRequest, req, res);
+    if (!input) return;
+    const result = await deps.registerInvoicingCertificate.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+      certificate: Buffer.from(input.certificate, 'base64'),
+      privateKey: Buffer.from(input.privateKey, 'base64'),
+      password: input.password,
+    });
+    if (!result.ok)
+      return sendError(res, CERTIFICATE_ERRORS[result.error], 'Could not register the certificate');
+    res
+      .set('cache-control', 'no-store')
+      .json(invoicingSetupToDto(result.value, deps.invoicingAvailable, deps.clock.now()));
   });
 
   return router;

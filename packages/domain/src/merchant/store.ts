@@ -8,6 +8,12 @@ import {
   type PaymentAccount,
   type SuspensionReason,
 } from './payment-account.js';
+import type {
+  InvoicingCertificate,
+  InvoicingIssuer,
+  InvoicingMode,
+  InvoicingSetup,
+} from './invoicing-setup.js';
 
 /**
  * How a store collects money.
@@ -41,6 +47,11 @@ export interface StoreSnapshot {
    * payment accounts existed still restore. Identifiers only, never credentials.
    */
   readonly paymentAccount?: PaymentAccount | null;
+  /**
+   * The store's CFDI setup (#122). Optional so snapshots written before invoicing existed still
+   * restore; those are `null` (not configured).
+   */
+  readonly invoicing?: InvoicingSetup | null;
 }
 
 /** Where a store's provider credentials live in the secret store, unless the account says otherwise. */
@@ -68,6 +79,8 @@ export class Store {
       ...snapshot,
       // Stores seeded or saved before merchant accounts have no owner.
       merchantId: snapshot.merchantId ?? null,
+      // Stores saved before invoicing existed are not configured.
+      invoicing: snapshot.invoicing ?? null,
       // Accounts saved before credentials were per store carry only the key ids.
       paymentAccount:
         account === null
@@ -114,6 +127,7 @@ export class Store {
         createdAt: props.now,
         merchantId: props.merchantId ?? null,
         paymentAccount: null,
+        invoicing: null,
       }),
     );
   }
@@ -206,6 +220,32 @@ export class Store {
     const account = this.state.paymentAccount ?? null;
     if (account === null) return this;
     return new Store({ ...this.state, paymentAccount: resumePaymentAccount(account) });
+  }
+
+  get invoicing(): InvoicingSetup | null {
+    return this.state.invoicing ?? null;
+  }
+
+  /**
+   * Sets who issues the CFDI and the issuer profile. Changing the RFC drops the registered CSD (it
+   * belongs to the old RFC); keeping it keeps the CSD. Validation of the issuer is the caller's
+   * (`createInvoicingIssuer`).
+   */
+  configureInvoicing(issuer: InvoicingIssuer, mode: InvoicingMode, now: Date): Store {
+    const current = this.state.invoicing ?? null;
+    const certificate = current !== null && current.issuer.rfc === issuer.rfc ? current.certificate : null;
+    return new Store({ ...this.state, invoicing: { issuer, mode, certificate, updatedAt: now } });
+  }
+
+  /**
+   * Records the CSD the PAC accepted. Throws on a store without a profile or a certificate of
+   * another RFC: the use case checks both, so reaching here is a programming error.
+   */
+  withInvoicingCertificate(certificate: InvoicingCertificate, now: Date): Store {
+    const current = this.state.invoicing ?? null;
+    if (current === null) throw new Error('Cannot record a certificate before the invoicing profile');
+    if (current.issuer.rfc !== certificate.rfc) throw new Error('The certificate belongs to another RFC');
+    return new Store({ ...this.state, invoicing: { ...current, certificate, updatedAt: now } });
   }
 
   /** "Súper Al Tiro Demo · Centro" for screens that need one line. */

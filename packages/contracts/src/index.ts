@@ -11,6 +11,7 @@ export * from './schemas/staff.js';
 export * from './schemas/store.js';
 export * from './schemas/merchant.js';
 export * from './schemas/metrics.js';
+export * from './schemas/invoicing.js';
 export * from './schemas/errors.js';
 export * from './endpoints.js';
 export { buildOpenApiDocument, statusForError } from './openapi.js';
