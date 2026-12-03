@@ -62,6 +62,7 @@ import type {
   ReceiptRepository,
   ReceiptSaveResult,
   Repositories,
+  SaveOutcome,
   SessionRepository,
 } from '../../../application/ports/repositories/index.js';
 import { decode, encode } from './json-codec.js';
@@ -139,12 +140,16 @@ export class SqliteSessionRepository implements SessionRepository {
     );
   }
 
-  async save(session: ShoppingSession): Promise<void> {
-    this.db
+  async save(session: ShoppingSession, expectedVersion?: number): Promise<SaveOutcome> {
+    const expected = expectedVersion ?? null;
+    const result = this.db
       .prepare(
-        'INSERT INTO sessions (id, store_id, data) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data',
+        `INSERT INTO sessions (id, store_id, version, data) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET data = excluded.data, version = excluded.version
+         WHERE ? IS NULL OR sessions.version = ?`,
       )
-      .run(session.id, session.storeId, encode(session.toSnapshot()));
+      .run(session.id, session.storeId, session.version, encode(session.toSnapshot()), expected, expected);
+    return Number(result.changes) === 0 ? 'stale' : 'saved';
   }
 }
 
@@ -164,13 +169,24 @@ export class SqliteCartRepository implements CartRepository {
     );
   }
 
-  async save(cart: Cart): Promise<void> {
-    this.db
+  async save(cart: Cart, expectedVersion?: number): Promise<SaveOutcome> {
+    const expected = expectedVersion ?? null;
+    const result = this.db
       .prepare(
-        `INSERT INTO carts (id, store_id, session_id, data) VALUES (?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET data = excluded.data`,
+        `INSERT INTO carts (id, store_id, session_id, version, data) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET data = excluded.data, version = excluded.version
+         WHERE ? IS NULL OR carts.version = ?`,
       )
-      .run(cart.id, cart.storeId, cart.sessionId, encode(cart.toSnapshot()));
+      .run(
+        cart.id,
+        cart.storeId,
+        cart.sessionId,
+        cart.version,
+        encode(cart.toSnapshot()),
+        expected,
+        expected,
+      );
+    return Number(result.changes) === 0 ? 'stale' : 'saved';
   }
 }
 
@@ -252,9 +268,16 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
         { data: string } | undefined;
       if (row) {
         const updated = update(Checkout.restore(decode<CheckoutSnapshot>(row.data)));
+        // The metadata write bumps the snapshot version (#175), so a settlement holding the old
+        // version reloads instead of overwriting the mark.
         this.db
-          .prepare('UPDATE checkouts SET needs_review_at = ?, data = ? WHERE id = ?')
-          .run(updated.needsReview?.recordedAt.toISOString() ?? null, encode(updated.toSnapshot()), id);
+          .prepare('UPDATE checkouts SET needs_review_at = ?, version = ?, data = ? WHERE id = ?')
+          .run(
+            updated.needsReview?.recordedAt.toISOString() ?? null,
+            updated.version,
+            encode(updated.toSnapshot()),
+            id,
+          );
       }
       this.db.exec('COMMIT');
     } catch (error) {
@@ -263,17 +286,19 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
     }
   }
 
-  async save(checkout: Checkout): Promise<CheckoutSaveResult> {
+  async save(checkout: Checkout, expectedVersion?: number): Promise<CheckoutSaveResult> {
+    const expected = expectedVersion ?? null;
     try {
       const result = this.db
         .prepare(
-          `INSERT INTO checkouts (id, store_id, session_id, created_at, paid_at, payment_request_id, status, needs_review_at, data)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO checkouts (id, store_id, session_id, created_at, paid_at, payment_request_id, status, needs_review_at, version, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
              status = excluded.status, paid_at = excluded.paid_at,
-             needs_review_at = excluded.needs_review_at, data = excluded.data
-           -- A paid checkout is terminal: a stale writer (e.g. reconciliation) can never rewrite it.
-           WHERE checkouts.status <> 'paid'`,
+             needs_review_at = excluded.needs_review_at, version = excluded.version, data = excluded.data
+           -- A paid checkout is terminal (#174) and a versioned write only lands on the version it
+           -- loaded (#175); both are defence in depth for the stale-writer race.
+           WHERE checkouts.status <> 'paid' AND (? IS NULL OR checkouts.version = ?)`,
         )
         .run(
           checkout.id,
@@ -284,11 +309,20 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
           checkout.paymentRequest?.id ?? null,
           checkout.status,
           checkout.needsReview?.recordedAt.toISOString() ?? null,
+          checkout.version,
           encode(checkout.toSnapshot()),
+          expected,
+          expected,
         );
       if (Number(result.changes) === 0) {
-        // The row exists and is paid: report the settled snapshot so the caller can re-read.
-        return { saved: false, refusal: 'paid-is-terminal', stored: await this.findById(checkout.id) };
+        // Refused: report the canonical row so the caller can reload instead of assuming it won.
+        const stored = await this.findById(checkout.id);
+        // A version mismatch is the primary signal (#175); `paid` terminality (#174) is the
+        // second, and it must stay observable for the settlement's duplicate answer.
+        if (stored !== null && expected !== null && stored.version !== expected) {
+          return { saved: false, refusal: 'stale', stored };
+        }
+        return { saved: false, refusal: 'paid-is-terminal', stored };
       }
       return { saved: true };
     } catch (error) {
@@ -333,13 +367,17 @@ export class SqliteReceiptRepository implements ReceiptRepository {
     return rows.map((row) => Receipt.restore(decode<ReceiptSnapshot>(row.data)));
   }
 
-  async save(receipt: Receipt): Promise<ReceiptSaveResult> {
+  async save(receipt: Receipt, expectedVersion?: number): Promise<ReceiptSaveResult> {
+    const expected = expectedVersion ?? null;
     const result = this.db
       .prepare(
-        `INSERT INTO receipts (id, store_id, checkout_id, issued_at, total_centavos, data)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO receipts (id, store_id, checkout_id, issued_at, total_centavos, version, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET data = excluded.data,
-           issued_at = excluded.issued_at, total_centavos = excluded.total_centavos
+           issued_at = excluded.issued_at, total_centavos = excluded.total_centavos,
+           version = excluded.version
+         -- A versioned write only lands on the version it loaded (#175).
+         WHERE ? IS NULL OR receipts.version = ?
          -- One receipt per checkout: a concurrent delivery that issued another one loses.
          ON CONFLICT (checkout_id) DO NOTHING`,
       )
@@ -349,9 +387,14 @@ export class SqliteReceiptRepository implements ReceiptRepository {
         receipt.checkoutId,
         receipt.issuedAt.toISOString(),
         receipt.total.centavos,
+        receipt.version,
         encode(receipt.toSnapshot()),
+        expected,
+        expected,
       );
-    return Number(result.changes) === 0 ? 'duplicate' : 'saved';
+    if (Number(result.changes) > 0) return 'saved';
+    // Nothing was written: a version mismatch on an existing receipt, or a duplicate checkout.
+    return (await this.findById(receipt.id)) === null ? 'duplicate' : 'stale';
   }
 }
 
@@ -441,21 +484,28 @@ export class SqliteMerchantSessionRepository implements MerchantSessionRepositor
     );
   }
 
-  async save(session: MerchantSession): Promise<void> {
-    this.db
+  async save(session: MerchantSession, expectedVersion?: number): Promise<SaveOutcome> {
+    const expected = expectedVersion ?? null;
+    const result = this.db
       .prepare(
-        `INSERT INTO merchant_sessions (token_hash, merchant_id, expires_at, created_at, data)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO merchant_sessions (token_hash, merchant_id, expires_at, created_at, version, data)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (token_hash) DO UPDATE SET
-           merchant_id = excluded.merchant_id, expires_at = excluded.expires_at, data = excluded.data`,
+           merchant_id = excluded.merchant_id, expires_at = excluded.expires_at,
+           version = excluded.version, data = excluded.data
+         WHERE ? IS NULL OR merchant_sessions.version = ?`,
       )
       .run(
         session.tokenHash,
         session.merchantId,
         session.expiresAt.toISOString(),
         session.createdAt.toISOString(),
+        session.version,
         encode(session.toSnapshot()),
+        expected,
+        expected,
       );
+    return Number(result.changes) === 0 ? 'stale' : 'saved';
   }
 
   async deleteByTokenHash(tokenHash: string): Promise<void> {

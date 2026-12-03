@@ -85,26 +85,38 @@ export class ShopperCart {
     return this.change(sessionId, async (cart) => mapCart(cart.removeLine(lineKey)));
   }
 
+  /**
+   * Load → apply → versioned save (#175). A writer that loses the version race reloads the cart
+   * and applies its change to the fresh snapshot once; a second conflict is reported instead of
+   * overwriting the other shopper action.
+   */
   private async change(
     sessionId: SessionId,
     apply: (cart: Cart, store: StoreProfile) => Promise<AppResult<Cart>>,
     scanId?: string,
   ): Promise<AppResult<Cart>> {
-    const context = await loadShopperContext(this.deps, sessionId);
+    let context = await loadShopperContext(this.deps, sessionId);
     if (!context.ok) return context;
-    // The first attempt applied this scan but its response was lost: answer with the cart as it
-    // is now instead of adding the product again. The id lives in the cart snapshot, so the
-    // check survives reloads and works for both persistence adapters (#183).
-    if (scanId !== undefined && context.value.cart.hasAppliedScan(scanId)) {
-      return ok(context.value.cart);
+    for (let attempt = 0; ; attempt += 1) {
+      // The first attempt applied this scan but its response was lost: answer with the cart as
+      // it is now instead of adding the product again. The id lives in the cart snapshot, so the
+      // check survives reloads and works for both persistence adapters (#183).
+      if (scanId !== undefined && context.value.cart.hasAppliedScan(scanId)) {
+        return ok(context.value.cart);
+      }
+      const changed = await apply(context.value.cart, context.value.store);
+      if (!changed.ok) return changed;
+      // Recording the id in the same snapshot as the line is what makes dedupe atomic with the
+      // scan: a crash cannot leave the scan applied but unrecorded.
+      const next = scanId === undefined ? changed.value : changed.value.recordScan(scanId);
+      const saved = await this.deps.repos.carts.save(next, context.value.cart.version);
+      if (saved === 'saved') return ok(next);
+      if (attempt > 0) return err('internal-error');
+      // Another edit won the race (#175): reload and apply this change on the fresh cart once.
+      const fresh = await loadShopperContext(this.deps, sessionId);
+      if (!fresh.ok) return fresh;
+      context = fresh;
     }
-    const changed = await apply(context.value.cart, context.value.store);
-    if (!changed.ok) return changed;
-    // Recording the id in the same snapshot as the line is what makes dedupe atomic with the
-    // scan: a crash cannot leave the scan applied but unrecorded.
-    const saved = scanId === undefined ? changed.value : changed.value.recordScan(scanId);
-    await this.deps.repos.carts.save(saved);
-    return ok(saved);
   }
 }
 

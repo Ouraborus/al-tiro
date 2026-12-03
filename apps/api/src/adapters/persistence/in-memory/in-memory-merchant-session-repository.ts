@@ -1,5 +1,6 @@
 import type { MerchantSession } from '@al-tiro/domain';
 import type { MerchantSessionRepository } from '../../../application/ports/repositories/merchant-session-repository.js';
+import type { SaveOutcome } from '../../../application/ports/repositories/save-result.js';
 
 export class InMemoryMerchantSessionRepository implements MerchantSessionRepository {
   private readonly sessions = new Map<string, MerchantSession>();
@@ -8,8 +9,11 @@ export class InMemoryMerchantSessionRepository implements MerchantSessionReposit
     return this.sessions.get(tokenHash) ?? null;
   }
 
-  async save(session: MerchantSession): Promise<void> {
+  async save(session: MerchantSession, expectedVersion?: number): Promise<SaveOutcome> {
+    const stored = this.sessions.get(session.tokenHash);
+    if (stored && expectedVersion !== undefined && stored.version !== expectedVersion) return 'stale';
     this.sessions.set(session.tokenHash, session);
+    return 'saved';
   }
 
   async deleteByTokenHash(tokenHash: string): Promise<void> {

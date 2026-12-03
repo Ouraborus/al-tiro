@@ -14,14 +14,22 @@ const unwrapCode = (raw: string) => {
   return parsed.value;
 };
 
-/** Releases both callers only after both have read the same cart snapshot. */
+/**
+ * Releases both callers only after both have read the same cart snapshot. Later reads (the
+ * retry after a `stale` save, #175) resolve immediately.
+ */
 const aCartReadBarrier = () => {
   let arrived = 0;
+  let released = false;
   let release!: () => void;
   const bothArrived = new Promise<void>((resolve) => (release = resolve));
   return async (): Promise<void> => {
+    if (released) return;
     arrived += 1;
-    if (arrived === 2) release();
+    if (arrived === 2) {
+      released = true;
+      release();
+    }
     await bothArrived;
   };
 };
@@ -50,13 +58,10 @@ describe('ShopperCart concurrent edits (#174)', () => {
   });
 
   /**
-   * KNOWN GAP (#175): `CartRepository.save` upserts the whole snapshot with no version check,
-   * so two edits that load the same cart and save afterwards lose one. The test below asserts
-   * the behaviour users need and fails today on purpose (`it.fails`); replacing it with
-   * versioned save-if-unchanged semantics is the #175 follow-up. Keep this test as the
-   * executable statement of the gap until then.
+   * Both edits read the same cart version; the second save is `stale`, and the use case reloads
+   * and retries once (#175), so neither scan is lost.
    */
-  it.fails('keeps both scans when two cart edits race (needs versioned saves, #175)', async () => {
+  it('keeps both scans when two cart edits race (versioned saves, #175)', async () => {
     const readBarrier = aCartReadBarrier();
     const racingCarts: CartRepository = {
       findById: (id) => repos.carts.findById(id),
@@ -65,7 +70,8 @@ describe('ShopperCart concurrent edits (#174)', () => {
         await readBarrier();
         return cart;
       },
-      save: (cart: Cart) => repos.carts.save(cart),
+      // Forward the version the use case loaded, like the real adapters require.
+      save: (cart: Cart, expectedVersion?: number) => repos.carts.save(cart, expectedVersion),
     };
     const cart = new ShopperCart({
       repos: { ...repos, carts: racingCarts },

@@ -125,6 +125,8 @@ export class ReconcilePayments {
                 ? { type: 'failed', paymentRequestId: request.id, reason: 'reported-by-provider' }
                 : null;
       if (outcome === null) continue;
+      // The snapshot above is what this sweep listed; `PaymentSettlement` reloads and retries
+      // once if the write-version moved meanwhile (#175).
       if (outcome.type === 'paid' && checkout.status === 'expired') {
         this.deps.logger.info('late payment confirmed by reconciliation', {
           checkoutId: checkout.id,

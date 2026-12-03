@@ -2,6 +2,7 @@ import { ok, type DomainEvent } from '@al-tiro/domain';
 import {
   DEMO_STORE,
   FixedClock,
+  PAYMENT_REQUEST,
   SequentialIds,
   StaticPaymentGatewayResolver,
   aRequestedCheckout,
@@ -48,6 +49,7 @@ function pipeline(repos: Repositories, gateway: PaymentGateway, clock: FixedCloc
       logger,
       accountHint: new FakeWebhookAccountHint(),
     }),
+    settlement,
     reconcile: new ReconcilePayments({ repos, gateways, settlement, clock, logger, counters }),
   };
 }
@@ -141,6 +143,57 @@ describe('payment settlement under concurrent writers (#174)', () => {
     expect(countReceipts(db, checkout.id)).toBe(1);
     expect(published.filter((event) => event.type === 'PaymentConfirmed')).toHaveLength(1);
     expect(logger.entries.map((entry) => entry.message)).toContain('payment outcome lost the write race');
+  });
+
+  it('rejects the stale of two checkout writers, reloads once and reports duplicate (#175)', async () => {
+    const { db, repos } = sqlite();
+    const clock = new FixedClock(NOW.toISOString());
+    const checkout = aRequestedCheckout();
+    await repos.checkouts.save(checkout);
+    const gateway: PaymentGateway = {
+      createRequest: () => {
+        throw new Error('not used');
+      },
+      parseWebhook: () => {
+        throw new Error('not used');
+      },
+      getStatus: () => {
+        throw new Error('not used');
+      },
+    };
+    const { logger, published, settlement } = pipeline(repos, gateway, clock);
+    const paidAt = new Date('2026-12-01T12:01:00.000Z');
+    const paid = {
+      type: 'paid' as const,
+      paymentRequestId: PAYMENT_REQUEST,
+      amount: checkout.amount,
+      reference: 'SPEI-VERSION-WINNER',
+      paidAt,
+    };
+    const cancelled = {
+      type: 'failed' as const,
+      paymentRequestId: PAYMENT_REQUEST,
+      reason: 'cancelled-by-bank',
+    };
+
+    // Both writers read the same version and save at the same time: one mutation can survive.
+    const [winner, loser] = await Promise.all([
+      settlement.apply(checkout, paid),
+      settlement.apply(checkout, cancelled),
+    ]);
+
+    expect(winner).toBe('applied');
+    // The loser reloaded the settled checkout and answered `duplicate`, never `needs-review`.
+    expect(loser).toBe('duplicate');
+    const stored = await repos.checkouts.findById(checkout.id);
+    expect(stored?.status).toBe('paid');
+    expect(stored?.version).toBe(checkout.version + 1);
+    expect(stored?.payment?.reference).toBe('SPEI-VERSION-WINNER');
+    expect(countReceipts(db, checkout.id)).toBe(1);
+    expect(published.filter((event) => event.type === 'PaymentConfirmed')).toHaveLength(1);
+    expect(logger.entries.map((entry) => entry.message)).toContain(
+      'payment outcome reloaded after a stale save',
+    );
   });
 
   it('two simultaneous deliveries of the same webhook create one receipt and answer duplicate', async () => {

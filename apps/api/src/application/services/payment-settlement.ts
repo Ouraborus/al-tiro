@@ -54,26 +54,21 @@ export class PaymentSettlement {
   constructor(private readonly deps: PaymentSettlementDependencies) {}
 
   async apply(checkout: Checkout, outcome: PaymentOutcome): Promise<SettlementResult> {
+    return this.settle(checkout, outcome, 1);
+  }
+
+  /**
+   * Applies the outcome to `checkout`. When the save loses a write-version race (#175) the
+   * canonical row is reloaded and the outcome applied once more; a second conflict is reported
+   * as `needs-review`/`duplicate`, never overwritten.
+   */
+  private async settle(
+    checkout: Checkout,
+    outcome: PaymentOutcome,
+    retriesLeft: number,
+  ): Promise<SettlementResult> {
     const now = this.deps.clock.now();
-    const transition =
-      outcome.type === 'paid'
-        ? checkout.confirmPayment(
-            {
-              paymentRequestId: outcome.paymentRequestId,
-              amount: outcome.amount,
-              reference: outcome.reference,
-              paidAt: outcome.paidAt,
-            },
-            now,
-          )
-        : outcome.type === 'expired'
-          ? checkout.expire(
-              // Provider clocks may run slightly ahead of ours: never expire before the deadline we set.
-              checkout.paymentRequest && now < checkout.paymentRequest.expiresAt
-                ? checkout.paymentRequest.expiresAt
-                : now,
-            )
-          : checkout.fail(outcome.reason, now);
+    const transition = this.transition(checkout, outcome, now);
 
     if (!transition.ok) {
       // The money may have moved at the provider while we have no receipt: an error line is not
@@ -99,7 +94,32 @@ export class PaymentSettlement {
 
     const { checkout: updated, event } = transition.value;
     if (event) {
-      const saved = await this.deps.repos.checkouts.save(updated);
+      const saved = await this.deps.repos.checkouts.save(updated, checkout.version);
+      if (!saved.saved && saved.refusal === 'stale' && retriesLeft > 0) {
+        // Another writer moved the checkout since this outcome was read (#175): reload and apply
+        // the outcome to the current state instead of overwriting it.
+        const fresh = await this.deps.repos.checkouts.findById(checkout.id);
+        if (fresh) {
+          this.deps.logger.info('payment outcome reloaded after a stale save', {
+            checkoutId: checkout.id,
+            storeId: checkout.storeId,
+            outcome: outcome.type,
+          });
+          // `paid` is terminal (#174): a stale non-paid outcome that reloads onto a settled
+          // payment is the duplicate answer, not a needs-review error.
+          if (fresh.status === 'paid' && outcome.type !== 'paid') {
+            this.deps.logger.warn('payment outcome lost the write race', {
+              checkoutId: checkout.id,
+              storeId: checkout.storeId,
+              outcome: outcome.type,
+              refusal: saved.refusal,
+              storedStatus: fresh.status,
+            });
+            return 'duplicate';
+          }
+          return this.settle(fresh, outcome, retriesLeft - 1);
+        }
+      }
       if (!saved.saved) {
         // Another writer settled this checkout first (usually the webhook beating reconciliation).
         // The stored row is canonical: re-read from it, publish no second event and issue no
@@ -122,13 +142,41 @@ export class PaymentSettlement {
 
     if (updated.status === 'paid') {
       const issued = await this.ensureReceipt(updated, now);
-      await this.completeSession(updated);
+      await this.completeSession(updated, retriesLeft);
       return event || issued ? 'applied' : 'duplicate';
     }
     if (event && (updated.status === 'expired' || updated.status === 'failed')) {
-      await this.reopenCart(updated);
+      await this.reopenCart(updated, retriesLeft);
     }
     return event ? 'applied' : 'duplicate';
+  }
+
+  /** The state transition the provider outcome asks for, if the checkout can accept it. */
+  private transition(
+    checkout: Checkout,
+    outcome: PaymentOutcome,
+    now: Date,
+  ): ReturnType<Checkout['confirmPayment']> {
+    if (outcome.type === 'paid') {
+      return checkout.confirmPayment(
+        {
+          paymentRequestId: outcome.paymentRequestId,
+          amount: outcome.amount,
+          reference: outcome.reference,
+          paidAt: outcome.paidAt,
+        },
+        now,
+      );
+    }
+    if (outcome.type === 'expired') {
+      // Provider clocks may run slightly ahead of ours: never expire before the deadline we set.
+      const notBefore =
+        checkout.paymentRequest && now < checkout.paymentRequest.expiresAt
+          ? checkout.paymentRequest.expiresAt
+          : now;
+      return checkout.expire(notBefore);
+    }
+    return checkout.fail(outcome.reason, now);
   }
 
   /** Issues the receipt once per checkout. Returns true when it was issued now. */
@@ -138,20 +186,35 @@ export class PaymentSettlement {
     if (!issued.ok) return false; // unreachable: the checkout is paid
     // A concurrent delivery may have issued the receipt between the check above and this save:
     // the repository reports `duplicate` instead of throwing, and only the winner publishes.
-    if ((await this.deps.repos.receipts.save(issued.value.receipt)) === 'duplicate') return false;
+    if ((await this.deps.repos.receipts.save(issued.value.receipt)) !== 'saved') return false;
     this.deps.events.publish(issued.value.event);
     return true;
   }
 
-  private async completeSession(checkout: Checkout): Promise<void> {
+  private async completeSession(checkout: Checkout, retriesLeft: number): Promise<void> {
     const session = await this.deps.repos.sessions.findById(checkout.sessionId);
     const completed = session?.complete();
-    if (completed?.ok) await this.deps.repos.sessions.save(completed.value);
+    if (!session || !completed?.ok) return;
+    const saved = await this.deps.repos.sessions.save(completed.value, session.version);
+    if (saved === 'stale' && retriesLeft > 0) {
+      // The session changed under us (#175): reload, complete the fresh one and retry once.
+      const fresh = await this.deps.repos.sessions.findById(checkout.sessionId);
+      const retry = fresh?.complete();
+      if (fresh && retry?.ok) await this.deps.repos.sessions.save(retry.value, fresh.version);
+    }
   }
 
   /** After an expired or failed request the shopper can edit the cart and try again. */
-  private async reopenCart(checkout: Checkout): Promise<void> {
+  private async reopenCart(checkout: Checkout, retriesLeft: number): Promise<void> {
     const cart = await this.deps.repos.carts.findById(checkout.cartId);
-    if (cart?.status === 'locked') await this.deps.repos.carts.save(cart.unlock());
+    if (cart?.status !== 'locked') return;
+    const saved = await this.deps.repos.carts.save(cart.unlock(), cart.version);
+    if (saved === 'stale' && retriesLeft > 0) {
+      // A concurrent cart edit won (#175): reload, unlock the fresh cart and retry once.
+      const fresh = await this.deps.repos.carts.findById(checkout.cartId);
+      if (fresh?.status === 'locked') {
+        await this.deps.repos.carts.save(fresh.unlock(), fresh.version);
+      }
+    }
   }
 }

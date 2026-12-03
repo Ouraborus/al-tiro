@@ -1,4 +1,5 @@
 export type { CatalogRepository, CatalogSaveError } from './catalog-repository.js';
+export type { SaveOutcome } from './save-result.js';
 export type { SessionRepository } from './session-repository.js';
 export type { CartRepository } from './cart-repository.js';
 export type { CheckoutRepository, CheckoutSaveRefusal, CheckoutSaveResult } from './checkout-repository.js';

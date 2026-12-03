@@ -1,4 +1,5 @@
 import type { MerchantSession } from '@al-tiro/domain';
+import type { SaveOutcome } from './save-result.js';
 
 /**
  * Port: merchant sessions, stored by token digest.
@@ -8,7 +9,12 @@ import type { MerchantSession } from '@al-tiro/domain';
  */
 export interface MerchantSessionRepository {
   findByTokenHash(tokenHash: string): Promise<MerchantSession | null>;
-  save(session: MerchantSession): Promise<void>;
+  /**
+   * Inserts or replaces by token digest, guarded by the session's write version (#175). A
+   * merchant session is immutable today, so the version is always 0; the guard is here for
+   * parity with the other snapshots and future session state.
+   */
+  save(session: MerchantSession, expectedVersion?: number): Promise<SaveOutcome>;
   /**
    * Revokes one session by its token digest (sign-out, #116). Idempotent: deleting a session
    * that does not exist, or deleting it twice, resolves without an error. The caller has

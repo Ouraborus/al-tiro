@@ -76,6 +76,8 @@ export interface CheckoutSnapshot {
    * normal checkout and for snapshots written before the mark existed (#180).
    */
   readonly needsReview: CheckoutNeedsReview | null;
+  /** Monotonic write version (#175): a save must state the version it loaded. */
+  readonly version?: number;
 }
 
 export class Checkout {
@@ -83,8 +85,12 @@ export class Checkout {
 
   /** Rebuilds a checkout from persistence. Trusts the snapshot (written by `toSnapshot`). */
   static restore(snapshot: CheckoutSnapshot): Checkout {
-    // Snapshots written before #180 have no mark: default it instead of migrating every row.
-    return new Checkout({ ...snapshot, needsReview: snapshot.needsReview ?? null });
+    // Snapshots written before #180/#175 have no mark/version: default them; no data migration.
+    return new Checkout({
+      ...snapshot,
+      needsReview: snapshot.needsReview ?? null,
+      version: snapshot.version ?? 0,
+    });
   }
 
   toSnapshot(): CheckoutSnapshot {
@@ -110,6 +116,7 @@ export class Checkout {
         payment: null,
         failureReason: null,
         needsReview: null,
+        version: 0,
       }),
     );
   }
@@ -151,6 +158,11 @@ export class Checkout {
   /** The unresolved provider inconsistency, or `null` when there is nothing to reconcile (#180). */
   get needsReview(): CheckoutNeedsReview | null {
     return this.state.needsReview;
+  }
+
+  /** The write version loaded with this snapshot; a versioned save must pass it back (#175). */
+  get version(): number {
+    return this.state.version ?? 0;
   }
 
   /** Records that the provider reported an outcome this checkout cannot accept (#180). */
@@ -234,6 +246,7 @@ export class Checkout {
   }
 
   private with(changes: Partial<CheckoutSnapshot>): Checkout {
-    return new Checkout({ ...this.state, ...changes });
+    // Every mutation is a new state and a new write version (#175).
+    return new Checkout({ ...this.state, ...changes, version: this.version + 1 });
   }
 }

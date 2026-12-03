@@ -1,4 +1,4 @@
-import { OTHER_STORE, aUnitProduct, aWeighedProduct, anOpenCart } from '@al-tiro/testing';
+import { OTHER_STORE, aLockedCart, aUnitProduct, aWeighedProduct, anOpenCart } from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
 import type { Result } from '../shared/result.js';
 import { Cart, MAX_REMEMBERED_SCANS } from './cart.js';
@@ -235,5 +235,33 @@ describe('applied scan ids for retry dedupe (#183)', () => {
   it('restores snapshots written before the ids existed', () => {
     const legacy = anOpenCart().toSnapshot();
     expect(Cart.restore(legacy).hasAppliedScan(SCAN_A)).toBe(false);
+  });
+});
+
+describe('write versions (#175)', () => {
+  const initial = anOpenCart();
+
+  it('starts at zero and bumps on every accepted mutation', () => {
+    expect(initial.version).toBe(0);
+    const added = value(initial.addUnits(milk, 2));
+    expect(added.version).toBe(1);
+    const locked = value(added.lock());
+    expect(locked.version).toBe(2);
+    expect(locked.unlock().version).toBe(3);
+    expect(value(added.setQuantity('p-leche', 1)).version).toBe(2);
+    expect(value(added.removeLine('p-leche')).version).toBe(2);
+  });
+
+  it('does not bump a no-op (re-recording an applied scan) and survives restore', () => {
+    const scanned = value(anOpenCart().addUnits(milk)).recordScan('scan-1');
+    expect(scanned.version).toBe(2);
+    expect(scanned.recordScan('scan-1')).toBe(scanned);
+    expect(Cart.restore(scanned.toSnapshot()).version).toBe(2);
+  });
+
+  it('starts a locked cart at the next version and keeps the former mutations', () => {
+    const locked = aLockedCart();
+    expect(locked.version).toBe(2);
+    expect(Cart.restore(locked.toSnapshot()).version).toBe(2);
   });
 });

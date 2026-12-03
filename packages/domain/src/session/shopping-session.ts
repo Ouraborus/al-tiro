@@ -13,6 +13,8 @@ export interface ShoppingSessionSnapshot {
   readonly startedAt: Date;
   readonly expiresAt: Date;
   readonly status: SessionStatus;
+  /** Monotonic write version (#175): a save must state the version it loaded. */
+  readonly version?: number;
 }
 
 /** A shopper's visit to one store, started by scanning the store's entry QR. */
@@ -23,6 +25,7 @@ export class ShoppingSession {
     readonly startedAt: Date,
     readonly expiresAt: Date,
     readonly status: SessionStatus,
+    private readonly versionState = 0,
   ) {}
 
   static start(props: { id: SessionId; storeId: StoreId; now: Date; ttlMs?: number }): ShoppingSession {
@@ -33,12 +36,13 @@ export class ShoppingSession {
       props.now,
       new Date(props.now.getTime() + ttl),
       'active',
+      0,
     );
   }
 
   /** Rebuilds a session from persistence. Trusts the snapshot (written by `toSnapshot`). */
   static restore(s: ShoppingSessionSnapshot): ShoppingSession {
-    return new ShoppingSession(s.id, s.storeId, s.startedAt, s.expiresAt, s.status);
+    return new ShoppingSession(s.id, s.storeId, s.startedAt, s.expiresAt, s.status, s.version ?? 0);
   }
 
   toSnapshot(): ShoppingSessionSnapshot {
@@ -48,7 +52,13 @@ export class ShoppingSession {
       startedAt: this.startedAt,
       expiresAt: this.expiresAt,
       status: this.status,
+      version: this.versionState,
     };
+  }
+
+  /** The write version loaded with this snapshot; a versioned save must pass it back (#175). */
+  get version(): number {
+    return this.versionState;
   }
 
   isActiveAt(now: Date): boolean {
@@ -66,6 +76,13 @@ export class ShoppingSession {
   }
 
   private withStatus(status: SessionStatus): ShoppingSession {
-    return new ShoppingSession(this.id, this.storeId, this.startedAt, this.expiresAt, status);
+    return new ShoppingSession(
+      this.id,
+      this.storeId,
+      this.startedAt,
+      this.expiresAt,
+      status,
+      this.versionState + 1,
+    );
   }
 }

@@ -296,4 +296,19 @@ export const MIGRATIONS: readonly Migration[] = [
         WHERE needs_review_at IS NOT NULL;
     `,
   },
+  {
+    version: 15,
+    name: 'aggregate write versions',
+    // #175: optimistic concurrency for the write-heavy snapshots. `version` is the write version
+    // the caller loaded; a save states it back and is rejected as `stale` when another writer
+    // already moved the row. Existing rows start at 0 (the version their snapshots restore to),
+    // so the upgrade needs no data rewrite and old code keeps working during a rollback.
+    sql: `
+      ALTER TABLE carts ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE checkouts ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE sessions ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE receipts ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE merchant_sessions ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];

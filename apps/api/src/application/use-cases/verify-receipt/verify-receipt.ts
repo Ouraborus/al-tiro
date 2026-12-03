@@ -83,7 +83,9 @@ export class VerifyReceipt {
     if (checkout?.status !== 'paid' || checkout.payment === null) return verdictOnly('not-paid');
 
     const scan = receipt.verify({ storeId: staffStoreId, now });
-    if (scan.receipt !== receipt) await this.deps.receipts.save(scan.receipt);
+    // Versioned write (#175). A concurrent second scan could race this counter; the count is a
+    // loss-prevention signal, not money, so this path reports the stored state and moves on.
+    if (scan.receipt !== receipt) await this.deps.receipts.save(scan.receipt, receipt.version);
     this.deps.events.publish(scan.event);
 
     const check =

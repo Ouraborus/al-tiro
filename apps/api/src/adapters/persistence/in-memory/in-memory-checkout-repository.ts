@@ -78,8 +78,12 @@ export class InMemoryCheckoutRepository implements CheckoutRepository {
    * Same guards as the SQLite upsert, so the contract suite proves adapter parity: a stored
    * `paid` checkout is terminal, and a session holds at most one active checkout.
    */
-  async save(checkout: Checkout): Promise<CheckoutSaveResult> {
+  async save(checkout: Checkout, expectedVersion?: number): Promise<CheckoutSaveResult> {
     const stored = this.checkouts.get(checkout.id) ?? null;
+    // Same order as the SQLite guard (#175 before #174): a writer on an old version reloads.
+    if (stored && expectedVersion !== undefined && stored.version !== expectedVersion) {
+      return { saved: false, refusal: 'stale', stored };
+    }
     if (stored?.status === 'paid') {
       return { saved: false, refusal: 'paid-is-terminal', stored };
     }

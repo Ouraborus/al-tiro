@@ -180,3 +180,35 @@ describe('needs-review mark (#180)', () => {
     expect(value(paid.confirmPayment(confirmation(requested), at(32_000))).event).toBeNull();
   });
 });
+
+describe('write versions (#175)', () => {
+  it('bumps on every accepted transition and not on an idempotent repeat', () => {
+    const requested = aRequestedCheckout();
+    expect(requested.version).toBe(1);
+    const now = new Date('2026-12-01T12:01:00.000Z');
+    const paid = requested.confirmPayment(
+      {
+        paymentRequestId: PAYMENT_REQUEST,
+        amount: requested.amount,
+        reference: 'SPEI-1',
+        paidAt: now,
+      },
+      now,
+    );
+    if (!paid.ok) throw new Error('setup');
+    expect(paid.value.checkout.version).toBe(2);
+
+    const repeat = paid.value.checkout.confirmPayment(
+      {
+        paymentRequestId: PAYMENT_REQUEST,
+        amount: requested.amount,
+        reference: 'SPEI-2',
+        paidAt: now,
+      },
+      now,
+    );
+    if (!repeat.ok) throw new Error('setup');
+    expect(repeat.value.checkout).toBe(paid.value.checkout);
+    expect(repeat.value.checkout.version).toBe(2);
+  });
+});

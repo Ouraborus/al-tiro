@@ -58,6 +58,8 @@ export interface CartSnapshot {
   readonly status: CartStatus;
   /** Last weighed-line sequence used, so line keys are never reused. */
   readonly weighedSequence: number;
+  /** Monotonic write version (#175): a save must state the version it loaded. */
+  readonly version?: number;
   /**
    * Client-generated ids of the scans already applied, newest last (#183). A retried request
    * with a remembered id returns the cart instead of adding the product again. Absent in
@@ -92,6 +94,7 @@ export class Cart {
     readonly status: CartStatus,
     private readonly weighedSequence: number,
     private readonly appliedScans: readonly string[] = [],
+    private readonly versionState = 0,
   ) {}
 
   static open({ id, storeId, sessionId }: OpenCartProps): Cart {
@@ -103,7 +106,16 @@ export class Cart {
    * written before the item limit was removed still carry a `rules` field; it is ignored.
    */
   static restore(s: CartSnapshot): Cart {
-    return new Cart(s.id, s.storeId, s.sessionId, s.lines, s.status, s.weighedSequence, s.appliedScans ?? []);
+    return new Cart(
+      s.id,
+      s.storeId,
+      s.sessionId,
+      s.lines,
+      s.status,
+      s.weighedSequence,
+      s.appliedScans ?? [],
+      s.version ?? 0,
+    );
   }
 
   toSnapshot(): CartSnapshot {
@@ -114,6 +126,7 @@ export class Cart {
       lines: this.lines,
       status: this.status,
       weighedSequence: this.weighedSequence,
+      version: this.version,
       ...(this.appliedScans.length > 0 ? { appliedScans: this.appliedScans } : {}),
     };
   }
@@ -129,6 +142,11 @@ export class Cart {
 
   get isEmpty(): boolean {
     return this.lines.length === 0;
+  }
+
+  /** The write version loaded with this snapshot; a versioned save must pass it back (#175). */
+  get version(): number {
+    return this.versionState;
   }
 
   /** Whether this scan id was already applied to this cart (a retried request is a no-op). */
@@ -224,6 +242,7 @@ export class Cart {
         'locked',
         this.weighedSequence,
         this.appliedScans,
+        this.versionState + 1,
       ),
     );
   }
@@ -238,6 +257,7 @@ export class Cart {
       'open',
       this.weighedSequence,
       this.appliedScans,
+      this.versionState + 1,
     );
   }
 
@@ -260,6 +280,7 @@ export class Cart {
       this.status,
       changes.weighedSequence ?? this.weighedSequence,
       changes.appliedScans ?? this.appliedScans,
+      this.versionState + 1,
     );
   }
 }
