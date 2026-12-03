@@ -1,0 +1,1295 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Al Tiro visual refinement proposal: store entry and component sheet, current vs proposed, at 360 x 780."
+    />
+    <title>Al Tiro · Visual refinement proposal</title>
+
+    <!--
+      The board renders the shipped stylesheet as-is, then a second copy of the same markup with
+      the proposed declarations added last (proposal.css, scope `.proposed`). `vendor/` is a
+      pinned copy of the shipped CSS at the commit this proposal reviews, so the "current" side
+      stays the shipped baseline no matter what lands in apps/pwa in the meantime. It is not
+      production code: nothing outside docs/proposals/ui-refresh/ is touched.
+    -->
+    <link rel="stylesheet" href="./vendor/tokens.css" />
+    <link rel="stylesheet" href="./vendor/icons.css" />
+    <link rel="stylesheet" href="./vendor/base.css" />
+    <link rel="stylesheet" href="./vendor/components.css" />
+    <link rel="stylesheet" href="./vendor/store-entry.css" />
+    <link rel="stylesheet" href="./vendor/cart.css" />
+    <link rel="stylesheet" href="./vendor/checkout.css" />
+    <link rel="stylesheet" href="./proposal.css" />
+  </head>
+
+  <body>
+    <a class="board-skip" href="#main">Skip to the proposal</a>
+
+    <header class="board-top">
+      <div class="board-top__inner board-wrap">
+        <span class="at-wordmark"><span data-mark></span>Al Tiro</span>
+        <span class="board-top__title">Visual refinement proposal</span>
+        <div class="board-top__spacer"></div>
+        <div class="switch" role="group" aria-label="Preview theme">
+          <button class="switch__btn" type="button" data-theme="auto" aria-pressed="true">Auto</button>
+          <button class="switch__btn" type="button" data-theme="light" aria-pressed="false">Light</button>
+          <button class="switch__btn" type="button" data-theme="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+    </header>
+
+    <noscript>
+      <p class="board-wrap board-noscript">
+        The comparison frames are built from one shared markup template by a small inline script. Enable
+        JavaScript to see them; the written proposal below works either way.
+      </p>
+    </noscript>
+
+    <main id="main">
+      <section class="board-hero board-wrap" aria-labelledby="board-title">
+        <h1 id="board-title" class="board-hero__title">Same Al Tiro, calmer at the till</h1>
+        <p class="board-hero__lede">
+          A refinement proposal for the shopper PWA at 360 × 780. No new colours, no new typeface, no new
+          token: the existing tokens and primitives, tuned for a quieter band, a clearer type ladder and one
+          tactile answer per tap. The single proposed copy change (a short dock label) is flagged below, never
+          applied silently.
+        </p>
+
+        <div class="principles">
+          <div class="principle">
+            <span class="principle__n">1</span>
+            <h2>Quiet the band</h2>
+            <p>
+              The store band says where you are and what to do, once. A chip stretched into a full-width bar
+              and a 14 px section label under a 36 px promise flatten the ladder. Restore it: display,
+              title-3, body, caption.
+            </p>
+          </div>
+          <div class="principle">
+            <span class="principle__n">2</span>
+            <h2>Seat surfaces on one edge</h2>
+            <p>
+              A single 1 px inset edge in light and dark, with shadows kept for what actually floats: dock,
+              sheet, toast. Surfaces read as settled instead of stacked.
+            </p>
+          </div>
+          <div class="principle">
+            <span class="principle__n">3</span>
+            <h2>Answer the thumb</h2>
+            <p>
+              Every press gets the same answer: 120 ms, brand-strong under the finger, the trailing arrow
+              moving 2 px. No hover-only affordances, no new motion, no spinners.
+            </p>
+          </div>
+        </div>
+
+        <p class="board-meta">
+          Priority 1: store entry · Priority 2: component sheet · Light and dark throughout · Not production
+          code. Theme defaults to the system preference; the switch pins it.
+        </p>
+      </section>
+
+      <section class="board-section board-wrap" id="store-entry" aria-labelledby="store-entry-title">
+        <header class="board-section__head">
+          <h2 id="store-entry-title">Store entry</h2>
+          <p class="board-section__lede">
+            The first screen has one job: get the shopper scanning in one tap. It already does. The proposal
+            changes rhythm, contrast and emphasis only, so the ladder reads in a glance: store, promise,
+            steps, permission, action.
+          </p>
+          <p class="board-section__note">
+            Both frames are exactly 360 × 780 and show the same first viewport: the action bar is pinned in
+            the thumb zone while the page scrolls under it. The "current" frames run the shipped CSS pinned at
+            <code>vendor/</code> (commit 0c7e24c); every visible string is byte-identical to
+            <code>apps/pwa/src/i18n/es-MX.ts</code>.
+          </p>
+        </header>
+
+        <div class="pair">
+          <figure class="phone-fig">
+            <div class="phone-fig__label">
+              <span class="tag tag--current">Current</span><span class="tag-note">shipped CSS</span>
+            </div>
+            <div class="device">
+              <div
+                class="phone"
+                data-tpl="entry-welcome"
+                data-side="current"
+                data-shot="entry-welcome-current"
+                lang="es-MX"
+              ></div>
+            </div>
+            <figcaption>Welcome · first visit, first viewport</figcaption>
+          </figure>
+          <figure class="phone-fig">
+            <div class="phone-fig__label">
+              <span class="tag tag--proposed">Proposed</span
+              ><span class="tag-note">same markup + proposal.css</span>
+            </div>
+            <div class="device">
+              <div
+                class="phone"
+                data-tpl="entry-welcome"
+                data-side="proposed"
+                data-shot="entry-welcome-proposed"
+                lang="es-MX"
+              ></div>
+            </div>
+            <figcaption>
+              Welcome · chip hugs, section heading promoted, 12 px band rhythm, pinned bar edge
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="pair">
+          <figure class="phone-fig">
+            <div class="phone-fig__label">
+              <span class="tag tag--current">Current</span><span class="tag-note">shipped CSS</span>
+            </div>
+            <div class="device">
+              <div
+                class="phone"
+                data-tpl="entry-resume"
+                data-side="current"
+                data-shot="entry-resume-current"
+                lang="es-MX"
+              ></div>
+            </div>
+            <figcaption>Resume state · an open cart is waiting</figcaption>
+          </figure>
+          <figure class="phone-fig">
+            <div class="phone-fig__label">
+              <span class="tag tag--proposed">Proposed</span
+              ><span class="tag-note">one bezel card + proposal.css</span>
+            </div>
+            <div class="device">
+              <div
+                class="phone"
+                data-tpl="entry-resume-proposed"
+                data-side="proposed"
+                data-shot="entry-resume-proposed"
+                lang="es-MX"
+              ></div>
+            </div>
+            <figcaption>
+              Resume state · the open cart is the screen's one decision, so it gets the bezel and a title-2
+              amount
+            </figcaption>
+          </figure>
+        </div>
+
+        <table class="delta">
+          <caption>
+            Store entry: what changes and why
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Refinement</th>
+              <th scope="col">Why</th>
+              <th scope="col">Built with</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Store chip hugs its content</td>
+              <td>A full-width bar reads as a control. The store name is context, not a button.</td>
+              <td><code>.at-band__body { justify-items: start }</code></td>
+            </tr>
+            <tr>
+              <td>Band rhythm steps 12 / 8 px</td>
+              <td>The band is one sentence in three parts: store, promise, explanation.</td>
+              <td>band gap tokens</td>
+            </tr>
+            <tr>
+              <td>Section heading promoted to title-3</td>
+              <td>An h2 at 14 px / subtle cannot outrank its step body. 5.1:1 → 15.3:1 on canvas.</td>
+              <td><code>--text-title-3</code>, <code>--color-ink</code></td>
+            </tr>
+            <tr>
+              <td>Step numbers optically aligned</td>
+              <td>The numeral centres on the step's first line instead of riding 6 px below it.</td>
+              <td><code>--space-1</code> (optical offset)</td>
+            </tr>
+            <tr>
+              <td>Row metadata contrast</td>
+              <td>The second-most-read line on the screen: 5.5:1 → 7.4:1 on surface (light).</td>
+              <td><code>--color-ink-muted</code></td>
+            </tr>
+            <tr>
+              <td>Pinned action bar gets an edge</td>
+              <td>Steps scroll under the bar. A surface boundary beats a fade, and survives sunlight.</td>
+              <td><code>--color-line</code> at 70%</td>
+            </tr>
+            <tr>
+              <td>Camera note rhythm</td>
+              <td>The line that explains the permission prompt gets air above the 56 px action.</td>
+              <td><code>--space-3</code></td>
+            </tr>
+            <tr>
+              <td>Resume decision card</td>
+              <td>
+                The open cart is the screen's one decision, so it gets the bezel (DESIGN.md's primitive for a
+                decision surface) and the amount reads at title-2. One bezel per screen, not decoration.
+              </td>
+              <td><code>.at-bezel</code>, <code>--text-title-2</code>, <code>.store-entry__resume</code></td>
+            </tr>
+            <tr>
+              <td>Solid primary fill</td>
+              <td>One green on every surface: a two-stop gradient makes the same brand read differently.</td>
+              <td>
+                <code>--color-brand</code>, <code>--highlight-inset</code>, <code>--color-brand-strong</code>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="board-section board-wrap" id="components" aria-labelledby="components-title">
+        <header class="board-section__head">
+          <h2 id="components-title">Component sheet</h2>
+          <p class="board-section__lede">
+            Same markup rendered twice, except the two rows whose proposal is structural (cart row and cart
+            dock, called out in their notes). The left stage runs the shipped CSS; the right adds only the
+            declarations under review. Surfaces are the real 360 px width, in light or dark following the
+            theme switch.
+          </p>
+        </header>
+
+        <div class="c-sheet">
+          <div class="c-row">
+            <div class="c-row__info">
+              <h3>Cart row</h3>
+              <p>
+                The line the shopper edits most. Title, unit price and line total should read in one pass.
+              </p>
+              <ul class="c-row__notes">
+                <li>
+                  The delete control moves to the right column under the line total. The body keeps its
+                  measure, so "Pesado en tienda" stops wrapping to two lines.
+                </li>
+                <li>The line total top-aligns to the title cap line: 6 px of stray padding removed.</li>
+                <li>
+                  Unit price moves to ink-muted: 7.4:1 instead of 5.5:1 on surface; 8 px above the stepper.
+                </li>
+              </ul>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--current">Current</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="cart-row"
+                data-side="current"
+                data-shot="row-current"
+                lang="es-MX"
+              ></div>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--proposed">Proposed</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="cart-row-proposed"
+                data-side="proposed"
+                data-shot="row-proposed"
+                lang="es-MX"
+              ></div>
+            </div>
+          </div>
+
+          <div class="c-row">
+            <div class="c-row__info">
+              <h3>Dock</h3>
+              <p>
+                Today the cart ends in a sticky footer. DESIGN.md already describes the cart's actions as a
+                dock: scan button, running total, Pagar.
+              </p>
+              <ul class="c-row__notes">
+                <li>
+                  Follows the contract: scan again stays one tap from the cart, total and Pagar share one
+                  island.
+                </li>
+                <li>8 px padding, 64 px controls, pill radius, 12 px inset: DESIGN.md shapes, unchanged.</li>
+                <li>
+                  Offline and pending pay notes move to the notices band that already sits above the list.
+                </li>
+              </ul>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--current">Current</span>
+              <div
+                class="stage stage--bleed"
+                data-tpl="dock-footer"
+                data-side="current"
+                data-shot="dock-current"
+                lang="es-MX"
+              ></div>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--proposed">Proposed</span>
+              <div
+                class="stage stage--bleed stage--dock"
+                data-tpl="dock"
+                data-side="proposed"
+                data-shot="dock-proposed"
+                lang="es-MX"
+              ></div>
+            </div>
+          </div>
+
+          <div class="c-row">
+            <div class="c-row__info">
+              <h3>Ticket total</h3>
+              <p>
+                The number the shopper checks twice. Nothing moves; the air around it changes. Shown as the
+                checkout review ticket, the only place a total is printed on paper.
+              </p>
+              <ul class="c-row__notes">
+                <li>Ticket eyebrow at ink-muted: 7.4:1 on surface instead of 5.2:1.</li>
+                <li>12 px above the amount and 12 px below, so the figure sits alone.</li>
+                <li>Perforation at line-strong 55% so the paper reads in daylight.</li>
+              </ul>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--current">Current</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="ticket"
+                data-side="current"
+                data-shot="ticket-current"
+                lang="es-MX"
+              ></div>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--proposed">Proposed</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="ticket"
+                data-side="proposed"
+                data-shot="ticket-proposed"
+                lang="es-MX"
+              ></div>
+            </div>
+          </div>
+
+          <div class="c-row">
+            <div class="c-row__info">
+              <h3>Buttons</h3>
+              <p>One fill per intent, identical on every surface. Pressed state shown without a pointer.</p>
+              <ul class="c-row__notes">
+                <li>Primary: solid brand, existing 1 px inner light, pressed fill brand-strong.</li>
+                <li>Secondary and ghost get a pressed tone instead of only a 0.98 scale.</li>
+                <li>Ink stays for Pagar so it never competes with the green scan action.</li>
+              </ul>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--current">Current</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="buttons"
+                data-side="current"
+                data-shot="buttons-current"
+                lang="es-MX"
+              ></div>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--proposed">Proposed</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="buttons"
+                data-side="proposed"
+                data-shot="buttons-proposed"
+                lang="es-MX"
+              ></div>
+            </div>
+          </div>
+
+          <div class="c-row">
+            <div class="c-row__info">
+              <h3>Empty state</h3>
+              <p>An empty cart is a direction, not an error. It should look deliberate, not unfinished.</p>
+              <ul class="c-row__notes">
+                <li>New modifier <code>.at-empty--surface</code> seats it on a surface with a 1 px edge.</li>
+                <li>Icon tile gains an inset brand edge; body measure capped at 30ch.</li>
+                <li>Full-screen empties (errors, no session) stay bare on canvas.</li>
+              </ul>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--current">Current</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="empty"
+                data-side="current"
+                data-shot="empty-current"
+                lang="es-MX"
+              ></div>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--proposed">Proposed</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="empty"
+                data-side="proposed"
+                data-shot="empty-proposed"
+                lang="es-MX"
+              ></div>
+            </div>
+          </div>
+
+          <div class="c-row">
+            <div class="c-row__info">
+              <h3>Status badge</h3>
+              <p>
+                Status only, always with text, never decoration. Amber keeps its single meaning: waiting on
+                you.
+              </p>
+              <ul class="c-row__notes">
+                <li>Neutral badges use ink (14:1 on sunken) instead of ink-muted (4.7:1).</li>
+                <li>All variants share a 28 px height so rows stop jittering.</li>
+                <li>The live dot pulses less and stops entirely with reduced motion.</li>
+              </ul>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--current">Current</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="badges"
+                data-side="current"
+                data-shot="badge-current"
+                lang="es-MX"
+              ></div>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--proposed">Proposed</span>
+              <div
+                class="stage stage--pad"
+                data-tpl="badges"
+                data-side="proposed"
+                data-shot="badge-proposed"
+                lang="es-MX"
+              ></div>
+            </div>
+          </div>
+
+          <div class="c-row">
+            <div class="c-row__info">
+              <h3>Bottom sheet header</h3>
+              <p>Sheets open over the aisle. The first 80 px must say what this is and what to do.</p>
+              <ul class="c-row__notes">
+                <li>Grabber 36 × 4 at 80% line-strong instead of a 40 × 5 at 60%.</li>
+                <li>Top padding 24 px, not 32: the title sits closer to the hand.</li>
+                <li>Title to body 8 px, body at 42ch, 24 px before the full-width action.</li>
+              </ul>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--current">Current</span>
+              <div
+                class="stage stage--sheet"
+                data-tpl="sheet"
+                data-side="current"
+                data-shot="sheet-current"
+                lang="es-MX"
+              ></div>
+            </div>
+            <div class="c-side">
+              <span class="tag tag--proposed">Proposed</span>
+              <div
+                class="stage stage--sheet"
+                data-tpl="sheet"
+                data-side="proposed"
+                data-shot="sheet-proposed"
+                lang="es-MX"
+              ></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="board-section board-wrap" id="cost" aria-labelledby="cost-title">
+        <header class="board-section__head">
+          <h2 id="cost-title">What it asks of the system</h2>
+          <p class="board-section__lede">
+            Mostly diffs to existing declarations, plus one modifier class, one feature class and three small
+            markup changes (resume bezel, cart row right column, cart dock). No new tokens are needed and no
+            new visible string is introduced.
+          </p>
+        </header>
+
+        <h3 class="board-subtitle">Shared UI · apps/pwa/src/ui/components.css</h3>
+        <table class="delta">
+          <caption>
+            Primitive changes (one reviewable diff)
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Primitive</th>
+              <th scope="col">Change</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Store band</td>
+              <td>Body items start-align, so chips and headlines hug; lede measure 32ch.</td>
+            </tr>
+            <tr>
+              <td>Surface / list</td>
+              <td>Adds a 1 px inset edge mixed from <code>--color-line</code> at 55%.</td>
+            </tr>
+            <tr>
+              <td>Row</td>
+              <td>
+                <code>.at-row__meta</code> moves to <code>--color-ink-muted</code>; badge heights align.
+              </td>
+            </tr>
+            <tr>
+              <td>Button</td>
+              <td>Primary solid fill; pressed fills for primary, secondary, ghost, ink.</td>
+            </tr>
+            <tr>
+              <td>Empty state</td>
+              <td>New modifier <code>.at-empty--surface</code>; icon edge and 30ch measure.</td>
+            </tr>
+            <tr>
+              <td>Badge</td>
+              <td>28 px min height; neutral text at ink; tighter live pulse.</td>
+            </tr>
+            <tr>
+              <td>Ticket</td>
+              <td>12 px around the amount; eyebrow at ink-muted; visible perforation.</td>
+            </tr>
+            <tr>
+              <td>Bottom sheet</td>
+              <td>Grabber size and contrast; 24 px top padding; header rhythm.</td>
+            </tr>
+            <tr>
+              <td>Dock / scan button</td>
+              <td>Solid scan fill instead of a gradient; summary spacing and count contrast.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 class="board-subtitle">Features · store-entry.css, cart.css, cart-view.ts</h3>
+        <table class="delta">
+          <caption>
+            Screen-level changes
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">File</th>
+              <th scope="col">Change</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>store-entry.css</td>
+              <td>Section heading token; step-number offset; action bar edge and gap; resume card layout.</td>
+            </tr>
+            <tr>
+              <td>store-entry-view.ts</td>
+              <td>Resume body becomes one bezel card (2 lines of markup).</td>
+            </tr>
+            <tr>
+              <td>cart.css</td>
+              <td>
+                Line total and delete share the right column; controls gap; footer replaced by dock padding
+                reserve.
+              </td>
+            </tr>
+            <tr>
+              <td>cart-view.ts</td>
+              <td>
+                Dock markup (<code>.at-scan-button</code>, summary, Pagar); delete button moves into the row
+                trail; pay note rendered in the existing notices band.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 class="board-subtitle">New, and flagged</h3>
+        <ul class="board-list">
+          <li><code>.at-empty--surface</code> (UI modifier, opt-in for list-level empties).</li>
+          <li><code>.store-entry__resume</code> (feature class for the bezel card's inner row).</li>
+          <li>
+            Cart row: the delete button moves from the body column into the trail, so the body keeps its full
+            measure. One markup change in <code>cart-view.ts</code>.
+          </li>
+          <li>Cart dock: structural markup change, needs ~104 px bottom reserve on the list.</li>
+          <li>
+            Copy proposal, not applied: the dock action needs a short <code>Pagar</code> label. Today
+            <code>cart.pay(total)</code> renders <code>Pagar $120.50</code>, which does not fit a 336 px dock
+            at 360. One new key (<code>cart.payAction</code>) or reuse of <code>checkout.title</code>. Shown
+            in the proposal as <code>Pagar</code>.
+          </li>
+        </ul>
+
+        <h3 class="board-subtitle">Risks</h3>
+        <ul class="board-list">
+          <li>
+            The cart dock is the largest structural change: markup, list reserve and the pay note moving into
+            the notices band. Re-run the cart and checkout journeys.
+          </li>
+          <li>
+            The cart row moves the delete control: check the 44 px target, the removed-row undo flow and
+            keyboard focus after a removal.
+          </li>
+          <li>
+            The row metadata colour touches every list: cart, entry steps, staff review, merchant metrics.
+            Check all four in both modes.
+          </li>
+          <li>
+            The solid primary fill touches every CTA. Re-check the on-brand pair (5.4:1 light, 8.8:1 dark) and
+            the disabled state.
+          </li>
+          <li>
+            Static frames prove layout and contrast only. 200% text, long store names, landscape and sunlight
+            still need a device check.
+          </li>
+          <li>
+            Amber is untouched apart from badge height: waiting stays the only amber, and live states still
+            stop with reduced motion.
+          </li>
+        </ul>
+
+        <h3 class="board-subtitle">Not proposed</h3>
+        <ul class="board-list">
+          <li>No new accent, colour, font, type scale or elevation level.</li>
+          <li>No gradients on text, no neon, no glassmorphism beyond the existing dock.</li>
+          <li>No folklore motifs, no decoration that does not carry state.</li>
+          <li>No copy changes inside the app: every visible string stays in <code>es-MX.ts</code>.</li>
+          <li>No new animation: only press feedback, already inside the motion dial.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="board-footer board-wrap">
+      <p class="board-footer__line">
+        Proposal only. Nothing outside <code>docs/proposals/ui-refresh/</code> was changed.
+      </p>
+      <p class="board-footer__line">
+        Files: <code>index.html</code>, <code>proposal.css</code>, <code>vendor/</code> (pinned copy of the
+        shipped CSS at the reviewed commit, so the "current" side cannot drift),
+        <code>fonts/</code> (Bricolage Grotesque and Instrument Sans, latin + latin-ext, from the PWA's own
+        fontsource packages), <code>shoot.mjs</code> (Playwright capture), and the PNGs in this folder.
+      </p>
+      <p class="board-footer__line">
+        Regenerate the screenshots from the repo root:
+        <code>node docs/proposals/ui-refresh/shoot.mjs</code>. Requires the repo's existing Playwright
+        install; no packages are added by this proposal.
+      </p>
+    </footer>
+
+    <!-- ---------- Screens and components, in app markup (es-MX, from es-MX.ts) ---------- -->
+    <template id="tpl-entry-welcome">
+      <div class="store-entry">
+        <header class="at-band store-entry__band">
+          <div class="at-band__top">
+            <span class="at-wordmark"><span data-mark></span>Al Tiro</span>
+            <button
+              class="at-icon-button app-menu-trigger"
+              type="button"
+              aria-label="Abrir el menú"
+              aria-haspopup="dialog"
+            >
+              <span class="at-icon" style="--icon: var(--icon-list)" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="at-band__body">
+            <span class="at-chip">
+              <span class="at-icon" style="--icon: var(--icon-store)" aria-hidden="true"></span>Abarrotes La
+              Esquina
+            </span>
+            <h1 class="at-display" tabindex="-1">Compra sin hacer fila</h1>
+            <p class="at-band__lede">Tu teléfono es la caja: escaneas, pagas con CoDi y te vas.</p>
+          </div>
+        </header>
+
+        <div class="store-entry__content">
+          <section class="store-entry__how">
+            <h2 class="store-entry__section-title">Así funciona</h2>
+            <ol class="at-list at-surface store-entry__steps">
+              <li class="at-row">
+                <span class="at-row__lead store-entry__step-number" aria-hidden="true">1</span>
+                <span class="at-row__body">
+                  <span class="at-row__title">Escanea cada producto</span>
+                  <span class="at-row__meta"
+                    >Apunta la cámara al código de barras. Frutas y verduras se pesan en el área de
+                    empaque.</span
+                  >
+                </span>
+              </li>
+              <li class="at-row">
+                <span class="at-row__lead store-entry__step-number" aria-hidden="true">2</span>
+                <span class="at-row__body">
+                  <span class="at-row__title">Paga con CoDi</span>
+                  <span class="at-row__meta"
+                    >Autorizas el cobro en la app de tu banco. Sin tarjeta ni efectivo.</span
+                  >
+                </span>
+              </li>
+              <li class="at-row">
+                <span class="at-row__lead store-entry__step-number" aria-hidden="true">3</span>
+                <span class="at-row__body">
+                  <span class="at-row__title">Muestra tu comprobante</span>
+                  <span class="at-row__meta"
+                    >A la salida, el personal de apoyo escanea tu comprobante de compra y listo.</span
+                  >
+                </span>
+              </li>
+            </ol>
+          </section>
+
+          <a class="store-entry__merchant-link" href="#">¿Tienes una tienda? Da de alta Al Tiro</a>
+        </div>
+
+        <div class="store-entry__actions">
+          <p class="store-entry__camera-note">
+            <span class="at-icon" style="--icon: var(--icon-scan)" aria-hidden="true"></span>
+            <span>Te pediremos permiso para usar la cámara. Solo la usamos para leer códigos de barras.</span>
+          </p>
+          <button class="at-button at-button--primary at-button--block" type="button">
+            <span>Empezar a escanear</span>
+            <span class="at-button__trail"
+              ><span class="at-icon" style="--icon: var(--icon-arrow-right)" aria-hidden="true"></span
+            ></span>
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <template id="tpl-entry-resume">
+      <div class="store-entry">
+        <header class="at-band store-entry__band">
+          <div class="at-band__top">
+            <span class="at-wordmark"><span data-mark></span>Al Tiro</span>
+            <button
+              class="at-icon-button app-menu-trigger"
+              type="button"
+              aria-label="Abrir el menú"
+              aria-haspopup="dialog"
+            >
+              <span class="at-icon" style="--icon: var(--icon-list)" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="at-band__body">
+            <span class="at-chip">
+              <span class="at-icon" style="--icon: var(--icon-store)" aria-hidden="true"></span>Abarrotes La
+              Esquina
+            </span>
+            <h1 class="at-display" tabindex="-1">Tu compra sigue abierta</h1>
+            <p class="at-band__lede">Sigue escaneando y paga cuando termines.</p>
+          </div>
+        </header>
+
+        <div class="store-entry__content">
+          <ul class="at-list at-surface store-entry__resume">
+            <li class="at-row">
+              <span class="at-row__lead"
+                ><span class="at-icon" style="--icon: var(--icon-basket)" aria-hidden="true"></span
+              ></span>
+              <span class="at-row__body">
+                <span class="at-row__title">Tu carrito</span>
+                <span class="at-row__meta">4 productos</span>
+              </span>
+              <span class="at-row__trail"><at-price data-centavos="18640"></at-price></span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="store-entry__actions">
+          <a class="at-button at-button--primary at-button--block" href="#">
+            <span>Seguir comprando</span>
+            <span class="at-button__trail"
+              ><span class="at-icon" style="--icon: var(--icon-arrow-right)" aria-hidden="true"></span
+            ></span>
+          </a>
+          <button class="at-button at-button--ghost at-button--block" type="button">
+            Empezar una compra nueva
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <template id="tpl-entry-resume-proposed">
+      <div class="store-entry">
+        <header class="at-band store-entry__band">
+          <div class="at-band__top">
+            <span class="at-wordmark"><span data-mark></span>Al Tiro</span>
+            <button
+              class="at-icon-button app-menu-trigger"
+              type="button"
+              aria-label="Abrir el menú"
+              aria-haspopup="dialog"
+            >
+              <span class="at-icon" style="--icon: var(--icon-list)" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="at-band__body">
+            <span class="at-chip">
+              <span class="at-icon" style="--icon: var(--icon-store)" aria-hidden="true"></span>Abarrotes La
+              Esquina
+            </span>
+            <h1 class="at-display" tabindex="-1">Tu compra sigue abierta</h1>
+            <p class="at-band__lede">Sigue escaneando y paga cuando termines.</p>
+          </div>
+        </header>
+
+        <div class="store-entry__content">
+          <div class="at-bezel">
+            <div class="at-bezel__core store-entry__resume">
+              <ul class="at-list">
+                <li class="at-row">
+                  <span class="at-row__lead"
+                    ><span class="at-icon" style="--icon: var(--icon-basket)" aria-hidden="true"></span
+                  ></span>
+                  <span class="at-row__body">
+                    <span class="at-row__title">Tu carrito</span>
+                    <span class="at-row__meta">4 productos</span>
+                  </span>
+                  <span class="at-row__trail"><at-price data-centavos="18640"></at-price></span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="store-entry__actions">
+          <a class="at-button at-button--primary at-button--block" href="#">
+            <span>Seguir comprando</span>
+            <span class="at-button__trail"
+              ><span class="at-icon" style="--icon: var(--icon-arrow-right)" aria-hidden="true"></span
+            ></span>
+          </a>
+          <button class="at-button at-button--ghost at-button--block" type="button">
+            Empezar una compra nueva
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <template id="tpl-cart-row">
+      <ul class="at-list at-surface cart__lines">
+        <li class="at-row cart-line">
+          <span class="at-row__lead"
+            ><span class="at-icon" style="--icon: var(--icon-basket)" aria-hidden="true"></span
+          ></span>
+          <span class="at-row__body">
+            <span class="at-row__title">Leche deslactosada Alpura 1L</span>
+            <span class="at-row__meta">$28.50 c/u</span>
+            <span class="cart-line__controls">
+              <span class="at-stepper" role="group" aria-label="Cantidad de Leche deslactosada Alpura 1L">
+                <button class="at-icon-button" type="button" aria-label="Quitar uno">
+                  <span class="at-icon" style="--icon: var(--icon-minus)" aria-hidden="true"></span>
+                </button>
+                <output>2</output>
+                <button class="at-icon-button" type="button" aria-label="Agregar uno">
+                  <span class="at-icon" style="--icon: var(--icon-plus)" aria-hidden="true"></span>
+                </button>
+              </span>
+              <button
+                class="at-icon-button cart-line__remove"
+                type="button"
+                aria-label="Quitar Leche deslactosada Alpura 1L"
+              >
+                <span class="at-icon" style="--icon: var(--icon-trash)" aria-hidden="true"></span>
+              </button>
+            </span>
+          </span>
+          <span class="at-row__trail cart-line__total"><at-price data-centavos="5700"></at-price></span>
+        </li>
+        <li class="at-row cart-line">
+          <span class="at-row__lead at-row__lead--weighed"
+            ><span class="at-icon" style="--icon: var(--icon-scales)" aria-hidden="true"></span
+          ></span>
+          <span class="at-row__body">
+            <span class="at-row__title">Manzana Golden</span>
+            <span class="at-row__meta">1.2 kg · $49.90/kg</span>
+            <span class="cart-line__controls">
+              <span class="at-badge at-badge--waiting">
+                <span class="at-icon" style="--icon: var(--icon-scales)" aria-hidden="true"></span>Pesado en
+                tienda
+              </span>
+              <button
+                class="at-icon-button cart-line__remove"
+                type="button"
+                aria-label="Quitar Manzana Golden"
+              >
+                <span class="at-icon" style="--icon: var(--icon-trash)" aria-hidden="true"></span>
+              </button>
+            </span>
+          </span>
+          <span class="at-row__trail cart-line__total"><at-price data-centavos="5988"></at-price></span>
+        </li>
+      </ul>
+    </template>
+
+    <template id="tpl-cart-row-proposed">
+      <ul class="at-list at-surface cart__lines">
+        <li class="at-row cart-line">
+          <span class="at-row__lead"
+            ><span class="at-icon" style="--icon: var(--icon-basket)" aria-hidden="true"></span
+          ></span>
+          <span class="at-row__body">
+            <span class="at-row__title">Leche deslactosada Alpura 1L</span>
+            <span class="at-row__meta">$28.50 c/u</span>
+            <span class="cart-line__controls">
+              <span class="at-stepper" role="group" aria-label="Cantidad de Leche deslactosada Alpura 1L">
+                <button class="at-icon-button" type="button" aria-label="Quitar uno">
+                  <span class="at-icon" style="--icon: var(--icon-minus)" aria-hidden="true"></span>
+                </button>
+                <output>2</output>
+                <button class="at-icon-button" type="button" aria-label="Agregar uno">
+                  <span class="at-icon" style="--icon: var(--icon-plus)" aria-hidden="true"></span>
+                </button>
+              </span>
+            </span>
+          </span>
+          <span class="at-row__trail cart-line__total">
+            <at-price data-centavos="5700"></at-price>
+            <button
+              class="at-icon-button cart-line__remove"
+              type="button"
+              aria-label="Quitar Leche deslactosada Alpura 1L"
+            >
+              <span class="at-icon" style="--icon: var(--icon-trash)" aria-hidden="true"></span>
+            </button>
+          </span>
+        </li>
+        <li class="at-row cart-line">
+          <span class="at-row__lead at-row__lead--weighed"
+            ><span class="at-icon" style="--icon: var(--icon-scales)" aria-hidden="true"></span
+          ></span>
+          <span class="at-row__body">
+            <span class="at-row__title">Manzana Golden</span>
+            <span class="at-row__meta">1.2 kg · $49.90/kg</span>
+            <span class="cart-line__controls">
+              <span class="at-badge at-badge--waiting">
+                <span class="at-icon" style="--icon: var(--icon-scales)" aria-hidden="true"></span>Pesado en
+                tienda
+              </span>
+            </span>
+          </span>
+          <span class="at-row__trail cart-line__total">
+            <at-price data-centavos="5988"></at-price>
+            <button class="at-icon-button cart-line__remove" type="button" aria-label="Quitar Manzana Golden">
+              <span class="at-icon" style="--icon: var(--icon-trash)" aria-hidden="true"></span>
+            </button>
+          </span>
+        </li>
+      </ul>
+    </template>
+
+    <template id="tpl-dock-footer">
+      <div class="stage__page">
+        <div class="stage__rows">
+          <ul class="at-list at-surface">
+            <li class="at-row">
+              <span class="at-row__lead"
+                ><span class="at-icon" style="--icon: var(--icon-basket)" aria-hidden="true"></span
+              ></span>
+              <span class="at-row__body">
+                <span class="at-row__title">Leche deslactosada Alpura 1L</span>
+                <span class="at-row__meta">$28.50 c/u</span>
+              </span>
+              <span class="at-row__trail"><at-price data-centavos="5700"></at-price></span>
+            </li>
+            <li class="at-row">
+              <span class="at-row__lead at-row__lead--weighed"
+                ><span class="at-icon" style="--icon: var(--icon-scales)" aria-hidden="true"></span
+              ></span>
+              <span class="at-row__body">
+                <span class="at-row__title">Manzana Golden</span>
+                <span class="at-row__meta">1.2 kg · $49.90/kg</span>
+              </span>
+              <span class="at-row__trail"><at-price data-centavos="5988"></at-price></span>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div class="stage__footer">
+        <footer class="cart__footer">
+          <div class="cart__total">
+            <span class="cart__total-label">Total</span>
+            <at-price data-centavos="12050" size="lg"></at-price>
+          </div>
+          <button class="at-button at-button--primary at-button--block cart__pay" type="button">
+            <span class="cart__pay-label">Pagar $120.50</span>
+            <span class="at-button__trail"
+              ><span class="at-icon" style="--icon: var(--icon-arrow-right)" aria-hidden="true"></span
+            ></span>
+          </button>
+        </footer>
+      </div>
+    </template>
+
+    <template id="tpl-dock">
+      <div class="stage__page">
+        <div class="stage__rows">
+          <ul class="at-list at-surface">
+            <li class="at-row">
+              <span class="at-row__lead"
+                ><span class="at-icon" style="--icon: var(--icon-basket)" aria-hidden="true"></span
+              ></span>
+              <span class="at-row__body">
+                <span class="at-row__title">Leche deslactosada Alpura 1L</span>
+                <span class="at-row__meta">$28.50 c/u</span>
+              </span>
+              <span class="at-row__trail"><at-price data-centavos="5700"></at-price></span>
+            </li>
+            <li class="at-row">
+              <span class="at-row__lead at-row__lead--weighed"
+                ><span class="at-icon" style="--icon: var(--icon-scales)" aria-hidden="true"></span
+              ></span>
+              <span class="at-row__body">
+                <span class="at-row__title">Manzana Golden</span>
+                <span class="at-row__meta">1.2 kg · $49.90/kg</span>
+              </span>
+              <span class="at-row__trail"><at-price data-centavos="5988"></at-price></span>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <nav class="at-dock" aria-label="Ver carrito">
+        <button class="at-scan-button" type="button" aria-label="Escanear">
+          <span class="at-icon" style="--icon: var(--icon-scan)" aria-hidden="true"></span>
+        </button>
+        <span class="at-dock__summary">
+          <span class="at-dock__count">3 productos</span>
+          <at-price data-centavos="12050"></at-price>
+        </span>
+        <a class="at-button at-button--ink" href="#">
+          <span>Pagar</span>
+          <span class="at-icon" style="--icon: var(--icon-arrow-right)" aria-hidden="true"></span>
+        </a>
+      </nav>
+    </template>
+
+    <template id="tpl-ticket">
+      <article class="at-ticket" aria-label="Total a pagar">
+        <div class="at-ticket__part">
+          <span class="at-eyebrow">
+            <span class="at-icon" style="--icon: var(--icon-bank)" aria-hidden="true"></span>Total a pagar
+          </span>
+          <at-price data-centavos="12050" size="lg"></at-price>
+          <span class="at-caption">3 productos</span>
+        </div>
+        <form class="at-ticket__part checkout__form">
+          <div class="checkout__field">
+            <label class="checkout__label">Tu número celular</label>
+            <input
+              class="checkout__input"
+              type="tel"
+              inputmode="numeric"
+              autocomplete="tel-national"
+              maxlength="10"
+              value="5512345678"
+              aria-label="Tu número celular"
+            />
+            <p class="checkout__help">El que tienes registrado en CoDi en la app de tu banco. 10 dígitos.</p>
+            <label class="checkout__remember">
+              <input type="checkbox" checked />
+              <span>Recordar en este teléfono</span>
+            </label>
+          </div>
+        </form>
+      </article>
+    </template>
+
+    <template id="tpl-buttons">
+      <div class="btn-stack">
+        <div class="btn-item">
+          <span class="btn-item__label">Primary</span>
+          <button class="at-button at-button--primary at-button--block" type="button">
+            <span>Empezar a escanear</span>
+            <span class="at-button__trail"
+              ><span class="at-icon" style="--icon: var(--icon-arrow-right)" aria-hidden="true"></span
+            ></span>
+          </button>
+        </div>
+        <div class="btn-item">
+          <span class="btn-item__label">Secondary</span>
+          <a class="at-button at-button--secondary" href="#">
+            <span class="at-icon" style="--icon: var(--icon-scan)" aria-hidden="true"></span>
+            <span>Escanear productos</span>
+          </a>
+        </div>
+        <div class="btn-item">
+          <span class="btn-item__label">Ghost</span>
+          <button class="at-button at-button--ghost" type="button">Empezar una compra nueva</button>
+        </div>
+        <div class="btn-item">
+          <span class="btn-item__label">Pressed</span>
+          <button class="at-button at-button--primary at-button--block is-pressed" type="button">
+            <span>Empezar a escanear</span>
+            <span class="at-button__trail"
+              ><span class="at-icon" style="--icon: var(--icon-arrow-right)" aria-hidden="true"></span
+            ></span>
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <template id="tpl-empty">
+      <section class="at-empty cart__empty at-empty--surface">
+        <span class="at-empty__icon"
+          ><span class="at-icon" style="--icon: var(--icon-scan)" aria-hidden="true"></span
+        ></span>
+        <h2>Tu carrito está vacío</h2>
+        <p class="at-empty__body">Escanea el código de barras de tu primer producto para empezar.</p>
+        <a class="at-button at-button--secondary" href="#">
+          <span class="at-icon" style="--icon: var(--icon-scan)" aria-hidden="true"></span>
+          <span>Escanear productos</span>
+        </a>
+      </section>
+    </template>
+
+    <template id="tpl-badges">
+      <div class="badge-stack">
+        <div class="badge-line">
+          <span class="at-badge at-badge--brand">
+            <span class="at-icon" style="--icon: var(--icon-check-circle)" aria-hidden="true"></span>Pagado
+          </span>
+          <span class="at-badge at-badge--waiting">Esperando tu pago</span>
+          <span class="at-badge at-badge--waiting at-badge--live">Esperando tu pago</span>
+          <span class="at-badge at-badge--danger">
+            <span class="at-icon" style="--icon: var(--icon-warning)" aria-hidden="true"></span>Necesita
+            atención
+          </span>
+        </div>
+        <div class="badge-line">
+          <span class="at-badge">En proceso</span>
+          <span class="at-badge at-badge--brand at-badge--live">En vivo</span>
+        </div>
+      </div>
+    </template>
+
+    <template id="tpl-sheet">
+      <div class="stage__band">
+        <header class="at-band">
+          <div class="at-band__top">
+            <span class="at-wordmark"><span data-mark></span>Al Tiro</span>
+            <button
+              class="at-icon-button app-menu-trigger"
+              type="button"
+              aria-label="Abrir el menú"
+              aria-haspopup="dialog"
+            >
+              <span class="at-icon" style="--icon: var(--icon-list)" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="at-band__body">
+            <h1 class="at-display" tabindex="-1">Escanea tus productos</h1>
+            <p class="at-band__lede">Apunta al código de barras</p>
+          </div>
+        </header>
+      </div>
+      <div class="stage__scrim" aria-hidden="true"></div>
+      <at-bottom-sheet>
+        <dialog open aria-label="¿Llevas fruta o verdura?">
+          <h2>¿Llevas fruta o verdura?</h2>
+          <p class="at-muted cart__sheet-text">
+            Se pesan en el área de empaque. El personal de apoyo les pone una etiqueta con el precio:
+            escanéala como cualquier producto.
+          </p>
+          <button class="at-button at-button--primary at-button--block" type="button">Entendido</button>
+        </dialog>
+      </at-bottom-sheet>
+    </template>
+
+    <script>
+      /*
+       * Board behaviour only: clone the app markup into each frame, fill prices with the same
+       * Intl es-MX parts the UI uses, and switch the preview theme. No app logic lives here.
+       */
+      (function () {
+        var LOGO_MARK =
+          '<svg class="at-wordmark__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">' +
+          '<rect width="32" height="32" rx="9" fill="var(--mark-bg, var(--color-brand))"/>' +
+          '<g fill="none" stroke="var(--mark-fg, var(--color-on-brand))" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M8 12V9.5A1.5 1.5 0 0 1 9.5 8H12M20 8h2.5A1.5 1.5 0 0 1 24 9.5V12M24 20v2.5a1.5 1.5 0 0 1-1.5 1.5H20M12 24H9.5A1.5 1.5 0 0 1 8 22.5V20"/>' +
+          '<path d="M11.5 16.4l3.1 3.1 6-6.6" stroke-width="2.7"/>' +
+          '</g></svg>';
+
+        var MONEY = new Intl.NumberFormat('es-MX', {
+          style: 'currency',
+          currency: 'MXN',
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+
+        function splitMoney(centavos) {
+          var digits = String(centavos).padStart(3, '0');
+          var decimal = digits.slice(0, -2) + '.' + digits.slice(-2);
+          var parts = MONEY.formatToParts(decimal);
+          var out = { whole: '', separator: '', fraction: '' };
+          for (var i = 0; i < parts.length; i += 1) {
+            var part = parts[i];
+            if (part.type === 'decimal') out.separator += part.value;
+            else if (part.type === 'fraction') out.fraction += part.value;
+            else out.whole += part.value;
+          }
+          out.spoken = MONEY.format(decimal);
+          return out;
+        }
+
+        /** Same DOM the <at-price> element renders (apps/pwa/src/ui/elements/price.ts). */
+        function renderPrice(host) {
+          var centavos = Number(host.getAttribute('data-centavos'));
+          var parts = splitMoney(centavos);
+          var visual = document.createElement('span');
+          visual.className = 'at-price__visual';
+          visual.setAttribute('aria-hidden', 'true');
+          var whole = document.createElement('span');
+          whole.className = 'at-price__whole';
+          whole.textContent = parts.whole;
+          var cents = document.createElement('span');
+          cents.className = 'at-price__cents';
+          var separator = document.createElement('span');
+          separator.className = 'at-price__separator';
+          separator.textContent = parts.separator;
+          var fraction = document.createElement('span');
+          fraction.className = 'at-price__fraction';
+          fraction.textContent = parts.fraction;
+          cents.append(separator, fraction);
+          visual.append(whole, cents);
+          var spoken = document.createElement('span');
+          spoken.className = 'at-visually-hidden';
+          spoken.textContent = parts.spoken;
+          host.replaceChildren(visual, spoken);
+        }
+
+        document.querySelectorAll('[data-tpl]').forEach(function (host) {
+          var template = document.getElementById('tpl-' + host.getAttribute('data-tpl'));
+          if (!template) return;
+          if (host.getAttribute('data-side') === 'proposed') host.classList.add('proposed');
+          host.append(template.content.cloneNode(true));
+        });
+
+        document.querySelectorAll('[data-mark]').forEach(function (slot) {
+          slot.outerHTML = LOGO_MARK;
+        });
+
+        document.querySelectorAll('at-price[data-centavos]').forEach(renderPrice);
+
+        // Theme: Auto follows prefers-color-scheme; Light and Dark pin the preview.
+        var buttons = document.querySelectorAll('.switch__btn');
+        function setTheme(theme) {
+          if (theme === 'auto') document.documentElement.removeAttribute('data-mode');
+          else document.documentElement.setAttribute('data-mode', theme);
+          buttons.forEach(function (button) {
+            button.setAttribute('aria-pressed', String(button.getAttribute('data-theme') === theme));
+          });
+        }
+        buttons.forEach(function (button) {
+          button.addEventListener('click', function () {
+            setTheme(button.getAttribute('data-theme'));
+          });
+        });
+
+        window.__boardSetTheme = setTheme;
+      })();
+    </script>
+  </body>
+</html>
