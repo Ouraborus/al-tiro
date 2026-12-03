@@ -227,4 +227,20 @@ describe('loadConfig', () => {
       );
     });
   });
+
+  it('wires no invoicing provider unless asked, and the fake one only in fake mode', () => {
+    expect(loadConfig({}).invoicingProvider).toBe('off');
+    expect(loadConfig({ INVOICING_PROVIDER: 'fake' }).invoicingProvider).toBe('fake');
+    expect(() => loadConfig({ INVOICING_PROVIDER: 'sat' })).toThrow(/INVOICING_PROVIDER/);
+    expect(() =>
+      loadConfig({
+        ADAPTERS: 'production',
+        RECEIPT_HMAC_SECRET: 'x'.repeat(40),
+        STAFF_TOKENS: 'store-demo:demo-staff-token',
+        PEY_API_KEY: 'key',
+        PEY_WEBHOOK_SECRET: 'whsec_x',
+        INVOICING_PROVIDER: 'fake',
+      }),
+    ).toThrow(/only allowed with ADAPTERS=fake/);
+  });
 });

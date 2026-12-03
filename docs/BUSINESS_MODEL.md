@@ -122,7 +122,6 @@ advisor's answers in #128 and stay out of public material until confirmed.
 - **Si el PAC deja de operar, sigues facturando.** Cambiamos de proveedor sin que migres nada.
 - **Una sola herramienta y menos costo** que una suscripción aparte de autofacturación.
 
-
 ## Beyond the hackathon
 
 - Link each receipt to Banxico's CEP validator when pey exposes the SPEI tracking key.
