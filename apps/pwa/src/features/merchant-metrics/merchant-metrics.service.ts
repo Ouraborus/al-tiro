@@ -51,7 +51,7 @@ export class MetricsService {
         this.services.merchantSession.clear();
         return { ok: false, error: 'session' };
       }
-      return { ok: false, error: 'failed', failure: apiError(result.error, result.status) };
+      return { ok: false, error: 'failed', failure: apiError(result.error, result.status, result) };
     }
     return { ok: true, stores: result.value.stores };
   }
@@ -80,7 +80,7 @@ export class MetricsService {
         this.services.merchantSession.clear();
         return { ok: false, error: 'session' };
       }
-      return { ok: false, error: 'failed', failure: apiError(result.error, result.status) };
+      return { ok: false, error: 'failed', failure: apiError(result.error, result.status, result) };
     }
     return {
       ok: true,

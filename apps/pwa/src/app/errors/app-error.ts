@@ -54,8 +54,18 @@ export interface AppError {
   /** HTTP status when there was a response; `0` when the request never reached the server. */
   readonly status: number;
   readonly retryable: boolean;
+  /** `x-request-id` of the failed request: the handle support searches the API logs with (#171). */
+  readonly requestId: string | null;
+  /** `Retry-After` of a `429`, in whole seconds, so the copy can say the real wait. */
+  readonly retryAfterSeconds: number | null;
   /** Developer context for logs only. Never rendered and never copied into the diagnostics. */
   readonly detail?: string;
+}
+
+/** Response metadata a failure inherits from the `ApiResult` it came from (#171). */
+export interface ApiErrorMeta {
+  readonly requestId?: string | null;
+  readonly retryAfterSeconds?: number | null;
 }
 
 /**
@@ -122,13 +132,15 @@ const RETRYABLE_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /** A code the API could answer: a contract code, a transport failure or a broken payload. */
-export function apiError(code: ApiErrorCode, status = 0): AppError {
+export function apiError(code: ApiErrorCode, status = 0, meta: ApiErrorMeta = {}): AppError {
   return {
     kind: KIND_BY_API_CODE[code],
     code,
     source: 'api',
     status,
     retryable: RETRYABLE_CODES.has(code),
+    requestId: meta.requestId ?? null,
+    retryAfterSeconds: meta.retryAfterSeconds ?? null,
   };
 }
 
@@ -137,7 +149,15 @@ export type CameraProblem = 'denied' | 'unsupported' | 'unavailable';
 
 const CAMERA_PROBLEMS: Record<CameraProblem, AppError> = {
   // Only the shopper can fix a permission, in the OS settings: retrying the prompt is futile.
-  denied: { kind: 'permission', code: 'camera-denied', source: 'camera', status: 0, retryable: false },
+  denied: {
+    kind: 'permission',
+    code: 'camera-denied',
+    source: 'camera',
+    status: 0,
+    retryable: false,
+    requestId: null,
+    retryAfterSeconds: null,
+  },
   // No camera or no support: another device is the way out, so no auto-retry either.
   unsupported: {
     kind: 'unavailable',
@@ -145,6 +165,8 @@ const CAMERA_PROBLEMS: Record<CameraProblem, AppError> = {
     source: 'camera',
     status: 0,
     retryable: false,
+    requestId: null,
+    retryAfterSeconds: null,
   },
   // Another app may hold the camera: trying again is exactly what the copy suggests.
   unavailable: {
@@ -153,6 +175,8 @@ const CAMERA_PROBLEMS: Record<CameraProblem, AppError> = {
     source: 'camera',
     status: 0,
     retryable: true,
+    requestId: null,
+    retryAfterSeconds: null,
   },
 };
 
@@ -167,6 +191,8 @@ export interface AppErrorInput {
   readonly source?: ErrorSource;
   readonly status?: number;
   readonly retryable?: boolean;
+  readonly requestId?: string | null;
+  readonly retryAfterSeconds?: number | null;
   readonly detail?: string;
 }
 
@@ -176,9 +202,20 @@ export function appError({
   source = 'app',
   status = 0,
   retryable = false,
+  requestId = null,
+  retryAfterSeconds = null,
   detail,
 }: AppErrorInput): AppError {
-  return { kind, code, source, status, retryable, ...(detail === undefined ? {} : { detail }) };
+  return {
+    kind,
+    code,
+    source,
+    status,
+    retryable,
+    requestId,
+    retryAfterSeconds,
+    ...(detail === undefined ? {} : { detail }),
+  };
 }
 
 /** Keeps the developer detail short: it is for a log line, not for a report. */

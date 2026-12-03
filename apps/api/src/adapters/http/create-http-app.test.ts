@@ -8,11 +8,25 @@ import type { Logger } from '../../application/ports/logger.js';
 import { createHttpApp } from './create-http-app.js';
 
 describe('createHttpApp', () => {
-  const entries: { level: string; context: Record<string, unknown> }[] = [];
+  const entries: { level: string; message: string; context: Record<string, unknown> }[] = [];
+  // A minimal logger with the request context behaviour the middleware relies on.
+  let ambient: Record<string, unknown> = {};
   const logger: Logger = {
-    info: (_m, context = {}) => entries.push({ level: 'info', context }),
-    warn: (_m, context = {}) => entries.push({ level: 'warn', context }),
-    error: (_m, context = {}) => entries.push({ level: 'error', context }),
+    info: (message, context = {}) =>
+      entries.push({ level: 'info', message, context: { ...ambient, ...context } }),
+    warn: (message, context = {}) =>
+      entries.push({ level: 'warn', message, context: { ...ambient, ...context } }),
+    error: (message, context = {}) =>
+      entries.push({ level: 'error', message, context: { ...ambient, ...context } }),
+    withContext: <T>(context: Record<string, unknown>, fn: () => T): T => {
+      const parent = ambient;
+      ambient = { ...parent, ...context };
+      try {
+        return fn();
+      } finally {
+        ambient = parent;
+      }
+    },
   };
   const failing = Router()
     .get('/boom', () => {
@@ -51,14 +65,43 @@ describe('createHttpApp', () => {
     expect(other.headers.get('access-control-allow-origin')).toBeNull();
   });
 
-  it('turns unexpected errors into the internal-error contract and logs them', async () => {
+  it('turns unexpected errors into the internal-error contract and logs them with the request id', async () => {
     const res = await fetch(`${base}/boom`);
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: { code: 'internal-error', message: 'Unexpected error' } });
+    const requestId = res.headers.get('x-request-id');
+    expect(requestId).toMatch(/^[A-Za-z0-9._-]{8,64}$/);
+    expect(await res.json()).toEqual({
+      error: { code: 'internal-error', message: 'Unexpected error', requestId },
+    });
     expect(entries.at(-1)).toMatchObject({
       level: 'error',
-      context: { path: '/boom', error: 'kaboom' },
+      context: { path: '/boom', error: 'kaboom', requestId },
     });
+  });
+
+  it('puts the request id on every API response and a line in the logs', async () => {
+    const res = await fetch(`${base}/v1/nothing-here`);
+    const requestId = res.headers.get('x-request-id');
+    expect(requestId).toMatch(/^[A-Za-z0-9._-]{8,64}$/);
+    // The error body repeats it: that is what the PWA shows and copies for support.
+    expect(await res.json()).toMatchObject({ error: { requestId } });
+
+    const line = entries.findLast((entry) => entry.message === 'request');
+    expect(line?.context).toMatchObject({
+      requestId,
+      method: 'GET',
+      path: '/v1/nothing-here',
+      status: 404,
+    });
+  });
+
+  it('honours a well-formed client request id and replaces a malformed one', async () => {
+    const kept = await fetch(`${base}/health`, { headers: { 'x-request-id': 'client-request-1234' } });
+    expect(kept.headers.get('x-request-id')).toBe('client-request-1234');
+
+    const replaced = await fetch(`${base}/health`, { headers: { 'x-request-id': 'bad id' } });
+    expect(replaced.headers.get('x-request-id')).not.toBe('bad id');
+    expect(replaced.headers.get('x-request-id')).toMatch(/^[A-Za-z0-9._-]{8,64}$/);
   });
 
   it('answers 413 payload-too-large to a body over the 32 KB limit, without logging an error', async () => {
@@ -69,7 +112,7 @@ describe('createHttpApp', () => {
       body: JSON.stringify({ blob: 'x'.repeat(33 * 1024) }),
     });
     expect(res.status).toBe(413);
-    expect(await res.json()).toEqual({
+    expect(await res.json()).toMatchObject({
       error: { code: 'payload-too-large', message: 'Request body is too large' },
     });
     expect(entries.slice(before).filter((e) => e.level === 'error')).toHaveLength(0);
@@ -80,6 +123,13 @@ describe('createHttpApp', () => {
       body: JSON.stringify({ blob: 'x' }),
     });
     expect(small.status).toBe(200);
+  });
+
+  it('does not log health checks or static files as API requests', async () => {
+    const before = entries.length;
+    await fetch(`${base}/health`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(entries.slice(before).filter((entry) => entry.message === 'request')).toHaveLength(0);
   });
 
   it('sets nosniff on every response', async () => {

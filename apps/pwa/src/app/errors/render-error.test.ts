@@ -44,6 +44,18 @@ describe('renderErrorState', () => {
     expect(state.getAttribute('role')).toBe('alert');
   });
 
+  it('shows the API request id next to the reference, and the real wait of a rate limit', () => {
+    const presentation = present(
+      apiError('rate-limited', 429, { requestId: 'req-7', retryAfterSeconds: 45 }),
+    );
+    const state = renderErrorState(presentation, {}, { headingLevel: 1 });
+    document.body.append(state);
+
+    expect(state.querySelector('.at-error__reference')?.textContent).toContain('Código de referencia: ALT-');
+    expect(state.querySelector('.at-error__reference')?.textContent).toContain('Solicitud: req-7');
+    expect(state.querySelector('.at-error__wait')?.textContent).toBe(esMX.errorSystem.retryAfter(45));
+  });
+
   it('renders a retry action as a button that calls the handler', () => {
     const onRetry = vi.fn();
     const state = renderErrorState(present(), { onRetry });

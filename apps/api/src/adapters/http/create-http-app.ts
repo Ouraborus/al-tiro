@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
-import express, { type ErrorRequestHandler, type Express, type Router } from 'express';
+import express, { type ErrorRequestHandler, type Express, type Request, type Router } from 'express';
 import type { Logger } from '../../application/ports/logger.js';
 import { healthRoutes, type HealthRoutesDependencies } from './health-routes.js';
 import { sendError } from './http-support.js';
@@ -16,11 +17,45 @@ export interface HttpAppDependencies extends HealthRoutesDependencies {
   readonly pwa?: { readonly distPath: string };
 }
 
+/** Runs `fn` with the request id in the logger's context, when the logger supports it. */
+function withRequestId<T>(logger: Logger, requestId: string, fn: () => T): T {
+  return logger.withContext ? logger.withContext({ requestId }, fn) : fn();
+}
+
+/** A client-supplied id is honoured only in this shape, so nothing uncontrolled reaches logs. */
+const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
+
+function requestIdFor(req: Request): string {
+  const incoming = req.get('x-request-id')?.trim();
+  return incoming !== undefined && REQUEST_ID.test(incoming) ? incoming : randomUUID();
+}
+
 /** Builds the Express app from already-wired routers. Contains no wiring of its own. */
 export function createHttpApp(deps: HttpAppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+
+  // One id per request, before anything can answer (#171). It reaches the client in
+  // `x-request-id`, the error body and every log line the request writes; support starts from it.
+  app.use((req, res, next) => {
+    const requestId = requestIdFor(req);
+    res.locals['requestId'] = requestId;
+    res.set('x-request-id', requestId);
+    if (!req.path.startsWith('/v1/')) return next();
+    const startedAt = Date.now();
+    res.on('finish', () => {
+      withRequestId(deps.logger, requestId, () => {
+        deps.logger.info('request', {
+          method: req.method,
+          path: req.path,
+          status: res.statusCode,
+          durationMs: Date.now() - startedAt,
+        });
+      });
+    });
+    withRequestId(deps.logger, requestId, next);
+  });
 
   app.use((req, res, next) => {
     res.set('x-content-type-options', 'nosniff');
@@ -59,6 +94,7 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
       return sendError(res, 'payload-too-large', 'Request body is too large');
     }
     deps.logger.error('unhandled error', {
+      requestId: res.locals['requestId'],
       method: req.method,
       path: req.path,
       error: error instanceof Error ? error.message : String(error),

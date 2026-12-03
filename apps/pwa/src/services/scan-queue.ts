@@ -12,16 +12,23 @@ export interface QueuedScan {
   readonly queuedAt: string;
 }
 
+/** What a rejected scan keeps from the response, so the screen can show a reference (#171). */
+export interface ScanRejection {
+  readonly code: ApiErrorCode;
+  readonly requestId: string | null;
+  readonly retryAfterSeconds: number | null;
+}
+
 export type ScanOutcome =
   | { readonly status: 'added'; readonly cart: CartDto }
   | { readonly status: 'queued'; readonly pending: number }
-  | { readonly status: 'rejected'; readonly code: ApiErrorCode };
+  | { readonly status: 'rejected'; readonly rejection: ScanRejection };
 
 export interface FlushReport {
   /** Scans the API accepted, in order. */
   readonly synced: number;
   /** Scans the API refused for good (unknown product, expired session…). */
-  readonly rejected: readonly { readonly barcode: string; readonly code: ApiErrorCode }[];
+  readonly rejected: readonly ({ readonly barcode: string } & ScanRejection)[];
   /** Cart after the last accepted scan. */
   readonly cart: CartDto | null;
   /** Scans still waiting because the connection dropped again. */
@@ -62,7 +69,14 @@ export class ScanQueue {
     const result = await this.deps.api.scanItem(sessionId, barcode);
     if (result.ok) return { status: 'added', cart: result.value };
     if (isTransient(result.error)) return { status: 'queued', pending: this.enqueue(sessionId, barcode) };
-    return { status: 'rejected', code: result.error };
+    return {
+      status: 'rejected',
+      rejection: {
+        code: result.error,
+        requestId: result.requestId ?? null,
+        retryAfterSeconds: result.retryAfterSeconds ?? null,
+      },
+    };
   }
 
   pending(sessionId?: string): number {
@@ -103,7 +117,7 @@ export class ScanQueue {
   private async drain(): Promise<FlushReport> {
     let synced = 0;
     let cart: CartDto | null = null;
-    const rejected: { barcode: string; code: ApiErrorCode }[] = [];
+    const rejected: ({ barcode: string } & ScanRejection)[] = [];
 
     for (;;) {
       const [next] = this.read();
@@ -115,7 +129,12 @@ export class ScanQueue {
         synced += 1;
         cart = result.value;
       } else {
-        rejected.push({ barcode: next.barcode, code: result.error });
+        rejected.push({
+          barcode: next.barcode,
+          code: result.error,
+          requestId: result.requestId ?? null,
+          retryAfterSeconds: result.retryAfterSeconds ?? null,
+        });
       }
     }
     return { synced, rejected, cart, remaining: this.pending() };

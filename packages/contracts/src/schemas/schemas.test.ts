@@ -92,6 +92,12 @@ describe('response schemas', () => {
     expect(ErrorDto.safeParse({ error: { code: 'cart-locked', message: 'Cart is locked' } }).success).toBe(
       true,
     );
+    // The server request id is optional, so cached/older payloads keep parsing (#171).
+    expect(
+      ErrorDto.safeParse({
+        error: { code: 'cart-locked', message: 'Cart is locked', requestId: 'req-123' },
+      }).success,
+    ).toBe(true);
   });
 
   it('rejects floats for money and unknown error codes', () => {

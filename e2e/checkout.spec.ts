@@ -85,7 +85,14 @@ test('a provider outage is the charge failing, not a wrong phone number', async 
     await route.fulfill({
       status: 503,
       contentType: 'application/json',
-      body: JSON.stringify({ error: { code: 'payment-provider-unavailable', message: 'down' } }),
+      headers: { 'x-request-id': 'e2e-request-1' },
+      body: JSON.stringify({
+        error: {
+          code: 'payment-provider-unavailable',
+          message: 'down',
+          requestId: 'e2e-request-1',
+        },
+      }),
     });
   });
 
@@ -101,6 +108,8 @@ test('a provider outage is the charge failing, not a wrong phone number', async 
   await expect(page.getByLabel('Tu número celular')).not.toHaveAttribute('aria-invalid', 'true');
   // The state is actionable and reportable, not a generic system error.
   await expect(panel.getByText(/Código de referencia: ALT-/)).toBeVisible();
+  // The server's handle for the request travels from the API to the report (#171).
+  await expect(panel.getByText('Solicitud: e2e-request-1')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Copiar detalles' })).toBeVisible();
   await expect(panel.getByRole('link', { name: 'Volver al carrito' })).toHaveAttribute('href', '/carrito');
 

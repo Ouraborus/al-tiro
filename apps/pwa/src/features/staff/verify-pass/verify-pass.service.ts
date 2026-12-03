@@ -26,6 +26,6 @@ export class VerifyPassService {
     if (result.error === 'unauthorized') return { kind: 'unauthorized' };
     // Every other refusal keeps its stable code so the screen can say what actually happened
     // (a server error is not the staff member's connection; #157).
-    return { kind: 'failure', error: apiError(result.error, result.status) };
+    return { kind: 'failure', error: apiError(result.error, result.status, result) };
   }
 }

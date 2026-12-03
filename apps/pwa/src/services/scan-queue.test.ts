@@ -32,7 +32,7 @@ describe('ScanQueue', () => {
     });
     expect(await queue.scan(sessionId, BARCODES.ean8)).toEqual({
       status: 'rejected',
-      code: 'product-not-found',
+      rejection: { code: 'product-not-found', requestId: null, retryAfterSeconds: null },
     });
     expect(queue.pending()).toBe(0);
   });

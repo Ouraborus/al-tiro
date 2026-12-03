@@ -91,7 +91,9 @@ export class ScannerService {
       const before = session.cart;
       const outcome = await this.services.scans.scan(session.sessionId, code);
       if (outcome.status === 'queued') return { kind: 'queued', pending: outcome.pending };
-      if (outcome.status === 'rejected') return { kind: 'problem', error: apiError(outcome.code) };
+      if (outcome.status === 'rejected') {
+        return { kind: 'problem', error: apiError(outcome.rejection.code, 0, outcome.rejection) };
+      }
 
       this.keep(outcome.cart);
       const changed = changedLine(before, outcome.cart);

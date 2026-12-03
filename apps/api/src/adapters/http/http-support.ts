@@ -20,9 +20,28 @@ const DEVELOPER_MESSAGES: Partial<Record<ErrorCode, string>> = {
   unauthorized: 'Missing, invalid or expired credential',
 };
 
-/** Sends the contract's error shape with the contract's status code. */
+/** The request id the middleware attached, if any (#171): the key support searches logs with. */
+function requestIdOf(res: Response): string | undefined {
+  const locals: unknown = res.locals;
+  if (typeof locals !== 'object' || locals === null) return undefined;
+  const value = (locals as { requestId?: unknown }).requestId;
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/**
+ * Sends the contract's error shape with the contract's status code. When the request-id middleware
+ * ran, the body repeats `requestId` so a client can show and copy it, and the response header
+ * carries it too.
+ */
 export function sendError(res: Response, code: ErrorCode, message?: string): void {
-  const body: ErrorDto = { error: { code, message: message ?? DEVELOPER_MESSAGES[code] ?? code } };
+  const requestId = requestIdOf(res);
+  const body: ErrorDto = {
+    error: {
+      code,
+      message: message ?? DEVELOPER_MESSAGES[code] ?? code,
+      ...(requestId === undefined ? {} : { requestId }),
+    },
+  };
   res.status(statusForError(code)).json(body);
 }
 

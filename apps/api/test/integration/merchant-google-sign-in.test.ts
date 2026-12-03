@@ -169,7 +169,13 @@ describe('merchant Google sign-in over HTTP (#117)', () => {
         for (const response of [passwordless, unknown]) {
           expect([response.status, errorCode(response.body)]).toEqual([401, 'invalid-credentials']);
         }
-        expect(passwordless.body).toEqual(unknown.body);
+        // Identical except for the per-request id (#171).
+        const withoutRequestId = (body: unknown) => {
+          const clone = structuredClone(body) as { error: { requestId?: string } };
+          delete clone.error.requestId;
+          return clone;
+        };
+        expect(withoutRequestId(passwordless.body)).toEqual(withoutRequestId(unknown.body));
       }),
   );
 

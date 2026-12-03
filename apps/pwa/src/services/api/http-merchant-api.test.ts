@@ -177,6 +177,22 @@ describe('HttpMerchantApi', () => {
     expect(await broken.api.signOut()).toMatchObject({ ok: false, error: 'invalid-response' });
   });
 
+  it('captures the request id of a failure (#171)', async () => {
+    const { api } = apiWith(
+      () =>
+        new Response(JSON.stringify({ error: { code: 'forbidden', message: 'nope' } }), {
+          status: 403,
+          headers: { 'content-type': 'application/json', 'x-request-id': 'req-merchant-1' },
+        }),
+    );
+    expect(await api.listStores()).toMatchObject({
+      ok: false,
+      error: 'forbidden',
+      status: 403,
+      requestId: 'req-merchant-1',
+    });
+  });
+
   it('rejects a store list that breaks the contract', async () => {
     const { api } = apiWith(() => json(200, { stores: [{ ...merchantStore, paymentMode: 'free' }] }));
     expect(await api.listStores()).toMatchObject({ ok: false, error: 'invalid-response' });

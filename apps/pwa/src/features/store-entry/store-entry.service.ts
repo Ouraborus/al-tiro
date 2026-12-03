@@ -17,7 +17,7 @@ export class StoreEntryService {
     if (!connectivity.online) return { kind: 'error', error: apiError('network-unavailable') };
 
     const result = await api.startSession(storeCode);
-    if (!result.ok) return { kind: 'error', error: apiError(result.error, result.status) };
+    if (!result.ok) return { kind: 'error', error: apiError(result.error, result.status, result) };
 
     // A previous visit (another store, or "start over") ends here, with any scans it left.
     if (current) scans.discard(current.sessionId);

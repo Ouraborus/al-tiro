@@ -84,7 +84,7 @@ export class MerchantAuthService {
   private keep(result: ApiResult<MerchantSessionDto>): AuthResult {
     if (!result.ok) {
       // The stable code and status keep their meaning: the screen says what happened (ADR-0015).
-      return { ok: false, failure: { kind: 'api', error: apiError(result.error, result.status) } };
+      return { ok: false, failure: { kind: 'api', error: apiError(result.error, result.status, result) } };
     }
     return { ok: true, session: this.save(result.value) };
   }

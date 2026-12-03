@@ -991,6 +991,14 @@ at-toast-region {
   inline-size: 100%;
 }
 
+/* The real wait of a rate limit, from the API's Retry-After (#171). */
+.at-error__wait {
+  margin: 0;
+  max-inline-size: 32ch;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
 /* The app's support block: the reference code and "Copiar detalles". */
 .at-error__support {
   display: grid;
