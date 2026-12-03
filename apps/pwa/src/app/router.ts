@@ -31,7 +31,10 @@ interface HistoryState {
 }
 
 interface ViewTransitionLike {
+  /** Rejects with an AbortError when a newer transition skips this one. */
+  readonly ready: Promise<void>;
   readonly updateCallbackDone: Promise<void>;
+  /** Rejects with an AbortError when a newer transition skips this one. */
   readonly finished: Promise<void>;
 }
 
@@ -236,9 +239,15 @@ export class Router {
     const root = doc.documentElement;
     root.dataset['navDirection'] = direction;
     const transition = doc.startViewTransition(update);
-    void transition.finished.finally(() => {
-      if (root.dataset['navDirection'] === direction) delete root.dataset['navDirection'];
-    });
+    // A newer navigation can start another transition, which skips this one: the browser rejects
+    // both `ready` and `finished` with an AbortError. It is expected, not a failure of the
+    // screen, so neither may reach the last-resort boundary as an unhandled rejection.
+    void transition.ready.catch(() => undefined);
+    void transition.finished
+      .catch(() => undefined)
+      .finally(() => {
+        if (root.dataset['navDirection'] === direction) delete root.dataset['navDirection'];
+      });
     await transition.updateCallbackDone.catch(update);
   }
 }

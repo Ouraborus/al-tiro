@@ -118,7 +118,11 @@ describe('Router', () => {
     (document as { startViewTransition?: unknown }).startViewTransition = (update: () => void) => {
       directions.push(document.documentElement.dataset['navDirection']);
       update();
-      return { updateCallbackDone: Promise.resolve(), finished: Promise.resolve() };
+      return {
+        ready: Promise.resolve(),
+        updateCallbackDone: Promise.resolve(),
+        finished: Promise.resolve(),
+      };
     };
     const { router } = setup();
     await router.start(); // first paint: no transition
@@ -128,6 +132,40 @@ describe('Router', () => {
     await Promise.resolve();
     expect(document.documentElement.dataset['navDirection']).toBeUndefined();
     router.stop();
+  });
+
+  it('treats an aborted view transition as expected, not as a screen failure', async () => {
+    // Starting a newer transition aborts the previous one: the browser rejects `finished` with an
+    // AbortError. It used to surface as an unhandled rejection; it must not reach the boundary.
+    (document as { startViewTransition?: unknown }).startViewTransition = (update: () => void) => {
+      update();
+      const skipped = () =>
+        Promise.reject(
+          Object.assign(new Error('Transition was skipped. New ViewTransition started'), {
+            name: 'AbortError',
+          }),
+        );
+      return { ready: skipped(), updateCallbackDone: Promise.resolve(), finished: skipped() };
+    };
+    const unexpected: unknown[] = [];
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const { router, outlet } = setup(
+        [probeFeature('home', '/', 0), probeFeature('cart', '/carrito', 30)],
+        undefined,
+        (error) => unexpected.push(error),
+      );
+      await router.start();
+      await router.navigate('/carrito');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(outlet.querySelector('[data-feature="cart"]')).not.toBeNull();
+      expect(unexpected).toEqual([]);
+      expect(unhandled).not.toHaveBeenCalled();
+      router.stop();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 
   it('loads a screen once, and offers a retry when its code cannot be downloaded', async () => {
