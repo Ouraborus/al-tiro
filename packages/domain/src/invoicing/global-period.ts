@@ -4,6 +4,10 @@
  * closes. Periods are computed in America/Mexico_City, which is UTC−6 all year since Mexico abolished
  * daylight saving time in 2022 (the same rule as the merchant metrics).
  *
+ * **One time zone for every store.** Stores in Quintana Roo (UTC−5), Sonora (UTC−7) or Baja
+ * California (UTC−8, with US daylight saving) would get day boundaries shifted by one or two hours,
+ * and the deadline computed here would be later than their local one. A per-store time zone is #146.
+ *
  * **No period crosses a month boundary.** A CFDI's `InformacionGlobal` names one month (`Meses`), so
  * a week that starts in one month and ends in the next is split into two periods, each in its own
  * month. This is our conservative reading of the global invoice guide; it is listed for the tax

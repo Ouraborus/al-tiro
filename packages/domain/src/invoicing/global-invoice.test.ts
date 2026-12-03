@@ -174,6 +174,50 @@ describe('buildGlobalInvoice', () => {
     expect(value(build(receipts, ['r-invoiced'])).receiptIds).toEqual(['r-1']);
   });
 
+  it('invoices weighed lines by their total', () => {
+    const weighed: CartLine = {
+      kind: 'weighed',
+      key: 'w-1',
+      productId: productId('tortilla'),
+      name: 'Tortilla',
+      pricePerKg: Money.of(2_400),
+      grams: 750,
+      total: Money.of(1_800),
+    };
+    const draft = value(build([receipt('r-1', [weighed, line('soda', 1_160)])]));
+    expect(draft.concepts.map((c) => [c.iva, c.gross.centavos])).toEqual([
+      ['rate-16', 1_160],
+      ['rate-0', 1_800],
+    ]);
+  });
+
+  it('counts a receipt passed twice once', () => {
+    const r = receipt('r-1', [line('soda', 1_160)]);
+    const draft = value(build([r, r]));
+    expect(draft.receiptIds).toEqual(['r-1']);
+    expect(draft.gross.centavos).toBe(1_160);
+  });
+
+  it('leaves out receipts with a total of zero, issuing nothing if only those remain', () => {
+    const zero = receipt('r-zero', [line('tortilla', 0)]);
+    expect(build([zero])).toEqual({ ok: false, error: 'nothing-to-invoice' });
+    expect(value(build([zero, receipt('r-1', [line('soda', 100)])])).receiptIds).toEqual(['r-1']);
+  });
+
+  it('covers only the month part of a week that crosses months', () => {
+    const december = globalPeriodContaining(new Date('2026-12-02T18:00:00.000Z'), 'weekly');
+    const inNovember = receipt('r-nov', [line('soda', 100)], new Date('2026-11-30T18:00:00.000Z'));
+    const inDecember = receipt('r-dec', [line('soda', 100)], new Date('2026-12-01T18:00:00.000Z'));
+    const result = buildGlobalInvoice({
+      storeId: DEMO_STORE,
+      period: december,
+      receipts: [inNovember, inDecember],
+      isNominativelyInvoiced: none,
+      taxFor,
+    });
+    expect(value(result).receiptIds).toEqual(['r-dec']);
+  });
+
   it('fails loudly if a receipt total disagrees with its lines', () => {
     const broken = Receipt.restore({
       ...receipt('r-1', [line('soda', 100)]).toSnapshot(),

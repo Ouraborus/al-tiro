@@ -76,7 +76,8 @@ H5). Research in #120 established that:
   becomes one concept per IVA treatment (`01010101`, `ACT`, "Venta", `NoIdentificacion` = receipt id),
   split once per concept, so rounding is at most one centavo per concept (#134). Both choices are
   conservative readings of SAT's filling guide, to confirm with the advisor (#128). Tax data comes
-  from the catalog at build time until receipt lines snapshot it (#141).
+  from the catalog at build time until receipt lines snapshot it (#141). Every store uses Mexico City
+  time for now; stores in other Mexican zones need a per-store time zone (#146).
 - Production use waits for #132 (provider, sandbox numbers) and #128 (advisor answers).
 
 ## Alternatives considered

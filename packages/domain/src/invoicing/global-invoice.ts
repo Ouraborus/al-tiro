@@ -65,8 +65,8 @@ export interface GlobalInvoiceDraft {
 /**
  * - `nothing-to-invoice`: no receipt of the store in the period lacks a nominative CFDI. No global
  *   invoice is issued (a CFDI with no concepts is not valid).
- * - `missing-tax-data`: some line's product has no merchant-confirmed tax data (`productsWithoutTaxData`
- *   lists them). The global invoice is still owed; the merchant must confirm the data first (#135).
+ * - `missing-tax-data`: some line's product has no merchant-confirmed tax data; call
+ *   `productsWithoutTaxData` with the same receipts to list them. The global invoice is still owed; the merchant must confirm the data first (#135).
  */
 export type GlobalInvoiceError = 'nothing-to-invoice' | 'missing-tax-data';
 
@@ -81,12 +81,19 @@ export interface GlobalInvoiceInput {
   readonly taxFor: (productId: ProductId) => TaxProfile | undefined;
 }
 
-/** The receipts the store's global invoice for the period must cover. */
+/**
+ * The receipts the store's global invoice for the period must cover. A receipt passed twice counts
+ * once. Receipts with a total of zero (possible with a tiny weighed line) are left out: there is
+ * nothing to invoice and a CFDI concept needs an amount.
+ */
 export function globalInvoiceReceipts(input: Omit<GlobalInvoiceInput, 'taxFor'>): Receipt[] {
-  return input.receipts
+  const unique = new Map<ReceiptId, Receipt>();
+  for (const receipt of input.receipts) if (!unique.has(receipt.id)) unique.set(receipt.id, receipt);
+  return [...unique.values()]
     .filter(
       (receipt) =>
         receipt.storeId === input.storeId &&
+        !receipt.total.isZero() &&
         isInGlobalPeriod(receipt.issuedAt, input.period) &&
         !input.isNominativelyInvoiced(receipt.id),
     )
