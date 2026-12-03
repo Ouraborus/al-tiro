@@ -16,12 +16,15 @@ export interface RegisterInvoicingCertificateInput {
 /**
  * - `invoicing-unavailable`: no PAC is configured on this deployment, or it cannot be reached.
  * - `invoicing-not-configured`: the store has no issuer profile, or another system invoices it.
+ * - `invoicing-issuer-rejected`: the PAC refused the issuer profile (e.g. the name does not match
+ *   SAT's registry); the merchant fixes the profile, not the certificate.
  * - `certificate-*`: the PAC refused the CSD, with the reason the merchant can act on.
  */
 export type RegisterInvoicingCertificateError =
   | 'store-not-found'
   | 'invoicing-unavailable'
   | 'invoicing-not-configured'
+  | 'invoicing-issuer-rejected'
   | 'certificate-invalid'
   | 'certificate-rfc-mismatch'
   | 'certificate-expired'
@@ -36,8 +39,8 @@ export interface RegisterInvoicingCertificateDependencies {
 }
 
 const GATEWAY_ERRORS: Record<RegisterIssuerError, RegisterInvoicingCertificateError> = {
-  // The profile was validated when it was saved; the PAC disagreeing is a CSD problem to fix.
-  'invalid-issuer': 'invoicing-not-configured',
+  // Our shape checks passed when the profile was saved, so the PAC's registry disagrees with it.
+  'invalid-issuer': 'invoicing-issuer-rejected',
   'csd-invalid': 'certificate-invalid',
   'csd-rfc-mismatch': 'certificate-rfc-mismatch',
   'csd-expired': 'certificate-expired',
@@ -84,7 +87,15 @@ export class RegisterInvoicingCertificate {
     const { certificateNumber, rfc, validFrom, validUntil } = registered.value;
     // The PAC checked the CSD against the profile; a different RFC here would be its bug.
     if (rfc !== setup.issuer.rfc) return err('certificate-rfc-mismatch');
-    const store = owned.value.withInvoicingCertificate(
+
+    // The provider call takes time: reload so a profile or payment change saved meanwhile is kept,
+    // and only record the CSD if the profile it was checked against is still the store's.
+    const latest = await findOwnedStore(this.deps.stores, input.merchantId, input.storeId);
+    if (!latest.ok) return err(latest.error);
+    const current = latest.value.invoicing;
+    if (current === null || current.mode !== 'al-tiro') return err('invoicing-not-configured');
+    if (current.issuer.rfc !== rfc) return err('certificate-rfc-mismatch');
+    const store = latest.value.withInvoicingCertificate(
       { number: certificateNumber, rfc, validFrom, validUntil },
       this.deps.clock.now(),
     );

@@ -309,5 +309,6 @@ console screen is #139.
 | CSD | `POST /v1/merchant/stores/{storeId}/invoicing/certificate` | `.cer`, `.key` (base64) and the key password, handed to the PAC. Al Tiro keeps only the certificate number and validity; the key and password are never stored or logged. We never ask for the e.firma |
 
 Errors: `invoicing-unavailable` (no PAC or unreachable), `invoicing-not-configured` (no profile, or
-`external`), `certificate-invalid`, `certificate-rfc-mismatch`, `certificate-expired`,
-`certificate-revoked`.
+`external`), `invoicing-issuer-rejected` (the PAC refused the issuer profile, e.g. the name does not
+match SAT's registry: fix the profile), `certificate-invalid`, `certificate-rfc-mismatch`,
+`certificate-expired`, `certificate-revoked`.

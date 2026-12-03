@@ -4662,7 +4662,7 @@
             }
           },
           "422": {
-            "description": "Error: certificate-invalid, certificate-rfc-mismatch, certificate-expired, certificate-revoked",
+            "description": "Error: invoicing-issuer-rejected, certificate-invalid, certificate-rfc-mismatch, certificate-expired, certificate-revoked",
             "content": {
               "application/json": {
                 "schema": {
@@ -5316,6 +5316,7 @@
                   "identity-provider-unavailable",
                   "invoicing-unavailable",
                   "invoicing-not-configured",
+                  "invoicing-issuer-rejected",
                   "certificate-invalid",
                   "certificate-rfc-mismatch",
                   "certificate-expired",

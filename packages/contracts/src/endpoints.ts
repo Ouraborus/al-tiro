@@ -337,6 +337,7 @@ export const ENDPOINTS = {
       'store-not-found',
       'invoicing-unavailable',
       'invoicing-not-configured',
+      'invoicing-issuer-rejected',
       'certificate-invalid',
       'certificate-rfc-mismatch',
       'certificate-expired',

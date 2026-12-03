@@ -39,6 +39,11 @@ export const ERROR_CODES = [
   'invoicing-unavailable',
   /** The store has no issuer profile, or another system invoices its sales. */
   'invoicing-not-configured',
+  /**
+   * The PAC refused the issuer profile while registering the CSD (for example, the name or régimen
+   * does not match SAT's registry). The merchant fixes the profile, not the certificate.
+   */
+  'invoicing-issuer-rejected',
   /** The PAC refused the CSD: not a CSD, wrong password, or the key does not match it. */
   'certificate-invalid',
   /** The CSD belongs to another RFC than the store's issuer profile. */

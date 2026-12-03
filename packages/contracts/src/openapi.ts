@@ -32,6 +32,7 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'payment-provider-unavailable': 503,
   'invoicing-unavailable': 503,
   'invoicing-not-configured': 409,
+  'invoicing-issuer-rejected': 422,
   'certificate-invalid': 422,
   'certificate-rfc-mismatch': 422,
   'certificate-expired': 422,

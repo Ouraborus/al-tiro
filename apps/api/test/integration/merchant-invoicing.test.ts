@@ -84,8 +84,24 @@ describe('merchant invoicing setup over HTTP', () => {
       // Nothing secret travels back or lands in the logs.
       expect(JSON.stringify(registered.body)).not.toContain('fake-csd-password');
       expect(JSON.stringify(server.logger.entries)).not.toContain('fake-csd-password');
-      const stored = await server.repositories.stores.findById(storeIdOf(dto.storeId));
-      expect(JSON.stringify(stored?.toSnapshot())).not.toContain('FAKE-KEY');
+      // Only certificate metadata is kept: exact keys, so new fields cannot slip key material in.
+      const stored = (await server.repositories.stores.findById(storeIdOf(dto.storeId)))?.toSnapshot();
+      expect(Object.keys(stored?.invoicing ?? {}).sort()).toEqual([
+        'certificate',
+        'issuer',
+        'mode',
+        'updatedAt',
+      ]);
+      expect(Object.keys(stored?.invoicing?.certificate ?? {}).sort()).toEqual([
+        'number',
+        'rfc',
+        'validFrom',
+        'validUntil',
+      ]);
+      const files = csd(server);
+      const serialized = JSON.stringify(stored);
+      for (const secret of [files.password, files.privateKey, 'FAKE-KEY'])
+        expect(serialized).not.toContain(secret);
     });
   });
 
@@ -119,7 +135,7 @@ describe('merchant invoicing setup over HTTP', () => {
   });
 
   it('rejects invalid profiles and hides other merchants stores', async () => {
-    await withServer({ INVOICING_PROVIDER: 'fake' }, async (http) => {
+    await withServer({ INVOICING_PROVIDER: 'fake' }, async (http, server) => {
       const owner = await signUpMerchant(http);
       const intruder = await signUpMerchant(http, { email: 'otro@example.com' });
       const storeId = await createStore(http, owner);
@@ -140,6 +156,16 @@ describe('merchant invoicing setup over HTTP', () => {
         authorization(intruder.token),
       );
       expect(errorCode(foreignPatch.body)).toBe('store-not-found');
+      await http.patch(path, { ...ISSUER, mode: 'al-tiro' }, authorization(owner.token));
+      const foreignCertificate = await http.post(
+        `${path}/certificate`,
+        csd(server),
+        authorization(intruder.token),
+      );
+      expect([foreignCertificate.status, errorCode(foreignCertificate.body)]).toEqual([
+        404,
+        'store-not-found',
+      ]);
     });
   });
 

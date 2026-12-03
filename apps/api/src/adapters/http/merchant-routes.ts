@@ -152,6 +152,7 @@ const CERTIFICATE_ERRORS: Record<RegisterInvoicingCertificateError, ErrorCode> =
   'store-not-found': 'store-not-found',
   'invoicing-unavailable': 'invoicing-unavailable',
   'invoicing-not-configured': 'invoicing-not-configured',
+  'invoicing-issuer-rejected': 'invoicing-issuer-rejected',
   'certificate-invalid': 'certificate-invalid',
   'certificate-rfc-mismatch': 'certificate-rfc-mismatch',
   'certificate-expired': 'certificate-expired',
