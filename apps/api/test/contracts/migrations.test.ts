@@ -1,0 +1,148 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Receipt, ShoppingSession, checkoutId, receiptId, sessionId } from '@al-tiro/domain';
+import { DEMO_STORE, aLockedCart, aPaidCheckout, aUnitProduct } from '@al-tiro/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { encode } from '../../src/adapters/persistence/sqlite/json-codec.js';
+import { MIGRATIONS } from '../../src/adapters/persistence/sqlite/migrations.js';
+import { openSqliteDatabase, schemaVersion } from '../../src/adapters/persistence/sqlite/sqlite-database.js';
+import { sqliteRepositories } from '../../src/adapters/persistence/sqlite/sqlite-repositories.js';
+import { present } from '../support/concurrency.js';
+
+const SESSION = sessionId('session-1');
+const CHECKOUT = checkoutId('co-1');
+const RECEIPT = 'r-legacy';
+const ISSUED_AT = new Date('2026-12-01T12:02:00.000Z');
+/** A window that contains the legacy sale, far from any time-zone boundary. */
+const WINDOW = { from: new Date('2026-11-01T00:00:00Z'), to: new Date('2026-12-31T00:00:00Z') };
+
+/**
+ * Upgrading a persisted database (#186).
+ *
+ * The old schema is built from the real `MIGRATIONS` array (its first entry, version 1), never
+ * from copied DDL; the rows are the same JSON snapshots the adapters write. The test does not
+ * hard-code the current version: it reads `MIGRATIONS.at(-1)`, so adding migrations keeps it
+ * valid. Running the migrator a second time must be a no-op.
+ */
+describe('schema upgrades from the oldest migration (#186)', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('keeps the data readable when a version-1 database is migrated to the current schema', async () => {
+    expect(MIGRATIONS.length).toBeGreaterThan(1);
+    const latest = present(MIGRATIONS.at(-1), 'last migration');
+    const dir = mkdtempSync(join(tmpdir(), 'al-tiro-upgrade-'));
+    dirs.push(dir);
+    const file = join(dir, 'al-tiro.db');
+
+    const product = aUnitProduct();
+    const barcode = present(product.barcode, 'product barcode');
+    const session = ShoppingSession.start({
+      id: SESSION,
+      storeId: DEMO_STORE,
+      now: new Date('2026-12-01T11:59:00.000Z'),
+    });
+    // The builders are one coherent visit: cart and checkout share session-1/co-1.
+    const cart = aLockedCart();
+    const checkout = aPaidCheckout();
+    const visitCart = cart.toSnapshot();
+    const visitCheckout = checkout.toSnapshot();
+    const issued = Receipt.issue({ id: receiptId(RECEIPT), checkout, now: ISSUED_AT });
+    if (!issued.ok) throw new Error(`fixture: ${issued.error}`);
+    const receipt = issued.value.receipt;
+
+    // Build the database at version 1 using the real migration list, then write rows that only
+    // use columns version 1 has (the same encoded snapshots the current adapters produce).
+    const before = openSqliteDatabase(file, MIGRATIONS.slice(0, 1));
+    expect(schemaVersion(before)).toBe(MIGRATIONS[0]?.version);
+    before
+      .prepare(
+        'INSERT INTO products (id, store_id, name, barcode, item_code, data) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run(product.id, product.storeId, product.name, barcode.value, null, encode(product));
+    before
+      .prepare('INSERT INTO sessions (id, store_id, data) VALUES (?, ?, ?)')
+      .run(session.id, session.storeId, encode(session.toSnapshot()));
+    before
+      .prepare('INSERT INTO carts (id, store_id, session_id, data) VALUES (?, ?, ?, ?)')
+      .run(visitCart.id, visitCart.storeId, visitCart.sessionId, encode(visitCart));
+    before
+      .prepare(
+        'INSERT INTO checkouts (id, store_id, payment_request_id, status, data) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(
+        CHECKOUT,
+        visitCheckout.storeId,
+        visitCheckout.paymentRequest?.id ?? null,
+        visitCheckout.status,
+        encode(visitCheckout),
+      );
+    before
+      .prepare('INSERT INTO receipts (id, store_id, checkout_id, data) VALUES (?, ?, ?, ?)')
+      .run(RECEIPT, receipt.storeId, checkout.id, encode(receipt.toSnapshot()));
+    before.close();
+
+    // First boot after the upgrade: every pending migration runs.
+    const upgraded = openSqliteDatabase(file);
+    expect(schemaVersion(upgraded)).toBe(latest.version);
+    const repos = sqliteRepositories(upgraded);
+
+    expect((await repos.catalog.findByBarcode(DEMO_STORE, barcode))?.name).toBe(product.name);
+    expect((await repos.sessions.findById(SESSION))?.toSnapshot()).toEqual(session.toSnapshot());
+    expect((await repos.carts.findBySessionId(SESSION))?.toSnapshot()).toEqual(visitCart);
+    const storedCheckout = present(await repos.checkouts.findById(CHECKOUT), 'checkout');
+    expect(storedCheckout.status).toBe('paid');
+    // Migration 2 derives the indexed columns from the snapshot the old code wrote.
+    expect(storedCheckout.sessionId).toBe(SESSION);
+    expect(storedCheckout.payment?.reference).toBe('SPEI-TRACK-1');
+    expect((await repos.receipts.findById(receiptId(RECEIPT)))?.toSnapshot()).toEqual(receipt.toSnapshot());
+
+    // Migration 8 backfills the derived columns, so the read model (the app's metrics query)
+    // sees the legacy sale without decoding every snapshot.
+    const metrics = await repos.metrics.read(DEMO_STORE, WINDOW);
+    expect(metrics.transactions).toBe(1);
+    expect(metrics.salesCentavos).toBe(5_300);
+
+    const ledger = (db: typeof upgraded) =>
+      (
+        db.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as {
+          version: number;
+        }[]
+      ).map((row) => row.version);
+    expect(ledger(upgraded)).toEqual(MIGRATIONS.map((migration) => migration.version));
+    upgraded.close();
+
+    // Second boot: the migrator is idempotent, and the data is still there.
+    const reopened = openSqliteDatabase(file);
+    expect(schemaVersion(reopened)).toBe(latest.version);
+    expect(ledger(reopened)).toEqual(MIGRATIONS.map((migration) => migration.version));
+    expect((await sqliteRepositories(reopened).catalog.findByBarcode(DEMO_STORE, barcode))?.name).toBe(
+      product.name,
+    );
+    expect((await sqliteRepositories(reopened).receipts.findById(receiptId(RECEIPT)))?.id).toBe(RECEIPT);
+    reopened.close();
+  });
+
+  it('migrates from scratch and reopening applies nothing twice', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-tiro-scratch-'));
+    dirs.push(dir);
+    const file = join(dir, 'scratch.db');
+    const latest = present(MIGRATIONS.at(-1), 'last migration');
+
+    const first = openSqliteDatabase(file);
+    expect(schemaVersion(first)).toBe(latest.version);
+    first.close();
+
+    const second = openSqliteDatabase(file);
+    expect(schemaVersion(second)).toBe(latest.version);
+    const applied = second.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as {
+      count: number;
+    };
+    expect(Number(applied.count)).toBe(MIGRATIONS.length);
+    second.close();
+  });
+});

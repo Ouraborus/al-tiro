@@ -16,6 +16,7 @@ import {
 import { FixedClock } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
+import { gate } from '../../support/concurrency.js';
 import type { InMemoryAuthAttemptStore } from '../../../src/adapters/persistence/in-memory/in-memory-auth-attempt-store.js';
 import { InMemorySecretStore } from '../../../src/adapters/secrets/in-memory-secret-store.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
@@ -283,6 +284,36 @@ describe('RunMaintenance', () => {
 
     expect((await maintenance.execute()).orphanSecretsDeleted).toBe(1);
     expect(await secrets.get(previousRef(storeId('store-a')))).toEqual({ ok: false, error: 'not-found' });
+  });
+
+  it('never deletes a live session written while the cleanup is running (#186)', async () => {
+    await repos.merchantSessions.save(session('c', new Date(BASE.getTime() - 1_000)));
+    const live = session('d', new Date(BASE.getTime() + 12 * HOUR));
+    const inner = repos.merchantSessions;
+
+    // Park the cleanup after it started but before its DELETE, write a live session, then let it
+    // resume: the live row must survive the interleaving.
+    const cleanupEntered = gate();
+    const resumeCleanup = gate();
+    const gatedSessions: MerchantSessionRepository = {
+      findByTokenHash: (tokenHash) => inner.findByTokenHash(tokenHash),
+      save: (merchantSession) => inner.save(merchantSession),
+      deleteByTokenHash: (tokenHash) => inner.deleteByTokenHash(tokenHash),
+      async deleteExpired(now: Date): Promise<number> {
+        cleanupEntered.open();
+        await resumeCleanup.opened;
+        return inner.deleteExpired(now);
+      },
+    };
+
+    const run = maintenanceWith({ merchantSessions: gatedSessions }).execute();
+    await cleanupEntered.opened;
+    await inner.save(live);
+    resumeCleanup.open();
+
+    expect(await run).toMatchObject({ sessionsDeleted: 1 });
+    expect(await inner.findByTokenHash('c'.repeat(64))).toBeNull();
+    expect(await inner.findByTokenHash('d'.repeat(64))).not.toBeNull();
   });
 
   describe('long-suspended stores (#115)', () => {
