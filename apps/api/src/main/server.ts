@@ -1,5 +1,6 @@
 import { composeApp } from './composition-root.js';
 import { loadConfig } from './config.js';
+import { startRecurring } from './scheduler.js';
 
 const RECONCILE_EVERY_MS = 15_000;
 /** Retention, orphan refs and the suspension alert are cheap; once an hour is enough (#113-#115). */
@@ -9,40 +10,31 @@ const config = loadConfig();
 const { app, reconcile, maintenance, close, ready } = composeApp(config);
 await ready;
 
-// Run once at boot, so an instance that was down catches up on what expired meanwhile, then
-// hourly. The boot run does not hold up `listen`: it may call the PAC (#125), and an outage there
-// must not fail health checks. Runs never overlap on one instance. Both timers are unref'd.
-let maintenanceRunning = false;
-const runMaintenance = (): void => {
-  if (maintenanceRunning) return;
-  maintenanceRunning = true;
-  maintenance
-    .execute()
-    .catch((error: unknown) => {
-      console.error('maintenance run failed', error);
-    })
-    .finally(() => {
-      maintenanceRunning = false;
-    });
-};
+// Both jobs share the same scheduler, so a tick that takes longer than its interval never starts a
+// second run on top of itself (#176). The intervals are unref'd; the HTTP server keeps us alive.
+const reconcileTask = startRecurring({
+  everyMs: RECONCILE_EVERY_MS,
+  run: () => reconcile.execute(),
+  onError: (error: unknown) => console.error('reconciliation failed', error),
+});
+const maintenanceTask = startRecurring({
+  everyMs: MAINTENANCE_EVERY_MS,
+  run: () => maintenance.execute(),
+  onError: (error: unknown) => console.error('maintenance run failed', error),
+});
 
 const server = app.listen(config.port, () => {
   console.log(`Al Tiro API listening on :${config.port} (adapters: ${config.adapters})`);
-  runMaintenance();
+  // Run once at boot, so an instance that was down catches up on what expired meanwhile, then
+  // hourly. The boot run does not hold up `listen`: it may call the PAC (#125), and an outage
+  // there must not fail health checks.
+  void maintenanceTask.trigger();
 });
-
-const timer = setInterval(() => {
-  reconcile.execute().catch((error: unknown) => console.error('reconciliation failed', error));
-}, RECONCILE_EVERY_MS);
-timer.unref();
-
-const maintenanceTimer = setInterval(runMaintenance, MAINTENANCE_EVERY_MS);
-maintenanceTimer.unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    clearInterval(timer);
-    clearInterval(maintenanceTimer);
+    reconcileTask.stop();
+    maintenanceTask.stop();
     server.close(() => {
       close();
       process.exit(0);

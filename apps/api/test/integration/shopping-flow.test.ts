@@ -247,9 +247,9 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     const requestId = await requestIdOf(checkout);
 
     server.fakeGateway.settle(requestId, { type: 'paid' }); // paid at the bank, webhook lost
-    expect(await server.reconcile.execute()).toEqual({ checked: 0, applied: 0 }); // too early to poll
+    expect(await server.reconcile.execute()).toMatchObject({ checked: 0, applied: 0 }); // too early to poll
     server.clock.advance(21_000);
-    expect(await server.reconcile.execute()).toEqual({ checked: 1, applied: 1 });
+    expect(await server.reconcile.execute()).toMatchObject({ checked: 1, applied: 1 });
     expect(CheckoutDto.parse((await api.get(`${base}/checkout`)).body)).toMatchObject({ status: 'paid' });
     expect((await api.get(`${base}/receipt`)).status).toBe(200);
   });

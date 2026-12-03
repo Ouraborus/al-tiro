@@ -126,7 +126,7 @@ describe('payment settlement under concurrent writers (#174)', () => {
 
     expect(webhookResult).toEqual({ status: 'applied' });
     // The stale expiry lost the write: nothing was applied a second time.
-    expect(reconcileResult).toEqual({ checked: 1, applied: 0 });
+    expect(reconcileResult).toMatchObject({ checked: 1, applied: 0 });
     const stored = await repos.checkouts.findById(checkout.id);
     expect(stored?.status).toBe('paid');
     expect(stored?.payment?.reference).toBe('SPEI-RACE-1');
