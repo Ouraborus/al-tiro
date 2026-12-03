@@ -3,6 +3,7 @@ import type {
   HourlySalesDto,
   MerchantDto,
   MerchantSessionDto,
+  MerchantSignedOutResponse,
   MerchantStoreDto,
   MerchantStoresResponse,
   PaymentAccountDto,
@@ -79,12 +80,14 @@ const ROTATION_OVERLAP_HOURS = 24;
 const MAX_STORES = 100;
 
 /**
- * Adapter: a scripted merchant API for tests and demos. It keeps accounts, sessions, stores and
- * payment accounts in memory and mirrors the API's status codes, so screens can be exercised
- * through every state (signed out, email taken, waiting for pey, live) without a server.
+ * Adapter: a scripted merchant API for tests and demos. It keeps accounts, one active session,
+ * stores and payment accounts in memory and mirrors the API's status codes, so screens can be
+ * exercised through every state (signed out, email taken, waiting for pey, live) without a server.
  *
- * Two knobs are public and mutable so a test can change the world between steps: `fail` makes
- * calls fail with a code, `unauthorized` makes merchant calls answer 401.
+ * The session is an internal "active session", the fake equivalent of the API's HttpOnly cookie:
+ * sign-up/sign-in open it, sign-out closes it, and every other call answers `unauthorized`
+ * without one. Two knobs are public and mutable so a test can change the world between steps:
+ * `fail` makes calls fail with a code, `unauthorized` makes merchant calls answer 401.
  */
 export class InMemoryMerchantApi implements MerchantApi {
   /** When set, every call fails with this code (switch it between steps in a test). */
@@ -101,7 +104,8 @@ export class InMemoryMerchantApi implements MerchantApi {
   readonly metricsRequests: MetricsWindowInput[] = [];
 
   private readonly accounts = new Map<string, Account>();
-  private readonly sessions = new Map<string, MerchantSessionDto>();
+  /** The fake cookie jar: one signed-in merchant at a time, exactly like one browser profile. */
+  private active: MerchantSessionDto | null = null;
   private readonly stores = new Map<string, StoreProfileDto>();
   /** Which merchant owns each store: the fake enforces the same tenant boundary as the API. */
   private readonly storeOwners = new Map<string, string>();
@@ -145,16 +149,23 @@ export class InMemoryMerchantApi implements MerchantApi {
     return Promise.resolve(success(this.openSession(account.merchant), 200));
   }
 
-  me(token: string): Promise<ApiResult<MerchantDto>> {
+  /** Revokes the active session. Idempotent, like the server: succeeds with none. */
+  signOut(): Promise<ApiResult<MerchantSignedOutResponse>> {
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    const session = this.sessionOf(token);
+    this.active = null;
+    return Promise.resolve(success({ signedOut: true as const }, 200));
+  }
+
+  me(): Promise<ApiResult<MerchantDto>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    const session = this.activeSession();
     return Promise.resolve(session ? success(session.merchant, 200) : failure('unauthorized', 401));
   }
 
-  createStore(token: string, input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>> {
+  createStore(input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>> {
     this.requests.push(input);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    const session = this.sessionOf(token);
+    const session = this.activeSession();
     if (!session) return Promise.resolve(failure('unauthorized', 401));
 
     const entryCode = entryCodeFor(input.name);
@@ -177,9 +188,9 @@ export class InMemoryMerchantApi implements MerchantApi {
     return Promise.resolve(success(store, 201));
   }
 
-  listStores(token: string): Promise<ApiResult<MerchantStoresResponse>> {
+  listStores(): Promise<ApiResult<MerchantStoresResponse>> {
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    const session = this.sessionOf(token);
+    const session = this.activeSession();
     if (!session) return Promise.resolve(failure('unauthorized', 401));
 
     // Oldest first, like the API. Another merchant's stores are never included, and the list is
@@ -190,22 +201,21 @@ export class InMemoryMerchantApi implements MerchantApi {
     return Promise.resolve(success({ stores }, 200));
   }
 
-  getPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>> {
+  getPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>> {
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(storeId)) return Promise.resolve(failure('store-not-found', 404));
     return Promise.resolve(success(this.accountOf(storeId), 200));
   }
 
   connectPaymentAccount(
-    token: string,
     storeId: string,
     input: ConnectPaymentAccountInput,
   ): Promise<ApiResult<PaymentAccountDto>> {
     this.connectRequests.push(input);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(storeId)) return Promise.resolve(failure('store-not-found', 404));
     if (input.apiKey.trim().length < 8 || input.webhookSecret.trim().length < 8) {
       return Promise.resolve(failure('validation-failed', 400));
     }
@@ -238,14 +248,13 @@ export class InMemoryMerchantApi implements MerchantApi {
    * again. Suspensions pey still reports (CoDi `ERROR`, merchant pause) survive the rotation.
    */
   rotatePaymentAccount(
-    token: string,
     storeId: string,
     input: RotatePaymentAccountInput,
   ): Promise<ApiResult<PaymentAccountDto>> {
     this.rotateRequests.push(input);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(storeId)) return Promise.resolve(failure('store-not-found', 404));
     const current = this.paymentAccounts.get(storeId);
     if (!current?.connected) return Promise.resolve(failure('store-not-connected', 409));
     if (input.apiKey.trim().length < 8 || input.webhookSecret.trim().length < 8) {
@@ -272,10 +281,10 @@ export class InMemoryMerchantApi implements MerchantApi {
     return Promise.resolve(success(next, 200));
   }
 
-  refreshPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>> {
+  refreshPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>> {
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(storeId)) return Promise.resolve(failure('store-not-found', 404));
     const current = this.paymentAccounts.get(storeId);
     if (!current?.connected) return Promise.resolve(failure('store-not-connected', 409));
 
@@ -296,11 +305,11 @@ export class InMemoryMerchantApi implements MerchantApi {
     return Promise.resolve(success(next, 200));
   }
 
-  disconnectPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>> {
+  disconnectPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>> {
     this.disconnectRequests.push(storeId);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    if (!this.ownedStore(token, storeId)) return Promise.resolve(failure('store-not-found', 404));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(storeId)) return Promise.resolve(failure('store-not-found', 404));
     // Offboarding is idempotent: deleting an account that is already gone is a success.
     this.paymentAccounts.delete(storeId);
     return Promise.resolve(success(this.accountOf(storeId), 200));
@@ -317,18 +326,16 @@ export class InMemoryMerchantApi implements MerchantApi {
     });
   }
 
-  /** Expires every open session, as if its 12 hours had passed. */
+  /** Expires the active session, as if its 12 hours had passed. */
   expireSessions(): void {
-    for (const [token, session] of this.sessions) {
-      this.sessions.set(token, { ...session, expiresAt: '2000-01-01T00:00:00.000Z' });
-    }
+    if (this.active) this.active = { ...this.active, expiresAt: '2000-01-01T00:00:00.000Z' };
   }
 
-  getMetrics(token: string, window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>> {
+  getMetrics(window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>> {
     this.metricsRequests.push(window);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
-    if (!this.sessionOf(token)) return Promise.resolve(failure('unauthorized', 401));
-    const store = this.ownedStore(token, window.storeId);
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    const store = this.ownedStore(window.storeId);
     if (!store) return Promise.resolve(failure('store-not-found', 404));
 
     const script = this.options.metrics;
@@ -358,11 +365,12 @@ export class InMemoryMerchantApi implements MerchantApi {
   }
 
   /**
-   * The store when the session owns it. Another merchant's store answers `store-not-found`, the
-   * same as the API: the tenant boundary is a 404, never a hint that the store exists.
+   * The store when the active session owns it. Another merchant's store answers
+   * `store-not-found`, the same as the API: the tenant boundary is a 404, never a hint that the
+   * store exists.
    */
-  private ownedStore(token: string, storeId: string): StoreProfileDto | null {
-    const session = this.sessionOf(token);
+  private ownedStore(storeId: string): StoreProfileDto | null {
+    const session = this.activeSession();
     if (!session || this.storeOwners.get(storeId) !== session.merchant.id) return null;
     return this.stores.get(storeId) ?? null;
   }
@@ -383,26 +391,25 @@ export class InMemoryMerchantApi implements MerchantApi {
     };
   }
 
+  /** Opens the fake session (the cookie the browser would receive) and returns its DTO. */
   private openSession(merchant: MerchantDto): MerchantSessionDto {
-    const token = `merchant-token-${++this.sessionCount}`;
     const session: MerchantSessionDto = {
-      token,
+      token: `merchant-token-${++this.sessionCount}`,
       expiresAt: new Date(this.now().getTime() + SESSION_HOURS * 60 * 60 * 1000).toISOString(),
       merchant,
     };
-    this.sessions.set(token, session);
+    this.active = session;
     return session;
   }
 
-  private sessionOf(token: string): MerchantSessionDto | null {
-    if (this.unauthorized || !token) return null;
-    const session = this.sessions.get(token);
-    if (!session) return null;
-    if (new Date(session.expiresAt) <= this.now()) {
-      this.sessions.delete(token);
+  /** The signed-in session, or `null` when there is none, it expired, or a test forced a 401. */
+  private activeSession(): MerchantSessionDto | null {
+    if (this.unauthorized || !this.active) return null;
+    if (new Date(this.active.expiresAt) <= this.now()) {
+      this.active = null;
       return null;
     }
-    return session;
+    return this.active;
   }
 
   private accountOf(storeId: string): PaymentAccountDto {

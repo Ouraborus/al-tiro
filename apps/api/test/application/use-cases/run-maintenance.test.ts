@@ -382,6 +382,7 @@ describe('RunMaintenance', () => {
     const failingSessions: MerchantSessionRepository = {
       findByTokenHash: () => Promise.resolve(null),
       save: () => Promise.resolve(),
+      deleteByTokenHash: () => Promise.resolve(),
       deleteExpired: () => Promise.reject(new Error('database is locked')),
     };
 

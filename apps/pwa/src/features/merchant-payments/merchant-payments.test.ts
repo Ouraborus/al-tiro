@@ -47,9 +47,7 @@ const createStore = async (
   merchantApi: InMemoryMerchantApi,
   services: ReturnType<typeof setupServices>['services'],
 ) => {
-  const token = services.merchantSession.token();
-  if (!token) throw new Error('The test merchant is not signed in');
-  const created = await merchantApi.createStore(token, { name: 'Abarrotes La Esquina' });
+  const created = await merchantApi.createStore({ name: 'Abarrotes La Esquina' });
   if (!created.ok) throw new Error(`Could not create the test store: ${created.error}`);
   services.merchantStoreRecord.save(created.value);
   return created.value;
@@ -338,7 +336,7 @@ describe('merchant payments service', () => {
     expect(setup.services.merchantSession.load()).toBeNull();
   });
 
-  it('asks the merchant to sign in again when the token is rejected', async () => {
+  it('asks the merchant to sign in again when the session is rejected', async () => {
     const merchantApi = new InMemoryMerchantApi();
     const setup = setupServices(merchantApi);
     await signInTestMerchant(merchantApi, setup.services);

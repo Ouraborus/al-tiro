@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { ENDPOINTS, type Endpoint } from './endpoints.js';
 import { ErrorDto } from './schemas/errors.js';
+import { MERCHANT_CSRF_HEADER, MERCHANT_SESSION_COOKIE } from './schemas/merchant.js';
 
 const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'validation-failed': 400,
@@ -9,6 +10,7 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   unauthorized: 401,
   'invalid-credentials': 401,
   'rate-limited': 429,
+  forbidden: 403,
   'entry-code-taken': 409,
   'email-taken': 409,
   'invalid-entry-code': 422,
@@ -69,6 +71,20 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         schema: { type: 'string' },
       })),
       ...(endpoint.query ? queryParameters(endpoint.query) : []),
+      // A cookie-authenticated mutation must prove it is not a cross-site form (§ merchant
+      // session transport): same-origin clients send the header, bearer clients do not need it.
+      ...(endpoint.audience === 'merchant' && endpoint.method !== 'GET'
+        ? [
+            {
+              name: MERCHANT_CSRF_HEADER,
+              in: 'header',
+              required: false,
+              description:
+                'Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.',
+              schema: { type: 'string', enum: ['1'] },
+            },
+          ]
+        : []),
     ];
 
     const responses: Record<string, unknown> = {};
@@ -103,6 +119,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       summary: endpoint.summary,
       tags: [endpoint.audience],
       ...(parameters.length ? { parameters } : {}),
+      // Merchant endpoints accept either transport: the HttpOnly cookie used by the browser or
+      // the bearer token used by API clients, tests and the future MCP server.
+      ...(endpoint.audience === 'merchant' ? { security: [{ bearerAuth: [] }, { cookieAuth: [] }] } : {}),
       ...(endpoint.request
         ? {
             requestBody: {
@@ -129,10 +148,22 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       { name: 'provider', description: 'Called by the payment provider' },
       {
         name: 'merchant',
-        description: 'Used by the merchant dashboard; the bearer session is the credential',
+        description:
+          'Used by the merchant dashboard; the HttpOnly cookie (browser) or a bearer session (API clients) is the credential. Cookies authenticate but mutations must also send the x-al-tiro-csrf header',
       },
     ],
     paths,
-    components: { schemas: { Error: schema(ErrorDto) } },
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: 'http', scheme: 'bearer' },
+        cookieAuth: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: MERCHANT_SESSION_COOKIE,
+          description: 'HttpOnly, SameSite=Lax session cookie set by sign-in; JavaScript cannot read it.',
+        },
+      },
+      schemas: { Error: schema(ErrorDto) },
+    },
   };
 }

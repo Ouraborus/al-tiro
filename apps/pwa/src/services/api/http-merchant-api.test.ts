@@ -1,3 +1,4 @@
+import { MERCHANT_CSRF_HEADER, MERCHANT_CSRF_HEADER_VALUE } from '@al-tiro/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpMerchantApi } from './merchant-api';
 
@@ -68,6 +69,13 @@ const apiWith = (respond: (url: string, init: RequestInit) => Response | Promise
   return { api: new HttpMerchantApi({ baseUrl: 'https://api.test', fetch }), fetch };
 };
 
+/** The headers every merchant call carries: the CRSF header and no bearer credential. */
+const expectCookieTransport = (init: RequestInit | undefined): void => {
+  expect(init?.credentials).toBe('same-origin');
+  expect(init?.headers).toMatchObject({ [MERCHANT_CSRF_HEADER]: MERCHANT_CSRF_HEADER_VALUE });
+  expect(init?.headers).not.toHaveProperty('authorization');
+};
+
 describe('HttpMerchantApi', () => {
   it('creates an account and opens a session through the shared endpoints', async () => {
     const { api, fetch } = apiWith(() => json(201, session));
@@ -85,22 +93,24 @@ describe('HttpMerchantApi', () => {
       method: 'POST',
       body: JSON.stringify({ name: 'Katia', email: 'katia@ejemplo.mx', password: 'una frase larga' }),
     });
+    expectCookieTransport(init);
   });
 
-  it('signs in and reads the merchant behind the token', async () => {
+  it('signs in and reads the merchant behind the cookie, with no bearer header', async () => {
     const { api, fetch } = apiWith(() => json(200, session));
     await api.signIn({ email: 'katia@ejemplo.mx', password: 'una frase larga' });
     expect(String(fetch.mock.calls[0]?.[0])).toBe('https://api.test/v1/merchant/sessions');
+    expectCookieTransport(fetch.mock.calls[0]?.[1]);
 
     const me = apiWith(() => json(200, merchant));
-    expect(await me.api.me('token-1')).toEqual({ ok: true, value: merchant, status: 200 });
-    expect(me.fetch.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: 'Bearer token-1' });
+    expect(await me.api.me()).toEqual({ ok: true, value: merchant, status: 200 });
+    expectCookieTransport(me.fetch.mock.calls[0]?.[1]);
   });
 
-  it('creates a store with the merchant bearer token', async () => {
+  it('creates a store with the session cookie and the CSRF header', async () => {
     const { api, fetch } = apiWith(() => json(201, store));
 
-    const result = await api.createStore('token-1', {
+    const result = await api.createStore({
       name: 'Abarrotes La Esquina',
       branch: 'Centro',
       copyCatalogFrom: 'demo',
@@ -109,7 +119,7 @@ describe('HttpMerchantApi', () => {
     expect(result).toEqual({ ok: true, value: store, status: 201 });
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(url).toBe('https://api.test/v1/stores');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer token-1' });
+    expectCookieTransport(init);
     expect(init?.body).toBe(
       JSON.stringify({ name: 'Abarrotes La Esquina', branch: 'Centro', copyCatalogFrom: 'demo' }),
     );
@@ -118,41 +128,51 @@ describe('HttpMerchantApi', () => {
   it('lists the merchant stores through the shared endpoint', async () => {
     const { api, fetch } = apiWith(() => json(200, { stores: [merchantStore] }));
 
-    const result = await api.listStores('token-1');
+    const result = await api.listStores();
 
     expect(result).toEqual({ ok: true, value: { stores: [merchantStore] }, status: 200 });
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(String(url)).toBe('https://api.test/v1/merchant/stores');
     expect(init?.method).toBe('GET');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer token-1' });
+    expectCookieTransport(init);
     expect(init?.body).toBeUndefined();
+  });
+
+  it('signs out through the sign-out endpoint, accepting only the contract answer', async () => {
+    const { api, fetch } = apiWith(() => json(200, { signedOut: true }));
+
+    expect(await api.signOut()).toEqual({ ok: true, value: { signedOut: true }, status: 200 });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(String(url)).toBe('https://api.test/v1/merchant/sessions/sign-out');
+    expect(init?.method).toBe('POST');
+    expectCookieTransport(init);
+
+    const broken = apiWith(() => json(200, { signedOut: false }));
+    expect(await broken.api.signOut()).toMatchObject({ ok: false, error: 'invalid-response' });
   });
 
   it('rejects a store list that breaks the contract', async () => {
     const { api } = apiWith(() => json(200, { stores: [{ ...merchantStore, paymentMode: 'free' }] }));
-    expect(await api.listStores('token-1')).toMatchObject({
-      ok: false,
-      error: 'invalid-response',
-    });
+    expect(await api.listStores()).toMatchObject({ ok: false, error: 'invalid-response' });
   });
 
   it('reads, connects, rotates, refreshes and disconnects the payment account of a store', async () => {
     const { api, fetch } = apiWith(() => json(200, paymentAccount));
 
-    await api.getPaymentAccount('token-1', 'store 1');
-    await api.connectPaymentAccount('token-1', 'store-1', {
+    await api.getPaymentAccount('store 1');
+    await api.connectPaymentAccount('store-1', {
       apiKey: 'pk_live_123',
       webhookSecret: 'whsec_123',
       apiKeyId: 'key-1',
     });
-    await api.rotatePaymentAccount('token-1', 'store-1', {
+    await api.rotatePaymentAccount('store-1', {
       apiKey: 'pk_live_456',
       webhookSecret: 'whsec_456',
       apiKeyId: 'key-2',
       bankAccountId: '01codi',
     });
-    await api.refreshPaymentAccount('token-1', 'store-1');
-    await api.disconnectPaymentAccount('token-1', 'store-1');
+    await api.refreshPaymentAccount('store-1');
+    await api.disconnectPaymentAccount('store-1');
 
     expect(fetch.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`)).toEqual([
       'GET https://api.test/v1/merchant/stores/store%201/payment-account',
@@ -172,13 +192,14 @@ describe('HttpMerchantApi', () => {
         bankAccountId: '01codi',
       }),
     );
-    expect(fetch.mock.calls[2]?.[1]?.headers).toMatchObject({ authorization: 'Bearer token-1' });
+    // Mutations need the CSRF header and send no credential of their own: the cookie rides along.
+    for (const [, init] of fetch.mock.calls) expectCookieTransport(init);
   });
 
   it('reads the metrics of a store with the window as query parameters', async () => {
     const { api, fetch } = apiWith(() => json(200, metrics));
 
-    const result = await api.getMetrics('token-1', {
+    const result = await api.getMetrics({
       storeId: 'store-1',
       from: '2026-12-02T06:00:00.000Z',
       to: '2026-12-03T06:00:00.000Z',
@@ -190,7 +211,7 @@ describe('HttpMerchantApi', () => {
       'https://api.test/v1/merchant/metrics?storeId=store-1&from=2026-12-02T06%3A00%3A00.000Z&to=2026-12-03T06%3A00%3A00.000Z',
     );
     expect(init?.method).toBe('GET');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer token-1' });
+    expectCookieTransport(init);
     expect(init?.body).toBeUndefined();
   });
 
@@ -203,13 +224,16 @@ describe('HttpMerchantApi', () => {
       error: 'email-taken',
       status: 409,
     });
+
+    const forbidden = apiWith(() => json(403, { error: { code: 'forbidden', message: 'x' } }));
+    expect(await forbidden.api.signOut()).toMatchObject({ ok: false, error: 'forbidden', status: 403 });
   });
 
   it('reports network failures as network-unavailable, never by throwing', async () => {
     const { api } = apiWith(() => {
       throw new TypeError('Failed to fetch');
     });
-    expect(await api.getPaymentAccount('token-1', 'store-1')).toEqual({
+    expect(await api.getPaymentAccount('store-1')).toEqual({
       ok: false,
       error: 'network-unavailable',
       status: 0,
@@ -218,7 +242,7 @@ describe('HttpMerchantApi', () => {
 
   it('rejects responses that break the contract', async () => {
     const { api } = apiWith(() => json(200, { ...paymentAccount, paymentMode: 'free' }));
-    expect(await api.getPaymentAccount('token-1', 'store-1')).toMatchObject({
+    expect(await api.getPaymentAccount('store-1')).toMatchObject({
       ok: false,
       error: 'invalid-response',
     });

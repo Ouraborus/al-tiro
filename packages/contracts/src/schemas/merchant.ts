@@ -24,6 +24,23 @@ export const MerchantSignInRequest = z.object({
 });
 export type MerchantSignInRequest = z.infer<typeof MerchantSignInRequest>;
 
+/**
+ * The browser transport of the merchant session: an HttpOnly cookie, so JavaScript (and an XSS)
+ * cannot read the credential. API clients keep using `Authorization: Bearer <token>`; both
+ * authenticate the same server-side session. The staff token is unrelated.
+ */
+export const MERCHANT_SESSION_COOKIE = 'al_tiro_merchant';
+
+/**
+ * Header every merchant **mutation** must send when it authenticates with the cookie. A
+ * cross-site form cannot set it, so it backs up `SameSite=Lax` as CSRF defence in depth. Bearer
+ * clients do not need it (they have no ambient credential).
+ */
+export const MERCHANT_CSRF_HEADER = 'x-al-tiro-csrf';
+
+/** The only accepted value of `MERCHANT_CSRF_HEADER`. */
+export const MERCHANT_CSRF_HEADER_VALUE = '1';
+
 /** Opaque bearer session: `Authorization: Bearer <token>`. Short-lived and revocable. */
 export const MerchantSessionDto = z.object({
   token: z.string(),
@@ -31,6 +48,13 @@ export const MerchantSessionDto = z.object({
   merchant: MerchantDto,
 });
 export type MerchantSessionDto = z.infer<typeof MerchantSessionDto>;
+
+/**
+ * `POST /v1/merchant/sessions/sign-out`: the server session is revoked and the cookie cleared.
+ * Idempotent: signing out without a valid session still answers `true`.
+ */
+export const MerchantSignedOutResponse = z.object({ signedOut: z.literal(true) });
+export type MerchantSignedOutResponse = z.infer<typeof MerchantSignedOutResponse>;
 
 /** The merchant's CoDi registration state at pey (`GET /bank-account/{id}` → `codiStatus`). */
 export const CodiStatusDto = z.enum(['PENDING', 'PROCESSING', 'ACTIVE', 'ERROR']);

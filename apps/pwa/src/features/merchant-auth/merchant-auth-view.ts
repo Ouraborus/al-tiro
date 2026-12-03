@@ -20,7 +20,8 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 /**
  * Merchant entry (`/alta/acceso`): one form that creates an account or opens an existing one.
- * A successful sign-up/sign-in stores the opaque session and continues to the store form.
+ * A successful sign-up/sign-in keeps only the display hint on the device — the credential is the
+ * API's HttpOnly cookie — and continues to the store form.
  *
  * Validation is done after submitting (never while typing), with `aria-invalid` on the field,
  * the message announced through one `role="status"` region, and focus moved to what needs fixing.

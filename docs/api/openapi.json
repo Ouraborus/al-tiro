@@ -20,7 +20,7 @@
     },
     {
       "name": "merchant",
-      "description": "Used by the merchant dashboard; the bearer session is the credential"
+      "description": "Used by the merchant dashboard; the HttpOnly cookie (browser) or a bearer session (API clients) is the credential. Cookies authenticate but mutations must also send the x-al-tiro-csrf header"
     }
   ],
   "paths": {
@@ -1886,6 +1886,28 @@
         "tags": [
           "merchant"
         ],
+        "parameters": [
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2004,6 +2026,28 @@
         "tags": [
           "merchant"
         ],
+        "parameters": [
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2109,12 +2153,82 @@
         }
       }
     },
+    "/v1/merchant/sessions/sign-out": {
+      "post": {
+        "operationId": "merchantSignOut",
+        "summary": "Sign out: revoke the merchant session and clear the session cookie",
+        "tags": [
+          "merchant"
+        ],
+        "parameters": [
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "signedOut": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "signedOut"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/merchant/me": {
       "get": {
         "operationId": "merchantMe",
         "summary": "The signed-in merchant",
         "tags": [
           "merchant"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
         ],
         "responses": {
           "200": {
@@ -2163,6 +2277,14 @@
         "summary": "List the signed-in merchant's stores with their payment-account summary",
         "tags": [
           "merchant"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
         ],
         "responses": {
           "200": {
@@ -2288,6 +2410,28 @@
         "tags": [
           "merchant"
         ],
+        "parameters": [
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2399,6 +2543,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found",
             "content": {
@@ -2447,6 +2601,14 @@
             "schema": {
               "type": "string"
             }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "responses": {
@@ -2610,6 +2772,26 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "requestBody": {
@@ -2801,6 +2983,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found",
             "content": {
@@ -2837,6 +3029,26 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "responses": {
@@ -2966,6 +3178,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -3002,6 +3224,26 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "responses": {
@@ -3131,6 +3373,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -3187,6 +3439,26 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "requestBody": {
@@ -3370,6 +3642,16 @@
           },
           "402": {
             "description": "Error: payment-rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -3447,6 +3729,14 @@
               "format": "date-time",
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
             }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "responses": {
@@ -4185,6 +4475,18 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "al_tiro_merchant",
+        "description": "HttpOnly, SameSite=Lax session cookie set by sign-in; JavaScript cannot read it."
+      }
+    },
     "schemas": {
       "Error": {
         "type": "object",
@@ -4219,6 +4521,7 @@
                   "email-taken",
                   "invalid-entry-code",
                   "unauthorized",
+                  "forbidden",
                   "rate-limited",
                   "internal-error"
                 ]

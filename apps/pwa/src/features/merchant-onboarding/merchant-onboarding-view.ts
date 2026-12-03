@@ -385,7 +385,8 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
   }
 
   private signOut(): void {
-    this.service?.signOut();
+    // Local state is forgotten synchronously; the API call revokes the cookie session best-effort.
+    void this.service?.signOut();
     void this.context?.navigate(PATHS.merchantAuth, { replace: true });
   }
 

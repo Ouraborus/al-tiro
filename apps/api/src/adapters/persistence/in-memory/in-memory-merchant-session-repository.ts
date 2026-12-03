@@ -12,6 +12,11 @@ export class InMemoryMerchantSessionRepository implements MerchantSessionReposit
     this.sessions.set(session.tokenHash, session);
   }
 
+  async deleteByTokenHash(tokenHash: string): Promise<void> {
+    // `Map.delete` answers whether something was there; sign-out deliberately ignores that.
+    this.sessions.delete(tokenHash);
+  }
+
   async deleteExpired(now: Date): Promise<number> {
     let deleted = 0;
     for (const [tokenHash, session] of this.sessions) {

@@ -622,6 +622,22 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.merchantSessions.findByTokenHash(digest('c'))).toBeNull();
         expect((await repos.merchantSessions.findByTokenHash(digest('d')))?.merchantId).toBe('merchant-a');
       });
+
+      it('revokes exactly one session by digest and is idempotent (sign-out)', async () => {
+        const revoked = aSession(digest('e'), new Date('2026-12-02T00:00:00.000Z'));
+        const kept = aSession(digest('f'), new Date('2026-12-02T00:00:00.000Z'));
+        await repos.merchantSessions.save(revoked);
+        await repos.merchantSessions.save(kept);
+
+        await repos.merchantSessions.deleteByTokenHash(digest('e'));
+        expect(await repos.merchantSessions.findByTokenHash(digest('e'))).toBeNull();
+        expect((await repos.merchantSessions.findByTokenHash(digest('f')))?.tokenHash).toBe(digest('f'));
+
+        // Signing out twice, or with a credential that no longer exists, is not an error.
+        await expect(repos.merchantSessions.deleteByTokenHash(digest('e'))).resolves.toBeUndefined();
+        await expect(repos.merchantSessions.deleteByTokenHash(digest('9'))).resolves.toBeUndefined();
+        expect((await repos.merchantSessions.findByTokenHash(digest('f')))?.tokenHash).toBe(digest('f'));
+      });
     });
 
     describe('metrics', () => {

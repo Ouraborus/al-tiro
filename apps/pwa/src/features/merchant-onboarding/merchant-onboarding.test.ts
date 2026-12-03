@@ -68,9 +68,7 @@ const createStore = async (
   name = 'Abarrotes La Esquina',
   saveRecord = true,
 ) => {
-  const token = services.merchantSession.token();
-  if (!token) throw new Error('The test merchant is not signed in');
-  const created = await merchantApi.createStore(token, { name });
+  const created = await merchantApi.createStore({ name });
   if (!created.ok) throw new Error(`Could not create the test store: ${created.error}`);
   if (saveRecord) services.merchantStoreRecord.save(created.value);
   return created.value;
@@ -181,9 +179,7 @@ describe('onboarding service', () => {
     await signInTestMerchant(merchantApi, setup.services);
     const service = new OnboardingService(setup.services);
     const store = await createStore(merchantApi, setup.services, 'Abarrotes La Esquina', false);
-    const token = setup.services.merchantSession.token();
-    if (!token) throw new Error('The test merchant is not signed in');
-    await merchantApi.connectPaymentAccount(token, store.id, {
+    await merchantApi.connectPaymentAccount(store.id, {
       apiKey: 'pk_test_123456',
       webhookSecret: 'whsec_123456',
     });
@@ -248,6 +244,40 @@ describe('onboarding service', () => {
       error: 'session',
     });
     expect(setup.services.merchantSession.load()).toBeNull();
+  });
+
+  it('signs out on the server, then clears the session and the remembered store', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    await createStore(merchantApi, setup.services);
+    const signOut = vi.spyOn(merchantApi, 'signOut');
+    const service = new OnboardingService(setup.services);
+
+    await service.signOut();
+
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(setup.services.merchantSession.load()).toBeNull();
+    expect(setup.services.merchantStoreRecord.load()).toBeNull();
+    // The fake's session is revoked too: the next merchant call has no credential.
+    expect(await merchantApi.me()).toMatchObject({ ok: false, error: 'unauthorized' });
+  });
+
+  it('forgets the device even when the sign-out request fails', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    await createStore(merchantApi, setup.services);
+    const service = new OnboardingService(setup.services);
+    merchantApi.fail = 'network-unavailable';
+
+    await expect(service.signOut()).resolves.toBeUndefined();
+
+    expect(setup.services.merchantSession.load()).toBeNull();
+    expect(setup.services.merchantStoreRecord.load()).toBeNull();
+    // Best-effort: the server session may survive offline, but the device no longer shows it.
+    merchantApi.fail = null;
+    expect(await merchantApi.me()).toMatchObject({ ok: true });
   });
 });
 
@@ -314,9 +344,7 @@ describe('onboarding screen', () => {
     const setup = setupServices(merchantApi);
     await signInTestMerchant(merchantApi, setup.services);
     const store = await createStore(merchantApi, setup.services);
-    const token = setup.services.merchantSession.token();
-    if (!token) throw new Error('The test merchant is not signed in');
-    await merchantApi.connectPaymentAccount(token, store.id, {
+    await merchantApi.connectPaymentAccount(store.id, {
       apiKey: 'pk_test_123456',
       webhookSecret: 'whsec_123456',
     });
@@ -457,16 +485,19 @@ describe('onboarding screen', () => {
     expect(services.merchantSession.load()).toBeNull();
   });
 
-  it('signs out from the band and forgets the store on the device', async () => {
-    const { view, navigate, services } = await mount();
+  it('signs out from the band, revokes the session and forgets the store on the device', async () => {
+    const { view, navigate, services, merchantApi } = await mount();
     submit(view, 'Abarrotes La Esquina');
     await vi.waitFor(() => expect(view.querySelector('h1')?.textContent).toBe(copy.done.heading));
+    const signOut = vi.spyOn(merchantApi, 'signOut');
 
     view.querySelector<HTMLButtonElement>('.onboarding__band .at-button--small')?.click();
 
     expect(services.merchantSession.load()).toBeNull();
     expect(services.merchantStoreRecord.load()).toBeNull();
     expect(navigate).toHaveBeenCalledWith(PATHS.merchantAuth, { replace: true });
+    // The local state is gone synchronously; the server call that clears the cookie follows.
+    await vi.waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
   });
 
   it('starts over from the empty form', async () => {

@@ -42,9 +42,7 @@ const createStore = async (
   name = 'Abarrotes La Esquina',
   saveRecord = true,
 ) => {
-  const token = services.merchantSession.token();
-  if (!token) throw new Error('The test merchant is not signed in');
-  const created = await merchantApi.createStore(token, { name });
+  const created = await merchantApi.createStore({ name });
   if (!created.ok) throw new Error(`Could not create the test store: ${created.error}`);
   if (saveRecord) services.merchantStoreRecord.save(created.value);
   return created.value;
@@ -210,7 +208,7 @@ describe('MetricsService', () => {
     expect((await service.load('week', stores.stores[0]?.id ?? '')).ok).toBe(true);
   });
 
-  it('maps failures, and clears the session when the API rejects the token', async () => {
+  it('maps failures, and clears the session when the API rejects it', async () => {
     const merchantApi = new InMemoryMerchantApi({ metrics: METRICS });
     const { services } = testServices(true, 'granted', null, { merchantApi });
     await signInTestMerchant(merchantApi, services);
@@ -226,7 +224,7 @@ describe('MetricsService', () => {
     merchantApi.fail = null;
     merchantApi.unauthorized = true;
     expect(await service.load('today', store.id)).toEqual({ ok: false, error: 'session' });
-    expect(services.merchantSession.token()).toBeNull();
+    expect(services.merchantSession.load()).toBeNull();
   });
 });
 
@@ -350,9 +348,9 @@ describe('MerchantMetricsView', () => {
     await createStore(merchantApi, services);
     // Fail only the first metrics read; the retry must succeed.
     const original = merchantApi.getMetrics.bind(merchantApi);
-    merchantApi.getMetrics = (token, window) => {
+    merchantApi.getMetrics = (window) => {
       if (failures-- > 0) return Promise.resolve(failure('network-unavailable', 0));
-      return original(token, window);
+      return original(window);
     };
     const { view } = mountView(services);
     await settle(view);

@@ -76,3 +76,31 @@ test('a merchant session survives a reload', async ({ page }) => {
 
   await expect(page.getByRole('heading', { level: 1, name: 'Da de alta tu tienda' })).toBeVisible();
 });
+
+test('the merchant credential is an HttpOnly cookie, never anything the page can read', async ({ page }) => {
+  await signUpMerchant(page, merchantEmail('cookie'));
+  await createStore(page, storeName('cookie'));
+
+  // ADR-0011: the session lives in `Set-Cookie: al_tiro_merchant=…; HttpOnly`, so JavaScript
+  // cannot read it. `document.cookie` stays empty and localStorage only holds a display hint.
+  expect(await page.evaluate(() => document.cookie)).toBe('');
+  const stored = await page.evaluate(() => localStorage.getItem('al-tiro:merchant-session'));
+  expect(stored).not.toBeNull();
+  expect(stored).not.toMatch(/token|bearer/i);
+  const hint = JSON.parse(stored as string) as Record<string, unknown>;
+  expect(Object.keys(hint).sort()).toEqual(['expiresAt', 'merchant']);
+
+  // A reload proves the cookie authenticates on its own: the app does not send the merchant
+  // back to the account screen, even though it holds no credential.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Da de alta tu tienda' })).toBeVisible();
+
+  // Signing out revokes the server session and clears the local hint. A protected screen then
+  // sends the merchant to the account screen, explaining that the session ended.
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page).toHaveURL(/\/alta\/acceso$/);
+  expect(await page.evaluate(() => localStorage.getItem('al-tiro:merchant-session'))).toBeNull();
+
+  await page.goto('/panel');
+  await expect(page).toHaveURL(/\/alta\/acceso\?motivo=sesion$/);
+});

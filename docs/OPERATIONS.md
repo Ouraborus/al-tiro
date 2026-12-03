@@ -349,6 +349,33 @@ Operating it:
   session cookie out of `localStorage` (#115). Rate limits make guessing expensive; they do not
   prove who owns an email.
 
+## Merchant sessions (HttpOnly cookie)
+
+The merchant session travels in an **HttpOnly cookie** (`al_tiro_merchant`), not in
+`localStorage` (#116, [ADR-0011](adr/0011-merchant-session-cookie.md)). Attributes:
+`HttpOnly; SameSite=Lax; Path=/; Max-Age=<12 h TTL>`, plus `Secure` whenever the request reached
+the API over HTTPS (Render terminates TLS; `/health` is served over HTTPS there). API clients keep
+using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
+
+- **Mutaciones con cookie** need `x-al-tiro-csrf: 1`; without it they answer `403 forbidden`. The
+  PWA sends it on every merchant call; curl/API clients that use the cookie must add it.
+- **Sign-out** is `POST /v1/merchant/sessions/sign-out`: revokes the session row and clears the
+  cookie, idempotent even with no session. The PWA also clears its local record.
+- **Primer inicio de sesión tras este despliegue**: the browser still has the old token in
+  `localStorage`, which is no longer used; the store drops it and the first API call answers `401`,
+  so the merchant signs in once. Nothing to clean up by hand.
+- **Cookie atascada** (a merchant says "no me deja entrar" while another device works): have them
+  press "Cerrar sesión" (it clears the cookie), or clear site data for the origin; the server-side
+  session expires on its own in 12 h. There is no cookie admin endpoint.
+- **If the PWA is ever served from another origin**, this setup needs
+  `Access-Control-Allow-Credentials: true` with the exact origin and the CSRF header allowed; today
+  production, dev and E2E are same-origin (Vite proxies `/v1`).
+- **Offline sign-out**: the PWA clears local state and calls the API best-effort; if the network is
+  down the cookie may survive until its expiry, but the device shows the sign-in screen and the
+  next sign-in overwrites it.
+- Staff sessions are **not** part of this: the staff token still lives in its own store and is a
+  follow-up, not a merchant-route concern.
+
 ## Logs and incidents
 
 - Render → **Logs** shows the JSON log lines (`pey request failed` includes pey's

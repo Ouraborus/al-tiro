@@ -46,10 +46,9 @@ export class MetricsService {
 
   /** Every store the session owns, oldest first. */
   async listStores(): Promise<ListStoresResult> {
-    const token = this.services.merchantSession.token();
-    if (!token) return { ok: false, error: 'session' };
+    if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
-    const result = await this.services.merchantApi.listStores(token);
+    const result = await this.services.merchantApi.listStores();
     if (!result.ok) {
       if (isSessionInvalid(result.error)) {
         this.services.merchantSession.clear();
@@ -74,11 +73,10 @@ export class MetricsService {
 
   /** The metrics of one store over a local-day window. The id must come from `listStores`. */
   async load(period: MetricsPeriod, storeId: string): Promise<MetricsResult> {
-    const token = this.services.merchantSession.token();
-    if (!token) return { ok: false, error: 'session' };
+    if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
     const window = metricsWindow(this.now(), period);
-    const result = await this.services.merchantApi.getMetrics(token, {
+    const result = await this.services.merchantApi.getMetrics({
       storeId,
       from: window.from.toISOString(),
       to: window.to.toISOString(),

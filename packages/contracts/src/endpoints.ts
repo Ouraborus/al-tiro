@@ -18,6 +18,7 @@ import {
   MerchantSessionDto,
   MerchantSignInRequest,
   MerchantSignUpRequest,
+  MerchantSignedOutResponse,
   MerchantStoresResponse,
   PaymentAccountDto,
   RotatePaymentAccountRequest,
@@ -177,6 +178,14 @@ export const ENDPOINTS = {
     response: MerchantSessionDto,
     errors: ['validation-failed', 'invalid-credentials', 'rate-limited'],
   },
+  merchantSignOut: {
+    method: 'POST',
+    path: '/v1/merchant/sessions/sign-out',
+    summary: 'Sign out: revoke the merchant session and clear the session cookie',
+    audience: 'merchant',
+    response: MerchantSignedOutResponse,
+    errors: ['forbidden'],
+  },
   merchantMe: {
     method: 'GET',
     path: '/v1/merchant/me',
@@ -206,6 +215,7 @@ export const ENDPOINTS = {
       'entry-code-taken',
       'store-not-found',
       'unauthorized',
+      'forbidden',
     ],
   },
   getPaymentAccount: {
@@ -225,6 +235,7 @@ export const ENDPOINTS = {
     response: PaymentAccountDto,
     errors: [
       'unauthorized',
+      'forbidden',
       'store-not-found',
       'validation-failed',
       'payment-provider-unavailable',
@@ -237,7 +248,13 @@ export const ENDPOINTS = {
     summary: 'Re-read the CoDi account status at pey and go live when it can charge',
     audience: 'merchant',
     response: PaymentAccountDto,
-    errors: ['unauthorized', 'store-not-found', 'store-not-connected', 'payment-provider-unavailable'],
+    errors: [
+      'unauthorized',
+      'forbidden',
+      'store-not-found',
+      'store-not-connected',
+      'payment-provider-unavailable',
+    ],
   },
   rotatePaymentAccount: {
     method: 'POST',
@@ -249,6 +266,7 @@ export const ENDPOINTS = {
     response: PaymentAccountDto,
     errors: [
       'unauthorized',
+      'forbidden',
       'store-not-found',
       'store-not-connected',
       'validation-failed',
@@ -263,7 +281,7 @@ export const ENDPOINTS = {
       "Disconnect the store: delete the merchant's pey credentials and return it to the simulated provider",
     audience: 'merchant',
     response: PaymentAccountDto,
-    errors: ['unauthorized', 'store-not-found'],
+    errors: ['unauthorized', 'forbidden', 'store-not-found'],
   },
   getMerchantMetrics: {
     method: 'GET',

@@ -211,7 +211,7 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 | Resolver by store | `StoreAwarePaymentGatewayResolver` + `PeyGatewayFactory`: one gateway per store from its own credentials (#98) | — |
 | Secret storage | `SecretStore` encrypted at rest (#97); the connect endpoint writes the merchant's key and secret (#100) | — |
 | Webhook per store | Routed by `apiKeyId`, verified with the store's own secret (#96, #98) | — |
-| Merchant authentication | Email + password (scrypt) and opaque 12 h sessions (#99, [ADR-0008](adr/0008-merchant-auth.md)); sign-in and sign-up are rate limited per identity and per IP (#110) | Email verification (#111) and password reset (#112) are follow-ups |
+| Merchant authentication | Email + password (scrypt) and opaque 12 h sessions (#99, [ADR-0008](adr/0008-merchant-auth.md)); sign-in and sign-up are rate limited per identity and per IP (#110); the browser keeps the session in an HttpOnly cookie with CSRF-protected mutations (#116, [ADR-0011](adr/0011-merchant-session-cookie.md)) | Email verification (#111) and password reset (#112) are follow-ups |
 | Connect step in `/alta` | Step 2 shows the webhook URL, stores the credentials and follows the CoDi activation (#100) | An automated MXN 0.01 verification charge before going live |
 | Account status feedback | `bank.account.updated` webhook moves `codiStatus`; "Revisar de nuevo" re-reads `GET /bank-account/{id}` (#101) | A scheduled poll independent of the webhook |
 | Suspension | Key rejection and CoDi `ERROR` suspend the account; checkout refuses before calling pey; the screen shows the reason (#101, [ADR-0009](adr/0009-payment-account-suspension-and-offboarding.md)) | An operator alert when a store stays suspended |

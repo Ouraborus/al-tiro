@@ -1,8 +1,11 @@
 import {
   ENDPOINTS,
   ErrorDto,
+  MERCHANT_CSRF_HEADER,
+  MERCHANT_CSRF_HEADER_VALUE,
   MerchantDto,
   MerchantSessionDto,
+  MerchantSignedOutResponse,
   MerchantStoresResponse,
   PaymentAccountDto,
   StoreMetricsDto,
@@ -40,29 +43,31 @@ export interface MetricsWindowInput {
 
 /**
  * Port: the merchant side of the Al Tiro API. Separate from the shopper and staff ports because
- * it carries a third credential (the merchant's opaque session) and it is the only one that
- * creates tenants.
+ * it carries a third credential (the merchant's session) and it is the only one that creates
+ * tenants.
  *
- * Every merchant call takes the bearer token explicitly: the session's lifecycle lives in
- * `MerchantSessionStore` and the screens decide what a rejected token means, so the adapter stays
- * stateless and the same test suite proves every adapter interchangeable.
+ * No method takes the credential: the browser authenticates with the API's HttpOnly session
+ * cookie, which `fetch` sends automatically on this same-origin API. The adapter therefore holds
+ * no state, and the screens decide what a rejected session means (ADR-0011).
  */
 export interface MerchantApi {
-  /** Creates the account and opens its first session. */
+  /** Creates the account and opens its first session (the API sets the session cookie). */
   signUp(input: SignUpInput): Promise<ApiResult<MerchantSessionDto>>;
+  /** Signs in with email and password (the API sets the session cookie). */
   signIn(input: SignInInput): Promise<ApiResult<MerchantSessionDto>>;
+  /** Revokes the server session and clears the cookie. Idempotent: succeeds without one. */
+  signOut(): Promise<ApiResult<MerchantSignedOutResponse>>;
   /** The signed-in merchant (catches a session the server revoked before its local expiry). */
-  me(token: string): Promise<ApiResult<MerchantDto>>;
+  me(): Promise<ApiResult<MerchantDto>>;
   /**
    * Every store the session owns, oldest first, with the payment-account summary `/alta` and
-   * `/panel` need. The server scopes it to the token: another merchant's stores are never in it.
+   * `/panel` need. The server scopes it to the session: another merchant's stores are never in it.
    * The list is not a cache — screens resolve the store each visit instead of trusting the device.
    */
-  listStores(token: string): Promise<ApiResult<MerchantStoresResponse>>;
-  createStore(token: string, input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>>;
-  getPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
+  listStores(): Promise<ApiResult<MerchantStoresResponse>>;
+  createStore(input: CreateStoreInput): Promise<ApiResult<StoreProfileDto>>;
+  getPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>>;
   connectPaymentAccount(
-    token: string,
     storeId: string,
     input: ConnectPaymentAccountInput,
   ): Promise<ApiResult<PaymentAccountDto>>;
@@ -72,15 +77,14 @@ export interface MerchantApi {
    * window, and `previousWebhookSecretExpiresAt` says when it stops.
    */
   rotatePaymentAccount(
-    token: string,
     storeId: string,
     input: RotatePaymentAccountInput,
   ): Promise<ApiResult<PaymentAccountDto>>;
-  refreshPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
+  refreshPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>>;
   /** Offboarding: deletes the store's pey credentials and returns it to the simulated provider. */
-  disconnectPaymentAccount(token: string, storeId: string): Promise<ApiResult<PaymentAccountDto>>;
+  disconnectPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>>;
   /** Sales, peak hours and exit-check numbers of the store in the window. */
-  getMetrics(token: string, window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>>;
+  getMetrics(window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>>;
 }
 
 export interface HttpMerchantApiOptions {
@@ -111,17 +115,20 @@ export class HttpMerchantApi implements MerchantApi {
     return this.send(ENDPOINTS.merchantSignIn, MerchantSessionDto, { body: input });
   }
 
-  me(token: string) {
-    return this.send(ENDPOINTS.merchantMe, MerchantDto, { token });
+  signOut() {
+    return this.send(ENDPOINTS.merchantSignOut, MerchantSignedOutResponse);
   }
 
-  listStores(token: string) {
-    return this.send(ENDPOINTS.merchantStores, MerchantStoresResponse, { token });
+  me() {
+    return this.send(ENDPOINTS.merchantMe, MerchantDto);
   }
 
-  createStore(token: string, input: CreateStoreInput) {
+  listStores() {
+    return this.send(ENDPOINTS.merchantStores, MerchantStoresResponse);
+  }
+
+  createStore(input: CreateStoreInput) {
     return this.send(ENDPOINTS.createStore, StoreProfileDto, {
-      token,
       body: {
         name: input.name,
         ...(input.branch ? { branch: input.branch } : {}),
@@ -130,46 +137,40 @@ export class HttpMerchantApi implements MerchantApi {
     });
   }
 
-  getPaymentAccount(token: string, storeId: string) {
+  getPaymentAccount(storeId: string) {
     return this.send(ENDPOINTS.getPaymentAccount, PaymentAccountDto, {
-      token,
       params: { storeId },
     });
   }
 
-  connectPaymentAccount(token: string, storeId: string, input: ConnectPaymentAccountInput) {
+  connectPaymentAccount(storeId: string, input: ConnectPaymentAccountInput) {
     return this.send(ENDPOINTS.connectPaymentAccount, PaymentAccountDto, {
-      token,
       params: { storeId },
       body: input,
     });
   }
 
-  rotatePaymentAccount(token: string, storeId: string, input: RotatePaymentAccountInput) {
+  rotatePaymentAccount(storeId: string, input: RotatePaymentAccountInput) {
     return this.send(ENDPOINTS.rotatePaymentAccount, PaymentAccountDto, {
-      token,
       params: { storeId },
       body: input,
     });
   }
 
-  refreshPaymentAccount(token: string, storeId: string) {
+  refreshPaymentAccount(storeId: string) {
     return this.send(ENDPOINTS.refreshPaymentAccount, PaymentAccountDto, {
-      token,
       params: { storeId },
     });
   }
 
-  disconnectPaymentAccount(token: string, storeId: string) {
+  disconnectPaymentAccount(storeId: string) {
     return this.send(ENDPOINTS.disconnectPaymentAccount, PaymentAccountDto, {
-      token,
       params: { storeId },
     });
   }
 
-  getMetrics(token: string, window: MetricsWindowInput) {
+  getMetrics(window: MetricsWindowInput) {
     return this.send(ENDPOINTS.getMerchantMetrics, StoreMetricsDto, {
-      token,
       query: { storeId: window.storeId, from: window.from, to: window.to },
     });
   }
@@ -178,15 +179,19 @@ export class HttpMerchantApi implements MerchantApi {
     endpoint: Endpoint,
     schema: S,
     options: {
-      readonly token?: string;
       readonly params?: Params;
       readonly query?: Params;
       readonly body?: unknown;
     } = {},
   ): Promise<ApiResult<z.infer<S>>> {
-    const headers: Record<string, string> = { accept: 'application/json' };
-    if (options.token !== undefined) headers['authorization'] = `Bearer ${options.token}`;
-    const init: RequestInit = { method: endpoint.method, headers };
+    // The credential is the HttpOnly session cookie: no Authorization header. `credentials:
+    // 'same-origin'` makes `fetch` send (and accept) it on every merchant call; the CSRF header
+    // is harmless on GETs and required by the API on cookie-authenticated mutations.
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      [MERCHANT_CSRF_HEADER]: MERCHANT_CSRF_HEADER_VALUE,
+    };
+    const init: RequestInit = { method: endpoint.method, headers, credentials: 'same-origin' };
     if (options.body !== undefined) {
       headers['content-type'] = 'application/json';
       init.body = JSON.stringify(options.body);

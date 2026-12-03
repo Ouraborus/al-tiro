@@ -6,11 +6,14 @@ import {
   MerchantSignUpRequest,
   RotatePaymentAccountRequest,
   type ErrorCode,
+  type MerchantSignedOutResponse,
 } from '@al-tiro/contracts';
 import { storeId as toStoreId } from '@al-tiro/domain';
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
+import type { Clock } from '../../application/ports/clock.js';
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
 import type { AuthThrottle } from '../../application/services/auth-throttle.js';
+import type { OpenedMerchantSession } from '../../application/services/merchant-session.js';
 import type {
   ConnectPaymentAccount,
   ConnectPaymentAccountError,
@@ -37,6 +40,7 @@ import type {
   SignInMerchant,
   SignInMerchantError,
 } from '../../application/use-cases/merchant/sign-in-merchant.js';
+import type { SignOutMerchant } from '../../application/use-cases/merchant/sign-out-merchant.js';
 import type {
   SignUpMerchant,
   SignUpMerchantError,
@@ -44,11 +48,15 @@ import type {
 import { merchantStoreToDto, merchantToDto, metricsToDto, paymentAccountToDto } from './dto-mappers.js';
 import {
   body,
+  clearMerchantSessionCookie,
+  enforceMerchantCsrf,
+  merchantCredential,
   merchantIdentity,
   query,
   route,
   sendError,
   sendRateLimited,
+  setMerchantSessionCookie,
   storeParam,
   webhookUrlFor,
 } from './http-support.js';
@@ -100,6 +108,9 @@ export interface MerchantRoutesDependencies {
   readonly auth: MerchantAuthenticator;
   readonly signUp: SignUpMerchant;
   readonly signIn: SignInMerchant;
+  readonly signOut: SignOutMerchant;
+  /** Computes the session cookie's `Max-Age` from the clock that issued `expiresAt`. */
+  readonly clock: Clock;
   /** Rate limiting for the two anonymous credential routes (#110). */
   readonly throttle: AuthThrottle;
   readonly listMerchantStores: ListMerchantStores;
@@ -120,6 +131,20 @@ export interface MerchantRoutesDependencies {
 export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
   const router = Router();
 
+  /**
+   * The session response of sign-up/sign-in: both transports are delivered at once. The JSON
+   * token keeps API clients, the MCP server and the bearer integration tests working; the
+   * HttpOnly cookie is how the browser holds the very same session (ADR-0011).
+   */
+  const openSession = (req: Request, res: Response, session: OpenedMerchantSession): void => {
+    setMerchantSessionCookie(req, res, session.token, session.expiresAt, deps.clock.now());
+    res.set('cache-control', 'no-store').json({
+      token: session.token,
+      expiresAt: session.expiresAt.toISOString(),
+      merchant: merchantToDto(session.merchant),
+    });
+  };
+
   router.post(route(ENDPOINTS.merchantSignUp), async (req, res) => {
     const input = body(MerchantSignUpRequest, req, res);
     if (!input) return;
@@ -130,11 +155,7 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     await deps.throttle.countMerchantSignUpAttempt(req.ip ?? null);
     const result = await deps.signUp.execute(input);
     if (!result.ok) return sendError(res, SIGN_UP_ERRORS[result.error], 'Could not create the account');
-    res.set('cache-control', 'no-store').json({
-      token: result.value.token,
-      expiresAt: result.value.expiresAt.toISOString(),
-      merchant: merchantToDto(result.value.merchant),
-    });
+    openSession(req, res, result.value);
   });
 
   router.post(route(ENDPOINTS.merchantSignIn), async (req, res) => {
@@ -150,11 +171,20 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     }
     // The password was proved: the email identity starts fresh, while the IP keeps its count.
     await deps.throttle.clearMerchantSignIn(input.email);
-    res.set('cache-control', 'no-store').json({
-      token: result.value.token,
-      expiresAt: result.value.expiresAt.toISOString(),
-      merchant: merchantToDto(result.value.merchant),
-    });
+    openSession(req, res, result.value);
+  });
+
+  router.post(route(ENDPOINTS.merchantSignOut), async (req, res) => {
+    const credential = merchantCredential(req);
+    // A cross-site request must not be able to end the session; a request with no credential at
+    // all has nothing to forge and is answered like a second sign-out.
+    if (credential && !enforceMerchantCsrf(req, res, credential.source)) return;
+    await deps.signOut.execute(credential?.token ?? null);
+    // Always clear the cookie, even when the credential was absent or already invalid: the answer
+    // never reveals whether a session existed (ADR-0011).
+    clearMerchantSessionCookie(req, res);
+    const body: MerchantSignedOutResponse = { signedOut: true };
+    res.set('cache-control', 'no-store').json(body);
   });
 
   router.get(route(ENDPOINTS.merchantMe), async (req, res) => {

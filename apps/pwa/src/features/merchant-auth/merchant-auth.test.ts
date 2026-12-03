@@ -84,6 +84,23 @@ describe('merchant auth service', () => {
     ]);
   });
 
+  it('signs out on the server, then forgets the session on the device', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = testServices(true, 'granted', null, { merchantApi });
+    const service = new MerchantAuthService(setup.services);
+    expect(await service.signUp('Katia López', 'katia@ejemplo.mx', 'frijoles con pan')).toMatchObject({
+      ok: true,
+    });
+    const signOut = vi.spyOn(merchantApi, 'signOut');
+
+    await service.signOut();
+
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(service.session()).toBeNull();
+    // The fake's server session is revoked: a later merchant call has no credential.
+    expect(await merchantApi.me()).toMatchObject({ ok: false, error: 'unauthorized' });
+  });
+
   it('does not call the API for a short password or bad email', async () => {
     const merchantApi = new InMemoryMerchantApi();
     const service = new MerchantAuthService(testServices(true, 'granted', null, { merchantApi }).services);

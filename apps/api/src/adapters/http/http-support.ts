@@ -1,4 +1,12 @@
-import { statusForError, type Endpoint, type ErrorCode, type ErrorDto } from '@al-tiro/contracts';
+import {
+  MERCHANT_CSRF_HEADER,
+  MERCHANT_CSRF_HEADER_VALUE,
+  MERCHANT_SESSION_COOKIE,
+  statusForError,
+  type Endpoint,
+  type ErrorCode,
+  type ErrorDto,
+} from '@al-tiro/contracts';
 import { sessionId, storeId, type Merchant, type SessionId, type StoreId } from '@al-tiro/domain';
 import type { Request, Response } from 'express';
 import type * as z from 'zod/mini';
@@ -85,18 +93,129 @@ export function bearer(req: Request): string | null {
   return match?.[1]?.trim() ?? null;
 }
 
+/** Where a merchant credential came from: the transport matters for CSRF, not for identity. */
+export type MerchantCredentialSource = 'bearer' | 'cookie';
+
+export interface MerchantCredential {
+  readonly token: string;
+  /** `bearer` for `Authorization` (API clients, tests, the MCP server); `cookie` for a browser. */
+  readonly source: MerchantCredentialSource;
+}
+
+/** Methods that cannot change server state, so a cookie-authenticated one needs no CSRF header. */
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** The session cookie: host-only (no `Domain`), scoped to the whole API origin. */
+const COOKIE_PATH = '/';
+
 /**
- * Authenticates the merchant bearer of a merchant route. Every failure (missing header, unknown
- * token, expired session) answers the same `unauthorized`, and a malformed token never reaches
- * the route.
+ * Parses the `Cookie` request header into name → value. A deliberately tiny local parser (no
+ * dependency): it tolerates extra spaces, ignores fragments without `=`, keeps the first value of
+ * a repeated name, and never logs anything it reads.
+ */
+function requestCookies(req: Request): Map<string, string> {
+  const cookies = new Map<string, string>();
+  const header = req.get('cookie');
+  if (!header) return cookies;
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0) continue;
+    const name = part.slice(0, separator).trim();
+    if (name.length === 0 || cookies.has(name)) continue;
+    cookies.set(name, part.slice(separator + 1).trim());
+  }
+  return cookies;
+}
+
+/**
+ * The merchant credential of a request: the explicit bearer header wins over the cookie, so an
+ * API client keeps full control of the identity it presents. The cookie is the browser transport
+ * of the very same opaque token (ADR-0011); `null` when neither is present.
+ */
+export function merchantCredential(req: Request): MerchantCredential | null {
+  const token = bearer(req);
+  if (token) return { token, source: 'bearer' };
+  const cookie = requestCookies(req).get(MERCHANT_SESSION_COOKIE);
+  if (cookie) return { token: cookie, source: 'cookie' };
+  return null;
+}
+
+/** Whole seconds until `expiresAt`, never negative (an already-expired session is cleared). */
+function secondsLeft(expiresAt: Date, now: Date): number {
+  return Math.max(0, Math.ceil((expiresAt.getTime() - now.getTime()) / 1_000));
+}
+
+/** Serialises the merchant session cookie with the attributes of ADR-0011. */
+function merchantSessionCookie(req: Request, value: string, maxAgeSeconds: number): string {
+  const attributes = [
+    `${MERCHANT_SESSION_COOKIE}=${value}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    `Path=${COOKIE_PATH}`,
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+  // Render terminates TLS in front of the API (`trust proxy`), so `req.secure` is the client
+  // protocol. `Secure` is added there and only there: dev and E2E talk http through the Vite
+  // proxy, where a `Secure` cookie would never be stored by the browser.
+  if (req.secure) attributes.push('Secure');
+  return attributes.join('; ');
+}
+
+/**
+ * Sets the browser transport of the merchant session: an HttpOnly cookie holding the same opaque
+ * token the JSON body returns. JavaScript cannot read it, so an XSS cannot exfiltrate the
+ * credential; the server-side session remains the source of truth and stays revocable.
+ */
+export function setMerchantSessionCookie(
+  req: Request,
+  res: Response,
+  token: string,
+  expiresAt: Date,
+  now: Date,
+): void {
+  res.append('set-cookie', merchantSessionCookie(req, token, secondsLeft(expiresAt, now)));
+}
+
+/** Clears the merchant session cookie (`Max-Age=0`), keeping the same transport attributes. */
+export function clearMerchantSessionCookie(req: Request, res: Response): void {
+  res.append('set-cookie', merchantSessionCookie(req, '', 0));
+}
+
+/**
+ * CSRF defence in depth for the browser transport (ADR-0011). `SameSite=Lax` already blocks the
+ * cookie on cross-site POSTs; this additionally requires a custom header on every cookie-sourced
+ * mutation, which a cross-site form cannot set. Bearer requests are exempt (no ambient
+ * credential), and `GET`/`HEAD`/`OPTIONS` are never state-changing.
+ *
+ * Answers `403 forbidden` and returns `false` when the header is missing or wrong, so the caller
+ * returns before any use case runs.
+ */
+export function enforceMerchantCsrf(req: Request, res: Response, source: MerchantCredentialSource): boolean {
+  if (source !== 'cookie' || SAFE_METHODS.has(req.method.toUpperCase())) return true;
+  const provided = req.get(MERCHANT_CSRF_HEADER)?.trim();
+  if (provided === MERCHANT_CSRF_HEADER_VALUE) return true;
+  sendError(res, 'forbidden', 'Missing or invalid CSRF header for a cookie-authenticated mutation');
+  return false;
+}
+
+/**
+ * Authenticates the merchant credential of a merchant route: cookie or bearer, with the CSRF
+ * header enforced for cookie-sourced mutations. Every failure (missing credential, invalid or
+ * expired session, missing CSRF header) answers the contract error and returns `null`.
  */
 export async function merchantIdentity(
   req: Request,
   res: Response,
   auth: MerchantAuthenticator,
 ): Promise<Merchant | null> {
-  const credential = bearer(req);
-  const merchant = credential ? await auth.authenticate(credential) : null;
+  const credential = merchantCredential(req);
+  if (!credential) {
+    sendError(res, 'unauthorized', 'Missing, invalid or expired merchant session');
+    return null;
+  }
+  // Checked before the session lookup, so a forged cross-site mutation never touches the database.
+  if (!enforceMerchantCsrf(req, res, credential.source)) return null;
+  const merchant = await auth.authenticate(credential.token);
   if (!merchant) {
     sendError(res, 'unauthorized', 'Missing, invalid or expired merchant session');
     return null;

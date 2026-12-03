@@ -29,6 +29,8 @@ export const ERROR_CODES = [
   'email-taken',
   'invalid-entry-code',
   'unauthorized',
+  /** Authenticated, but the request is not allowed: today, a cookie session without its CSRF header. */
+  'forbidden',
   /** Too many failed attempts: the client must wait and retry (HTTP 429 + `Retry-After`). */
   'rate-limited',
   'internal-error',

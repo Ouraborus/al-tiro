@@ -322,6 +322,10 @@ export class SqliteMerchantSessionRepository implements MerchantSessionRepositor
       );
   }
 
+  async deleteByTokenHash(tokenHash: string): Promise<void> {
+    this.db.prepare('DELETE FROM merchant_sessions WHERE token_hash = ?').run(tokenHash);
+  }
+
   async deleteExpired(now: Date): Promise<number> {
     const result = this.db
       .prepare('DELETE FROM merchant_sessions WHERE expires_at <= ?')

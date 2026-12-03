@@ -1,7 +1,9 @@
 # ADR-0008 — Merchant accounts and session authentication
 
 Status: **accepted** (2026-12-02). Issues: #99 (merchant accounts), #100 (connect the merchant's
-own pey account). Part of #33.
+own pey account). Part of #33. The session **transport** was updated on 2026-12-03: the browser now
+uses an HttpOnly cookie instead of a bearer token in `localStorage` ([ADR-0011](0011-merchant-session-cookie.md));
+the account model, the token itself and the server-side session are unchanged.
 
 ## Context
 

@@ -194,9 +194,14 @@ is part of the public contract, and they are never mounted with real adapters.
 ## Merchant identity and store discovery
 
 Merchant accounts are `Merchant` aggregates with email + password (scrypt) and opaque 12 h
-sessions, described in [ADR-0008](adr/0008-merchant-auth.md); the bearer session is unrelated to
-the staff token. A store records its owning `merchantId`; the seeded demonstration stores have
-none and belong to no merchant.
+sessions, described in [ADR-0008](adr/0008-merchant-auth.md); the session is unrelated to the staff
+token. The browser authenticates with an **HttpOnly session cookie** (`al_tiro_merchant`,
+`SameSite=Lax`, `Secure` over HTTPS) so JavaScript cannot read the credential; cookie-authenticated
+mutations must also send `x-al-tiro-csrf: 1`, while API clients keep using
+`Authorization: Bearer <token>` ([ADR-0011](adr/0011-merchant-session-cookie.md)). Sign-out is a
+server call (`POST /v1/merchant/sessions/sign-out`) that revokes the session row and clears the
+cookie. A store records its owning `merchantId`; the seeded demonstration stores have none and
+belong to no merchant.
 
 Anonymous credential endpoints are rate limited (#110): `AuthThrottle` composes a per-identity and
 a per-client-IP fixed window on top of `AuthAttemptStore`, merchant sign-in and sign-up and staff

@@ -31,7 +31,8 @@ export interface AppServices {
   readonly staffApi: StaffApi;
   /** Merchant onboarding: the only port that creates stores and connects payment accounts. */
   readonly merchantApi: MerchantApi;
-  /** The merchant's signed-in session (bearer token, merchant, expiry), kept on the device. */
+  /** The merchant's session hint (merchant, expiry), kept on the device. Never the credential:
+   *  that is the API's HttpOnly session cookie (ADR-0011). */
   readonly merchantSession: MerchantSessionStore;
   /** The last store this device created, so `/alta` keeps its QR and connect step after a reload. */
   readonly merchantStoreRecord: MerchantStoreRecord;

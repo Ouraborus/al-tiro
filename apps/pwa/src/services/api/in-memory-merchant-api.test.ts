@@ -2,6 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { InMemoryMerchantApi } from './in-memory-merchant-api';
 
 const start = new Date('2026-12-02T18:00:00Z');
+const password = 'frijoles con pan';
+
+const signUp = async (
+  api: InMemoryMerchantApi,
+  options: { readonly name?: string; readonly email?: string } = {},
+) => {
+  const signedUp = await api.signUp({
+    name: options.name ?? 'Katia',
+    email: options.email ?? 'katia@ejemplo.mx',
+    password,
+  });
+  if (!signedUp.ok) throw new Error(signedUp.error);
+  return signedUp.value;
+};
 
 /** A merchant with one store already charging with its first pey key. */
 const connectedStore = async (options: { readonly suspension?: 'key-rejected' } = {}) => {
@@ -9,33 +23,168 @@ const connectedStore = async (options: { readonly suspension?: 'key-rejected' } 
     now: () => start,
     ...(options.suspension ? { suspension: options.suspension } : {}),
   });
-  const signedUp = await api.signUp({
-    name: 'Katia',
-    email: 'katia@ejemplo.mx',
-    password: 'frijoles con pan',
-  });
-  if (!signedUp.ok) throw new Error(signedUp.error);
-  const token = signedUp.value.token;
+  await signUp(api);
 
-  const created = await api.createStore(token, { name: 'Abarrotes La Esquina' });
+  const created = await api.createStore({ name: 'Abarrotes La Esquina' });
   if (!created.ok) throw new Error(created.error);
   const storeId = created.value.id;
 
-  const connected = await api.connectPaymentAccount(token, storeId, {
+  const connected = await api.connectPaymentAccount(storeId, {
     apiKey: 'pk_live_first',
     webhookSecret: 'whsec_first',
     apiKeyId: 'key-1',
     bankAccountId: '01codi',
   });
   if (!connected.ok) throw new Error(connected.error);
-  return { api, token, storeId };
+  return { api, storeId };
 };
+
+describe('InMemoryMerchantApi session', () => {
+  it('opens a session on sign up and sign in, and closes it on sign out', async () => {
+    const api = new InMemoryMerchantApi({ now: () => start });
+
+    // No cookie, no session: the fake mirrors the server and rejects merchant calls.
+    expect(await api.me()).toMatchObject({ ok: false, error: 'unauthorized', status: 401 });
+
+    const session = await signUp(api);
+    expect(await api.me()).toEqual({ ok: true, value: session.merchant, status: 200 });
+
+    expect(await api.signOut()).toEqual({ ok: true, value: { signedOut: true }, status: 200 });
+    expect(await api.me()).toMatchObject({ ok: false, error: 'unauthorized' });
+
+    const signedIn = await api.signIn({ email: session.merchant.email, password });
+    expect(signedIn.ok && signedIn.value.merchant).toEqual(session.merchant);
+    expect(await api.me()).toMatchObject({ ok: true, value: session.merchant });
+  });
+
+  it('signs out idempotently, even without a session', async () => {
+    const api = new InMemoryMerchantApi();
+    expect(await api.signOut()).toMatchObject({ ok: true, value: { signedOut: true } });
+    await signUp(api);
+    expect(await api.signOut()).toMatchObject({ ok: true, value: { signedOut: true } });
+    expect(await api.signOut()).toMatchObject({ ok: true, value: { signedOut: true } });
+  });
+
+  it('answers unauthorized to every merchant call without a session', async () => {
+    const api = new InMemoryMerchantApi();
+
+    expect(await api.me()).toMatchObject({ ok: false, error: 'unauthorized' });
+    expect(await api.listStores()).toMatchObject({ ok: false, error: 'unauthorized' });
+    expect(await api.createStore({ name: 'Abarrotes La Esquina' })).toMatchObject({
+      ok: false,
+      error: 'unauthorized',
+    });
+    expect(await api.getPaymentAccount('store-1')).toMatchObject({
+      ok: false,
+      error: 'unauthorized',
+    });
+    expect(
+      await api.connectPaymentAccount('store-1', {
+        apiKey: 'pk_live_first',
+        webhookSecret: 'whsec_first',
+      }),
+    ).toMatchObject({ ok: false, error: 'unauthorized' });
+    expect(
+      await api.rotatePaymentAccount('store-1', {
+        apiKey: 'pk_live_second',
+        webhookSecret: 'whsec_second',
+      }),
+    ).toMatchObject({ ok: false, error: 'unauthorized' });
+    expect(await api.refreshPaymentAccount('store-1')).toMatchObject({
+      ok: false,
+      error: 'unauthorized',
+    });
+    expect(await api.disconnectPaymentAccount('store-1')).toMatchObject({
+      ok: false,
+      error: 'unauthorized',
+    });
+    expect(
+      await api.getMetrics({
+        storeId: 'store-1',
+        from: '2026-12-02T06:00:00.000Z',
+        to: '2026-12-03T06:00:00.000Z',
+      }),
+    ).toMatchObject({ ok: false, error: 'unauthorized' });
+  });
+
+  it('treats an expired session like the server: no signed-in merchant', async () => {
+    const api = new InMemoryMerchantApi({ now: () => start });
+    await signUp(api);
+
+    api.expireSessions();
+
+    expect(await api.me()).toMatchObject({ ok: false, error: 'unauthorized' });
+    expect(await api.signOut()).toMatchObject({ ok: true });
+  });
+
+  it('lets a test force every merchant call to answer 401', async () => {
+    const api = new InMemoryMerchantApi();
+    await signUp(api);
+    api.unauthorized = true;
+
+    expect(await api.me()).toMatchObject({ ok: false, error: 'unauthorized' });
+    expect(await api.listStores()).toMatchObject({ ok: false, error: 'unauthorized' });
+  });
+
+  it('keeps the tenant boundary when a second merchant signs in on the same fake', async () => {
+    const api = new InMemoryMerchantApi({ now: () => start });
+    await signUp(api, { name: 'Katia', email: 'katia@ejemplo.mx' });
+    const firstStore = await api.createStore({ name: 'Abarrotes La Esquina' });
+    if (!firstStore.ok) throw new Error(firstStore.error);
+
+    // Another merchant on the same device: signing in replaces the active session.
+    await api.signOut();
+    await signUp(api, { name: 'Bruno', email: 'bruno@ejemplo.mx' });
+    expect(await api.listStores()).toEqual({ ok: true, value: { stores: [] }, status: 200 });
+    // The earlier merchant's store is not even a hint: it answers 404, like the API.
+    expect(await api.getPaymentAccount(firstStore.value.id)).toMatchObject({
+      ok: false,
+      error: 'store-not-found',
+    });
+
+    const secondStore = await api.createStore({ name: 'Papelería Centro' });
+    if (!secondStore.ok) throw new Error(secondStore.error);
+    expect(await api.listStores()).toMatchObject({
+      ok: true,
+      value: { stores: [{ id: secondStore.value.id }] },
+    });
+
+    // Signing back in as the first merchant shows only their store.
+    await api.signOut();
+    const signedIn = await api.signIn({ email: 'katia@ejemplo.mx', password });
+    expect(signedIn.ok).toBe(true);
+    expect(await api.listStores()).toMatchObject({
+      ok: true,
+      value: { stores: [{ id: firstStore.value.id }] },
+    });
+    expect(await api.getPaymentAccount(secondStore.value.id)).toMatchObject({
+      ok: false,
+      error: 'store-not-found',
+    });
+  });
+
+  it('applies the scripted failure before the session check', async () => {
+    const api = new InMemoryMerchantApi();
+    await signUp(api);
+    api.fail = 'network-unavailable';
+
+    expect(await api.listStores()).toEqual({
+      ok: false,
+      error: 'network-unavailable',
+      status: 400,
+    });
+    expect(await api.signOut()).toMatchObject({ ok: false, error: 'network-unavailable' });
+    // A failed sign-out leaves the session alone: the server never revoked it.
+    api.fail = null;
+    expect(await api.me()).toMatchObject({ ok: true, value: expect.any(Object) });
+  });
+});
 
 describe('InMemoryMerchantApi rotation', () => {
   it('stores the new key and reports when the retired webhook secret stops', async () => {
-    const { api, token, storeId } = await connectedStore();
+    const { api, storeId } = await connectedStore();
 
-    const result = await api.rotatePaymentAccount(token, storeId, {
+    const result = await api.rotatePaymentAccount(storeId, {
       apiKey: 'pk_live_second',
       webhookSecret: 'whsec_second',
     });
@@ -53,7 +202,7 @@ describe('InMemoryMerchantApi rotation', () => {
     });
     expect(api.rotateRequests).toEqual([{ apiKey: 'pk_live_second', webhookSecret: 'whsec_second' }]);
     // Reading it back returns the same rotated account.
-    expect(await api.getPaymentAccount(token, storeId)).toMatchObject({
+    expect(await api.getPaymentAccount(storeId)).toMatchObject({
       ok: true,
       value: { webhookSecretRotatedAt: '2026-12-02T18:00:00.000Z' },
     });
@@ -61,21 +210,15 @@ describe('InMemoryMerchantApi rotation', () => {
 
   it('keeps the payment mode and CoDi status the server had already decided', async () => {
     const api = new InMemoryMerchantApi({ now: () => start, codiStatus: 'ACTIVE' });
-    const signedUp = await api.signUp({
-      name: 'Katia',
-      email: 'katia@ejemplo.mx',
-      password: 'frijoles con pan',
-    });
-    if (!signedUp.ok) throw new Error(signedUp.error);
-    const token = signedUp.value.token;
-    const created = await api.createStore(token, { name: 'Abarrotes La Esquina' });
+    await signUp(api);
+    const created = await api.createStore({ name: 'Abarrotes La Esquina' });
     if (!created.ok) throw new Error(created.error);
-    await api.connectPaymentAccount(token, created.value.id, {
+    await api.connectPaymentAccount(created.value.id, {
       apiKey: 'pk_live_first',
       webhookSecret: 'whsec_first',
     });
 
-    const result = await api.rotatePaymentAccount(token, created.value.id, {
+    const result = await api.rotatePaymentAccount(created.value.id, {
       apiKey: 'pk_live_second',
       webhookSecret: 'whsec_second',
       apiKeyId: 'key-2',
@@ -94,13 +237,13 @@ describe('InMemoryMerchantApi rotation', () => {
   });
 
   it('resumes charging after rotating a key pey had rejected', async () => {
-    const { api, token, storeId } = await connectedStore({ suspension: 'key-rejected' });
-    expect(await api.getPaymentAccount(token, storeId)).toMatchObject({
+    const { api, storeId } = await connectedStore({ suspension: 'key-rejected' });
+    expect(await api.getPaymentAccount(storeId)).toMatchObject({
       ok: true,
       value: { suspendedAt: '2026-12-02T18:00:00.000Z', suspensionReason: 'key-rejected' },
     });
 
-    const result = await api.rotatePaymentAccount(token, storeId, {
+    const result = await api.rotatePaymentAccount(storeId, {
       apiKey: 'pk_live_second',
       webhookSecret: 'whsec_second',
     });
@@ -113,34 +256,23 @@ describe('InMemoryMerchantApi rotation', () => {
 
   it('answers like the API for a store that is not connected', async () => {
     const api = new InMemoryMerchantApi({ now: () => start });
-    const signedUp = await api.signUp({
-      name: 'Katia',
-      email: 'katia@ejemplo.mx',
-      password: 'frijoles con pan',
-    });
-    if (!signedUp.ok) throw new Error(signedUp.error);
-    const created = await api.createStore(signedUp.value.token, { name: 'Abarrotes La Esquina' });
+    await signUp(api);
+    const created = await api.createStore({ name: 'Abarrotes La Esquina' });
     if (!created.ok) throw new Error(created.error);
 
     expect(
-      await api.rotatePaymentAccount(signedUp.value.token, created.value.id, {
+      await api.rotatePaymentAccount(created.value.id, {
         apiKey: 'pk_live_second',
         webhookSecret: 'whsec_second',
       }),
     ).toMatchObject({ ok: false, error: 'store-not-connected', status: 409 });
-    expect(
-      await api.rotatePaymentAccount('unknown-token', created.value.id, {
-        apiKey: 'pk_live_second',
-        webhookSecret: 'whsec_second',
-      }),
-    ).toMatchObject({ ok: false, error: 'unauthorized' });
   });
 
   it('rejects a rotation with a key or secret shorter than 8 characters', async () => {
-    const { api, token, storeId } = await connectedStore();
+    const { api, storeId } = await connectedStore();
 
     expect(
-      await api.rotatePaymentAccount(token, storeId, {
+      await api.rotatePaymentAccount(storeId, {
         apiKey: 'pk',
         webhookSecret: 'whsec_second',
       }),

@@ -70,6 +70,7 @@ import { RefreshPaymentAccount } from '../application/use-cases/merchant/refresh
 import { RotatePaymentAccount } from '../application/use-cases/merchant/rotate-payment-account.js';
 import { RegisterStore } from '../application/use-cases/merchant/register-store.js';
 import { SignInMerchant } from '../application/use-cases/merchant/sign-in-merchant.js';
+import { SignOutMerchant } from '../application/use-cases/merchant/sign-out-merchant.js';
 import { SignUpMerchant } from '../application/use-cases/merchant/sign-up-merchant.js';
 import { GetMerchantMetrics } from '../application/use-cases/metrics/get-merchant-metrics.js';
 import { StaffSignIn } from '../application/use-cases/staff/staff-sign-in.js';
@@ -352,6 +353,10 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           tokens: merchantTokens,
           clock,
         }),
+        // Revokes the presented session by its digest on sign-out (#116); the route clears the
+        // browser cookie. Idempotent, so a lost cookie still signs out cleanly.
+        signOut: new SignOutMerchant({ sessions: repos.merchantSessions, tokens: merchantTokens }),
+        clock,
         throttle: authThrottle,
         readPaymentAccount: new ReadPaymentAccount({ stores: repos.stores }),
         listMerchantStores: new ListMerchantStores({ stores: repos.stores }),

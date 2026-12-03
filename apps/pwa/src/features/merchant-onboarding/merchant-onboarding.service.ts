@@ -1,6 +1,6 @@
-import type { MerchantSessionDto, MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
+import type { MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
 import type { AppServices } from '../../app/composition-root';
-import { isSessionInvalid } from '../../services/merchant-session';
+import { isSessionInvalid, type MerchantSession } from '../../services/merchant-session';
 import { nameProblem, onboardingError, type OnboardingError } from './merchant-onboarding-state';
 
 export type CreateStoreResult =
@@ -30,16 +30,15 @@ export type ListStoresResult =
 export class OnboardingService {
   constructor(private readonly services: AppServices) {}
 
-  session(): MerchantSessionDto | null {
+  session(): MerchantSession | null {
     return this.services.merchantSession.load();
   }
 
   /** The merchant's stores, oldest first, as the server scopes them to this session. */
   async listStores(): Promise<ListStoresResult> {
-    const token = this.services.merchantSession.token();
-    if (!token) return { ok: false, error: 'session' };
+    if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
-    const result = await this.services.merchantApi.listStores(token);
+    const result = await this.services.merchantApi.listStores();
     if (!result.ok) {
       if (isSessionInvalid(result.error)) {
         this.services.merchantSession.clear();
@@ -56,10 +55,9 @@ export class OnboardingService {
   async create(name: string, branch: string): Promise<CreateStoreResult> {
     if (nameProblem(name)) return { ok: false, error: 'name' };
 
-    const token = this.services.merchantSession.token();
-    if (!token) return { ok: false, error: 'session' };
+    if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
-    const result = await this.services.merchantApi.createStore(token, {
+    const result = await this.services.merchantApi.createStore({
       name: name.trim(),
       ...(branch.trim() ? { branch: branch.trim() } : {}),
       copyCatalogFrom: 'demo',
@@ -76,9 +74,17 @@ export class OnboardingService {
     return { ok: true, store: result.value };
   }
 
-  /** Leaves the merchant account on this device: token and the store remembered for `/alta`. */
-  signOut(): void {
+  /**
+   * Signs the merchant out: forgets the account and the store remembered for `/alta`, and revokes
+   * the server session (best-effort). The local state goes first, so signing out never waits on
+   * the network; if the call fails the API's HttpOnly cookie expires on its own.
+   */
+  signOut(): Promise<void> {
     this.services.merchantSession.clear();
     this.services.merchantStoreRecord.clear();
+    return this.services.merchantApi.signOut().then(
+      () => undefined,
+      () => undefined,
+    );
   }
 }

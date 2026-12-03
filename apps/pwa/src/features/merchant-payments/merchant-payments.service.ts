@@ -1,7 +1,7 @@
-import type { MerchantSessionDto, PaymentAccountDto, StoreProfileDto } from '@al-tiro/contracts';
+import type { PaymentAccountDto, StoreProfileDto } from '@al-tiro/contracts';
 import type { AppServices } from '../../app/composition-root';
 import type { ApiErrorCode } from '../../services/api/shopper-api';
-import { isSessionInvalid } from '../../services/merchant-session';
+import { isSessionInvalid, type MerchantSession } from '../../services/merchant-session';
 import {
   connectError,
   fieldsProblem,
@@ -25,15 +25,14 @@ export type PaymentsResult =
 export class PaymentsService {
   constructor(private readonly services: AppServices) {}
 
-  session(): MerchantSessionDto | null {
+  session(): MerchantSession | null {
     return this.services.merchantSession.load();
   }
 
   async load(storeId: string): Promise<PaymentsResult> {
-    const token = this.token();
-    if (!token) return { ok: false, error: 'session' };
+    if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
-    const result = await this.services.merchantApi.getPaymentAccount(token, storeId);
+    const result = await this.services.merchantApi.getPaymentAccount(storeId);
     if (!result.ok) return this.failure(result.error, loadError);
     return { ok: true, account: result.value };
   }
@@ -42,14 +41,13 @@ export class PaymentsService {
     const problem = fieldsProblem(fields);
     if (problem) return { ok: false, error: problem };
 
-    const token = this.token();
-    if (!token) return { ok: false, error: 'session' };
+    if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
     const apiKey = fields.apiKey.trim();
     const webhookSecret = fields.webhookSecret.trim();
     const apiKeyId = fields.apiKeyId.trim();
     const bankAccountId = fields.bankAccountId.trim();
-    const result = await this.services.merchantApi.connectPaymentAccount(token, storeId, {
+    const result = await this.services.merchantApi.connectPaymentAccount(storeId, {
       apiKey,
       webhookSecret,
       ...(apiKeyId ? { apiKeyId } : {}),
@@ -68,14 +66,13 @@ export class PaymentsService {
     const problem = fieldsProblem(fields);
     if (problem) return { ok: false, error: problem };
 
-    const token = this.token();
-    if (!token) return { ok: false, error: 'session' };
+    if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
     const apiKey = fields.apiKey.trim();
     const webhookSecret = fields.webhookSecret.trim();
     const apiKeyId = fields.apiKeyId.trim();
     const bankAccountId = fields.bankAccountId.trim();
-    const result = await this.services.merchantApi.rotatePaymentAccount(token, storeId, {
+    const result = await this.services.merchantApi.rotatePaymentAccount(storeId, {
       apiKey,
       webhookSecret,
       ...(apiKeyId ? { apiKeyId } : {}),
@@ -86,20 +83,18 @@ export class PaymentsService {
   }
 
   async refresh(storeId: string): Promise<PaymentsResult> {
-    const token = this.token();
-    if (!token) return { ok: false, error: 'session' };
+    if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
-    const result = await this.services.merchantApi.refreshPaymentAccount(token, storeId);
+    const result = await this.services.merchantApi.refreshPaymentAccount(storeId);
     if (!result.ok) return this.failure(result.error, connectError);
     return { ok: true, account: result.value };
   }
 
   /** Offboarding: deletes the credentials at the API and returns the empty connect state. */
   async disconnect(storeId: string): Promise<PaymentsResult> {
-    const token = this.token();
-    if (!token) return { ok: false, error: 'session' };
+    if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
-    const result = await this.services.merchantApi.disconnectPaymentAccount(token, storeId);
+    const result = await this.services.merchantApi.disconnectPaymentAccount(storeId);
     if (!result.ok) return this.failure(result.error, connectError);
     return { ok: true, account: result.value };
   }
@@ -107,10 +102,6 @@ export class PaymentsService {
   /** The store this device created, for the entry link once charges are live. */
   storeRecord(): StoreProfileDto | null {
     return this.services.merchantStoreRecord.load();
-  }
-
-  private token(): string | null {
-    return this.services.merchantSession.token();
   }
 
   private failure(code: ApiErrorCode, map: (code: ApiErrorCode) => PaymentsError): PaymentsResult {
