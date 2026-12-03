@@ -69,6 +69,7 @@ import { CleanupRetiredWebhookSecrets } from '../application/use-cases/merchant/
 import { ConnectPaymentAccount } from '../application/use-cases/merchant/connect-payment-account.js';
 import { DisconnectPaymentAccount } from '../application/use-cases/merchant/disconnect-payment-account.js';
 import { ListMerchantStores } from '../application/use-cases/merchant/list-merchant-stores.js';
+import { ReadInvoicingSetup } from '../application/use-cases/merchant/read-invoicing-setup.js';
 import { ReadPaymentAccount } from '../application/use-cases/merchant/read-payment-account.js';
 import { RefreshPaymentAccount } from '../application/use-cases/merchant/refresh-payment-account.js';
 import { RotatePaymentAccount } from '../application/use-cases/merchant/rotate-payment-account.js';
@@ -415,6 +416,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
         clock,
         throttle: authThrottle,
         readPaymentAccount: new ReadPaymentAccount({ stores: repos.stores }),
+        readInvoicingSetup: new ReadInvoicingSetup({ stores: repos.stores }),
         listMerchantStores: new ListMerchantStores({ stores: repos.stores }),
         connectPaymentAccount: new ConnectPaymentAccount({
           stores: repos.stores,

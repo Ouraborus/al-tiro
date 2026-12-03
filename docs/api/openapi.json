@@ -4079,6 +4079,7 @@
                         "external",
                         "needs-certificate",
                         "active",
+                        "certificate-not-yet-valid",
                         "certificate-expired"
                       ]
                     },
@@ -4299,6 +4300,7 @@
                         "external",
                         "needs-certificate",
                         "active",
+                        "certificate-not-yet-valid",
                         "certificate-expired"
                       ]
                     },
@@ -4525,6 +4527,7 @@
                         "external",
                         "needs-certificate",
                         "active",
+                        "certificate-not-yet-valid",
                         "certificate-expired"
                       ]
                     },
@@ -4653,6 +4656,16 @@
           },
           "409": {
             "description": "Error: invoicing-not-configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error: payload-too-large",
             "content": {
               "application/json": {
                 "schema": {
@@ -5321,6 +5334,7 @@
                   "certificate-rfc-mismatch",
                   "certificate-expired",
                   "certificate-revoked",
+                  "payload-too-large",
                   "internal-error"
                 ]
               },
