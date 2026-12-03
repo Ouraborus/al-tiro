@@ -884,19 +884,18 @@ at-toast-region {
 }
 
 /* ---------- Demo-mode notice (<at-demo-notice>) ----------
- * An island at the top: a 44 px chip centred on the band's top row (between the wordmark and the
- * menu) when collapsed, and a compact ink card just below that row when expanded, so the band's
- * controls stay reachable. Nothing here reaches the bottom thumb zone or the dock. */
+ * Floats just below the band's top row, so the band's controls (back, store chip, menu) stay
+ * reachable: expanded, a compact ink card; collapsed, a 44 px chip at the end of that line.
+ * Nothing here reaches the bottom thumb zone or the dock. */
 at-demo-notice {
   position: fixed;
   z-index: var(--layer-notice);
-  inset-block-start: calc(var(--safe-top) + var(--space-4));
+  /* The band's top row: its top padding, then one 44 px control, then a small gap. */
+  inset-block-start: calc(var(--safe-top) + var(--space-4) + var(--tap-min) + var(--space-2));
   inset-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px))
     max(var(--page-gutter), env(safe-area-inset-right, 0px));
   display: grid;
-  grid-template-rows: var(--tap-min) auto;
   justify-items: center;
-  row-gap: var(--space-2);
   pointer-events: none;
 }
 
@@ -918,7 +917,8 @@ at-demo-notice[hidden] {
 }
 
 .at-demo-notice__chip {
-  grid-row: 1;
+  grid-area: 1 / 1;
+  justify-self: end;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -945,7 +945,7 @@ at-demo-notice[hidden] {
 /* Concentric: the collapse pill sits one --nest gap from the card's bottom and end edges, so the
  * card's radius is the control radius plus that gap (--radius-row). */
 .at-demo-notice__card {
-  grid-row: 2;
+  grid-area: 1 / 1;
   display: grid;
   grid-template-columns: auto 1fr;
   column-gap: var(--space-3);

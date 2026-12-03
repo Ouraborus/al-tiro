@@ -12,10 +12,10 @@ let instances = 0;
  * notice that floats at the top of the screen and says the app runs in demo mode (no real
  * payments). It never covers the bottom thumb zone, where the primary actions live.
  *
- * - Expanded, it is a small ink card below the band's top row (the menu stays reachable) with a
- *   text button that collapses it.
- * - Collapsed, it shrinks to a 44 px chip at the top centre, so it stays discoverable; the chip
- *   expands it again.
+ * - Expanded, it is a small ink card below the band's top row (back, store chip and menu stay
+ *   reachable) with a text button that collapses it.
+ * - Collapsed, it shrinks to a 44 px chip at the end of that line, so it stays discoverable; the
+ *   chip expands it again.
  * - Shown expanded, its text is announced through a polite live region, without moving focus.
  *   Collapsing moves focus to the chip only when focus was inside the card, and expanding from
  *   the chip moves it to the card's button, so keyboard users never lose their place.
