@@ -1,4 +1,11 @@
 import { createMenuTrigger } from '../../app/app-menu';
+import {
+  presentError,
+  renderErrorState,
+  type AppError,
+  type ErrorCopy,
+  type ErrorIcon,
+} from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { GoogleSignIn, GoogleSignInFailure } from '../../services/google-sign-in';
@@ -305,7 +312,11 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     other.type = 'button';
     other.addEventListener('click', () => this.switchMode(signUp ? 'sign-in' : 'sign-up'));
 
-    form.append(error, submit, other);
+    form.append(error);
+    // Account and transport failures are a section of their own (ADR-0015): the field keeps only
+    // the local validation message, and the failure is announced with its next step and reference.
+    if (this.state.failure !== null) form.append(this.failurePanel(this.state.failure));
+    form.append(submit, other);
     this.applyError();
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -367,22 +378,22 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     return { field, input };
   }
 
-  /** Marks the field(s) the API or the local check pointed at, and wires the message to them. */
+  /** Marks the field(s) a local check or the API pointed at, and wires the message to them. */
   private applyError(): void {
     const error = this.state.error;
-    if (error === null) return;
+    const failure = this.state.failure;
     const marked: FieldName[] =
       error === 'name'
         ? ['name']
-        : error === 'emailTaken'
-          ? ['email']
-          : error === 'email'
+        : error === 'email' || error === 'password' || error === 'newPassword'
+          ? error === 'email'
             ? ['email']
-            : error === 'password' || error === 'newPassword'
-              ? ['password']
-              : error === 'invalidCredentials'
-                ? ['email', 'password']
-                : [];
+            : ['password']
+          : failure?.code === 'invalid-credentials'
+            ? ['email', 'password']
+            : failure?.code === 'email-taken'
+              ? ['email']
+              : [];
     for (const name of marked) {
       const input = this.inputs[name];
       if (!input) continue;
@@ -395,12 +406,53 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     }
   }
 
+  /**
+   * An account or transport failure, rendered by the shared error state. The copy is this
+   * screen's; tone, icon, reference and the support block are the system's (ADR-0015).
+   */
+  private failurePanel(error: AppError): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const copy = strings.merchantAuth;
+    const byCode: Partial<Record<string, { copy: ErrorCopy; icon: ErrorIcon; support: boolean }>> = {
+      'email-taken': { copy: copy.errors.emailTaken, icon: 'info', support: false },
+      'invalid-credentials': { copy: copy.errors.invalidCredentials, icon: 'warning', support: false },
+      'rate-limited': { copy: copy.errors.rateLimited, icon: 'clock', support: false },
+      'network-unavailable': { copy: copy.errors.offline, icon: 'offline', support: true },
+    };
+    const view = byCode[error.code] ?? {
+      copy: copy.errors.unavailable,
+      icon: 'warning' as ErrorIcon,
+      support: true,
+    };
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.merchantAuth : location.pathname,
+      at: new Date(),
+      online: this.context?.services.connectivity.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: view.copy,
+      icon: view.icon,
+    });
+    const panel = renderErrorState(
+      presentation,
+      { onNavigate: (path) => void this.context?.navigate(path) },
+      {
+        headingLevel: 2,
+        retryOnOnline: false,
+        showSupport: view.support,
+      },
+    );
+    panel.classList.add('merchant-auth__failure');
+    return panel;
+  }
+
   private async submit(): Promise<void> {
     const service = this.service;
     if (!service || this.state.submitting) return;
     // Read the DOM once: autofill does not always fire `input`, and the re-render uses these.
     this.syncValues();
-    this.setState({ ...this.state, submitting: true, error: null });
+    this.setState({ ...this.state, submitting: true, error: null, failure: null });
 
     const result =
       this.state.mode === 'sign-up'
@@ -409,7 +461,11 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     if (!this.isConnected) return;
 
     if (!result.ok) {
-      this.setState({ ...this.state, submitting: false, error: result.error });
+      if (result.failure.kind === 'field') {
+        this.setState({ ...this.state, submitting: false, error: result.failure.field, failure: null });
+      } else {
+        this.setState({ ...this.state, submitting: false, error: null, failure: result.failure.error });
+      }
       this.announceError();
       return;
     }
@@ -443,6 +499,11 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     const field = this.firstMarkedField();
     if (field) {
       field.focus();
+      return;
+    }
+    const failure = this.querySelector<HTMLElement>('.merchant-auth__failure .at-error__heading');
+    if (failure) {
+      failure.focus({ preventScroll: true });
       return;
     }
     const message = this.querySelector<HTMLElement>('#merchant-auth-error');

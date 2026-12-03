@@ -1,11 +1,12 @@
 import type { MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
+import { apiError, type AppError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
 import { isSessionInvalid, type MerchantSession } from '../../services/merchant-session';
-import { nameProblem, onboardingError, type OnboardingError } from './merchant-onboarding-state';
+import { nameProblem, type OnboardingFailure } from './merchant-onboarding-state';
 
 export type CreateStoreResult =
   | { readonly ok: true; readonly store: StoreProfileDto }
-  | { readonly ok: false; readonly error: OnboardingError }
+  | { readonly ok: false; readonly failure: OnboardingFailure }
   /** The merchant's session is gone: the account screen has to be shown again. */
   | { readonly ok: false; readonly error: 'session' };
 
@@ -18,7 +19,7 @@ export type ListStoresResult =
    * fallback: the screen labels it offline instead of pretending it is the account's list.
    */
   | { readonly ok: false; readonly error: 'offline'; readonly record: StoreProfileDto | null }
-  | { readonly ok: false; readonly error: 'unavailable' };
+  | { readonly ok: false; readonly error: 'unavailable'; readonly failure: AppError };
 
 /**
  * Registers a store under the signed-in merchant and reads the merchant's existing stores.
@@ -47,13 +48,17 @@ export class OnboardingService {
       if (result.error === 'network-unavailable') {
         return { ok: false, error: 'offline', record: this.services.merchantStoreRecord.load() };
       }
-      return { ok: false, error: 'unavailable' };
+      return {
+        ok: false,
+        error: 'unavailable',
+        failure: apiError(result.error, result.status),
+      };
     }
     return { ok: true, stores: result.value.stores };
   }
 
   async create(name: string, branch: string): Promise<CreateStoreResult> {
-    if (nameProblem(name)) return { ok: false, error: 'name' };
+    if (nameProblem(name)) return { ok: false, failure: { kind: 'field', field: 'name' } };
 
     if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
@@ -67,7 +72,16 @@ export class OnboardingService {
         this.services.merchantSession.clear();
         return { ok: false, error: 'session' };
       }
-      return { ok: false, error: onboardingError(result.error) };
+      // `validation-failed`, `invalid-entry-code` and `entry-code-taken` are the server refusing
+      // the name, the only field it validates beyond the contract: keep it on the field.
+      if (
+        result.error === 'validation-failed' ||
+        result.error === 'invalid-entry-code' ||
+        result.error === 'entry-code-taken'
+      ) {
+        return { ok: false, failure: { kind: 'field', field: 'name' } };
+      }
+      return { ok: false, failure: { kind: 'api', error: apiError(result.error, result.status) } };
     }
 
     this.services.merchantStoreRecord.save(result.value);

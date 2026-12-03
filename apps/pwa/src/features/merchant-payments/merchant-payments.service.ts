@@ -1,11 +1,11 @@
 import type { PaymentAccountDto, StoreProfileDto } from '@al-tiro/contracts';
+import { apiError, type AppError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
 import type { ApiErrorCode } from '../../services/api/shopper-api';
 import { isSessionInvalid, type MerchantSession } from '../../services/merchant-session';
 import {
   connectError,
   fieldsProblem,
-  loadError,
   rotateError,
   type ConnectFields,
   type PaymentsError,
@@ -16,6 +16,12 @@ export type PaymentsResult =
   | { readonly ok: false; readonly error: PaymentsError }
   /** The merchant's session is gone: the account screen has to be shown again. */
   | { readonly ok: false; readonly error: 'session' };
+
+/** A failed read of the whole step: classified by the shared error system (ADR-0015). */
+export type LoadPaymentsResult =
+  | { readonly ok: true; readonly account: PaymentAccountDto }
+  | { readonly ok: false; readonly error: 'session' }
+  | { readonly ok: false; readonly error: 'failed'; readonly failure: AppError };
 
 /**
  * `/alta` step 2: read the store's payment account, hand the merchant's own pey credentials over
@@ -29,11 +35,17 @@ export class PaymentsService {
     return this.services.merchantSession.load();
   }
 
-  async load(storeId: string): Promise<PaymentsResult> {
+  async load(storeId: string): Promise<LoadPaymentsResult> {
     if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
     const result = await this.services.merchantApi.getPaymentAccount(storeId);
-    if (!result.ok) return this.failure(result.error, loadError);
+    if (!result.ok) {
+      if (isSessionInvalid(result.error)) {
+        this.services.merchantSession.clear();
+        return { ok: false, error: 'session' };
+      }
+      return { ok: false, error: 'failed', failure: apiError(result.error, result.status) };
+    }
     return { ok: true, account: result.value };
   }
 

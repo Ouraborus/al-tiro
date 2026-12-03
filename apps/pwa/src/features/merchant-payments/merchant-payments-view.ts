@@ -1,5 +1,14 @@
 import type { PaymentAccountDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
+import {
+  appError,
+  presentError,
+  renderErrorState,
+  type AppError,
+  type ErrorAction,
+  type ErrorCopy,
+  type ErrorIcon,
+} from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { logoMarkSvg } from '../../ui';
@@ -93,7 +102,8 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     const result = await service.load(this.storeId);
     if (!this.isConnected) return;
     if (!result.ok) {
-      this.fail(result.error);
+      if ('failure' in result) this.fail(result.failure);
+      else this.fail('session');
       return;
     }
     this.setState(this.stateFor(result.account));
@@ -121,11 +131,17 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
   private connectFormFor(account: PaymentAccountDto): PaymentsState {
     // The webhook URL is derivable from the store and shown before connecting; without it the
     // merchant cannot configure pey, so this is a real error, not a blank step.
-    if (account.webhookUrl === null) return { kind: 'error', error: 'webhook' };
+    if (account.webhookUrl === null) {
+      // The URL is derivable from the store; without it the merchant cannot configure pey.
+      return {
+        kind: 'error',
+        error: appError({ kind: 'unavailable', code: 'webhook-url-missing' }),
+      };
+    }
     return { kind: 'form', account, mode: 'connect', submitting: false, error: null };
   }
 
-  private fail(error: PaymentsError | 'session'): void {
+  private fail(error: AppError | 'session'): void {
     if (error === 'session') {
       void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
       return;
@@ -559,32 +575,54 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
 
   /* ---------- Errors ---------- */
 
-  private errorBody(copy: Copy, error: PaymentsError): HTMLElement {
-    const content = el('div', 'merchant-payments__content merchant-payments__form');
-    const card = el('div', 'at-empty merchant-payments__empty');
-    const iconNode = el('span', 'at-empty__icon');
-    iconNode.append(icon(error === 'offline' ? 'offline' : 'warning'));
-    const heading = el('h2', 'merchant-payments__status-title', copy.errorHeading);
-    heading.tabIndex = -1;
-    card.append(iconNode, heading, el('p', 'at-empty__body', this.errorText(copy, error)));
+  /** The step could not be read at all: a full error state from the shared system (ADR-0015). */
+  private errorBody(copy: Copy, error: AppError): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const offline = error.kind === 'offline';
+    const storeNotFound = error.code === 'store-not-found';
+    const detail: ErrorCopy = {
+      title: copy.errorHeading,
+      body: this.errorText(copy, this.paymentsKey(error)),
+    };
+    const back: ErrorAction = {
+      label: copy.back,
+      recovery: { kind: 'navigate', path: PATHS.merchantOnboarding },
+      primary: false,
+    };
+    const actions: ErrorAction[] = storeNotFound
+      ? [{ ...back, primary: true }]
+      : [{ label: copy.refresh, recovery: { kind: 'retry' }, primary: true }, back];
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.merchantOnboarding : location.pathname,
+      at: new Date(),
+      online: this.context?.services.connectivity.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: detail,
+      icon: (offline ? 'offline' : 'warning') as ErrorIcon,
+      actions,
+    });
+    const panel = renderErrorState(
+      presentation,
+      {
+        onRetry: () => void this.load(),
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      { headingLevel: 2, retryOnOnline: offline, showSupport: !offline && !storeNotFound },
+    );
+    // Keep the legacy class used by the screen's layout and its tests.
+    panel.classList.add('merchant-payments__empty', 'merchant-payments__error');
+    return panel;
+  }
 
-    const actions = el('div', 'merchant-payments__actions');
-    if (error !== 'storeNotFound') {
-      const retry = el(
-        'button',
-        'at-button at-button--primary at-button--block merchant-payments__retry',
-        copy.refresh,
-      );
-      retry.type = 'button';
-      retry.addEventListener('click', () => void this.load());
-      actions.append(retry);
-    }
-    const back = el('a', 'at-button at-button--ghost at-button--block', copy.back);
-    back.href = PATHS.merchantOnboarding;
-    actions.append(back);
-
-    content.append(card, actions);
-    return content;
+  /** The copy key for a fatal classification. */
+  private paymentsKey(error: AppError): PaymentsError {
+    if (error.kind === 'offline') return 'offline';
+    if (error.code === 'store-not-found') return 'storeNotFound';
+    if (error.code === 'store-not-connected') return 'notConnected';
+    if (error.code === 'webhook-url-missing') return 'webhook';
+    return 'unavailable';
   }
 
   private async connect(): Promise<void> {

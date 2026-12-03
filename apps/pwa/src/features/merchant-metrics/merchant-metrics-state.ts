@@ -1,5 +1,5 @@
 import type { HourlySalesDto, MerchantStoreDto, StoreMetricsDto } from '@al-tiro/contracts';
-import type { ApiErrorCode } from '../../services/api/shopper-api';
+import type { AppError } from '../../app/errors';
 
 /** The windows the dashboard offers, in local calendar days including today. */
 export type MetricsPeriod = 'today' | 'week' | 'month';
@@ -53,10 +53,7 @@ export function peakHour(byHour: readonly HourlySalesDto[]): HourlySalesDto | nu
   return peak;
 }
 
-export type MetricsError = 'offline' | 'unavailable' | 'storeNotFound';
-
-/** A failed store-list read. `storeNotFound` belongs to a metrics window, not to the list. */
-export type StoresError = 'offline' | 'unavailable';
+/** A failed store-list read is classified by the shared error system (ADR-0015). */
 
 /**
  * The store `/panel` opens: the one asked for in the URL (`?tienda=`) or remembered on this
@@ -78,10 +75,6 @@ export type MetricsState =
       readonly metrics: StoreMetricsDto;
     }
   /** The dashboard itself could not be loaded. */
-  | { readonly kind: 'error'; readonly error: MetricsError }
+  | { readonly kind: 'error'; readonly error: AppError }
   /** The account has no stores yet: nothing to measure. */
   | { readonly kind: 'noStore' };
-
-/** Maps a failed metrics read to what the screen tells the merchant. */
-export const metricsError = (code: ApiErrorCode): MetricsError =>
-  code === 'network-unavailable' ? 'offline' : code === 'store-not-found' ? 'storeNotFound' : 'unavailable';
