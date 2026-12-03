@@ -305,7 +305,7 @@ console screen is #139.
 | Step | Endpoint | Notes |
 |---|---|---|
 | Read the setup | `GET /v1/merchant/stores/{storeId}/invoicing` | `available` says whether this deployment has a PAC; `state` is `not-configured`, `external`, `needs-certificate`, `active`, `certificate-not-yet-valid` (the CSD's validity starts later) or `certificate-expired` |
-| Issuer profile and who invoices | `PATCH /v1/merchant/stores/{storeId}/invoicing` | RFC, name exactly as registered at SAT, régimen, place-of-issue CP, and `mode`: `al-tiro` or `external` (another POS/ERP invoices these sales, so the same sale never lands in two global invoices). Changing the RFC drops the CSD on record |
+| Issuer profile and who invoices | `PATCH /v1/merchant/stores/{storeId}/invoicing` | RFC, name exactly as registered at SAT, régimen, place-of-issue CP, and `mode`: `al-tiro` or `external` (another POS/ERP invoices these sales, so the same sale never lands in two global invoices). Changing the RFC drops the CSD on record. Optional `timeZone` (`America/Mexico_City` by default; `America/Cancun`, `America/Mazatlan`, `America/Hermosillo`, `America/Tijuana`, `America/Ciudad_Juarez`, `America/Ojinaga`, `America/Matamoros`): global invoice periods follow it. Once the store has a global invoice the zone is locked (`invoicing-time-zone-locked`, 409) |
 | CSD | `POST /v1/merchant/stores/{storeId}/invoicing/certificate` | `.cer`, `.key` (base64) and the key password, handed to the PAC. Al Tiro keeps only the certificate number and validity; the key and password are never stored or logged. We never ask for the e.firma |
 
 Errors: `invoicing-unavailable` (no PAC or unreachable), `invoicing-not-configured` (no profile, or

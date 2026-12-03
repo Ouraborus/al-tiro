@@ -1,4 +1,4 @@
-import type { GlobalPeriodicity, Money, ReceiptId, StoreId } from '@al-tiro/domain';
+import type { GlobalPeriodicity, MexicanTimeZone, Money, ReceiptId, StoreId } from '@al-tiro/domain';
 
 /**
  * Where a store's global invoice for one period stands (#125).
@@ -31,6 +31,8 @@ export interface GlobalInvoiceRecord {
   /** `GlobalPeriod.key`, e.g. `daily:2026-12-02`. */
   readonly periodKey: string;
   readonly periodicity: GlobalPeriodicity;
+  /** Zone the period was computed in (#146). Absent on records written before it: Mexico City. */
+  readonly timeZone?: MexicanTimeZone;
   readonly periodStart: Date;
   readonly periodEnd: Date;
   /** Latest instant to stamp it (period end + 24 h, rule 2.7.1.21). */

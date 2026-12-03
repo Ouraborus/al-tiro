@@ -672,6 +672,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         attempts: 1,
         lastError: 'timeout',
         lastAttemptAt: new Date('2026-12-03T07:00:00.000Z'),
+        timeZone: 'America/Cancun',
         frozenReceiptIds: [receiptId('r-1')],
         ...overrides,
       });

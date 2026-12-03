@@ -2,7 +2,12 @@ import { DEMO_STORE } from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
 import { merchantId } from '../shared/ids.js';
 import { EntryCode } from './entry-code.js';
-import { createInvoicingIssuer, invoicingState, type InvoicingCertificate } from './invoicing-setup.js';
+import {
+  createInvoicingIssuer,
+  invoicingState,
+  invoicingTimeZone,
+  type InvoicingCertificate,
+} from './invoicing-setup.js';
 import { Store } from './store.js';
 
 const issuer = { rfc: 'EKU9003173C9', name: 'ESCUELA KEMPER URGATE', regime: '601', postalCode: '42501' };
@@ -105,5 +110,23 @@ describe('store invoicing setup', () => {
     expect(() =>
       store().configureInvoicing(issuer, 'al-tiro', now).withInvoicingCertificate(cert('GODE561231GR8'), now),
     ).toThrow();
+  });
+});
+
+describe('invoicing time zone (#146)', () => {
+  it('defaults to Mexico City, including for setups saved before it existed', () => {
+    expect(invoicingTimeZone(null)).toBe('America/Mexico_City');
+    const configured = store().configureInvoicing(issuer, 'al-tiro', now);
+    expect(configured.invoicing).not.toHaveProperty('timeZone');
+    expect(invoicingTimeZone(configured.invoicing)).toBe('America/Mexico_City');
+  });
+
+  it('stores a chosen zone, keeps it when a later change omits it, and survives the snapshot', () => {
+    const cancun = store().configureInvoicing(issuer, 'al-tiro', now, 'America/Cancun');
+    expect(invoicingTimeZone(cancun.invoicing)).toBe('America/Cancun');
+    const renamed = cancun.configureInvoicing({ ...issuer, name: 'OTRO NOMBRE' }, 'al-tiro', now);
+    expect(invoicingTimeZone(renamed.invoicing)).toBe('America/Cancun');
+    const moved = renamed.configureInvoicing(issuer, 'al-tiro', now, 'America/Tijuana');
+    expect(invoicingTimeZone(Store.restore(moved.toSnapshot()).invoicing)).toBe('America/Tijuana');
   });
 });

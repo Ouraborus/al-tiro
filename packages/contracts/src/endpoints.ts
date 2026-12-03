@@ -342,11 +342,12 @@ export const ENDPOINTS = {
   configureInvoicing: {
     method: 'PATCH',
     path: '/v1/merchant/stores/{storeId}/invoicing',
-    summary: 'Save the issuer profile and who invoices the store sales; changing the RFC drops the CSD',
+    summary:
+      'Save the issuer profile, who invoices the store sales and its time zone; changing the RFC drops the CSD',
     audience: 'merchant',
     request: ConfigureInvoicingRequest,
     response: InvoicingSetupDto,
-    errors: ['validation-failed', 'unauthorized', 'store-not-found'],
+    errors: ['validation-failed', 'unauthorized', 'store-not-found', 'invoicing-time-zone-locked'],
   },
   registerInvoicingCertificate: {
     method: 'POST',

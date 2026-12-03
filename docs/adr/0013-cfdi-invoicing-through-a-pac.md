@@ -79,8 +79,11 @@ H5). Research in #120 established that:
   snapshotted on each cart line when the product is added (#141), so an invoice uses the rate in
   force at the sale; lines stored before that fall back to the catalog's current data. The flip
   side: correcting a wrongly confirmed rate in the catalog does not fix sales already made; their
-  CFDI must be cancelled and reissued with an explicit correction (#126). Every store uses Mexico City
-  time for now; stores in other Mexican zones need a per-store time zone (#146).
+  CFDI must be cancelled and reissued with an explicit correction (#126). Periods follow the
+  store's own Mexican time zone, `America/Mexico_City` by default (#146): border zones keep US
+  daylight saving, so a day can last 23 or 25 hours. The zone is chosen before the first global
+  invoice and is then locked, because moving period boundaries would leave sales uninvoiced or
+  invoiced twice at the switch.
 - Production use waits for #132 (provider, sandbox numbers) and #128 (advisor answers).
 
 ## Alternatives considered

@@ -1,4 +1,4 @@
-import { EntryCode, Store, err, merchantId, storeId, type Result } from '@al-tiro/domain';
+import { EntryCode, Money, Store, err, merchantId, storeId, type Result } from '@al-tiro/domain';
 import { FixedClock, SequentialIds } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeInvoicingGateway } from '../../../src/adapters/invoicing/fake-invoicing-gateway.js';
@@ -72,7 +72,7 @@ describe('merchant invoicing setup use cases', () => {
     clock = new FixedClock('2026-12-02T12:00:00.000Z');
     gateway = new ScriptedGateway(new FakeInvoicingGateway({ clock, ids: new SequentialIds() }));
     logger = new MemoryLogger();
-    configure = new ConfigureInvoicing({ stores: repos.stores, clock });
+    configure = new ConfigureInvoicing({ stores: repos.stores, globalInvoices: repos.globalInvoices, clock });
     register = new RegisterInvoicingCertificate({ stores: repos.stores, invoicing: gateway, clock, logger });
 
     const code = EntryCode.parse('katia-tienda');
@@ -88,6 +88,39 @@ describe('merchant invoicing setup use cases', () => {
     });
     if (!registered.ok) throw new Error('fixture');
     await repos.stores.save(registered.value);
+  });
+
+  it('locks the time zone once the store has global invoices (#146)', async () => {
+    const zone = (timeZone: 'America/Cancun' | 'America/Tijuana' | 'America/Mexico_City') =>
+      configure.execute({ merchantId: OWNER, storeId: STORE, ...ISSUER, mode: 'al-tiro', timeZone });
+    expect((await zone('America/Cancun')).ok).toBe(true);
+
+    await repos.globalInvoices.save({
+      storeId: STORE,
+      periodKey: 'daily:2026-12-01',
+      periodicity: 'daily',
+      timeZone: 'America/Cancun',
+      periodStart: new Date('2026-12-01T05:00:00.000Z'),
+      periodEnd: new Date('2026-12-02T05:00:00.000Z'),
+      deadline: new Date('2026-12-03T05:00:00.000Z'),
+      status: 'stamped',
+      reason: null,
+      receiptIds: [],
+      gross: Money.of(100),
+      total: Money.of(100),
+      roundingDifference: 0,
+      uuid: 'uuid-1',
+      stampedAt: new Date('2026-12-02T06:00:00.000Z'),
+      attempts: 1,
+      lastError: null,
+      lastAttemptAt: new Date('2026-12-02T06:00:00.000Z'),
+    });
+
+    expect(await zone('America/Tijuana')).toEqual({ ok: false, error: 'time-zone-locked' });
+    // Saving the same zone, or omitting it, still works.
+    expect((await zone('America/Cancun')).ok).toBe(true);
+    expect((await configureAs('al-tiro', { name: 'OTRO NOMBRE' })).ok).toBe(true);
+    expect((await repos.stores.findById(STORE))?.invoicing?.timeZone).toBe('America/Cancun');
   });
 
   it('stores only certificate metadata, never key material', async () => {

@@ -455,7 +455,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           stores: repos.stores,
           metrics: repos.metrics,
         }),
-        configureInvoicing: new ConfigureInvoicing({ stores: repos.stores, clock }),
+        configureInvoicing: new ConfigureInvoicing({
+          stores: repos.stores,
+          globalInvoices: repos.globalInvoices,
+          clock,
+        }),
         registerInvoicingCertificate: new RegisterInvoicingCertificate({
           stores: repos.stores,
           invoicing,

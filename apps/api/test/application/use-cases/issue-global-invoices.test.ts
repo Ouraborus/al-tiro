@@ -13,6 +13,7 @@ import {
   storeId,
   type CartLine,
   type IvaTreatment,
+  type MexicanTimeZone,
   type ReceiptId,
   type StoreId,
 } from '@al-tiro/domain';
@@ -81,7 +82,7 @@ describe('IssueGlobalInvoices', () => {
     id: StoreId,
     code: string,
     issuer: typeof ISSUER,
-    options: { mode?: 'al-tiro' | 'external'; certificate?: boolean } = {},
+    options: { mode?: 'al-tiro' | 'external'; certificate?: boolean; timeZone?: MexicanTimeZone } = {},
   ) => {
     const entryCode = EntryCode.parse(code);
     if (!entryCode.ok) throw new Error('fixture');
@@ -95,7 +96,12 @@ describe('IssueGlobalInvoices', () => {
       now: new Date('2026-11-01T10:00:00.000Z'),
     });
     if (!registered.ok) throw new Error('fixture');
-    let store = registered.value.configureInvoicing(issuer, options.mode ?? 'al-tiro', clock.now());
+    let store = registered.value.configureInvoicing(
+      issuer,
+      options.mode ?? 'al-tiro',
+      clock.now(),
+      options.timeZone,
+    );
     if (options.certificate !== false) {
       const now = clock.now().getTime();
       const files = FakeInvoicingGateway.csd(issuer.rfc, new Date(now - YEAR_MS), new Date(now + YEAR_MS));
@@ -324,6 +330,47 @@ describe('IssueGlobalInvoices', () => {
 
     expect(await job.execute()).toMatchObject({ blocked: 1 });
     expect(await record(store)).toMatchObject({ status: 'blocked', reason: 'certificate-not-yet-valid' });
+  });
+
+  it('cuts a Cancun store days at Cancun midnight and records the zone (#146)', async () => {
+    const store = storeId('store-cancun');
+    await seedStore(store, 'cancun', { ...ISSUER, rfc: 'CUN010101AB1' }, { timeZone: 'America/Cancun' });
+    await seedProduct(store, 'soda-cancun', 'rate-16');
+    // 23:30 on 2 December in Cancun; 00:30 on the 3rd in Cancun.
+    await sell('r-late', [line('soda-cancun', 1_000)], new Date('2026-12-03T04:30:00.000Z'), store);
+    await sell('r-next', [line('soda-cancun', 2_000)], new Date('2026-12-03T05:30:00.000Z'), store);
+
+    clock.advance(new Date('2026-12-04T05:30:00.000Z').getTime() - clock.now().getTime());
+    await job.execute();
+    const second = await repos.globalInvoices.find(store, 'daily:2026-12-02');
+    const third = await repos.globalInvoices.find(store, 'daily:2026-12-03');
+    expect(second).toMatchObject({
+      status: 'stamped',
+      receiptIds: ['r-late'],
+      timeZone: 'America/Cancun',
+      periodEnd: new Date('2026-12-03T05:00:00.000Z'),
+      deadline: new Date('2026-12-04T05:00:00.000Z'),
+    });
+    expect(third).toMatchObject({ status: 'stamped', receiptIds: ['r-next'] });
+  });
+
+  it('finishes an unfinished period in the zone it started in after the store changes zone', async () => {
+    await sell('r-1', [line('soda', 2_500)]);
+    pac.failNext('issue', 'timeout');
+    await job.execute();
+    expect(await record()).toMatchObject({ status: 'pending', timeZone: 'America/Mexico_City' });
+
+    const current = await repos.stores.findById(STORE);
+    const setup = current?.invoicing;
+    if (!current || !setup) throw new Error('fixture');
+    await repos.stores.save(
+      current.configureInvoicing(setup.issuer, 'al-tiro', clock.now(), 'America/Tijuana'),
+    );
+    clock.advance(HOUR_MS);
+    await job.execute();
+    // Same record, same period: stamped, not duplicated under a Tijuana key.
+    expect(await record()).toMatchObject({ status: 'stamped', timeZone: 'America/Mexico_City', attempts: 2 });
+    expect(pac.stamped).toBe(1);
   });
 
   it('catches up on a period no run looked at, and alerts that its deadline passed', async () => {

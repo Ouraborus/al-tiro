@@ -286,7 +286,7 @@ SIGINT/SIGTERM). One run does, in order:
    `suspendedAt` is older than `SUSPENDED_ALERT_AFTER_MS` (24 h by default, `0` disables).
 6. **Global invoices** (#125, only when a PAC is configured): for every store in mode "Al Tiro
    invoices", stamps the global CFDI to the general public for each of the last 7 closed daily
-   periods (Mexico City time) that still owes one, and retries unfinished ones. Idempotent per
+   periods (in each store's time zone, Mexico City by default, #146) that still owes one, and retries unfinished ones. Idempotent per
    `(store, period)`: a lease keeps two instances off the same period and the PAC call reuses
    `invoiceId = global:<periodKey>`. Once a draft reached the PAC without a stamp, its receipts
    are frozen (`frozenReceiptIds`): every retry sends exactly what that call sent. After 3 outage answers in one run it stops
@@ -310,6 +310,11 @@ than one instance; a missed run is repaired by the next one.
 4. Confirm the store is back to `live` (or deliberately `demo`) and that a test charge settles.
    A store that stays suspended keeps selling only simulated payments: shoppers leave without
    money moving, so this is the alert that matters most after the credentials are live.
+
+A store's time zone (#146) is locked once it has a global invoice: the API answers
+`invoicing-time-zone-locked`. Do not change `invoicing.timeZone` by hand in the database. A switch
+outside a clean period boundary leaves sales uninvoiced or invoiced twice. The supported procedure
+is tracked in #153.
 
 ### What to do when `global invoice at risk of missing its deadline` fires
 

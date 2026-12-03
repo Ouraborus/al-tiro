@@ -10,6 +10,8 @@ import {
   globalPeriodMonthsKey,
   invoicingState,
   lastClosedGlobalPeriod,
+  invoicingTimeZone,
+  DEFAULT_TIME_ZONE,
   previousGlobalPeriod,
   productsWithoutTaxData,
   type Clock,
@@ -150,13 +152,24 @@ export class IssueGlobalInvoices {
     for (const record of await this.deps.globalInvoices.listUnfinished()) {
       const store = byId.get(record.storeId);
       if (!store) continue;
-      const period = globalPeriodContaining(record.periodStart, record.periodicity);
+      // The record's own zone: a store that changed zone keeps finishing its old periods as they were.
+      const period = globalPeriodContaining(
+        record.periodStart,
+        record.periodicity,
+        record.timeZone ?? DEFAULT_TIME_ZONE,
+      );
       work.set(`${store.id}|${period.key}`, { store, period });
     }
     for (const store of stores) {
-      let period = lastClosedGlobalPeriod(now, DEFAULT_GLOBAL_PERIODICITY);
+      let period = lastClosedGlobalPeriod(
+        now,
+        DEFAULT_GLOBAL_PERIODICITY,
+        invoicingTimeZone(store.invoicing),
+      );
       for (let i = 0; i < GLOBAL_INVOICE_LOOKBACK_PERIODS; i += 1) {
-        work.set(`${store.id}|${period.key}`, { store, period });
+        // An unfinished record wins: its period keeps the zone and window it started with.
+        const key = `${store.id}|${period.key}`;
+        if (!work.has(key)) work.set(key, { store, period });
         period = previousGlobalPeriod(period);
       }
     }
@@ -408,6 +421,7 @@ export class IssueGlobalInvoices {
       storeId: store.id,
       periodKey: period.key,
       periodicity: period.periodicity,
+      timeZone: period.timeZone,
       periodStart: period.start,
       periodEnd: period.end,
       deadline: globalInvoiceDeadline(period),
