@@ -138,3 +138,14 @@
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
+
+/* Quiet link to the privacy notice (#118), below the form: it never competes with the action. */
+.merchant-auth__privacy {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  text-underline-offset: 0.2em;
+}

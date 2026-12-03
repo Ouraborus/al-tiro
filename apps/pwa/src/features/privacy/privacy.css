@@ -1,0 +1,81 @@
+/* Privacy notice (`/privacidad`). Long-form reading: tokens and primitives only (DESIGN.md). */
+
+.privacy {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100dvh;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+.privacy__wordmark {
+  min-block-size: var(--tap-min);
+}
+
+.privacy__title {
+  margin: 0;
+  font-size: var(--text-title-1);
+  text-wrap: balance;
+  outline: none;
+}
+
+.privacy__lede {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.privacy__content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--page-gutter) max(var(--space-10), env(safe-area-inset-bottom));
+}
+
+.privacy__version {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+}
+
+.privacy__section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.privacy__heading {
+  margin: 0;
+  font-size: var(--text-title-3);
+  font-family: var(--font-text);
+  font-weight: var(--weight-semibold);
+  text-wrap: balance;
+}
+
+.privacy__text {
+  max-inline-size: 60ch;
+  margin: 0;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.privacy__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.privacy__list > li::marker {
+  color: var(--color-brand);
+}
+
+.privacy__email {
+  color: var(--color-brand-text);
+  font-weight: var(--weight-semibold);
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+
+.privacy__home {
+  margin-block-start: var(--space-2);
+}

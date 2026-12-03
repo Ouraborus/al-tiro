@@ -387,7 +387,10 @@ Setup (once):
 1. Google Cloud Console → create/choose a project → **APIs & Services → OAuth consent screen**:
    External, app name "Al Tiro", support email, the non-sensitive `email` and `profile` scopes.
    Publish it when judges/merchants outside the team must use it; in **Testing** mode only the
-   listed test users can sign in.
+   listed test users can sign in. Google only enables **Publish app** once **Branding** has an
+   app home page and a privacy policy URL: use `https://al-tiro.onrender.com/` and
+   `https://al-tiro.onrender.com/privacidad` (the public notice, #118), with `al-tiro.onrender.com`
+   as authorized domain (`onrender.com` is a public suffix, so the full host is the domain).
 2. **Credentials → Create credentials → OAuth client ID → Web application**, with authorized
    JavaScript origins `https://al-tiro.onrender.com`, `http://localhost:5173` and
    `http://localhost:4173`. No redirect URI and no client secret are needed for the ID-token flow.

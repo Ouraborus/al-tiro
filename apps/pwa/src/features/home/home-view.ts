@@ -78,7 +78,9 @@ export class HomeView extends HTMLElement implements FeatureView {
 
     const merchant = el('a', 'home__merchant-link', copy.merchantLink);
     merchant.href = PATHS.merchantOnboarding;
-    content.append(merchant);
+    const privacy = el('a', 'home__merchant-link home__privacy-link', copy.privacyLink);
+    privacy.href = PATHS.privacy;
+    content.append(merchant, privacy);
 
     this.replaceChildren(band, content);
   }

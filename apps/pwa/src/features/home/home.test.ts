@@ -46,7 +46,10 @@ describe('home screen', () => {
     );
     expect(links.map((a) => a.querySelector('.at-badge')?.textContent)).toEqual([copy.simulated, copy.live]);
     expect(view.querySelector('.home__stores')?.hasAttribute('hidden')).toBe(false);
-    expect(view.querySelector('.home__merchant-link')?.getAttribute('href')).toBe('/alta');
+    expect(view.querySelector('.home__merchant-link:not(.home__privacy-link)')?.getAttribute('href')).toBe(
+      '/alta',
+    );
+    expect(view.querySelector('.home__privacy-link')?.getAttribute('href')).toBe('/privacidad');
   });
 
   it('keeps the store section out of the way when there is nothing to list', async () => {
