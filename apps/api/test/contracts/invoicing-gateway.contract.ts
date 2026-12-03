@@ -1,8 +1,7 @@
 import { DEMO_STORE } from '@al-tiro/testing';
-import { IVA_GENERAL_PPM, IVA_ZERO_PPM, Money } from '@al-tiro/domain';
+import { IVA_GENERAL_PPM, IVA_ZERO_PPM, Money, storeId, taxOn } from '@al-tiro/domain';
 import { describe, expect, it } from 'vitest';
 import {
-  taxAmount,
   type CfdiDraft,
   type CfdiIssuer,
   type CfdiLine,
@@ -36,6 +35,8 @@ export interface InvoicingGatewayHarness {
 }
 
 let sequence = 0;
+const OTHER_STORE = storeId('store-contract-other');
+
 const nextInvoiceId = () => `inv-contract-${Date.now().toString(36)}-${(sequence += 1)}`;
 
 /** A line whose base is `centavos`, taxed at `ratePpm` (IVA). */
@@ -49,7 +50,7 @@ export function ivaLine(centavos: number, ratePpm = IVA_GENERAL_PPM, description
     quantityMilli: 1_000,
     base,
     taxObject: '02',
-    taxes: [{ tax: 'IVA', factor: 'Tasa', ratePpm, base, amount: taxAmount(base, ratePpm) }],
+    taxes: [{ tax: 'IVA', factor: 'Tasa', ratePpm, base, amount: taxOn(base, ratePpm) }],
   };
 }
 
@@ -178,13 +179,17 @@ export function describeInvoicingGatewayContract(
       const stamped = await h.gateway.issue(named(h));
       if (!stamped.ok) throw new Error(stamped.error);
       const uuid = stamped.value.uuid;
-      expect(await h.gateway.cancel({ uuid, motive: '02', replacementUuid: null })).toEqual({
+      expect(
+        await h.gateway.cancel({ storeId: DEMO_STORE, uuid, motive: '02', replacementUuid: null }),
+      ).toEqual({
         ok: true,
         value: 'cancelled',
       });
-      const status = await h.gateway.status(uuid);
+      const status = await h.gateway.status(DEMO_STORE, uuid);
       expect(status.ok && status.value.state).toBe('cancelled');
-      expect(await h.gateway.cancel({ uuid, motive: '02', replacementUuid: null })).toEqual({
+      expect(
+        await h.gateway.cancel({ storeId: DEMO_STORE, uuid, motive: '02', replacementUuid: null }),
+      ).toEqual({
         ok: false,
         error: 'already-cancelled',
       });
@@ -195,7 +200,12 @@ export function describeInvoicingGatewayContract(
       const stamped = await h.gateway.issue(named(h));
       if (!stamped.ok) throw new Error(stamped.error);
       expect(
-        await h.gateway.cancel({ uuid: stamped.value.uuid, motive: '01', replacementUuid: null }),
+        await h.gateway.cancel({
+          storeId: DEMO_STORE,
+          uuid: stamped.value.uuid,
+          motive: '01',
+          replacementUuid: null,
+        }),
       ).toEqual({
         ok: false,
         error: 'replacement-required',
@@ -212,6 +222,7 @@ export function describeInvoicingGatewayContract(
       if (!reissued.ok) throw new Error(reissued.error);
       expect(
         await h.gateway.cancel({
+          storeId: DEMO_STORE,
           uuid: original.value.uuid,
           motive: '04',
           replacementUuid: reissued.value.uuid,
@@ -219,11 +230,74 @@ export function describeInvoicingGatewayContract(
       ).toEqual({ ok: true, value: 'cancelled' });
     });
 
+    it('stamps only with the CSD the store registered itself', async () => {
+      const h = await registered();
+      expect(await h.gateway.issue(named(h, { storeId: OTHER_STORE }))).toEqual({
+        ok: false,
+        error: 'issuer-not-registered',
+      });
+    });
+
+    it("keeps stores apart: same invoice id is another CFDI, and a store cannot see or cancel another store's CFDI", async () => {
+      const h = await registered();
+      const other = await h.gateway.registerIssuer({ storeId: OTHER_STORE, issuer: h.issuer, ...h.csd() });
+      expect(other.ok).toBe(true);
+      const draft = named(h);
+      const mine = await h.gateway.issue(draft);
+      const theirs = await h.gateway.issue({ ...draft, storeId: OTHER_STORE, folio: 'X1' });
+      if (!mine.ok || !theirs.ok) throw new Error('stamp failed');
+      expect(theirs.value.uuid).not.toBe(mine.value.uuid);
+      expect(await h.gateway.status(OTHER_STORE, mine.value.uuid)).toEqual({ ok: false, error: 'not-found' });
+      expect(
+        await h.gateway.cancel({
+          storeId: OTHER_STORE,
+          uuid: mine.value.uuid,
+          motive: '02',
+          replacementUuid: null,
+        }),
+      ).toEqual({ ok: false, error: 'not-found' });
+    });
+
+    it('requires a different CFDI of the same store as replacement for motive 04', async () => {
+      const h = await registered();
+      const original = await h.gateway.issue(global(h));
+      if (!original.ok) throw new Error(original.error);
+      const uuid = original.value.uuid;
+      expect(
+        await h.gateway.cancel({ storeId: DEMO_STORE, uuid, motive: '04', replacementUuid: null }),
+      ).toEqual({
+        ok: false,
+        error: 'replacement-required',
+      });
+      expect(
+        await h.gateway.cancel({ storeId: DEMO_STORE, uuid, motive: '04', replacementUuid: uuid }),
+      ).toEqual({
+        ok: false,
+        error: 'replacement-required',
+      });
+    });
+
+    it('cancels a large CFDI without acceptance within 24 hours of stamping', async () => {
+      const h = await registered();
+      const stamped = await h.gateway.issue(named(h, { lines: [ivaLine(150_000)] }));
+      if (!stamped.ok) throw new Error(stamped.error);
+      expect(
+        await h.gateway.cancel({
+          storeId: DEMO_STORE,
+          uuid: stamped.value.uuid,
+          motive: '02',
+          replacementUuid: null,
+        }),
+      ).toEqual({ ok: true, value: 'cancelled' });
+    });
+
     it('answers not-found for an unknown UUID', async () => {
       const h = await registered();
       const unknown = '00000000-0000-4000-8000-ffffffffffff';
-      expect(await h.gateway.status(unknown)).toEqual({ ok: false, error: 'not-found' });
-      expect(await h.gateway.cancel({ uuid: unknown, motive: '02', replacementUuid: null })).toEqual({
+      expect(await h.gateway.status(DEMO_STORE, unknown)).toEqual({ ok: false, error: 'not-found' });
+      expect(
+        await h.gateway.cancel({ storeId: DEMO_STORE, uuid: unknown, motive: '02', replacementUuid: null }),
+      ).toEqual({
         ok: false,
         error: 'not-found',
       });
@@ -236,13 +310,47 @@ export function describeInvoicingGatewayContract(
       if (!stamped.ok) throw new Error(stamped.error);
       h.advanceClock(25 * 60 * 60 * 1_000);
       expect(
-        await h.gateway.cancel({ uuid: stamped.value.uuid, motive: '02', replacementUuid: null }),
+        await h.gateway.cancel({
+          storeId: DEMO_STORE,
+          uuid: stamped.value.uuid,
+          motive: '02',
+          replacementUuid: null,
+        }),
       ).toEqual({
         ok: true,
         value: 'pending-acceptance',
       });
-      const status = await h.gateway.status(stamped.value.uuid);
+      const status = await h.gateway.status(DEMO_STORE, stamped.value.uuid);
       expect(status.ok && status.value.state).toBe('cancellation-pending');
+    });
+
+    it('cancels large global and generic-RFC CFDI without acceptance after 24 hours', async (context) => {
+      const h = await registered();
+      if (!h.advanceClock) return context.skip();
+      const big = [ivaLine(150_000)];
+      const globalCfdi = await h.gateway.issue(global(h, { lines: big }));
+      const foreign = await h.gateway.issue(
+        named(h, {
+          lines: big,
+          receiver: {
+            kind: 'named',
+            rfc: 'XEXX010101000',
+            name: 'CLIENTE EXTRANJERO',
+            regime: '616',
+            postalCode: h.issuer.postalCode,
+            cfdiUse: 'S01',
+          },
+        }),
+      );
+      if (!globalCfdi.ok || !foreign.ok) throw new Error('stamp failed');
+      h.advanceClock(25 * 60 * 60 * 1_000);
+      for (const uuid of [globalCfdi.value.uuid, foreign.value.uuid])
+        expect(
+          await h.gateway.cancel({ storeId: DEMO_STORE, uuid, motive: '02', replacementUuid: null }),
+        ).toEqual({
+          ok: true,
+          value: 'cancelled',
+        });
     });
 
     it('refuses cancellations after the annual return month', async (context) => {
@@ -252,7 +360,12 @@ export function describeInvoicingGatewayContract(
       if (!stamped.ok) throw new Error(stamped.error);
       h.advanceClock(200 * 24 * 60 * 60 * 1_000);
       expect(
-        await h.gateway.cancel({ uuid: stamped.value.uuid, motive: '02', replacementUuid: null }),
+        await h.gateway.cancel({
+          storeId: DEMO_STORE,
+          uuid: stamped.value.uuid,
+          motive: '02',
+          replacementUuid: null,
+        }),
       ).toEqual({
         ok: false,
         error: 'deadline-passed',

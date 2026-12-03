@@ -4,6 +4,7 @@ import {
   isValidPostalCode,
   isValidRatePpm,
   isValidRfc,
+  taxOn,
   type RatePpm,
   type Result,
   type StoreId,
@@ -18,15 +19,21 @@ import {
  * Contract (verified for every adapter by `apps/api/test/contracts/invoicing-gateway.contract.ts`):
  * - Adapters validate drafts with `checkCfdiDraft` before calling the provider and answer
  *   `invalid-draft` when it fails.
- * - `issue` is idempotent per `draft.invoiceId`: retrying returns the same UUID and never stamps a
- *   second CFDI, even when the retried draft differs (the first one wins).
+ * - Everything is scoped by store (AGENTS.md §2.10): a CSD is registered for one store, a draft is
+ *   stamped only with the CSD its own store registered (same RFC), and `cancel`/`status` only see the
+ *   CFDI of the store that asks; another store's UUID is `not-found`.
+ * - `issue` is idempotent per `(draft.storeId, draft.invoiceId)`: retrying returns the same UUID and
+ *   never stamps a second CFDI, even when the retried draft differs (the first one wins).
  * - Money is integer centavos everywhere on this port; adapters convert to the CFDI decimal format
  *   and apply the Anexo 20 rounding rules internally.
  * - A receiver that does not match the SAT registry is `receiver-mismatch`, with the field when the
  *   provider says which one.
- * - `cancel` follows SAT's rules: motive `01` needs the replacing UUID, motive `04` relates the
- *   replacing global invoice. A CFDI whose cancellation needs the receiver's acceptance answers
- *   `pending-acceptance`; `status` reports the final outcome later.
+ * - `cancel` follows SAT's rules: motive `01` needs the replacing UUID (sent to the PAC as
+ *   `FolioSustitucion`); for motive `04` the port also requires the reissued global invoice, as our own
+ *   check that the procedure ran in order, but a real adapter must **not** send it to the PAC (SAT only
+ *   takes a substitution folio for `01`). A CFDI cannot replace itself. A CFDI whose cancellation needs
+ *   the receiver's acceptance answers `pending-acceptance`; `status` reports the final outcome later.
+ * - RFCs are compared normalised (`normalizeRfc`); real adapters send them normalised.
  * - Network failures map to `provider-unavailable` or `timeout`; they never throw.
  * - Nothing on this port is logged: drafts carry personal data (RFC, name, postal code).
  */
@@ -35,7 +42,7 @@ export interface InvoicingGateway {
   registerIssuer(input: RegisterIssuer): Promise<Result<IssuerRegistration, RegisterIssuerError>>;
   issue(draft: CfdiDraft): Promise<Result<StampedCfdi, IssueError>>;
   cancel(input: CancelCfdi): Promise<Result<CancellationOutcome, CancelError>>;
-  status(uuid: string): Promise<Result<CfdiStatus, StatusError>>;
+  status(storeId: StoreId, uuid: string): Promise<Result<CfdiStatus, StatusError>>;
 }
 
 /** The merchant as issuer. `postalCode` is the CFDI `LugarExpedicion` of the store. */
@@ -181,9 +188,14 @@ export type IssueError =
 export type CancellationMotive = '01' | '02' | '03' | '04';
 
 export interface CancelCfdi {
+  /** The store asking; only its own CFDI can be cancelled. */
+  readonly storeId: StoreId;
   readonly uuid: string;
   readonly motive: CancellationMotive;
-  /** Required for `01` (the CFDI that replaces this one) and `04` (the reissued global invoice). */
+  /**
+   * Required for `01` (the CFDI that replaces this one, sent to the PAC) and `04` (the reissued global
+   * invoice, checked by the port only). Must be another CFDI of the same store.
+   */
   readonly replacementUuid: string | null;
 }
 
@@ -231,11 +243,6 @@ export type DraftProblem =
   | 'folio'
   | 'payment-form'
   | 'relation';
-
-/** `Importe` of a tax at a rate: `base × rate`, rounded half-up to the centavo. */
-export function taxAmount(base: Money, ratePpm: RatePpm): Money {
-  return Money.of(Math.floor((base.centavos * ratePpm + 500_000) / 1_000_000));
-}
 
 /** Subtotal (sum of line bases) and total (subtotal plus every tax amount) of a draft. */
 export function cfdiTotals(draft: CfdiDraft): { subtotal: Money; total: Money } {
@@ -310,6 +317,6 @@ function lineTaxesAreConsistent(line: CfdiLine): boolean {
   return line.taxes.every((tax) => {
     if (!tax.base.equals(line.base)) return false;
     if (tax.factor === 'Exento') return tax.amount.isZero();
-    return isValidRatePpm(tax.ratePpm) && tax.amount.equals(taxAmount(tax.base, tax.ratePpm));
+    return isValidRatePpm(tax.ratePpm) && tax.amount.equals(taxOn(tax.base, tax.ratePpm));
   });
 }

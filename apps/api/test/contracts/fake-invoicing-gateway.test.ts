@@ -95,8 +95,10 @@ describe('FakeInvoicingGateway scripting and edge cases', () => {
     for (const op of ['registerIssuer', 'cancel', 'status'] as const) {
       gateway.failNext(op, 'timeout');
     }
-    expect(await gateway.status('x')).toEqual({ ok: false, error: 'timeout' });
-    expect(await gateway.cancel({ uuid: 'x', motive: '02', replacementUuid: null })).toEqual({
+    expect(await gateway.status(DEMO_STORE, 'x')).toEqual({ ok: false, error: 'timeout' });
+    expect(
+      await gateway.cancel({ storeId: DEMO_STORE, uuid: 'x', motive: '02', replacementUuid: null }),
+    ).toEqual({
       ok: false,
       error: 'timeout',
     });
@@ -182,27 +184,32 @@ describe('FakeInvoicingGateway scripting and edge cases', () => {
     const b = await gateway.issue({ ...big, invoiceId: 'big-b' });
     if (!a.ok || !b.ok) throw new Error('stamp failed');
     clock.advance(2 * 24 * 60 * 60 * 1_000);
-    await gateway.cancel({ uuid: a.value.uuid, motive: '02', replacementUuid: null });
-    await gateway.cancel({ uuid: b.value.uuid, motive: '02', replacementUuid: null });
-    expect(await gateway.cancel({ uuid: a.value.uuid, motive: '02', replacementUuid: null })).toEqual({
+    await gateway.cancel({ storeId: DEMO_STORE, uuid: a.value.uuid, motive: '02', replacementUuid: null });
+    await gateway.cancel({ storeId: DEMO_STORE, uuid: b.value.uuid, motive: '02', replacementUuid: null });
+    expect(
+      await gateway.cancel({ storeId: DEMO_STORE, uuid: a.value.uuid, motive: '02', replacementUuid: null }),
+    ).toEqual({
       ok: false,
       error: 'already-cancelled',
     });
     gateway.resolvePendingCancellation(a.value.uuid, true);
     gateway.resolvePendingCancellation(b.value.uuid, false);
-    const statusA = await gateway.status(a.value.uuid);
-    const statusB = await gateway.status(b.value.uuid);
+    const statusA = await gateway.status(DEMO_STORE, a.value.uuid);
+    const statusB = await gateway.status(DEMO_STORE, b.value.uuid);
     expect(statusA.ok && statusA.value.state).toBe('cancelled');
     expect(statusB.ok && statusB.value.state).toBe('cancellation-rejected');
     expect(() => gateway.resolvePendingCancellation(a.value.uuid, true)).toThrow();
   });
 
-  it('puts the cancellation deadline at the end of March (moral) or April (física) of the next year', () => {
+  it('puts the cancellation deadline at the end of March (moral) or April (física) of the next year, Mexico City time', () => {
     const base = draft(new Date('2026-06-15T12:00:00Z'));
-    expect(cancellationDeadline(base).toISOString()).toBe('2027-03-31T23:59:59.999Z');
+    expect(cancellationDeadline(base).toISOString()).toBe('2027-04-01T05:59:59.999Z');
     expect(cancellationDeadline({ ...base, issuer: { ...ISSUER, rfc: 'GODE561231GR8' } }).toISOString()).toBe(
-      '2027-04-30T23:59:59.999Z',
+      '2027-05-01T05:59:59.999Z',
     );
+    // Dec 31, 21:00 in Mexico City is already Jan 1 in UTC; the fiscal year is still 2026.
+    const newYearsEve = draft(new Date('2027-01-01T03:00:00Z'));
+    expect(cancellationDeadline(newYearsEve).toISOString()).toBe('2027-04-01T05:59:59.999Z');
   });
 
   it('produces an XML that says it is fake and escapes the folio', async () => {

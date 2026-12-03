@@ -7,7 +7,9 @@ import {
   isValidRatePpm,
   isValidRfc,
   normalizeRfc,
+  taxOn,
 } from './fiscal-identity.js';
+import { Money } from '../money/money.js';
 
 describe('fiscal identity', () => {
   it('accepts RFC shapes of personas morales and físicas, including Ñ and &', () => {
@@ -18,7 +20,18 @@ describe('fiscal identity', () => {
   });
 
   it('rejects malformed RFCs', () => {
-    for (const rfc of ['', 'AB010101AB1', 'ABCDE010101AB1', 'ABC01010AB1', 'ABC010101AB', 'ABC-010101-AB1'])
+    for (const rfc of [
+      '',
+      'AB010101AB1',
+      'ABCDE010101AB1',
+      'ABC01010AB1',
+      'ABC010101AB',
+      'ABC-010101-AB1',
+      'ABC011301AB1',
+      'ABC010132AB1',
+      'ABC010100AB1',
+      'ABC010101ABZ',
+    ])
       expect(isValidRfc(rfc)).toBe(false);
   });
 
@@ -41,6 +54,14 @@ describe('fiscal identity', () => {
     expect(isValidRatePpm(0)).toBe(true);
     expect(isValidRatePpm(0.16)).toBe(false);
     expect(isValidRatePpm(-1)).toBe(false);
-    expect(isValidRatePpm(1_000_001)).toBe(false);
+    expect(isValidRatePpm(1_600_000)).toBe(true);
+    expect(isValidRatePpm(3_000_001)).toBe(false);
+  });
+
+  it('rounds tax half-up to the centavo, including exact halves', () => {
+    expect(taxOn(Money.of(8_621), 160_000)).toEqual(Money.of(1_379)); // 1,379.36
+    expect(taxOn(Money.of(5), 300_000)).toEqual(Money.of(2)); // 1.5 → 2
+    expect(taxOn(Money.of(15), 100_000)).toEqual(Money.of(2)); // 1.5 → 2
+    expect(taxOn(Money.of(14), 100_000)).toEqual(Money.of(1)); // 1.4 → 1
   });
 });

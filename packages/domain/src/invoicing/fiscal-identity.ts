@@ -1,3 +1,5 @@
+import { Money } from '../money/money.js';
+
 /**
  * Fiscal identifiers used by CFDI 4.0 (#120, #121). Shape checks only: whether an RFC exists, and
  * whether its name, régimen and postal code match the SAT registry, is decided by the PAC at stamp
@@ -5,10 +7,12 @@
  */
 
 /**
- * RFC: 3 letters (persona moral) or 4 letters (persona física), a YYMMDD date and a 3-character
- * homoclave. `Ñ` and `&` are valid letters in the RFC alphabet. Uppercase only: callers normalise.
+ * RFC: 3 letters (persona moral) or 4 letters (persona física), a YYMMDD date (month 01–12, day
+ * 01–31) and a homoclave of two alphanumerics plus a check character (digit or `A`). `Ñ` and `&` are
+ * valid letters in the RFC alphabet. Uppercase only: callers normalise. The check digit itself is not
+ * verified; SAT's registry is the authority at stamp time.
  */
-const RFC_PATTERN = /^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/;
+const RFC_PATTERN = /^[A-ZÑ&]{3,4}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[A-Z\d]{2}[\dA]$/;
 
 /** Generic RFC of operations with the general public (global invoice, rule 2.7.1.21). */
 export const PUBLIC_GENERAL_RFC = 'XAXX010101000';
@@ -45,6 +49,15 @@ export type RatePpm = number;
 export const IVA_GENERAL_PPM: RatePpm = 160_000;
 export const IVA_ZERO_PPM: RatePpm = 0;
 
+/**
+ * Rates up to 300 %: IEPS on some goods exceeds 100 % (tobacco is 160 %). IEPS charged per unit
+ * (`Cuota`) is not modelled yet (ADR-0013).
+ */
 export function isValidRatePpm(rate: number): boolean {
-  return Number.isInteger(rate) && rate >= 0 && rate <= 1_000_000;
+  return Number.isInteger(rate) && rate >= 0 && rate <= 3_000_000;
+}
+
+/** `base × rate`, rounded half-up to the centavo. The one tax rounding rule of CFDI amounts. */
+export function taxOn(base: Money, ratePpm: RatePpm): Money {
+  return Money.of(Math.floor((base.centavos * ratePpm + 500_000) / 1_000_000));
 }

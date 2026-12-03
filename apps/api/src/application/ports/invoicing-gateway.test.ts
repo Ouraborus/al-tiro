@@ -1,9 +1,8 @@
-import { IVA_GENERAL_PPM, Money, storeId } from '@al-tiro/domain';
+import { IVA_GENERAL_PPM, Money, storeId, taxOn } from '@al-tiro/domain';
 import { describe, expect, it } from 'vitest';
 import {
   cfdiTotals,
   checkCfdiDraft,
-  taxAmount,
   type CfdiDraft,
   type CfdiLine,
   type CfdiTax,
@@ -25,7 +24,7 @@ const line = (centavos = 10_000): CfdiLine => {
         factor: 'Tasa',
         ratePpm: IVA_GENERAL_PPM,
         base,
-        amount: taxAmount(base, IVA_GENERAL_PPM),
+        amount: taxOn(base, IVA_GENERAL_PPM),
       },
     ],
   };
@@ -64,11 +63,11 @@ describe('CFDI draft rules', () => {
     expect(checkCfdiDraft(draft())).toBeNull();
   });
 
-  it('rounds tax amounts half-up to the centavo', () => {
-    expect(taxAmount(Money.of(8_621), IVA_GENERAL_PPM)).toEqual(Money.of(1_379)); // 1,379.36
-    expect(taxAmount(Money.of(3_125), IVA_GENERAL_PPM)).toEqual(Money.of(500)); // 500.00
-    expect(taxAmount(Money.of(3_128), IVA_GENERAL_PPM)).toEqual(Money.of(500)); // 500.48
-    expect(taxAmount(Money.of(3_129), IVA_GENERAL_PPM)).toEqual(Money.of(501)); // 500.64
+  it('uses the domain rounding rule for tax amounts', () => {
+    expect(taxOn(Money.of(8_621), IVA_GENERAL_PPM)).toEqual(Money.of(1_379)); // 1,379.36
+    expect(taxOn(Money.of(3_125), IVA_GENERAL_PPM)).toEqual(Money.of(500)); // 500.00
+    expect(taxOn(Money.of(3_128), IVA_GENERAL_PPM)).toEqual(Money.of(500)); // 500.48
+    expect(taxOn(Money.of(3_129), IVA_GENERAL_PPM)).toEqual(Money.of(501)); // 500.64
   });
 
   it('totals the lines and their taxes', () => {

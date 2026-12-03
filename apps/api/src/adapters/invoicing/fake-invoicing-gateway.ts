@@ -7,6 +7,7 @@ import {
   type IdGenerator,
   type Money,
   type Result,
+  type StoreId,
 } from '@al-tiro/domain';
 import {
   CANCELLATION_WITHOUT_ACCEPTANCE_MAX,
@@ -53,6 +54,7 @@ type Operation = 'registerIssuer' | 'issue' | 'cancel' | 'status';
 type TransientError = 'provider-unavailable' | 'timeout';
 
 interface StampedRecord {
+  readonly storeId: StoreId;
   readonly cfdi: StampedCfdi;
   readonly draft: CfdiDraft;
   state: CfdiStatus['state'];
@@ -70,8 +72,10 @@ const decoder = new TextDecoder();
  * default: receivers it does not know are accepted; `registerTaxpayer` makes it check one.
  */
 export class FakeInvoicingGateway implements InvoicingGateway {
-  private readonly issuers = new Map<string, IssuerRegistration>();
+  /** CSD registrations by store: a store stamps only with the CSD it registered itself. */
+  private readonly issuers = new Map<StoreId, IssuerRegistration>();
   private readonly taxpayers = new Map<string, FakeTaxpayer>();
+  /** Idempotency, keyed by `storeId|invoiceId`. */
   private readonly byInvoiceId = new Map<string, StampedRecord>();
   private readonly byUuid = new Map<string, StampedRecord>();
   private readonly scriptedFailures = new Map<Operation, TransientError>();
@@ -107,6 +111,7 @@ export class FakeInvoicingGateway implements InvoicingGateway {
 
   /** Plays the receiver's answer to a cancellation that needed acceptance. */
   resolvePendingCancellation(uuid: string, accepted: boolean): void {
+    // Test scripting: plays SAT and the receiver, so it is not scoped by store.
     const record = this.byUuid.get(uuid);
     if (!record || record.state !== 'cancellation-pending')
       throw new Error(`No pending cancellation for ${uuid}`);
@@ -132,7 +137,7 @@ export class FakeInvoicingGateway implements InvoicingGateway {
     if (validUntil.getTime() <= this.options.clock.now().getTime()) return err('csd-expired');
 
     const registration: IssuerRegistration = { certificateNumber: serial, rfc, validFrom, validUntil };
-    this.issuers.set(rfc, registration);
+    this.issuers.set(input.storeId, registration);
     return ok(registration);
   }
 
@@ -140,17 +145,22 @@ export class FakeInvoicingGateway implements InvoicingGateway {
     const failure = this.takeFailure('issue');
     if (failure) return err(failure);
 
-    const existing = this.byInvoiceId.get(draft.invoiceId);
+    const key = `${draft.storeId}|${draft.invoiceId}`;
+    const existing = this.byInvoiceId.get(key);
     if (existing) return ok(existing.cfdi);
 
     if (checkCfdiDraft(draft) !== null) return err('invalid-draft');
-    const registration = this.issuers.get(normalizeRfc(draft.issuer.rfc));
-    if (!registration) return err('issuer-not-registered');
+    const registration = this.issuers.get(draft.storeId);
+    if (!registration || registration.rfc !== normalizeRfc(draft.issuer.rfc))
+      return err('issuer-not-registered');
     if (registration.validUntil.getTime() <= draft.issuedAt.getTime()) return err('csd-expired');
 
     const mismatch = this.receiverMismatch(draft);
     if (mismatch) return err(mismatch);
-    if (draft.relation && draft.relation.uuids.some((uuid) => !this.byUuid.has(uuid)))
+    if (
+      draft.relation &&
+      draft.relation.uuids.some((uuid) => this.byUuid.get(uuid)?.storeId !== draft.storeId)
+    )
       return err('provider-rejected');
 
     this.stampCount += 1;
@@ -164,8 +174,8 @@ export class FakeInvoicingGateway implements InvoicingGateway {
       xml: fakeXml(draft, uuid, subtotal, total),
       pdf: null,
     };
-    const record: StampedRecord = { cfdi, draft, state: 'active' };
-    this.byInvoiceId.set(draft.invoiceId, record);
+    const record: StampedRecord = { storeId: draft.storeId, cfdi, draft, state: 'active' };
+    this.byInvoiceId.set(key, record);
     this.byUuid.set(uuid, record);
     return ok(cfdi);
   }
@@ -175,12 +185,16 @@ export class FakeInvoicingGateway implements InvoicingGateway {
     if (failure) return err(failure);
 
     const record = this.byUuid.get(input.uuid);
-    if (!record) return err('not-found');
+    if (!record || record.storeId !== input.storeId) return err('not-found');
     if (record.state === 'cancelled' || record.state === 'cancellation-pending')
       return err('already-cancelled');
 
     const needsReplacement = input.motive === '01' || input.motive === '04';
-    if (needsReplacement && (input.replacementUuid === null || !this.byUuid.has(input.replacementUuid)))
+    const replacement = input.replacementUuid === null ? undefined : this.byUuid.get(input.replacementUuid);
+    if (
+      needsReplacement &&
+      (replacement === undefined || replacement === record || replacement.storeId !== input.storeId)
+    )
       return err('replacement-required');
 
     const now = this.options.clock.now();
@@ -195,11 +209,11 @@ export class FakeInvoicingGateway implements InvoicingGateway {
     return ok(withoutAcceptance ? 'cancelled' : 'pending-acceptance');
   }
 
-  async status(uuid: string): Promise<Result<CfdiStatus, StatusError>> {
+  async status(storeId: StoreId, uuid: string): Promise<Result<CfdiStatus, StatusError>> {
     const failure = this.takeFailure('status');
     if (failure) return err(failure);
     const record = this.byUuid.get(uuid);
-    if (!record) return err('not-found');
+    if (!record || record.storeId !== storeId) return err('not-found');
     return ok({ uuid, state: record.state, total: record.cfdi.total });
   }
 
@@ -221,15 +235,19 @@ export class FakeInvoicingGateway implements InvoicingGateway {
   }
 }
 
+/** Mexico City has no daylight saving time since 2022: UTC−6 all year. */
+const MEXICO_CITY_OFFSET_MS = 6 * 60 * 60 * 1_000;
+
 /**
- * Last day a CFDI can be cancelled: the month the annual ISR return of its year is due (art. 29-A
- * CFF). Personas morales (12-character RFC) file by March 31, personas físicas by April 30.
- * Computed in UTC; the real deadline is in Mexico City time, close enough for a fake.
+ * Last instant a CFDI can be cancelled: the end of the month the annual ISR return of its fiscal
+ * year is due (art. 29-A CFF), in Mexico City time. Personas morales (12-character RFC) file by
+ * March 31, personas físicas by April 30. The fiscal year is the issue date in Mexico City time.
  */
 export function cancellationDeadline(draft: CfdiDraft): Date {
-  const year = draft.issuedAt.getUTCFullYear() + 1;
+  const localIssue = new Date(draft.issuedAt.getTime() - MEXICO_CITY_OFFSET_MS);
+  const year = localIssue.getUTCFullYear() + 1;
   const isMoral = normalizeRfc(draft.issuer.rfc).length === 12;
-  return new Date(Date.UTC(year, isMoral ? 3 : 4, 1) - 1);
+  return new Date(Date.UTC(year, isMoral ? 3 : 4, 1) + MEXICO_CITY_OFFSET_MS - 1);
 }
 
 function normalizeName(name: string): string {
@@ -247,7 +265,8 @@ function fakeUuid(seed: string, counter: number): string {
 
 /** A minimal, clearly fake XML: enough for downloads and tests, never valid before SAT. */
 function fakeXml(draft: CfdiDraft, uuid: string, subtotal: Money, total: Money): string {
-  const pesos = (money: Money) => (money.centavos / 100).toFixed(2);
+  const pesos = (money: Money) =>
+    `${Math.trunc(money.centavos / 100)}.${String(money.centavos % 100).padStart(2, '0')}`;
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<!-- FAKE CFDI generated by FakeInvoicingGateway: no fiscal validity -->`,
