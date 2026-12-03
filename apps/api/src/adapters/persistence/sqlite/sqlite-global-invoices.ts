@@ -25,6 +25,12 @@ export class SqliteGlobalInvoiceRepository implements GlobalInvoiceRepository {
     return rows.map((row) => decode<GlobalInvoiceRecord>(row.data));
   }
 
+  async hasAnyForStore(storeId: StoreId): Promise<boolean> {
+    return (
+      this.db.prepare('SELECT 1 FROM global_invoices WHERE store_id = ? LIMIT 1').get(storeId) !== undefined
+    );
+  }
+
   async listUnfinished(): Promise<readonly GlobalInvoiceRecord[]> {
     const rows = this.db
       .prepare(

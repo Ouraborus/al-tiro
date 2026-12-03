@@ -697,6 +697,14 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.globalInvoices.find(OTHER_STORE, 'daily:2026-12-02')).toBeNull();
       });
 
+      it('tells whether a store has any record, of any status (#146)', async () => {
+        expect(await repos.globalInvoices.hasAnyForStore(DEMO_STORE)).toBe(false);
+        await repos.globalInvoices.save(record({ storeId: OTHER_STORE, status: 'empty' }));
+        expect(await repos.globalInvoices.hasAnyForStore(DEMO_STORE)).toBe(false);
+        await repos.globalInvoices.save(record({ status: 'empty' }));
+        expect(await repos.globalInvoices.hasAnyForStore(DEMO_STORE)).toBe(true);
+      });
+
       it('lists by store newest first, and unfinished records oldest first across stores', async () => {
         const day = (n: number) => new Date(Date.UTC(2026, 11, n, 6));
         await repos.globalInvoices.save(

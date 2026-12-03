@@ -156,7 +156,7 @@ const CONFIGURE_INVOICING_MESSAGES: Record<ConfigureInvoicingError, string> = {
   'invalid-regime': 'regime: a 3-digit c_RegimenFiscal key',
   'invalid-postal-code': 'postalCode: 5 digits',
   'time-zone-locked':
-    'timeZone: the store already has global invoices; its time zone can no longer change (contact support)',
+    'timeZone: the store already has global invoice records (any status, even empty periods); its time zone can no longer change (contact support)',
 };
 
 const CERTIFICATE_ERRORS: Record<RegisterInvoicingCertificateError, ErrorCode> = {

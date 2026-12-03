@@ -29,9 +29,11 @@ export interface ConfigureInvoicingInput {
 }
 
 /**
- * `time-zone-locked`: the store already has global invoices (#125). Changing its zone would shift
- * period boundaries and leave sales uninvoiced or invoiced twice at the switch (#146), so the zone
- * is chosen before the first global invoice and changed afterwards only by an operator.
+ * `time-zone-locked`: the store already has global invoice records (#125), of any status: stamped,
+ * pending, blocked, or even an empty period. They appear within an hour of choosing mode `al-tiro`.
+ * Changing the zone would shift period boundaries and leave sales uninvoiced or invoiced twice at
+ * the switch (#146), so the zone is sent with the first profile and changed afterwards only by an
+ * operator (#153).
  */
 export type ConfigureInvoicingError = 'store-not-found' | 'time-zone-locked' | InvoicingIssuerError;
 
@@ -56,7 +58,7 @@ export class ConfigureInvoicing {
     if (!issuer.ok) return err(issuer.error);
     const changesZone =
       input.timeZone !== undefined && input.timeZone !== invoicingTimeZone(owned.value.invoicing);
-    if (changesZone && (await this.deps.globalInvoices.listByStore(input.storeId)).length > 0) {
+    if (changesZone && (await this.deps.globalInvoices.hasAnyForStore(input.storeId))) {
       return err('time-zone-locked');
     }
     const store = owned.value.configureInvoicing(
