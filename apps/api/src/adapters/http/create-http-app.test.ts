@@ -135,6 +135,50 @@ describe('createHttpApp', () => {
   it('sets nosniff on every response', async () => {
     expect((await fetch(`${base}/health`)).headers.get('x-content-type-options')).toBe('nosniff');
   });
+
+  it('sets the security headers on API responses, including error responses', async () => {
+    for (const path of ['/health', '/v1/nothing-here', '/boom']) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+      expect(res.headers.get('permissions-policy'), path).toBe(
+        'camera=(self), geolocation=(), microphone=()',
+      );
+      expect(res.headers.get('cross-origin-opener-policy'), path).toBe('same-origin');
+      expect(res.headers.get('x-content-type-options'), path).toBe('nosniff');
+
+      const csp = res.headers.get('content-security-policy') ?? '';
+      for (const directive of [
+        "default-src 'self'",
+        "script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com",
+        "style-src 'self' https://accounts.google.com/gsi/style",
+        "img-src 'self' data:",
+        "font-src 'self'",
+        "connect-src 'self' https://accounts.google.com https://*.googleapis.com",
+        'frame-src https://accounts.google.com',
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+      ]) {
+        expect(csp, `${path}: ${directive}`).toContain(directive);
+      }
+      // No broad escape hatches: `wasm-unsafe-eval` only allows WebAssembly compilation (the
+      // ZXing scanner fallback), not `eval`.
+      expect(csp).toContain("'wasm-unsafe-eval'");
+      expect(csp).not.toContain("'unsafe-eval'");
+      expect(csp).not.toContain("'unsafe-inline'");
+    }
+  });
+
+  it('sends HSTS only when the request arrived over HTTPS', async () => {
+    expect((await fetch(`${base}/health`)).headers.get('strict-transport-security')).toBeNull();
+
+    const forwarded = await fetch(`${base}/health`, { headers: { 'x-forwarded-proto': 'https' } });
+    expect(forwarded.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains');
+
+    const plain = await fetch(`${base}/health`, { headers: { 'x-forwarded-proto': 'http' } });
+    expect(plain.headers.get('strict-transport-security')).toBeNull();
+  });
 });
 
 describe('createHttpApp serving the built PWA', () => {
@@ -198,5 +242,19 @@ describe('createHttpApp serving the built PWA', () => {
     const response = await fetch(`${base}/v1/does-not-exist`, { headers: { accept: 'text/html' } });
     expect(response.status).toBe(404);
     expect(response.headers.get('content-type')).toContain('application/json');
+  });
+
+  it('carries the security headers on the shell, the SPA fallback and static assets', async () => {
+    for (const path of ['/', '/index.html', '/carrito', '/assets/app-abc123.js']) {
+      const response = await fetch(`${base}${path}`, { headers: { accept: 'text/html' } });
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get('content-security-policy'), path).toContain("frame-ancestors 'none'");
+      expect(response.headers.get('referrer-policy'), path).toBe('no-referrer');
+      expect(response.headers.get('permissions-policy'), path).toBe(
+        'camera=(self), geolocation=(), microphone=()',
+      );
+      expect(response.headers.get('cross-origin-opener-policy'), path).toBe('same-origin');
+      expect(response.headers.get('x-content-type-options'), path).toBe('nosniff');
+    }
   });
 });

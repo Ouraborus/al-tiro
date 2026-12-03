@@ -4,9 +4,40 @@ import { FAKE_CAMERA_FILE } from './e2e/support/fake-camera';
 /**
  * End-to-end suite (AGENTS.md §6.4): the built PWA served by `vite preview`, talking to the
  * built API with fake adapters, on a phone-sized Chromium. Run `npm run build` first.
+ *
+ * The `security-headers` project serves the built PWA **from the API** on a second port, exactly
+ * like the single-origin production deploy (`render.yaml`), so the CSP and the rest of the
+ * security headers are applied to the real app and its assets (#179).
  */
 const PWA_PORT = 4173;
 const API_PORT = 3000;
+const SECURE_API_PORT = 3001;
+
+/**
+ * The suite's workers share one client IP and create many accounts, so the production rate limits
+ * (#110) would block the sixth sign-up. The limiter itself is proven by the integration tests;
+ * here the bucket limits are raised instead of disabled.
+ */
+const THROTTLE_ENV: Record<string, string> = {
+  AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX: '1000',
+  AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX: '1000',
+  AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: '1000',
+  AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX: '1000',
+  AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX: '1000',
+  // Every journey starts a session, so the per-IP shopper buckets (#182) would block a run.
+  AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX: '1000',
+  AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX: '1000',
+};
+
+/** Reference device of the project: 360×780 (AGENTS.md §4.1). */
+const MOBILE = { ...devices['Pixel 5'], viewport: { width: 360, height: 780 } };
+
+/** A fake camera that films a real barcode (e2e/support/fake-camera.ts). */
+const REAL_BARCODE_CAMERA = [
+  '--use-fake-ui-for-media-stream',
+  '--use-fake-device-for-media-stream',
+  `--use-file-for-fake-video-capture=${FAKE_CAMERA_FILE}`,
+];
 
 export default defineConfig({
   testDir: 'e2e',
@@ -23,52 +54,46 @@ export default defineConfig({
   },
   projects: [
     {
-      // Reference device of the project: 360×780 (AGENTS.md §4.1).
       name: 'mobile-360',
-      testIgnore: /\.camera\.spec\.ts$/,
+      testIgnore: /(\.camera\.spec|security-headers\.spec)\.ts$/,
       use: {
-        ...devices['Pixel 5'],
-        viewport: { width: 360, height: 780 },
+        ...MOBILE,
         // A fake camera that answers the permission prompt with "allow" (shows a test pattern).
         launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
       },
     },
     {
-      // Same phone, but the camera films a real barcode (e2e/support/fake-camera.ts).
       name: 'mobile-360-camera',
       testMatch: /\.camera\.spec\.ts$/,
+      use: { ...MOBILE, launchOptions: { args: REAL_BARCODE_CAMERA } },
+    },
+    {
+      name: 'security-headers',
+      testMatch: /security-headers\.spec\.ts$/,
       use: {
-        ...devices['Pixel 5'],
-        viewport: { width: 360, height: 780 },
-        launchOptions: {
-          args: [
-            '--use-fake-ui-for-media-stream',
-            '--use-fake-device-for-media-stream',
-            `--use-file-for-fake-video-capture=${FAKE_CAMERA_FILE}`,
-          ],
-        },
+        ...MOBILE,
+        baseURL: `http://localhost:${SECURE_API_PORT}`,
+        launchOptions: { args: REAL_BARCODE_CAMERA },
       },
     },
   ],
   webServer: [
     {
       command: 'node apps/api/dist/main/server.js',
-      env: {
-        PORT: String(API_PORT),
-        ADAPTERS: 'fake',
-        // The suite's workers share one client IP and create many accounts, so the production
-        // rate limits (#110) would block the sixth sign-up. The limiter itself is proven by the
-        // integration tests; here the bucket limits are raised instead of disabled.
-        AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX: '1000',
-        AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX: '1000',
-        AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: '1000',
-        AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX: '1000',
-        AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX: '1000',
-        // Every journey starts a session, so the per-IP shopper buckets (#182) would block a run.
-        AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX: '1000',
-        AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX: '1000',
-      },
+      env: { PORT: String(API_PORT), ADAPTERS: 'fake', ...THROTTLE_ENV },
       url: `http://localhost:${API_PORT}/health`,
+      reuseExistingServer: !process.env['CI'],
+    },
+    {
+      // Single-origin production parity: API + built PWA on one port, with the security headers.
+      command: 'node apps/api/dist/main/server.js',
+      env: {
+        PORT: String(SECURE_API_PORT),
+        ADAPTERS: 'fake',
+        PWA_DIST_PATH: 'apps/pwa/dist',
+        ...THROTTLE_ENV,
+      },
+      url: `http://localhost:${SECURE_API_PORT}/health`,
       reuseExistingServer: !process.env['CI'],
     },
     {

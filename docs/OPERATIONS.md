@@ -122,6 +122,24 @@ in this order:
    again. An `unhandledRejection` or an `uncaughtException` is logged with its stack and exits `1`
    so Render restarts the instance: a background failure is never swallowed.
 
+### Security headers (#179)
+
+The Node service sends `Content-Security-Policy`, `Referrer-Policy`, `Permissions-Policy`,
+`Cross-Origin-Opener-Policy`, `x-content-type-options` and (over HTTPS only)
+`Strict-Transport-Security` on **every** response, including the static PWA and the SPA fallback.
+`docs/ARCHITECTURE.md` records why each CSP allowance exists.
+
+- Do not put a CDN, proxy or static site in front of the service without forwarding these headers;
+  they are part of the app's security posture, not a nicety.
+- HSTS is emitted only when the request arrives over HTTPS. Render terminates TLS and forwards
+  `x-forwarded-proto`, which `trust proxy` (1 hop) reads; if another proxy is added in front,
+  raise `trust proxy` accordingly or HSTS silently disappears.
+- A new third-party script or inline style must be added to the CSP in
+  `apps/api/src/adapters/http/create-http-app.ts` **and** pass the `security-headers` Playwright
+  project, which fails on any CSP violation in the real shopper, staff and merchant journeys.
+- Check a deploy with `curl -sI https://<service>.onrender.com/health` and
+  `curl -sI https://<service>.onrender.com/`.
+
 ## Rolling back
 
 1. Render → service → **Deploys** → the last known-good deploy → **Redeploy**.

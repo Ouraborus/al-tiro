@@ -294,6 +294,36 @@ reference (`Solicitud: …`) and the copied diagnosis includes it. A `429`'s `Re
 the same way and the rate-limit copy states the real wait. The error-tracking transport of #77 can
 reuse the same id.
 
+## HTTP security headers (#179)
+
+`create-http-app.ts` sets the same headers on every response — API JSON, the PWA shell, hashed
+assets, the SPA fallback and error responses:
+
+- **`Content-Security-Policy`** — `default-src 'self'`; `script-src 'self' 'wasm-unsafe-eval'
+  https://accounts.google.com`; `style-src 'self' https://accounts.google.com/gsi/style`;
+  `img-src 'self' data:`; `font-src 'self'`; `connect-src 'self' https://accounts.google.com
+  https://*.googleapis.com`; `frame-src https://accounts.google.com`; `base-uri 'none'`;
+  `form-action 'self'`; `frame-ancestors 'none'`; `object-src 'none'`. The PWA is fully
+  self-hosted (bundle, fonts, icons as data-URI CSS masks, service worker), so `'self'` covers the
+  app; the only third-party code is Google Identity Services (ADR-0012), whose documented
+  allowances are `script-src …/gsi/client`, `frame-src …/gsi/`, `connect-src …/gsi/` and
+  `style-src …/gsi/style`. `'wasm-unsafe-eval'` lets the ZXing WebAssembly fallback of the barcode
+  scanner compile on phones without the native `BarcodeDetector` (Chrome blocks WebAssembly
+  otherwise); it does **not** enable `eval`. There is no `'unsafe-inline'`: the build has no inline
+  scripts or styles, and CSSOM writes are not governed by `style-src`. `e2e/security-headers.spec.ts`
+  serves the built PWA **from the API** (the production layout) and asserts zero
+  `securitypolicyviolation` events on the shopper, staff and merchant journeys.
+- **`Strict-Transport-Security: max-age=31536000; includeSubDomains`** — only when the request
+  arrived over HTTPS (`trust proxy` reads `x-forwarded-proto` from Render's TLS terminator).
+- **`Referrer-Policy: no-referrer`** — the shopper session token lives in `localStorage`; the
+  visit's paths are never leaked to third parties (the GIS script keeps its own
+  `referrerPolicy` attribute, which is narrower still on the wire).
+- **`Permissions-Policy: camera=(self), geolocation=(), microphone=()`** — the shopper scanner and
+  the staff QR reader use the camera; nothing needs location or the microphone.
+- **`Cross-Origin-Opener-Policy: same-origin`** — isolates the browsing context from cross-origin
+  windows. Google documents `same-origin-allow-popups` when its popup sign-in cannot run under
+  FedCM; the Google button is the one place to revisit if that flow breaks.
+
 ## Multi-tenancy and money flow
 
 - `Store` is the tenant root; every aggregate carries `storeId`. Tenant-facing use cases resolve
