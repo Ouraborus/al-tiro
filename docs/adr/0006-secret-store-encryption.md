@@ -12,10 +12,11 @@ an API response or the PWA bundle, and a copy of the database alone must not rev
 ## Decision
 
 1. **A `SecretStore` port** (`apps/api/src/application/ports/secret-store.ts`): `put(ref, value)`,
-   `get(ref)`, `delete(ref)`. The owning record (the store) keeps only `ref`, an opaque, non-secret
-   identifier namespaced by tenant (`store/<storeId>/pey-api-key`). Expected failures are
-   `Result`s: `not-found`, `unavailable`, `corrupted`. A read-only `SecretReader` subset serves
-   deployment-level credentials (`EnvSecretStore`).
+   `get(ref)`, `delete(ref)`, plus a `durable` capability flag (`false` for the in-memory fake,
+   `true` when writes are encrypted at rest). The owning record (the store) keeps only `ref`, an
+   opaque, non-secret identifier namespaced by tenant (`store/<storeId>/pey-api-key`). Expected
+   failures are `Result`s: `not-found`, `unavailable`, `corrupted`. A read-only `SecretReader`
+   subset serves deployment-level credentials (`EnvSecretStore`).
 2. **AES-256-GCM** from `node:crypto` (`EncryptedSecretStore`). A fresh random 96-bit IV per write;
    the ref is the additional authenticated data, so a ciphertext copied under another ref fails
    authentication instead of decrypting as the wrong merchant's key. Tampering with the IV,
@@ -52,4 +53,7 @@ an API response or the PWA bundle, and a copy of the database alone must not rev
   old one to `SECRETS_PREVIOUS_MASTER_KEYS`, re-`put` the values still under the old key
   (`SELECT ref FROM secret_records WHERE key_id = ?`), and drop the old key only once that query
   returns no rows.
-- The key is optional at boot while nothing needs encrypted secrets; boot fails on a malformed key.
+- The key is optional in fake and sandbox mode; boot fails on a malformed key. Since #177 a
+  production boot without `SECRETS_MASTER_KEY` fails fast, and `ConnectPaymentAccount` refuses to
+  record a connection on a non-durable store, because the store record would otherwise outlive
+  credentials lost on the next restart.

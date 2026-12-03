@@ -46,12 +46,21 @@ export interface SecretReader {
 /**
  * Port: reads and writes secrets, encrypted at rest by the real adapter.
  * Contract, on top of `SecretReader`:
+ * - `durable` says whether writes are encrypted at rest with the deployment's master key
+ *   (`true`) or only kept in process memory by the fake (`false`). It is a capability flag, not
+ *   data: the fake stays fully interchangeable for reads and writes, but a caller that records a
+ *   merchant as "connected" must refuse when the credentials cannot survive a restart (#177).
  * - `put(ref, value)` stores a non-empty UTF-8 string and overwrites any previous value under
  *   that ref. Rotating a merchant's credential is a new ref, not an overwrite (see #33).
  * - `delete(ref)` is idempotent: deleting a missing ref succeeds; `get` afterwards is `not-found`.
  * - Refs are independent: writing or deleting one never changes another.
  */
 export interface SecretStore extends SecretReader {
+  /**
+   * `true` when writes are encrypted at rest with the configured master key, `false` for the
+   * in-memory fake. `ConnectPaymentAccount` uses it to refuse a connection it cannot honour (#177).
+   */
+  readonly durable: boolean;
   put(ref: string, value: string): Promise<Result<void, SecretWriteError>>;
   delete(ref: string): Promise<Result<void, SecretWriteError>>;
 }

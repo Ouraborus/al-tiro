@@ -67,7 +67,9 @@ services:
         sync: false
       # Encrypts per-store secrets at rest (ADR-0006). 32 bytes as base64
       # (`openssl rand -base64 32`); kept by hand, with a copy outside Render, because losing it
-      # makes every stored secret unreadable. Optional until per-store accounts are wired (#98).
+      # makes every stored secret unreadable. Required: the production API refuses to boot without
+      # it (#177), because merchant credentials would vanish on the next restart. Set it before
+      # deploying; see docs/OPERATIONS.md (Merchant secrets).
       - key: SECRETS_MASTER_KEY_ID
         value: k1
       - key: SECRETS_MASTER_KEY

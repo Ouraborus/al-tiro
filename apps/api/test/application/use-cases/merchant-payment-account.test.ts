@@ -1,6 +1,7 @@
 import { EntryCode, Store, merchantId, storeId, type StoreId } from '@al-tiro/domain';
 import { FixedClock } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
 import { FakePaymentAccountVerifier } from '../../../src/adapters/payments/fake-payment-account-verifier.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { InMemorySecretStore } from '../../../src/adapters/secrets/in-memory-secret-store.js';
@@ -109,6 +110,31 @@ describe('merchant payment account', () => {
     const result = await connect.execute(connectInput());
     if (!result.ok) throw new Error(result.error);
     expect(result.value.paymentMode).toBe('live');
+  });
+
+  it('refuses to report a connection when production requires durable secrets (#177)', async () => {
+    await seedStore();
+    const logger = new MemoryLogger();
+    const guarded = new ConnectPaymentAccount({
+      stores: repos.stores,
+      secrets,
+      verifier,
+      clock,
+      logger,
+      requireDurableSecrets: true,
+    });
+
+    // The in-memory fake loses both credentials on restart; saying "connected" would be a lie.
+    expect(await guarded.execute(connectInput())).toEqual({ ok: false, error: 'internal-error' });
+    expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({
+      ok: false,
+      error: 'not-found',
+    });
+    expect((await repos.stores.findById(STORE))?.paymentAccount).toBeNull();
+    const line = logger.entries.find((entry) => entry.level === 'error');
+    expect(line?.context['code']).toBe('secrets-not-durable');
+    expect(JSON.stringify(logger.entries)).not.toContain(API_KEY);
+    expect(JSON.stringify(logger.entries)).not.toContain(WEBHOOK_SECRET);
   });
 
   it('refuses a key pey does not accept, before storing anything', async () => {

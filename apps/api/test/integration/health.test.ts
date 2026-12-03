@@ -109,6 +109,8 @@ describe('GET /health with the real payment provider', () => {
     PEY_WEBHOOK_SECRET: webhookSecret,
     RECEIPT_HMAC_SECRET: 'test-receipt-secret-0123456789-abcdef',
     STAFF_TOKENS: 'store-demo:test-staff-token',
+    // Production boots only with the encrypted merchant-secret store (#177).
+    SECRETS_MASTER_KEY: Buffer.alloc(32, 5).toString('base64'),
   });
   const production = (webhookSecret: string) => loadConfig(productionEnv(webhookSecret));
 

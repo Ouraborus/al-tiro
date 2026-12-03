@@ -146,6 +146,7 @@ describe('DisconnectPaymentAccount', () => {
   it('keeps the account when the secret store cannot delete, so a retry is safe', async () => {
     await seedStore({ mode: 'live' });
     const failing: SecretStore = {
+      durable: true,
       get: (ref) => secrets.get(ref),
       put: (ref, value) => secrets.put(ref, value),
       delete: (): Promise<Result<void, SecretWriteError>> => Promise.resolve(err('unavailable')),

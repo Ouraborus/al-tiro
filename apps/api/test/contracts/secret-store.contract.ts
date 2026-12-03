@@ -51,6 +51,12 @@ export function describeSecretStoreContract(name: string, setup: () => SecretSto
       store = setup();
     });
 
+    it('reports whether values are encrypted at rest as a durable boolean', () => {
+      // The fake answers false and the real adapter true; both must expose the capability so the
+      // caller can refuse to record a connection it cannot honour (#177).
+      expect(typeof store.durable).toBe('boolean');
+    });
+
     it('round-trips a value', async () => {
       expect(await store.put(ref, SAMPLE_WEBHOOK_SECRET)).toEqual({ ok: true, value: undefined });
       expect(await store.get(ref)).toEqual({ ok: true, value: SAMPLE_WEBHOOK_SECRET });

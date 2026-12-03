@@ -41,6 +41,11 @@ export interface ConnectPaymentAccountDependencies {
   readonly verifier: PaymentAccountVerifier;
   readonly clock: Clock;
   readonly logger?: Logger;
+  /**
+   * `true` when this deployment may only record a connection whose credentials survive a restart
+   * (`ADAPTERS=production`). Fake and sandbox keep the simulated/in-memory path (#177).
+   */
+  readonly requireDurableSecrets?: boolean;
 }
 
 /**
@@ -61,6 +66,19 @@ export class ConnectPaymentAccount {
     const owned = await findOwnedStore(this.deps.stores, input.merchantId, input.storeId);
     if (!owned.ok) return err(owned.error);
     const store = owned.value;
+
+    // Belt and braces for the production boot guard (#177): never mark a store connected while
+    // its credentials would vanish on the next restart, because the store record would outlive
+    // them and charging would fail with an opaque `internal-error`. Checked before calling pey.
+    if (this.deps.requireDurableSecrets === true && !this.deps.secrets.durable) {
+      this.deps.logger?.error('payment credentials cannot be stored durably; connection refused', {
+        code: 'secrets-not-durable',
+        storeId: store.id,
+        merchantId: input.merchantId,
+        hint: 'SECRETS_MASTER_KEY is required in production; see docs/OPERATIONS.md',
+      });
+      return err('internal-error');
+    }
 
     const key = await this.deps.verifier.verifyApiKey(input.apiKey);
     if (!key.ok) return err(VERIFIER_ERRORS[key.error]);

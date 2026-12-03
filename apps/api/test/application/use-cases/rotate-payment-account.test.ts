@@ -329,6 +329,7 @@ describe('RotatePaymentAccount', () => {
   it('refuses to overwrite the pair when the previous secret cannot be preserved', async () => {
     await seedStore();
     const failing: SecretStore = {
+      durable: true,
       get: (ref) => secrets.get(ref),
       put: (ref, value) =>
         ref.endsWith('webhook-secret.previous')

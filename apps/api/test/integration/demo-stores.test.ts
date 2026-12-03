@@ -13,6 +13,8 @@ const PRODUCTION_ENV = {
   STAFF_TOKENS: 'store-demo:demo-staff-token',
   PEY_API_KEY: 'key',
   PEY_WEBHOOK_SECRET: 'whsec_test',
+  // Production boots only with the encrypted merchant-secret store (#177).
+  SECRETS_MASTER_KEY: Buffer.alloc(32, 3).toString('base64'),
 };
 
 describe('demo store directory', () => {

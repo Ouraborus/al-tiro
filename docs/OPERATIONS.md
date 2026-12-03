@@ -61,7 +61,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `WEBHOOK_SECRET_OVERLAP_MS` | optional; default `86400000` (24 h) | How long a retired webhook secret is accepted after a merchant rotation ([ADR-0010](adr/0010-webhook-secret-rotation.md)). `0` disables the overlap. The same value drives the deadline shown in `/alta/pagos` and the hourly cleanup |
 | `SUSPENDED_ALERT_AFTER_MS` | optional; default `86400000` (24 h) | How long a store may stay suspended before every maintenance run logs one `store suspended for too long` error for it (#115). `0` disables the alert. The line is meant to be wired to Render's log alerting, not parsed |
 | `DATABASE_PATH` | `/var/data/al-tiro.db` | SQLite file on the persistent disk ([ADR-0007](adr/0007-persistent-demo-database.md)). `:memory:` loses stores, secrets and receipts on restart; `/health` reports `database: "file"` when it is set |
-| `SECRETS_MASTER_KEY` | optional; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable. Without it the API logs a warning at boot and merchant credentials can only be held in memory (lost on restart): only `katia` can charge |
+| `SECRETS_MASTER_KEY` | **required with `ADAPTERS=production`**; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is missing in production (#177) or not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable. Optional in `fake`/`sandbox`: the API logs a warning at boot and credentials live in memory (lost on restart), so only `katia` can charge |
 | `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with every encrypted value; change it when rotating |
 | `SECRETS_PREVIOUS_MASTER_KEYS` | optional, `kid=base64;kid=base64` | Retired master keys, still accepted for decryption after a rotation |
 | `INVOICING_PROVIDER` | unset / `off` | CFDI invoicing is off. `fake` (the simulated PAC) is refused outside `ADAPTERS=fake`, so production cannot stamp a CFDI without fiscal validity; real PACs arrive with #132 |
@@ -194,6 +194,38 @@ Restore from a portable snapshot:
 3. Start the service and check `/health` (`database: "file"`, `webhook: "ok"`).
 4. Run a MXN 1.00 charge and confirm the receipt; the restored data is only as good as the test.
 5. Record the restore here with the date: it is only real once it has been executed.
+
+## Merchant secrets (SECRETS_MASTER_KEY)
+
+Every non-seeded store charges with the pey key and webhook secret its merchant entered. Both are
+encrypted at rest with `SECRETS_MASTER_KEY` ([ADR-0006](adr/0006-secret-store-encryption.md)) and
+stored in SQLite. The key is therefore a deployment prerequisite, not a nice-to-have (#177):
+
+- `ADAPTERS=production` **fails to boot** with one clear line when `SECRETS_MASTER_KEY` is missing
+  or malformed. The API never starts production on the in-memory fallback, because a merchant
+  could complete the connect step, see "connected", and lose the credentials on the next restart.
+- `ADAPTERS=fake` and `ADAPTERS=sandbox` still boot without it and log the existing warning.
+  `/health` reports `secrets: "memory"` there; production always reports `"encrypted"`.
+- `ConnectPaymentAccount` also refuses (typed `internal-error`, one `error` log line with
+  `code: "secrets-not-durable"`) if a production build is ever composed with a non-durable store.
+  Nothing is written and the store stays unconnected.
+
+**Before deploying this change**, set the variable in the Render environment (it is already
+declared `sync: false` in `render.yaml`, so the Blueprint asks for it on first apply):
+
+1. `openssl rand -base64 32` → keep a copy outside Render.
+2. Render → service → **Environment** → `SECRETS_MASTER_KEY` → save (this deploys).
+3. Check `/health`: `secrets: "encrypted"` and `database: "file"`.
+
+**Recovery when a store was connected on the in-memory fallback** (its record says connected but
+the first charge after a restart answers `internal-error` because the credentials are gone):
+
+1. Confirm `/health` showed `secrets: "memory"` for that deploy (or a rotation removed the master
+   key); `grep "Secret"` the logs for `unavailable`/`not-found`.
+2. Set `SECRETS_MASTER_KEY` as above and redeploy.
+3. In the merchant's console use **Cambiar mis llaves** (rotate) or disconnect and connect again
+   with the same pey key; the credentials are encrypted and written under the new key.
+4. Run a MXN 1.00 charge and confirm the receipt before telling the merchant the store is live.
 
 ## Rotating the secrets master key
 

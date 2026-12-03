@@ -99,7 +99,7 @@ import { CreateCheckout } from '../application/use-cases/shopping/create-checkou
 import { ShopperCart } from '../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../application/use-cases/shopping/start-session.js';
 import { VerifyReceipt } from '../application/use-cases/verify-receipt/verify-receipt.js';
-import type { AppConfig, ReceiptSigningConfig } from './config.js';
+import { MISSING_PRODUCTION_SECRETS_MESSAGE, type AppConfig, type ReceiptSigningConfig } from './config.js';
 import { ConfigureInvoicing } from '../application/use-cases/merchant/configure-invoicing.js';
 import { RegisterInvoicingCertificate } from '../application/use-cases/merchant/register-invoicing-certificate.js';
 import { FakeInvoicingGateway } from '../adapters/invoicing/fake-invoicing-gateway.js';
@@ -160,6 +160,11 @@ export interface ComposedApp {
  * `sandbox` / `production`: the real pey adapter, with the merchant's own API key (#8).
  */
 export function composeApp(config: AppConfig, overrides: CompositionOverrides = {}): ComposedApp {
+  // Belt and braces for the config guard: no composition may run production on in-memory
+  // merchant secrets, because the store record would outlive the credentials (#177).
+  if (config.adapters === 'production' && config.secrets === null) {
+    throw new Error(MISSING_PRODUCTION_SECRETS_MESSAGE);
+  }
   const clock = overrides.clock ?? new SystemClock();
   const ids = overrides.ids ?? new SecureIds();
   const logger = overrides.logger ?? new JsonLogger();
@@ -434,6 +439,9 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           verifier: paymentAccountVerifier,
           clock,
           logger,
+          // Production never boots without the encrypted store (config guard); this makes the
+          // use case refuse too if a future composition ever miswires it (#177).
+          requireDurableSecrets: config.adapters === 'production',
         }),
         refreshPaymentAccount: new RefreshPaymentAccount({
           stores: repos.stores,

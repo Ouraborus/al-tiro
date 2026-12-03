@@ -37,6 +37,11 @@ const TAG_BYTES = 16;
  * rotation (re-`put` a value to re-encrypt it under the active key). See ADR-0006.
  */
 export class EncryptedSecretStore implements SecretStore {
+  /**
+   * Ciphertext at rest under the deployment's master key (ADR-0006). The operator still owns its
+   * durability: `DATABASE_PATH` must be on a persistent disk (docs/OPERATIONS.md, #177).
+   */
+  readonly durable = true;
   private readonly records: SecretRecords;
   private readonly active: MasterKey;
   private readonly keys: ReadonlyMap<string, Uint8Array>;

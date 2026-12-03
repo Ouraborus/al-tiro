@@ -161,7 +161,8 @@ Do **not** store the full CLABE, the API key or the webhook secret in the store 
 logs, URLs or the client bundle (AGENTS.md §10). The secret store is a port:
 
 - `EncryptedSecretStore` (AES-256-GCM, ciphertext in SQLite, [ADR-0006](adr/0006-secret-store-encryption.md)):
-  every merchant's key and secret, production. In-memory without `SECRETS_MASTER_KEY`.
+  every merchant's key and secret, production. `ADAPTERS=production` refuses to boot without
+  `SECRETS_MASTER_KEY` (#177); fake/sandbox fall back to an in-memory store with a warning.
 - `EnvSecretStore`: read-only; serves the seeded `katia` store's credentials from
   `PEY_API_KEY` / `PEY_WEBHOOK_SECRET`, layered in front of the encrypted store
   (`LayeredSecretReader`).

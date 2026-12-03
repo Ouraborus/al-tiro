@@ -174,6 +174,7 @@ describe('CleanupRetiredWebhookSecrets', () => {
     await seedStore(storeId('store-a'));
     clock.advance(WEBHOOK_SECRET_OVERLAP_MS);
     const failing: SecretStore = {
+      durable: true,
       get: (ref) => secrets.get(ref),
       put: (ref, value) => secrets.put(ref, value),
       delete: () => Promise.resolve({ ok: false, error: 'unavailable' } as const),

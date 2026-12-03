@@ -48,6 +48,7 @@ const unwrapCode = (raw: string) => {
 
 /** Records every probe and delete, so a test can prove a branch never touched a ref. */
 class RecordingSecretStore implements SecretStore {
+  readonly durable = true;
   readonly reads: string[] = [];
   readonly deleted: string[] = [];
 
@@ -252,6 +253,7 @@ describe('RunMaintenance', () => {
     await repos.authAttempts.registerFailure('throttle-expired', THROTTLE_LIMIT, BASE);
     clock.advance(HOUR);
     const unavailable: SecretStore = {
+      durable: true,
       get: () => Promise.resolve(err('unavailable')),
       put: () => Promise.resolve(err('unavailable')),
       delete: () => Promise.resolve(err('unavailable')),
@@ -272,6 +274,7 @@ describe('RunMaintenance', () => {
     await seedStore({ id: storeId('store-a'), retiredAt: null });
     await secrets.put(previousRef(storeId('store-a')), RETIRED_SECRET);
     const refused: SecretStore = {
+      durable: true,
       get: (ref) => secrets.get(ref),
       put: (ref, value) => secrets.put(ref, value),
       delete: () => Promise.resolve(err('unavailable')),
