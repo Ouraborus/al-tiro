@@ -1,6 +1,7 @@
 import type { Barcode } from '../barcode/barcode.js';
 import type { Money } from '../money/money.js';
 import type { ProductId, StoreId } from '../shared/ids.js';
+import type { TaxProfile } from './tax-profile.js';
 import { err, ok, type Result } from '../shared/result.js';
 
 /** Sold by the piece, or by weight (fruits and vegetables) with a price per kilogram. */
@@ -21,6 +22,11 @@ export interface Product {
    * staples); a *targeted* check costs one bag, not every bag.
    */
   readonly requiresCheck: boolean;
+  /**
+   * Tax data confirmed by the merchant for CFDI (#123). Absent until confirmed, and absent in
+   * snapshots stored before invoicing existed: such a product can be sold but not invoiced.
+   */
+  readonly tax?: TaxProfile;
 }
 
 export type ProductError = 'empty-name' | 'zero-price' | 'missing-barcode' | 'invalid-item-code';
@@ -33,6 +39,8 @@ export interface ProductProps {
   readonly pricing: Pricing;
   /** Defaults to `false`: most products are not worth a manual count. */
   readonly requiresCheck?: boolean;
+  /** Merchant-confirmed tax data; see `createTaxProfile`. */
+  readonly tax?: TaxProfile;
 }
 
 /** Validates and creates a product. Prices of zero are rejected: every item must be paid for. */
@@ -48,5 +56,12 @@ export function createProduct(props: ProductProps): Result<Product, ProductError
     if (!/^\d{5}$/.test(props.pricing.itemCode)) return err('invalid-item-code');
   }
 
-  return ok({ ...props, name, requiresCheck: props.requiresCheck ?? false });
+  const { tax, ...rest } = props;
+  const product: Product = { ...rest, name, requiresCheck: props.requiresCheck ?? false };
+  return ok(tax ? { ...product, tax } : product);
+}
+
+/** Whether a product can appear on a CFDI: it needs merchant-confirmed tax data. */
+export function isInvoiceable(product: Product): boolean {
+  return product.tax !== undefined;
 }

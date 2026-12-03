@@ -62,6 +62,9 @@ H5). Research in #120 established that:
   charged per unit (`Cuota`). #123 decides whether the catalog needs them.
 - Tax rounding (`taxOn`: `base × rate`, half-up to the centavo) lives in the domain, so the catalog
   (#123) and the port use the same rule.
+- Products carry an optional, merchant-confirmed `TaxProfile` (#123). Shelf prices include taxes;
+  `splitTaxIncluded` derives the CFDI base and taxes and reports a rounding difference of at most one
+  centavo when no whole-centavo base rebuilds the price exactly. The PAC adapter absorbs it (#134).
 - Production use waits for #132 (provider, sandbox numbers) and #128 (advisor answers).
 
 ## Alternatives considered
