@@ -15,7 +15,8 @@ export interface HealthRoutesDependencies {
   readonly database?: 'memory' | 'file';
   /**
    * Whether merchant credentials can be stored encrypted at rest. `memory` means
-   * `SECRETS_MASTER_KEY` is missing, so per-store credentials would not survive a restart.
+   * `SECRETS_MASTER_KEY` is missing, so per-store credentials would not survive a restart; it is
+   * only reachable in fake/sandbox mode, because production refuses to boot without the key (#177).
    */
   readonly secrets?: 'encrypted' | 'memory';
   /**

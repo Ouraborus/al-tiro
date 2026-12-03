@@ -8,6 +8,8 @@ import {
 
 /** Fake `SecretStore`: plaintext in process memory. Tests and `ADAPTERS=fake` only. */
 export class InMemorySecretStore implements SecretStore {
+  /** Plaintext in process memory: a restart loses every credential (fake mode, tests). */
+  readonly durable = false;
   private readonly values = new Map<string, string>();
 
   async get(ref: string): Promise<Result<string, SecretReadError>> {

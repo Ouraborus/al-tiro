@@ -29,6 +29,7 @@ describe('loadConfig', () => {
         STAFF_TOKENS: 'store-demo:demo-staff-token',
         PEY_API_KEY: 'key',
         PEY_WEBHOOK_SECRET: 'whsec_x',
+        SECRETS_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
         SEED_DEMO_CATALOG: 'true',
       }).seedDemoCatalog,
     ).toBe(true);
@@ -116,10 +117,13 @@ describe('loadConfig', () => {
   });
 
   it('requires real secrets outside fake mode', () => {
-    expect(() => loadConfig({ ADAPTERS: 'production' })).toThrow(/RECEIPT_HMAC_SECRET is required/);
-    expect(() => loadConfig({ ADAPTERS: 'production', RECEIPT_HMAC_SECRET: 'x'.repeat(40) })).toThrow(
-      /STAFF_TOKENS is required/,
+    const master = Buffer.alloc(32, 1).toString('base64');
+    expect(() => loadConfig({ ADAPTERS: 'production', SECRETS_MASTER_KEY: master })).toThrow(
+      /RECEIPT_HMAC_SECRET is required/,
     );
+    expect(() =>
+      loadConfig({ ADAPTERS: 'production', SECRETS_MASTER_KEY: master, RECEIPT_HMAC_SECRET: 'x'.repeat(40) }),
+    ).toThrow(/STAFF_TOKENS is required/);
     expect(() => loadConfig({ RECEIPT_HMAC_SECRET: 'short' })).toThrow(/at least 32/);
   });
 
@@ -167,10 +171,26 @@ describe('loadConfig', () => {
       PEY_WEBHOOK_SECRET: 'whsec_x',
     };
 
-    it('is optional in every mode while no encrypted secret is wired', () => {
+    it('is optional in fake and sandbox mode', () => {
       expect(loadConfig({}).secrets).toBeNull();
-      expect(loadConfig(production).secrets).toBeNull();
       expect(loadConfig({ SECRETS_MASTER_KEY_ID: 'k1', SECRETS_MASTER_KEY: '  ' }).secrets).toBeNull();
+      // Sandbox is a staging/test deployment: like fake, it keeps working without the key.
+      expect(loadConfig({ ...production, ADAPTERS: 'sandbox' }).secrets).toBeNull();
+    });
+
+    it('fails boot in production without a durable merchant secret store (#177)', () => {
+      // A production deploy without the key would silently lose every merchant credential on the
+      // next restart while the store record still says "connected".
+      expect(() => loadConfig(production)).toThrow(/SECRETS_MASTER_KEY is required when ADAPTERS=production/);
+      // The message names the variable and points at the operations runbook.
+      expect(() => loadConfig(production)).toThrow(/docs\/OPERATIONS\.md/);
+      // With a valid key production boots and wires the encrypted store.
+      expect(
+        loadConfig({ ...production, SECRETS_MASTER_KEY: k1.toString('base64') }).secrets?.activeKey,
+      ).toEqual({
+        id: 'k1',
+        key: k1,
+      });
     });
 
     it('reads the active key, its id (default k1) and previous keys', () => {
@@ -239,6 +259,7 @@ describe('loadConfig', () => {
         STAFF_TOKENS: 'store-demo:demo-staff-token',
         PEY_API_KEY: 'key',
         PEY_WEBHOOK_SECRET: 'whsec_x',
+        SECRETS_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
         INVOICING_PROVIDER: 'fake',
       }),
     ).toThrow(/only allowed with ADAPTERS=fake/);

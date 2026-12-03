@@ -85,7 +85,10 @@ export interface AppConfig {
   readonly authThrottle: AuthThrottleLimits;
   /** Directory of the built PWA to serve from the same origin; `null` when it runs apart. */
   readonly pwaDistPath: string | null;
-  /** Master keys of the encrypted `SecretStore`; `null` when `SECRETS_MASTER_KEY` is unset. */
+  /**
+   * Master keys of the encrypted `SecretStore`. `null` only when `SECRETS_MASTER_KEY` is unset in
+   * fake or sandbox mode; `ADAPTERS=production` refuses to boot without it (#177).
+   */
   readonly secrets: SecretsConfig | null;
   /**
    * CFDI provider behind `InvoicingGateway` (#121, ADR-0013). `off` (default) wires none: nothing
@@ -113,6 +116,16 @@ const DEV_DEFAULTS = {
   webhookSecret: 'dev-only-webhook-secret',
 } as const;
 
+/**
+ * The one boot error for a production deploy without a durable merchant secret store (#177).
+ * Exported so the composition root refuses the same way when it is handed a hand-built config.
+ */
+export const MISSING_PRODUCTION_SECRETS_MESSAGE =
+  'SECRETS_MASTER_KEY is required when ADAPTERS=production: without it merchant pey credentials ' +
+  'would only live in memory and be lost on the next restart while their stores still say ' +
+  '"connected". Generate one with `openssl rand -base64 32`, set it in the deploy environment ' +
+  'before deploying, and see docs/OPERATIONS.md (Merchant secrets).';
+
 /** Reads and validates configuration from environment variables. Fails fast on invalid values. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const port = Number(env['PORT'] ?? 3000);
@@ -125,6 +138,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Invalid ADAPTERS: "${env['ADAPTERS']}". Expected one of: ${ADAPTER_MODES.join(', ')}`);
   }
   const dev = adapters === 'fake';
+  const secrets = secretsConfig(env);
+  // A production deploy must never start on the in-memory fallback: the store record would
+  // outlive the credentials and charging would fail after the next restart (#177).
+  if (adapters === 'production' && secrets === null) {
+    throw new Error(MISSING_PRODUCTION_SECRETS_MESSAGE);
+  }
   const required = (name: string, fallback: string): string => {
     const value = env[name]?.trim();
     if (value) return value;
@@ -158,7 +177,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           webhookSecret: required('PEY_WEBHOOK_SECRET', ''),
           apiKeyId: peyApiKeyId(env['PEY_API_KEY_ID']),
         },
-    secrets: secretsConfig(env),
+    secrets,
     invoicingProvider: invoicingProvider(env['INVOICING_PROVIDER'], adapters),
   };
 }
