@@ -305,6 +305,27 @@ describe('IssueGlobalInvoices', () => {
     expect(pac.stamped).toBe(0);
   });
 
+  it('blocks a store whose CSD is not valid yet', async () => {
+    const store = storeId('store-futuro');
+    const issuer = { ...ISSUER, rfc: 'FUT010101AB1' };
+    const now = clock.now().getTime();
+    const files = FakeInvoicingGateway.csd(issuer.rfc, new Date(now + HOUR_MS * 48), new Date(now + YEAR_MS));
+    const registration = await pac.registerIssuer({ storeId: store, issuer, ...files });
+    if (!registration.ok) throw new Error(registration.error);
+    await seedStore(store, 'futuro', issuer, { certificate: false });
+    const saved = await repos.stores.findById(store);
+    if (!saved) throw new Error('fixture');
+    const { certificateNumber, rfc, validFrom, validUntil } = registration.value;
+    await repos.stores.save(
+      saved.withInvoicingCertificate({ number: certificateNumber, rfc, validFrom, validUntil }, clock.now()),
+    );
+    await seedProduct(store, 'soda-futuro', 'rate-16');
+    await sell('r-1', [line('soda-futuro', 1_000)], inDay(5), store);
+
+    expect(await job.execute()).toMatchObject({ blocked: 1 });
+    expect(await record(store)).toMatchObject({ status: 'blocked', reason: 'certificate-not-yet-valid' });
+  });
+
   it('catches up on a period no run looked at, and alerts that its deadline passed', async () => {
     await seedProduct(STORE, 'mystery', null);
     await sell('r-1', [line('mystery', 700)]);
