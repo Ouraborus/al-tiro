@@ -160,6 +160,32 @@ Suites for API ports live next to their consumers in `apps/api/test/contracts/` 
 `payment-gateway.contract.ts`); the shared helpers (deterministic doubles, builders) live in
 `packages/testing`.
 
+## Concurrent writers (#174)
+
+Every aggregate is stored as a JSON snapshot and a save replaces the whole row, so the payment
+invariants cannot rely on use-case checks alone: two requests can both read "no active
+checkout" before either writes. Both persistence adapters enforce the same two guards (the
+shared repository contract suite proves parity); a refusal is a result, never a thrown error,
+so callers re-read the canonical row instead of crashing or assuming they won.
+
+- **A stored `paid` checkout is terminal.** The SQLite upsert is guarded
+  (`WHERE checkouts.status <> 'paid'`) and the in-memory adapter keeps the settled snapshot.
+  A stale writer — typically `ReconcilePayments` that loaded the checkout before the webhook
+  confirmed it — receives the canonical row, answers `duplicate` and publishes no second
+  `PaymentConfirmed` event. A paid sale can never revert to `expired` or `failed`.
+- **One active checkout per session.** Migration 13 adds the partial unique index
+  `checkouts_one_active_per_session` over `created`, `requested` and `paid`; exactly one of two
+  concurrent `CreateCheckout` inserts wins. `CreateCheckout` maps a constraint refusal to the
+  existing `checkout-in-progress` 409 instead of a 500.
+- **One receipt per checkout.** `receipts.checkout_id` is unique and `receipts.save` reports a
+  conflicting insert as `duplicate` (no-op). A repeated webhook delivery therefore creates one
+  receipt and answers `duplicate`, never a 500.
+
+Carts are still read-modify-write with no version check: two concurrent scans can lose one edit.
+That is a known gap in the current snapshot upsert, documented by
+`apps/api/test/application/use-cases/shopper-cart-race.test.ts` and tracked for versioned saves
+in #175.
+
 ## Critical flow: pay and leave
 
 Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).

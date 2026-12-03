@@ -148,6 +148,22 @@ Constraints that come with it:
 - **Disk loss is data loss.** Backups below are the only answer; the secrets master key is part
   of the backup set.
 
+### Upgrade to the one-active-checkout index (migration 13, #174)
+
+Migration 13 adds `checkouts_one_active_per_session`, a partial unique index over
+`created`/`requested`/`paid` checkouts, so a session can never be charged twice. A database
+written before it can already contain two active checkouts for one session (the check-then-act
+race the index closes), so the migration first closes the surplus rows as `failed` with the
+reason `superseded by a newer checkout (migration 13)`, then creates the index. Nothing is
+deleted: receipts and audit checks are untouched, and reopening the checkout is impossible
+once it is `failed` (the shopper retries with a new one).
+
+The cleanup is one-way and runs at boot with the deploy. If you want the pre-upgrade rows for
+an investigation, take a portable snapshot first (`npm run db:backup`, see below); after the
+first boot with migration 13 the closed checkouts stay closed. No manual step is required after
+the deploy: check `/health` and run a MXN 1.00 charge. Rolling the code back keeps the data
+(the older code ignores the index, but could recreate duplicates until the fix returns).
+
 ## Backups and restore
 
 There are two layers, and they answer different failures.

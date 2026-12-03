@@ -1,4 +1,4 @@
-import { Receipt, RiskBasedAuditPolicy, receiptId, type Checkout } from '@al-tiro/domain';
+import { Checkout, Receipt, RiskBasedAuditPolicy, checkoutId, receiptId, sessionId } from '@al-tiro/domain';
 import { ScriptedRandom } from '@al-tiro/testing';
 import { DEMO_STORE, FixedClock, OTHER_STORE, aPaidCheckout, aRequestedCheckout } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -114,8 +114,26 @@ describe('VerifyReceipt', () => {
   });
 
   it('not-paid: the checkout behind the receipt has no confirmed payment', async () => {
-    await checkouts.save(aRequestedCheckout()); // same checkout id, payment not confirmed
-    expect(await scan()).toEqual({ verdict: 'not-paid', receipt: null, check: null });
+    // A paid checkout is terminal at the storage layer (#174), so the receipt points at a
+    // different, unpaid checkout instead of downgrading the stored one.
+    const awaiting = Checkout.restore({
+      ...aRequestedCheckout().toSnapshot(),
+      id: checkoutId('co-awaiting'),
+      sessionId: sessionId('session-awaiting'),
+    });
+    await checkouts.save(awaiting);
+    const unpaidReceipt = Receipt.restore({
+      ...receipt.toSnapshot(),
+      id: receiptId('r-awaiting'),
+      checkoutId: awaiting.id,
+    });
+    await receipts.save(unpaidReceipt);
+
+    expect(await scan(qr.issue(unpaidReceipt, clock.now()).token)).toEqual({
+      verdict: 'not-paid',
+      receipt: null,
+      check: null,
+    });
   });
 
   it('expired: genuine receipt scanned right at the end of its exit window', async () => {

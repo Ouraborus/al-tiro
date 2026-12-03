@@ -25,9 +25,11 @@ export type PaymentOutcome =
 
 /**
  * - `applied`: the checkout changed.
- * - `duplicate`: already in that state (a repeated webhook) — nothing to do.
+ * - `duplicate`: already settled — a repeated webhook, or this writer lost the race to one that
+ *   stored the outcome first (e.g. reconciliation vs. the webhook). Nothing to do.
  * - `needs-review`: the provider reports something our state cannot accept (e.g. a different
- *   amount). Logged for a human; never silently applied.
+ *   amount), or the stored checkout is in a state a fresh outcome cannot be reconciled with.
+ *   Logged for a human; never silently applied.
  */
 export type SettlementResult = 'applied' | 'duplicate' | 'needs-review';
 
@@ -81,7 +83,20 @@ export class PaymentSettlement {
 
     const { checkout: updated, event } = transition.value;
     if (event) {
-      await this.deps.repos.checkouts.save(updated);
+      const saved = await this.deps.repos.checkouts.save(updated);
+      if (!saved.saved) {
+        // Another writer settled this checkout first (usually the webhook beating reconciliation).
+        // The stored row is canonical: re-read from it, publish no second event and issue no
+        // second receipt. A stale `expired` outcome here must never undo the paid state.
+        this.deps.logger.warn('payment outcome lost the write race', {
+          checkoutId: checkout.id,
+          storeId: checkout.storeId,
+          outcome: outcome.type,
+          refusal: saved.refusal,
+          storedStatus: saved.stored?.status ?? null,
+        });
+        return saved.stored?.status === 'paid' ? 'duplicate' : 'needs-review';
+      }
       this.deps.events.publish(event);
     }
 
@@ -101,7 +116,9 @@ export class PaymentSettlement {
     if (await this.deps.repos.receipts.findByCheckoutId(checkout.id)) return false;
     const issued = Receipt.issue({ id: receiptId(this.deps.ids.next()), checkout, now });
     if (!issued.ok) return false; // unreachable: the checkout is paid
-    await this.deps.repos.receipts.save(issued.value.receipt);
+    // A concurrent delivery may have issued the receipt between the check above and this save:
+    // the repository reports `duplicate` instead of throwing, and only the winner publishes.
+    if ((await this.deps.repos.receipts.save(issued.value.receipt)) === 'duplicate') return false;
     this.deps.events.publish(issued.value.event);
     return true;
   }

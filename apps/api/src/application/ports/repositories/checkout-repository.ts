@@ -1,5 +1,28 @@
 import type { Checkout, CheckoutId, PaymentRequestId, SessionId } from '@al-tiro/domain';
 
+/**
+ * Why a checkout write was refused. A refused write changed nothing: the caller must use the
+ * returned `stored` snapshot (or re-read) instead of assuming it won.
+ *
+ * - `paid-is-terminal`: the stored checkout is `paid`. A settled payment is final, so a stale
+ *   writer (for example a reconciliation that loaded the checkout before the webhook confirmed
+ *   it) can never rewrite it as `expired` / `failed`.
+ * - `active-checkout-exists`: another checkout of the same session is still active
+ *   (`created`, `requested` or `paid`), enforced by the partial unique index
+ *   `checkouts_one_active_per_session` (migration 13): one session cannot be charged twice.
+ */
+export type CheckoutSaveRefusal = 'paid-is-terminal' | 'active-checkout-exists';
+
+/** Outcome of a guarded save. `saved: false` means nothing was written. */
+export type CheckoutSaveResult =
+  | { readonly saved: true }
+  | {
+      readonly saved: false;
+      readonly refusal: CheckoutSaveRefusal;
+      /** The row as stored after the attempt, so the caller can act on the canonical state. */
+      readonly stored: Checkout | null;
+    };
+
 /** Port: checkouts. */
 export interface CheckoutRepository {
   findById(id: CheckoutId): Promise<Checkout | null>;
@@ -14,6 +37,17 @@ export interface CheckoutRepository {
    * uses it to catch a payment that landed just before the deadline but arrived late.
    */
   listExpiredSince(since: Date): Promise<readonly Checkout[]>;
-  /** Inserts or replaces by id. */
-  save(checkout: Checkout): Promise<void>;
+  /**
+   * Inserts or replaces by id, guarded by the payment-lifecycle invariants. Both adapters
+   * enforce the same rules, reported through `CheckoutSaveResult` instead of thrown errors so
+   * the caller can answer a race instead of failing with a 500:
+   *
+   * - A stored `paid` checkout is terminal: no later save may change it (a stale
+   *   `expired`/`failed` writer loses).
+   * - A session has at most one active checkout. Two writers that both passed the
+   *   "no active checkout" check cannot both insert; exactly one is saved.
+   *
+   * On refusal the canonical row is returned in `stored`; the caller re-reads from it.
+   */
+  save(checkout: Checkout): Promise<CheckoutSaveResult>;
 }

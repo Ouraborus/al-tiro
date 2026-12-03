@@ -1,7 +1,15 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Checkout, Receipt, checkoutId, paymentRequestId, receiptId, storeId } from '@al-tiro/domain';
+import {
+  Checkout,
+  Receipt,
+  checkoutId,
+  paymentRequestId,
+  receiptId,
+  sessionId,
+  storeId,
+} from '@al-tiro/domain';
 import { FixedClock, aPaidCheckout, aRequestedCheckout } from '@al-tiro/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { encode } from '../../../src/adapters/persistence/sqlite/json-codec.js';
@@ -18,11 +26,13 @@ const STORE = storeId('store-metrics');
 
 const paidCheckoutWith = (id: string, paidAt: Date) => {
   const base = aPaidCheckout(paidAt).toSnapshot();
-  // The test builders share one payment request id; each checkout needs its own.
+  // The test builders share one payment request id; each checkout needs its own. A paid checkout
+  // occupies its session's single active slot (migration 13), so each sale also needs a session.
   const requestId = paymentRequestId(`pr-${id}`);
   return Checkout.restore({
     ...base,
     id: checkoutId(id),
+    sessionId: sessionId(`session-${id}`),
     storeId: STORE,
     paymentRequest: base.paymentRequest ? { ...base.paymentRequest, id: requestId } : null,
     payment: base.payment ? { ...base.payment, paymentRequestId: requestId } : null,

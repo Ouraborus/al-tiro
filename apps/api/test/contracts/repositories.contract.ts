@@ -200,6 +200,34 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
     });
 
     describe('checkouts', () => {
+      /** A requested checkout with its own identity, session and provider request. */
+      const requestedCheckoutOf = (options: {
+        id: string;
+        session: string;
+        request: string;
+        at?: Date;
+      }): Checkout => {
+        const base = aRequestedCheckout(options.at).toSnapshot();
+        return Checkout.restore({
+          ...base,
+          id: checkoutId(options.id),
+          sessionId: sessionId(options.session),
+          paymentRequest: base.paymentRequest && {
+            ...base.paymentRequest,
+            id: paymentRequestId(options.request),
+          },
+        });
+      };
+
+      /** A state no writer should be able to reach from an already-paid snapshot. */
+      const asStale = (checkout: Checkout, status: 'expired' | 'failed'): Checkout =>
+        Checkout.restore({
+          ...checkout.toSnapshot(),
+          status,
+          payment: null,
+          failureReason: status === 'failed' ? 'stale-writer' : null,
+        });
+
       it('finds a checkout by id and by payment request id, with its state machine intact', async () => {
         const requested = aRequestedCheckout();
         await repos.checkouts.save(requested);
@@ -228,6 +256,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         const newer = Checkout.restore({
           ...aRequestedCheckout(new Date('2026-12-01T12:05:00.000Z')).toSnapshot(),
           id: checkoutId('co-2'),
+          sessionId: older.sessionId,
           paymentRequest: null,
           status: 'created',
         });
@@ -236,26 +265,35 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
 
         expect((await repos.checkouts.findLatestBySessionId(older.sessionId))?.id).toBe('co-2');
         expect(await repos.checkouts.findLatestBySessionId(sessionId('nope'))).toBeNull();
+        // `co-2` is only created (no provider request yet): the retry is not waiting.
         expect(await repos.checkouts.listRequested()).toEqual([]);
 
-        const third = aRequestedCheckout(new Date('2026-12-01T11:00:00.000Z'));
-        const base = aRequestedCheckout().toSnapshot();
-        const fourth = Checkout.restore({
-          ...base,
-          id: checkoutId('co-4'),
-          paymentRequest: base.paymentRequest && { ...base.paymentRequest, id: paymentRequestId('pr-4') },
+        // Different sessions, so both may be active at once; ordered by creation time.
+        const third = requestedCheckoutOf({
+          id: 'co-3',
+          session: 'session-3',
+          request: 'pr-3',
+          at: new Date('2026-12-01T11:00:00.000Z'),
+        });
+        const fourth = requestedCheckoutOf({
+          id: 'co-4',
+          session: 'session-4',
+          request: 'pr-4',
+          at: new Date('2026-12-01T12:20:00.000Z'),
         });
         await repos.checkouts.save(third);
         await repos.checkouts.save(fourth);
-        expect((await repos.checkouts.listRequested()).map((c) => c.id)).toEqual(['co-1', 'co-4']);
+        expect((await repos.checkouts.listRequested()).map((c) => c.id)).toEqual(['co-3', 'co-4']);
       });
 
       it('lists the checkouts that expired inside a window, oldest first', async () => {
+        // One session each: an active checkout blocks a second one for the same session.
         const expiredAt = (id: string, requestId: string, expiresAt: Date): Checkout => {
           const base = aRequestedCheckout().toSnapshot();
           return Checkout.restore({
             ...base,
             id: checkoutId(id),
+            sessionId: sessionId(`session-${id}`),
             status: 'expired',
             paymentRequest: base.paymentRequest && {
               ...base.paymentRequest,
@@ -266,8 +304,21 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         };
         await repos.checkouts.save(expiredAt('co-old', 'pr-old', new Date('2026-12-01T10:00:00.000Z')));
         await repos.checkouts.save(expiredAt('co-recent', 'pr-recent', new Date('2026-12-01T11:30:00.000Z')));
-        await repos.checkouts.save(aRequestedCheckout(new Date('2026-12-01T11:50:00.000Z')));
-        await repos.checkouts.save(aPaidCheckout());
+        await repos.checkouts.save(
+          requestedCheckoutOf({
+            id: 'co-waiting',
+            session: 'session-waiting',
+            request: 'pr-waiting',
+            at: new Date('2026-12-01T11:50:00.000Z'),
+          }),
+        );
+        await repos.checkouts.save(
+          Checkout.restore({
+            ...aPaidCheckout().toSnapshot(),
+            id: checkoutId('co-paid'),
+            sessionId: sessionId('session-paid'),
+          }),
+        );
 
         const recent = await repos.checkouts.listExpiredSince(new Date('2026-12-01T11:00:00.000Z'));
         expect(recent.map((c) => c.id)).toEqual(['co-recent']);
@@ -278,6 +329,71 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         await repos.checkouts.save(aRequestedCheckout());
         await repos.checkouts.save(aPaidCheckout());
         expect((await repos.checkouts.findById(aPaidCheckout().id))?.status).toBe('paid');
+      });
+
+      it('never rewrites a stored paid checkout as expired or failed (#174)', async () => {
+        const paid = aPaidCheckout();
+        await repos.checkouts.save(paid);
+
+        for (const stale of [asStale(paid, 'expired'), asStale(paid, 'failed')]) {
+          const refused = await repos.checkouts.save(stale);
+          expect(refused.saved).toBe(false);
+          if (refused.saved) throw new Error('unreachable');
+          expect(refused.refusal).toBe('paid-is-terminal');
+          expect(refused.stored?.status).toBe('paid');
+        }
+
+        // The canonical snapshot is untouched: the receipt and the checkout still agree.
+        expect((await repos.checkouts.findById(paid.id))?.toSnapshot()).toEqual(paid.toSnapshot());
+      });
+
+      it('refuses a second active checkout for one session and frees it when the first closes', async () => {
+        const first = aRequestedCheckout();
+        await repos.checkouts.save(first);
+        const second = requestedCheckoutOf({
+          id: 'co-2',
+          session: 'session-1',
+          request: 'pr-2',
+          at: new Date('2026-12-01T12:05:00.000Z'),
+        });
+
+        const refused = await repos.checkouts.save(second);
+        expect(refused.saved).toBe(false);
+        if (refused.saved) throw new Error('unreachable');
+        expect(refused.refusal).toBe('active-checkout-exists');
+        expect((await repos.checkouts.findLatestBySessionId(first.sessionId))?.id).toBe(first.id);
+
+        // A failed request closes the slot: the shopper can retry without being charged twice.
+        const failed = first.fail('rejected-by-bank', new Date('2026-12-01T12:01:00.000Z'));
+        if (!failed.ok) throw new Error('setup');
+        expect(await repos.checkouts.save(failed.value.checkout)).toEqual({ saved: true });
+        expect(await repos.checkouts.save(second)).toEqual({ saved: true });
+      });
+
+      it('treats a paid checkout as taking the session slot', async () => {
+        await repos.checkouts.save(aPaidCheckout());
+        const retry = requestedCheckoutOf({
+          id: 'co-retry',
+          session: 'session-1',
+          request: 'pr-retry',
+        });
+        const refused = await repos.checkouts.save(retry);
+        expect(refused.saved).toBe(false);
+        if (refused.saved) throw new Error('unreachable');
+        expect(refused.refusal).toBe('active-checkout-exists');
+      });
+
+      it('lets exactly one of two concurrent inserts for a session win (#174)', async () => {
+        const left = requestedCheckoutOf({ id: 'co-left', session: 'session-race', request: 'pr-left' });
+        const right = requestedCheckoutOf({ id: 'co-right', session: 'session-race', request: 'pr-right' });
+
+        const results = await Promise.all([repos.checkouts.save(left), repos.checkouts.save(right)]);
+
+        expect(results.map((result) => (result.saved ? 'saved' : result.refusal)).sort()).toEqual([
+          'active-checkout-exists',
+          'saved',
+        ]);
+        expect((await repos.checkouts.listRequested()).map((c) => c.id)).toHaveLength(1);
       });
     });
 
@@ -612,6 +728,22 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect((await repos.receipts.findById(receipt.id))?.verificationCount).toBe(1);
         expect(await repos.receipts.findById(receiptId('nope'))).toBeNull();
         expect(await repos.receipts.findByCheckoutId(checkoutId('nope'))).toBeNull();
+      });
+
+      it('keeps one receipt per checkout when a delivery repeats it (#174)', async () => {
+        const first = unwrapReceipt('r-first');
+        expect(await repos.receipts.save(first)).toBe('saved');
+
+        // A concurrent delivery issued its own receipt for the same checkout: it must not win.
+        const second = Receipt.restore({ ...first.toSnapshot(), id: receiptId('r-second') });
+        expect(await repos.receipts.save(second)).toBe('duplicate');
+        expect((await repos.receipts.findByCheckoutId(first.checkoutId))?.id).toBe('r-first');
+        expect(await repos.receipts.findById(receiptId('r-second'))).toBeNull();
+
+        // Re-saving the owner is an update (e.g. the verification count), not a duplicate.
+        const scanned = first.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+        expect(await repos.receipts.save(scanned)).toBe('saved');
+        expect((await repos.receipts.findById(first.id))?.verificationCount).toBe(1);
       });
 
       it('lists a store receipts issued in [from, to), oldest first (#125)', async () => {

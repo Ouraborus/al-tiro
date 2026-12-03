@@ -1,11 +1,23 @@
 import type { CheckoutId, Receipt, ReceiptId, StoreId } from '@al-tiro/domain';
 
+/**
+ * Outcome of saving a receipt.
+ * - `saved`: inserted, or updated by id (e.g. a new verification count).
+ * - `duplicate`: another receipt already exists for the same checkout (`receipts.checkout_id`
+ *   is unique); nothing was written. A repeated delivery answers `duplicate`, never a 500.
+ */
+export type ReceiptSaveResult = 'saved' | 'duplicate';
+
 /** Port: digital receipts. A checkout has at most one receipt. */
 export interface ReceiptRepository {
   findById(id: ReceiptId): Promise<Receipt | null>;
   findByCheckoutId(id: CheckoutId): Promise<Receipt | null>;
   /** A store's receipts issued in `[from, to)`, oldest first (global invoice, #125). */
   listIssuedBetween(storeId: StoreId, from: Date, to: Date): Promise<readonly Receipt[]>;
-  /** Inserts or replaces by id. */
-  save(receipt: Receipt): Promise<void>;
+  /**
+   * Inserts or replaces by id. Enforces "one receipt per checkout": a second receipt for an
+   * existing `checkout_id` is a no-op reported as `duplicate`, so two simultaneous deliveries
+   * of the same payment outcome cannot both win (and cannot throw).
+   */
+  save(receipt: Receipt): Promise<ReceiptSaveResult>;
 }

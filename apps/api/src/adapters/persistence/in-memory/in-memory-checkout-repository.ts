@@ -1,5 +1,11 @@
-import type { Checkout, CheckoutId, PaymentRequestId, SessionId } from '@al-tiro/domain';
-import type { CheckoutRepository } from '../../../application/ports/repositories/checkout-repository.js';
+import type { Checkout, CheckoutId, CheckoutStatus, PaymentRequestId, SessionId } from '@al-tiro/domain';
+import type {
+  CheckoutRepository,
+  CheckoutSaveResult,
+} from '../../../application/ports/repositories/index.js';
+
+/** Checkout states that occupy the session's single active slot (migration 13). */
+const ACTIVE: ReadonlySet<CheckoutStatus> = new Set(['created', 'requested', 'paid']);
 
 export class InMemoryCheckoutRepository implements CheckoutRepository {
   private readonly checkouts = new Map<CheckoutId, Checkout>();
@@ -34,7 +40,24 @@ export class InMemoryCheckoutRepository implements CheckoutRepository {
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }
 
-  async save(checkout: Checkout): Promise<void> {
+  /**
+   * Same guards as the SQLite upsert, so the contract suite proves adapter parity: a stored
+   * `paid` checkout is terminal, and a session holds at most one active checkout.
+   */
+  async save(checkout: Checkout): Promise<CheckoutSaveResult> {
+    const stored = this.checkouts.get(checkout.id) ?? null;
+    if (stored?.status === 'paid') {
+      return { saved: false, refusal: 'paid-is-terminal', stored };
+    }
+    if (ACTIVE.has(checkout.status)) {
+      for (const other of this.checkouts.values()) {
+        if (other.id === checkout.id || other.sessionId !== checkout.sessionId) continue;
+        if (ACTIVE.has(other.status)) {
+          return { saved: false, refusal: 'active-checkout-exists', stored };
+        }
+      }
+    }
     this.checkouts.set(checkout.id, checkout);
+    return { saved: true };
   }
 }
