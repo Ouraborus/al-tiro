@@ -14,6 +14,8 @@ import {
   type PaymentAccount,
 } from '@al-tiro/domain';
 import type { Express } from 'express';
+import { FakeGoogleIdentityVerifier } from '../adapters/auth/fake-google-identity-verifier.js';
+import { GoogleJwksIdentityVerifier } from '../adapters/auth/google-identity-verifier.js';
 import { HashedMerchantTokens } from '../adapters/auth/hashed-merchant-tokens.js';
 import { SessionMerchantAuthenticator } from '../adapters/auth/session-merchant-authenticator.js';
 import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenticator.js';
@@ -44,6 +46,7 @@ import { InMemorySecretStore } from '../adapters/secrets/in-memory-secret-store.
 import { LayeredSecretReader } from '../adapters/secrets/layered-secret-reader.js';
 import { InMemorySecretRecords } from '../adapters/secrets/secret-records.js';
 import { SqliteSecretRecords } from '../adapters/secrets/sqlite-secret-records.js';
+import type { GoogleIdentityVerifier } from '../application/ports/google-identity-verifier.js';
 import type { PaymentAccountVerifier } from '../application/ports/payment-account-verifier.js';
 import type { PaymentAccountWebhookParsers } from '../application/ports/payment-account-webhook.js';
 import type { SecretReader, SecretStore } from '../application/ports/secret-store.js';
@@ -70,6 +73,7 @@ import { RefreshPaymentAccount } from '../application/use-cases/merchant/refresh
 import { RotatePaymentAccount } from '../application/use-cases/merchant/rotate-payment-account.js';
 import { RegisterStore } from '../application/use-cases/merchant/register-store.js';
 import { SignInMerchant } from '../application/use-cases/merchant/sign-in-merchant.js';
+import { SignInMerchantWithGoogle } from '../application/use-cases/merchant/sign-in-merchant-with-google.js';
 import { SignOutMerchant } from '../application/use-cases/merchant/sign-out-merchant.js';
 import { SignUpMerchant } from '../application/use-cases/merchant/sign-up-merchant.js';
 import { GetMerchantMetrics } from '../application/use-cases/metrics/get-merchant-metrics.js';
@@ -122,6 +126,11 @@ export interface ComposedApp {
    * status (`PENDING` by default, `ACTIVE` to prove a store flips to live). `null` otherwise.
    */
   readonly fakePaymentAccountVerifier: FakePaymentAccountVerifier | null;
+  /**
+   * The scriptable Google identity verifier in fake mode, so integration tests (and E2E builds)
+   * can register tokens and script `provider-unavailable`. `null` with real adapters.
+   */
+  readonly fakeGoogleIdentityVerifier: FakeGoogleIdentityVerifier | null;
   /** Per-store credentials, encrypted at rest when `SECRETS_MASTER_KEY` is set. */
   readonly secrets: SecretStore;
   /** Resolves when startup work (demo catalog seed) is done. Await before serving traffic. */
@@ -204,6 +213,16 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     logger,
     limits: config.authThrottle,
   });
+  // Google sign-in (#117): fake mode always wires the scriptable stand-in, so the route exists
+  // (unknown token → 401) even without GOOGLE_CLIENT_ID. Real modes verify ID tokens only when a
+  // client id is configured; without one the use case answers `identity-provider-unavailable`.
+  const fakeGoogleIdentityVerifier = config.adapters === 'fake' ? new FakeGoogleIdentityVerifier() : null;
+  const googleIdentityVerifier: GoogleIdentityVerifier | null =
+    fakeGoogleIdentityVerifier ??
+    (config.googleClientId === null
+      ? null
+      : new GoogleJwksIdentityVerifier({ clientId: config.googleClientId, clock, logger }));
+
   // Fake mode gets the scriptable stand-in; sandbox/production ask pey with the merchant's key.
   const fakePaymentAccountVerifier =
     config.adapters === 'fake' ? new FakePaymentAccountVerifier({ defaultCodiStatus: 'PENDING' }) : null;
@@ -353,6 +372,15 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           tokens: merchantTokens,
           clock,
         }),
+        signInWithGoogle: new SignInMerchantWithGoogle({
+          verifier: googleIdentityVerifier,
+          identities: repos.merchantIdentities,
+          merchants: repos.merchants,
+          sessions: repos.merchantSessions,
+          tokens: merchantTokens,
+          clock,
+          ids,
+        }),
         // Revokes the presented session by its digest on sign-out (#116); the route clears the
         // browser cookie. Idempotent, so a lost cookie still signs out cleanly.
         signOut: new SignOutMerchant({ sessions: repos.merchantSessions, tokens: merchantTokens }),
@@ -421,6 +449,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     maintenance,
     fakeGateway,
     fakePaymentAccountVerifier,
+    fakeGoogleIdentityVerifier,
     secrets,
     ready,
     close: () => database?.close(),

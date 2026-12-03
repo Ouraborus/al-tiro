@@ -14,6 +14,7 @@ import { SessionDto, StartSessionRequest } from './schemas/session.js';
 import { StaffSessionDto, StaffSignInRequest } from './schemas/staff.js';
 import {
   ConnectPaymentAccountRequest,
+  GoogleSignInRequest,
   MerchantDto,
   MerchantSessionDto,
   MerchantSignInRequest,
@@ -177,6 +178,15 @@ export const ENDPOINTS = {
     request: MerchantSignInRequest,
     response: MerchantSessionDto,
     errors: ['validation-failed', 'invalid-credentials', 'rate-limited'],
+  },
+  merchantGoogleSignIn: {
+    method: 'POST',
+    path: '/v1/merchant/sessions/google',
+    summary: 'Sign a merchant in with a Google ID token, creating the account on first use',
+    audience: 'merchant',
+    request: GoogleSignInRequest,
+    response: MerchantSessionDto,
+    errors: ['validation-failed', 'invalid-credentials', 'rate-limited', 'identity-provider-unavailable'],
   },
   merchantSignOut: {
     method: 'POST',

@@ -199,4 +199,24 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX auth_throttle_expires ON auth_throttle (expires_at);
     `,
   },
+  {
+    version: 11,
+    name: 'merchant external identities',
+    // External identity sign-in (#117, ADR-0012). `(provider, subject)` is the primary key, so a
+    // Google account signs in exactly one merchant; `merchant_id` is indexed because a merchant
+    // may hold several identities later. `email` is the asserted, normalised email (audit of the
+    // link, never used to move the account); `data` is the JSON snapshot like the other tables.
+    sql: `
+      CREATE TABLE merchant_identities (
+        provider     TEXT NOT NULL,
+        subject      TEXT NOT NULL,
+        merchant_id  TEXT NOT NULL,
+        email        TEXT NOT NULL,
+        created_at   TEXT NOT NULL,
+        data         TEXT NOT NULL,
+        PRIMARY KEY (provider, subject)
+      ) STRICT;
+      CREATE INDEX merchant_identities_merchant ON merchant_identities (merchant_id);
+    `,
+  },
 ];

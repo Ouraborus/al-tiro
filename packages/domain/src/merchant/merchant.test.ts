@@ -5,12 +5,13 @@ import { Merchant, isValidMerchantEmail, normalizeMerchantEmail, type MerchantPa
 const password: MerchantPassword = { hash: 'a'.repeat(128), salt: 'b'.repeat(32) };
 const now = new Date('2026-12-01T12:00:00.000Z');
 
-const register = (overrides: { name?: string; email?: string; password?: MerchantPassword } = {}) =>
+const register = (overrides: { name?: string; email?: string; password?: MerchantPassword | null } = {}) =>
   Merchant.register({
     id: merchantId('merchant-1'),
     name: overrides.name ?? 'Katia Pérez',
     email: overrides.email ?? 'Katia@Example.com ',
-    password: overrides.password ?? password,
+    // `??` would turn an explicit `null` back into the default: keep the two apart.
+    password: 'password' in overrides ? (overrides.password ?? null) : password,
     now,
   });
 
@@ -61,6 +62,43 @@ describe('Merchant', () => {
     expect(register({ password: { hash: 'hash', salt: '' } })).toEqual({
       ok: false,
       error: 'invalid-password',
+    });
+  });
+
+  it('registers a passwordless merchant for an external identity (Google, ADR-0012)', () => {
+    const registered = Merchant.register({
+      id: merchantId('merchant-google'),
+      name: 'Katia Pérez',
+      email: 'Katia@Example.com ',
+      password: null,
+      now,
+    });
+    if (!registered.ok) throw new Error(`fixture: ${registered.error}`);
+    expect(registered.value.password).toBeNull();
+    expect(registered.value.toSnapshot()).toEqual({
+      id: 'merchant-google',
+      name: 'Katia Pérez',
+      email: 'katia@example.com',
+      password: null,
+      createdAt: now,
+    });
+  });
+
+  it('restores a password account snapshot unchanged (existing databases)', () => {
+    const restored = Merchant.restore({
+      id: merchantId('merchant-old'),
+      name: 'Katia Pérez',
+      email: 'katia@example.com',
+      password,
+      createdAt: now,
+    });
+    expect(restored.password).toEqual(password);
+    expect(restored.toSnapshot()).toEqual({
+      id: 'merchant-old',
+      name: 'Katia Pérez',
+      email: 'katia@example.com',
+      password,
+      createdAt: now,
     });
   });
 

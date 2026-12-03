@@ -21,14 +21,36 @@ export type AuthError =
 export interface AuthState {
   readonly mode: AuthMode;
   readonly submitting: boolean;
+  /** A Google sign-in is being exchanged for the session cookie. */
+  readonly googlePending: boolean;
+  /**
+   * The last Google failure, or `null`. `cancelled` is neutral (nothing failed); the rest are
+   * shown as errors. The password form is always still usable.
+   */
+  readonly googleError: GoogleAuthError | null;
   readonly error: AuthError | null;
   /** Shown once, when the merchant was sent here because their session expired or was rejected. */
   readonly sessionEnded: boolean;
 }
 
+/**
+ * What the "Continuar con Google" block can tell the merchant. The first two happen inside the
+ * provider (script or popup) and never reach the API; the rest come from the sign-in endpoint.
+ */
+export type GoogleAuthError =
+  | 'scriptUnavailable'
+  | 'cancelled'
+  | 'invalidToken'
+  | 'providerUnavailable'
+  | 'rateLimited'
+  | 'offline'
+  | 'unavailable';
+
 export const EMPTY_AUTH: AuthState = {
   mode: 'sign-in',
   submitting: false,
+  googlePending: false,
+  googleError: null,
   error: null,
   sessionEnded: false,
 };
@@ -66,3 +88,19 @@ export const authError = (code: ApiErrorCode): AuthError =>
 /** Field errors mark their input; the rest belong to the whole form. */
 export const fieldError = (error: AuthError): boolean =>
   error === 'name' || error === 'email' || error === 'password' || error === 'newPassword';
+
+/**
+ * What a failed Google sign-in tells the merchant. A rejected token (`401`) and a malformed
+ * request (`400`) both mean Google's credential was not accepted; an unreachable JWKS is the
+ * provider being down, which is not the merchant's fault and has its own next step.
+ */
+export const googleAuthError = (code: ApiErrorCode): GoogleAuthError =>
+  code === 'invalid-credentials' || code === 'validation-failed'
+    ? 'invalidToken'
+    : code === 'identity-provider-unavailable'
+      ? 'providerUnavailable'
+      : code === 'rate-limited'
+        ? 'rateLimited'
+        : code === 'network-unavailable'
+          ? 'offline'
+          : 'unavailable';

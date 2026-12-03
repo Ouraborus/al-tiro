@@ -1,6 +1,7 @@
 import type { Repositories } from '../../../application/ports/repositories/index.js';
 import { InMemoryAuditCheckRepository } from './in-memory-audit-check-repository.js';
 import { InMemoryAuthAttemptStore } from './in-memory-auth-attempt-store.js';
+import { InMemoryMerchantIdentityRepository } from './in-memory-merchant-identity-repository.js';
 import { InMemoryMerchantRepository } from './in-memory-merchant-repository.js';
 import { InMemoryMerchantSessionRepository } from './in-memory-merchant-session-repository.js';
 import { InMemoryCartRepository } from './in-memory-cart-repository.js';
@@ -24,6 +25,7 @@ export function inMemoryRepositories(): Repositories {
     stores: new InMemoryStoreRepository(),
     auditChecks,
     merchants: new InMemoryMerchantRepository(),
+    merchantIdentities: new InMemoryMerchantIdentityRepository(),
     merchantSessions: new InMemoryMerchantSessionRepository(),
     authAttempts: new InMemoryAuthAttemptStore(),
     // Reads the same instances the receipt and check use cases write through.

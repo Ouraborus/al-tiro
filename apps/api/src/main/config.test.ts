@@ -39,6 +39,14 @@ describe('loadConfig', () => {
     expect(loadConfig({ PWA_DIST_PATH: 'apps/pwa/dist' }).pwaDistPath).toBe('apps/pwa/dist');
   });
 
+  it('reads an optional, public Google client id for ID-token verification', () => {
+    expect(loadConfig({}).googleClientId).toBeNull();
+    expect(loadConfig({ GOOGLE_CLIENT_ID: '   ' }).googleClientId).toBeNull();
+    expect(loadConfig({ GOOGLE_CLIENT_ID: ' 123.apps.googleusercontent.com ' }).googleClientId).toBe(
+      '123.apps.googleusercontent.com',
+    );
+  });
+
   it('reads PORT, ADAPTERS, DATABASE_PATH and ALLOWED_ORIGINS', () => {
     const config = loadConfig({
       PORT: '8080',
@@ -77,16 +85,18 @@ describe('loadConfig', () => {
   it('uses the rate-limit policy by default and lets the environment raise one limit', () => {
     const defaults = loadConfig({}).authThrottle;
     expect(defaults.merchantSignInEmail.limit).toBe(5);
-    expect(defaults.merchantSignUpIp.limit).toBe(5);
+    expect(defaults.googleSignInIp.limit).toBe(20);
     // The window is policy and is never taken from the environment.
     expect(defaults.merchantSignUpIp.windowMs).toBe(60 * 60_000);
 
     const raised = loadConfig({
       AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX: '9',
       AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: '1000',
+      AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX: '50',
     }).authThrottle;
     expect(raised.merchantSignInEmail.limit).toBe(9);
     expect(raised.merchantSignUpIp.limit).toBe(1000);
+    expect(raised.googleSignInIp.limit).toBe(50);
     expect(raised.merchantSignUpIp.windowMs).toBe(60 * 60_000);
     // Untouched buckets keep the default.
     expect(raised.staffSignInStore.limit).toBe(10);
@@ -94,6 +104,9 @@ describe('loadConfig', () => {
     for (const invalid of ['0', '-1', 'abc', '3.5']) {
       expect(() => loadConfig({ AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: invalid })).toThrow(
         /AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX/,
+      );
+      expect(() => loadConfig({ AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX: invalid })).toThrow(
+        /AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX/,
       );
     }
   });

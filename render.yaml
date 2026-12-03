@@ -58,6 +58,13 @@ services:
       # apiKeyId of the key above (not a secret): routes its webhooks to the katia store.
       - key: PEY_API_KEY_ID
         sync: false
+      # Sign in with Google (#117, ADR-0012): the public Web OAuth client id. Optional; without it
+      # the PWA hides the button and the API disables the endpoint. No secret is involved.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      # The same value for the PWA build (Vite inlines VITE_* during `npm run build`).
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
       # Encrypts per-store secrets at rest (ADR-0006). 32 bytes as base64
       # (`openssl rand -base64 32`); kept by hand, with a copy outside Render, because losing it
       # makes every stored secret unreadable. Optional until per-store accounts are wired (#98).

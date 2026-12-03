@@ -376,6 +376,49 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 - Staff sessions are **not** part of this: the staff token still lives in its own store and is a
   follow-up, not a merchant-route concern.
 
+## Sign in with Google (optional, #117)
+
+Merchants can create/sign in with a Google account; Google's ID token proves the email, so no email
+is sent ([ADR-0012](adr/0012-google-sign-in.md)). The feature is off unless a client id is
+configured, and email + password keeps working either way.
+
+Setup (once):
+
+1. Google Cloud Console → create/choose a project → **APIs & Services → OAuth consent screen**:
+   External, app name "Al Tiro", support email, the non-sensitive `email` and `profile` scopes.
+   Publish it when judges/merchants outside the team must use it; in **Testing** mode only the
+   listed test users can sign in.
+2. **Credentials → Create credentials → OAuth client ID → Web application**, with authorized
+   JavaScript origins `https://al-tiro.onrender.com`, `http://localhost:5173` and
+   `http://localhost:4173`. No redirect URI and no client secret are needed for the ID-token flow.
+3. Render → `al-tiro` → Environment: set **`GOOGLE_CLIENT_ID`** (API, runtime) and
+   **`VITE_GOOGLE_CLIENT_ID`** (same value; the PWA inlines it at build time) and redeploy. Both are
+   public values, not secrets.
+4. Open `/alta/acceso`: the "Continuar con Google" button appears above the email form.
+
+Verify: sign in with a Google account → lands on `/alta`; the account appears with its verified
+email. A password account with the **same email** keeps working and gets the Google identity linked
+(sign in with both methods). A wrong/expired token answers `401`; a missing client id or an
+unreachable Google JWKS answers `503 identity-provider-unavailable`.
+
+Failure modes and what they mean:
+
+| Symptom | Cause |
+|---|---|
+| No Google button | `VITE_GOOGLE_CLIENT_ID` was not set during the PWA build; set it in Render and redeploy |
+| `503 identity-provider-unavailable` | `GOOGLE_CLIENT_ID` missing on the API, or Google's JWKS is unreachable |
+| `401` with a valid-looking Google login | client id mismatch between the PWA build and `GOOGLE_CLIENT_ID`, expired token, or `email_verified` false |
+| "Acceso bloqueado"/consent error in Google | consent screen still in Testing (the account is not a test user) or the app was not published |
+| `429 rate-limited` | per-IP bucket for the Google endpoint (20 / 15 min default, `AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX`) |
+
+Changing the client id later: update both variables and redeploy. Google's `sub` is client-scoped, so
+signing in with the new client id finds the account by its verified email and links the new identity;
+no merchant is duplicated.
+
+No email provider is involved in this flow. For password-only accounts, email verification (#111)
+and password reset (#112) stay open; the 2026-12-03 decision is to use a **verified sender identity**
+(Brevo/SendGrid, no custom domain) when those are implemented, not a domain.
+
 ## Logs and incidents
 
 - Render → **Logs** shows the JSON log lines (`pey request failed` includes pey's

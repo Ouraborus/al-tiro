@@ -20,4 +20,5 @@ export * from './merchant/entry-code.js';
 export * from './merchant/payment-account.js';
 export * from './merchant/store.js';
 export * from './merchant/merchant.js';
+export * from './merchant/merchant-identity.js';
 export * from './merchant/merchant-session.js';

@@ -506,6 +506,29 @@ export const esMX = {
     switchToSignUp: 'Todavía no tengo cuenta',
     switchToSignIn: 'Ya tengo cuenta',
     sessionEnded: 'Tu sesión terminó. Entra de nuevo para seguir con tu tienda.',
+    /**
+     * Sign in with Google (#117). The button itself is Google's official one, so its text comes
+     * from Google; `label` names the region for assistive technology and the rest is ours.
+     */
+    google: {
+      label: 'Continuar con Google',
+      connecting: 'Conectando con tu cuenta de Google',
+      divider: 'o usa tu correo y contraseña',
+      errors: {
+        scriptUnavailable: 'No pudimos cargar el botón de Google. Entra con tu correo y contraseña.',
+        cancelled:
+          'No se completó el inicio con Google. Puedes intentarlo de nuevo o entrar con tu correo y contraseña.',
+        invalidToken:
+          'Google no pudo confirmar tu cuenta. Vuelve a intentarlo o entra con tu correo y contraseña.',
+        providerUnavailable:
+          'El servicio de Google no está disponible ahora. Entra con tu correo y contraseña mientras se restablece.',
+        rateLimited:
+          'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar. Tu cuenta sigue ahí.',
+        offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+        unavailable:
+          'No pudimos entrar con Google en este momento. Inténtalo de nuevo o usa tu correo y contraseña.',
+      },
+    },
     fields: {
       name: 'Tu nombre',
       nameHint: 'Como quieres que te llamemos',

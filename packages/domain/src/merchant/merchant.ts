@@ -26,7 +26,12 @@ export interface MerchantSnapshot {
   readonly name: string;
   /** Normalised: trimmed and lowercase. Uniqueness is on this value. */
   readonly email: string;
-  readonly password: MerchantPassword;
+  /**
+   * `null` for a merchant created through an external identity (Google, ADR-0012): the provider
+   * owns the credential and recovery, so there is no password to store. Password accounts keep
+   * the opaque `{ hash, salt }` exactly as before, and older snapshots restore unchanged.
+   */
+  readonly password: MerchantPassword | null;
   readonly createdAt: Date;
 }
 
@@ -46,7 +51,14 @@ export function isValidMerchantEmail(raw: string): boolean {
   return email.length >= 5 && email.length <= MAX_EMAIL_LENGTH && EMAIL_PATTERN.test(email);
 }
 
-/** A merchant account: the principal that owns one or more stores. */
+/**
+ * A merchant account: the principal that owns one or more stores.
+ *
+ * A merchant is created either with email + password (ADR-0008) or through a verified external
+ * identity such as Google (ADR-0012). The password is therefore optional: a passwordless
+ * merchant can only sign in through its external identity, and email + password sign-in answers
+ * the same `invalid-credentials` as a wrong password, with the same dummy-hash timing.
+ */
 export class Merchant {
   private constructor(private readonly state: MerchantSnapshot) {}
 
@@ -58,7 +70,8 @@ export class Merchant {
     readonly id: MerchantId;
     readonly name: string;
     readonly email: string;
-    readonly password: MerchantPassword;
+    /** `null` for an account created by an external identity (no password to store). */
+    readonly password: MerchantPassword | null;
     readonly now: Date;
   }): Result<Merchant, MerchantError> {
     const name = props.name.trim().replace(/\s+/g, ' ');
@@ -67,7 +80,7 @@ export class Merchant {
     const email = normalizeMerchantEmail(props.email);
     if (!isValidMerchantEmail(email)) return err('invalid-email');
 
-    if (props.password.hash.length === 0 || props.password.salt.length === 0) {
+    if (props.password !== null && (props.password.hash.length === 0 || props.password.salt.length === 0)) {
       return err('invalid-password');
     }
 
@@ -76,7 +89,7 @@ export class Merchant {
         id: props.id,
         name,
         email,
-        password: { hash: props.password.hash, salt: props.password.salt },
+        password: props.password === null ? null : { hash: props.password.hash, salt: props.password.salt },
         createdAt: props.now,
       }),
     );
@@ -91,8 +104,8 @@ export class Merchant {
   get email(): string {
     return this.state.email;
   }
-  /** Opaque: only a `PasswordHasher` adapter knows how to interpret it. */
-  get password(): MerchantPassword {
+  /** Opaque: only a `PasswordHasher` adapter knows how to interpret it. `null` without a password. */
+  get password(): MerchantPassword | null {
     return this.state.password;
   }
   get createdAt(): Date {

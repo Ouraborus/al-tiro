@@ -25,6 +25,17 @@ export const MerchantSignInRequest = z.object({
 export type MerchantSignInRequest = z.infer<typeof MerchantSignInRequest>;
 
 /**
+ * What the PWA sends after "Continuar con Google". The ID token is the signed JWT Google hands
+ * the browser (Google Identity Services); the API verifies it with Google's JWKS and never trusts
+ * the claims before that. Nothing secret travels here: the token is short-lived and audience-bound
+ * to our client id.
+ */
+export const GoogleSignInRequest = z.object({
+  idToken: z.string().check(z.minLength(20), z.maxLength(8_192)),
+});
+export type GoogleSignInRequest = z.infer<typeof GoogleSignInRequest>;
+
+/**
  * The browser transport of the merchant session: an HttpOnly cookie, so JavaScript (and an XSS)
  * cannot read the credential. API clients keep using `Authorization: Bearer <token>`; both
  * authenticate the same server-side session. The staff token is unrelated.

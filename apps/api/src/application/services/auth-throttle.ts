@@ -12,6 +12,8 @@ import type { Logger } from '../ports/logger.js';
 export interface AuthThrottleLimits {
   readonly merchantSignInEmail: AuthAttemptLimit;
   readonly merchantSignInIp: AuthAttemptLimit;
+  /** Anonymous Google ID-token sign-in (#117): no identity to key on, so per client IP only. */
+  readonly googleSignInIp: AuthAttemptLimit;
   readonly merchantSignUpIp: AuthAttemptLimit;
   readonly staffSignInIp: AuthAttemptLimit;
   readonly staffSignInStore: AuthAttemptLimit;
@@ -27,6 +29,8 @@ export const AUTH_THROTTLE_LIMITS: AuthThrottleLimits = {
   merchantSignInEmail: { limit: 5, windowMs: 15 * 60_000 },
   /** Merchant sign-in, per client IP: 20 failures / 15 min. */
   merchantSignInIp: { limit: 20, windowMs: 15 * 60_000 },
+  /** Google ID-token sign-in, per client IP: 20 failures / 15 min (#117). */
+  googleSignInIp: { limit: 20, windowMs: 15 * 60_000 },
   /** Merchant sign-up, per client IP: 5 accepted requests / 60 min (every request counts). */
   merchantSignUpIp: { limit: 5, windowMs: 60 * 60_000 },
   /** Staff sign-in, per client IP: 20 failures / 15 min. */
@@ -35,7 +39,8 @@ export const AUTH_THROTTLE_LIMITS: AuthThrottleLimits = {
   staffSignInStore: { limit: 10, windowMs: 15 * 60_000 },
 };
 
-export type AuthThrottleKind = 'merchant-sign-in' | 'merchant-sign-up' | 'staff-sign-in';
+export type AuthThrottleKind =
+  'merchant-sign-in' | 'merchant-google-sign-in' | 'merchant-sign-up' | 'staff-sign-in';
 
 /** A request without a usable client IP shares one bucket instead of escaping the limiter. */
 const UNKNOWN_IP = 'unknown';
@@ -75,6 +80,11 @@ const merchantSignInEmailBucket = (email: string, limits: AuthThrottleLimits): B
 const merchantSignInIpBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
   key: `merchant-sign-in:ip:${clientIp(ip)}`,
   limit: limits.merchantSignInIp,
+});
+
+const googleSignInIpBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
+  key: `merchant-google-sign-in:ip:${clientIp(ip)}`,
+  limit: limits.googleSignInIp,
 });
 
 const merchantSignUpIpBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
@@ -124,6 +134,19 @@ export class AuthThrottle {
   /** A successful sign-in proves the email's password: forget that identity's failures, keep the IP ones. */
   async clearMerchantSignIn(email: string): Promise<void> {
     await this.deps.attempts.clear(merchantSignInEmailBucket(email, this.limits).key);
+  }
+
+  /**
+   * Whether a Google ID-token sign-in may run for this client IP. The endpoint is anonymous and
+   * its only credential is a Google token, so there is no identity bucket to key on (#117).
+   */
+  async checkGoogleSignIn(ip: string | null): Promise<AuthAttemptDecision> {
+    return this.check('merchant-google-sign-in', [googleSignInIpBucket(ip, this.limits)]);
+  }
+
+  /** One rejected Google credential counts against the client IP. */
+  async registerGoogleSignInFailure(ip: string | null): Promise<void> {
+    await this.register([googleSignInIpBucket(ip, this.limits)]);
   }
 
   /** Whether a merchant sign-up may run for this client IP. */

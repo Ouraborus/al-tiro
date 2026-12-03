@@ -2,7 +2,9 @@ import {
   Barcode,
   Checkout,
   EntryCode,
+  GOOGLE_IDENTITY_PROVIDER,
   Merchant,
+  MerchantIdentity,
   MerchantSession,
   Store,
   Receipt,
@@ -33,6 +35,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   ApiKeyInUseError,
   EmailInUseError,
+  IdentityInUseError,
   type Repositories,
 } from '../../src/application/ports/repositories/index.js';
 
@@ -586,6 +589,70 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         // The owner may save itself again.
         await expect(
           repos.merchants.save(aMerchant('merchant-a', 'katia@example.com')),
+        ).resolves.toBeUndefined();
+      });
+    });
+
+    describe('merchant identities', () => {
+      const anIdentity = (
+        subject: string,
+        merchant: string,
+        overrides: { email?: string; now?: Date } = {},
+      ) => {
+        const identity = MerchantIdentity.link({
+          provider: GOOGLE_IDENTITY_PROVIDER,
+          subject,
+          merchantId: merchantId(merchant),
+          email: overrides.email ?? 'katia@example.com',
+          now: overrides.now ?? new Date('2026-12-01T10:00:00.000Z'),
+        });
+        if (!identity.ok) throw new Error(`fixture: ${identity.error}`);
+        return identity.value;
+      };
+
+      it('saves and finds an identity by provider and subject, with a normalized email', async () => {
+        const identity = anIdentity('google-subject-1', 'merchant-a', { email: '  KATIA@Example.COM ' });
+        await repos.merchantIdentities.save(identity);
+
+        const found = await repos.merchantIdentities.find(GOOGLE_IDENTITY_PROVIDER, 'google-subject-1');
+        expect(found?.toSnapshot()).toEqual(identity.toSnapshot());
+        expect(found?.merchantId).toBe('merchant-a');
+        expect(found?.email).toBe('katia@example.com');
+        expect(await repos.merchantIdentities.find(GOOGLE_IDENTITY_PROVIDER, 'otro-sujeto')).toBeNull();
+      });
+
+      it('keeps one row per (provider, subject) and is idempotent for the same merchant', async () => {
+        const first = anIdentity('google-subject-1', 'merchant-a');
+        await repos.merchantIdentities.save(first);
+        // The same identity saved again (e.g. a retried sign-in) is not an error and does not dup.
+        await expect(repos.merchantIdentities.save(first)).resolves.toBeUndefined();
+        expect(
+          (await repos.merchantIdentities.find(GOOGLE_IDENTITY_PROVIDER, 'google-subject-1'))?.toSnapshot(),
+        ).toEqual(first.toSnapshot());
+
+        const movedEmail = anIdentity('google-subject-1', 'merchant-a', {
+          email: 'nueva@example.com',
+          now: new Date('2026-12-02T10:00:00.000Z'),
+        });
+        await repos.merchantIdentities.save(movedEmail);
+        const stored = await repos.merchantIdentities.find(GOOGLE_IDENTITY_PROVIDER, 'google-subject-1');
+        expect(stored?.merchantId).toBe('merchant-a');
+        expect(stored?.email).toBe('nueva@example.com');
+        expect(stored?.createdAt).toEqual(new Date('2026-12-02T10:00:00.000Z'));
+      });
+
+      it('refuses to give one provider subject to another merchant', async () => {
+        await repos.merchantIdentities.save(anIdentity('google-subject-1', 'merchant-a'));
+        await expect(
+          repos.merchantIdentities.save(anIdentity('google-subject-1', 'merchant-b')),
+        ).rejects.toBeInstanceOf(IdentityInUseError);
+        // The owner is untouched.
+        expect(
+          (await repos.merchantIdentities.find(GOOGLE_IDENTITY_PROVIDER, 'google-subject-1'))?.merchantId,
+        ).toBe('merchant-a');
+        // The same merchant may hold a second identity (another provider/subject later).
+        await expect(
+          repos.merchantIdentities.save(anIdentity('google-subject-2', 'merchant-a')),
         ).resolves.toBeUndefined();
       });
     });

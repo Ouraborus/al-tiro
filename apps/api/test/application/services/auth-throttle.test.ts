@@ -134,6 +134,41 @@ describe('AuthThrottle', () => {
     expect(await throttle.checkStaffSignIn('demo', IP)).toEqual({ allowed: true });
   });
 
+  it('blocks the twenty-first Google sign-in from one IP and logs only the bucket kind', async () => {
+    for (let attempt = 0; attempt < AUTH_THROTTLE_LIMITS.googleSignInIp.limit; attempt += 1) {
+      expect(await throttle.checkGoogleSignIn(IP)).toEqual({ allowed: true });
+      await throttle.registerGoogleSignInFailure(IP);
+    }
+
+    expect(await throttle.checkGoogleSignIn(IP)).toEqual({
+      allowed: false,
+      retryAfterSeconds: 15 * 60,
+    });
+    // Another client is unaffected: the bucket is per IP, not global.
+    expect(await throttle.checkGoogleSignIn('198.51.100.7')).toEqual({ allowed: true });
+    // The stored key is the hashed-free IP bucket of the dedicated kind; the log carries no IP.
+    expect(attempts.snapshot().map((row) => row.key)).toContain(`merchant-google-sign-in:ip:${IP}`);
+    expect(logger.entries.at(-1)).toEqual({
+      level: 'warn',
+      message: 'auth rate limited',
+      context: { kind: 'merchant-google-sign-in', retryAfterSeconds: 900 },
+    });
+    expect(JSON.stringify(logger.entries)).not.toContain(IP);
+  });
+
+  it('shares the unknown-IP bucket for Google sign-in and frees it when the window expires', async () => {
+    for (let attempt = 0; attempt < AUTH_THROTTLE_LIMITS.googleSignInIp.limit; attempt += 1) {
+      expect(await throttle.checkGoogleSignIn(null)).toEqual({ allowed: true });
+      await throttle.registerGoogleSignInFailure(null);
+    }
+    expect(await throttle.checkGoogleSignIn(null)).toMatchObject({ allowed: false });
+    expect(await throttle.checkGoogleSignIn('0.0.0.0')).toMatchObject({ allowed: false });
+    expect(attempts.snapshot().map((row) => row.key)).toContain('merchant-google-sign-in:ip:unknown');
+
+    clock.advance(AUTH_THROTTLE_LIMITS.googleSignInIp.windowMs);
+    expect(await throttle.checkGoogleSignIn(null)).toEqual({ allowed: true });
+  });
+
   it('counts every accepted sign-up request per IP and blocks the sixth', async () => {
     for (let attempt = 0; attempt < AUTH_THROTTLE_LIMITS.merchantSignUpIp.limit; attempt += 1) {
       expect(await throttle.checkMerchantSignUp(IP)).toEqual({ allowed: true });

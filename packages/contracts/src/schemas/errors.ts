@@ -33,6 +33,8 @@ export const ERROR_CODES = [
   'forbidden',
   /** Too many failed attempts: the client must wait and retry (HTTP 429 + `Retry-After`). */
   'rate-limited',
+  /** The external identity provider (Google) could not be reached or is not configured. */
+  'identity-provider-unavailable',
   'internal-error',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

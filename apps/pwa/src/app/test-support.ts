@@ -12,6 +12,7 @@ import { FakeQrScanner } from '../services/scanner/fake-qr-scanner';
 import { MemoryStore } from '../services/storage/key-value-store';
 import type { MerchantApi } from '../services/api/merchant-api';
 import type { StaffApi } from '../services/api/staff-api';
+import type { GoogleSignIn } from '../services/google-sign-in';
 import type { QrScanner } from '../services/scanner/qr-scanner';
 import type { AppServices } from './composition-root';
 import { createAppServices } from './composition-root';
@@ -24,6 +25,7 @@ export interface TestServicesOptions {
   readonly staffApi?: StaffApi;
   readonly qr?: QrScanner;
   readonly merchantApi?: MerchantApi;
+  readonly googleSignIn?: GoogleSignIn;
 }
 import { defineView, type FeatureDefinition, type FeatureView, type ViewContext } from './feature';
 
@@ -75,7 +77,7 @@ export function testServices(
   const fakeQr = qr instanceof FakeQrScanner ? qr : null;
   const services = createAppServices(
     window,
-    { apiBaseUrl: '' },
+    { apiBaseUrl: '', googleClientId: null },
     {
       api,
       store,
@@ -85,6 +87,7 @@ export function testServices(
       demoBank: new InMemoryDemoBank(api),
       staffApi,
       merchantApi,
+      ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
       staffStore: new MemoryStore(),
       qr,
     },

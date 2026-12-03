@@ -11,6 +11,7 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'invalid-credentials': 401,
   'rate-limited': 429,
   forbidden: 403,
+  'identity-provider-unavailable': 503,
   'entry-code-taken': 409,
   'email-taken': 409,
   'invalid-entry-code': 422,

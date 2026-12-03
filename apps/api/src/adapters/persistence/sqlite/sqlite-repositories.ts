@@ -3,6 +3,7 @@ import {
   Cart,
   Checkout,
   Merchant,
+  MerchantIdentity,
   MerchantSession,
   Receipt,
   ShoppingSession,
@@ -15,6 +16,8 @@ import {
   type CheckoutId,
   type CheckoutSnapshot,
   type MerchantId,
+  type MerchantIdentityProvider,
+  type MerchantIdentitySnapshot,
   type MerchantSessionSnapshot,
   type MerchantSnapshot,
   type PaymentRequestId,
@@ -36,6 +39,8 @@ import {
 } from '../../../application/ports/auth-attempt-store.js';
 import {
   EmailInUseError,
+  IdentityInUseError,
+  type MerchantIdentityRepository,
   type MerchantRepository,
   type MerchantSessionRepository,
 } from '../../../application/ports/repositories/index.js';
@@ -295,6 +300,46 @@ export class SqliteMerchantRepository implements MerchantRepository {
   }
 }
 
+export class SqliteMerchantIdentityRepository implements MerchantIdentityRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async find(provider: MerchantIdentityProvider, subject: string): Promise<MerchantIdentity | null> {
+    return one(
+      this.db
+        .prepare('SELECT data FROM merchant_identities WHERE provider = ? AND subject = ?')
+        .get(provider, subject),
+      (s: MerchantIdentitySnapshot) => MerchantIdentity.restore(s),
+    );
+  }
+
+  async save(identity: MerchantIdentity): Promise<void> {
+    // Same answer as the in-memory adapter instead of a silent overwrite: the primary key is the
+    // provider account, and only one merchant may own it.
+    const owner = this.db
+      .prepare('SELECT merchant_id FROM merchant_identities WHERE provider = ? AND subject = ?')
+      .get(identity.provider, identity.subject) as { merchant_id: string } | undefined;
+    if (owner && owner.merchant_id !== identity.merchantId) {
+      throw new IdentityInUseError(identity.provider, identity.subject);
+    }
+    this.db
+      .prepare(
+        `INSERT INTO merchant_identities (provider, subject, merchant_id, email, created_at, data)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (provider, subject) DO UPDATE SET
+           merchant_id = excluded.merchant_id, email = excluded.email,
+           created_at = excluded.created_at, data = excluded.data`,
+      )
+      .run(
+        identity.provider,
+        identity.subject,
+        identity.merchantId,
+        identity.email,
+        identity.createdAt.toISOString(),
+        encode(identity.toSnapshot()),
+      );
+  }
+}
+
 export class SqliteMerchantSessionRepository implements MerchantSessionRepository {
   constructor(private readonly db: DatabaseSync) {}
 
@@ -386,6 +431,7 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     stores: new SqliteStoreRepository(db),
     auditChecks: new SqliteAuditCheckRepository(db),
     merchants: new SqliteMerchantRepository(db),
+    merchantIdentities: new SqliteMerchantIdentityRepository(db),
     merchantSessions: new SqliteMerchantSessionRepository(db),
     authAttempts: new SqliteAuthAttemptStore(db),
     metrics: new SqliteMetricsRepository(db),

@@ -45,6 +45,17 @@ test('the store entry screen offers the merchant path, gated by an account', asy
   await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
 });
 
+test('the account screen has no Google UI when the build has no client id', async ({ page }) => {
+  // The E2E build runs without VITE_GOOGLE_CLIENT_ID (ADR-0012): the screen is exactly the
+  // password form, so the whole existing merchant journey above still works unchanged.
+  await page.goto('/alta');
+  await expect(page).toHaveURL(/\/alta\/acceso$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Google/ })).toHaveCount(0);
+  await expect(page.getByText('o usa tu correo y contraseña')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Todavía no tengo cuenta' })).toBeVisible();
+});
+
 test('a merchant signs out and back in with the account created on the device', async ({ page }) => {
   const email = merchantEmail('signin');
   await signUpMerchant(page, email);

@@ -107,6 +107,32 @@ describe('HttpMerchantApi', () => {
     expectCookieTransport(me.fetch.mock.calls[0]?.[1]);
   });
 
+  it('signs in with a Google ID token through the shared endpoint and cookie transport', async () => {
+    const { api, fetch } = apiWith(() => json(200, session));
+
+    const result = await api.signInWithGoogle('google-id-token');
+
+    expect(result).toEqual({ ok: true, value: session, status: 200 });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(String(url)).toBe('https://api.test/v1/merchant/sessions/google');
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(JSON.stringify({ idToken: 'google-id-token' }));
+    // Same credential behaviour as sign-up/sign-in: cookie rides along, CSRF header, no bearer.
+    expectCookieTransport(init);
+  });
+
+  it('returns the identity-provider-unavailable code when Google cannot be reached', async () => {
+    const { api } = apiWith(() =>
+      json(503, { error: { code: 'identity-provider-unavailable', message: 'x' } }),
+    );
+
+    expect(await api.signInWithGoogle('google-id-token')).toEqual({
+      ok: false,
+      error: 'identity-provider-unavailable',
+      status: 503,
+    });
+  });
+
   it('creates a store with the session cookie and the CSRF header', async () => {
     const { api, fetch } = apiWith(() => json(201, store));
 

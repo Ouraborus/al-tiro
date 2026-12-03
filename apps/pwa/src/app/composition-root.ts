@@ -5,6 +5,7 @@ import { HttpStaffApi, type StaffApi } from '../services/api/staff-api';
 import { BrowserCameraPermission, type CameraPermission } from '../services/camera-permission';
 import { BrowserConnectivity, type Connectivity } from '../services/connectivity';
 import { HttpDemoBank, type DemoBank } from '../services/demo-bank';
+import { FakeGoogleSignIn, GoogleIdentitySignIn, type GoogleSignIn } from '../services/google-sign-in';
 import { MerchantSessionStore } from '../services/merchant-session';
 import { MerchantStoreRecord } from '../services/merchant-store-record';
 import { Preferences } from '../services/preferences';
@@ -22,6 +23,12 @@ import { InstallController } from './install';
 export interface AppConfig {
   /** API origin. Empty: same origin as the PWA (Vite proxies `/v1` in development). */
   readonly apiBaseUrl: string;
+  /**
+   * Public Google OAuth client id (`VITE_GOOGLE_CLIENT_ID`, trimmed). `null` when the build has
+   * none: `/alta/acceso` then shows the email form only and the API disables the provider
+   * (ADR-0012). It is public by design: no client secret ever reaches the bundle.
+   */
+  readonly googleClientId: string | null;
 }
 
 /** Everything screens may use. Built once, here and only here (AGENTS.md §2.5). */
@@ -31,6 +38,8 @@ export interface AppServices {
   readonly staffApi: StaffApi;
   /** Merchant onboarding: the only port that creates stores and connects payment accounts. */
   readonly merchantApi: MerchantApi;
+  /** Google sign-in for merchants (#117): the official button and the ID token, behind a port. */
+  readonly googleSignIn: GoogleSignIn;
   /** The merchant's session hint (merchant, expiry), kept on the device. Never the credential:
    *  that is the API's HttpOnly session cookie (ADR-0011). */
   readonly merchantSession: MerchantSessionStore;
@@ -56,6 +65,7 @@ export interface AdapterOverrides {
   readonly api?: ShopperApi;
   readonly staffApi?: StaffApi;
   readonly merchantApi?: MerchantApi;
+  readonly googleSignIn?: GoogleSignIn;
   readonly staffStore?: KeyValueStore;
   readonly qr?: QrScanner;
   readonly store?: KeyValueStore;
@@ -68,7 +78,12 @@ export interface AdapterOverrides {
 
 export function readConfig(env: Readonly<Record<string, unknown>>): AppConfig {
   const base = env['VITE_API_BASE_URL'];
-  return { apiBaseUrl: typeof base === 'string' ? base.replace(/\/+$/, '') : '' };
+  const google = env['VITE_GOOGLE_CLIENT_ID'];
+  const googleClientId = typeof google === 'string' ? google.trim() : '';
+  return {
+    apiBaseUrl: typeof base === 'string' ? base.replace(/\/+$/, '') : '',
+    googleClientId: googleClientId.length > 0 ? googleClientId : null,
+  };
 }
 
 export function createAppServices(
@@ -80,6 +95,13 @@ export function createAppServices(
   const api = overrides.api ?? new HttpShopperApi({ baseUrl: config.apiBaseUrl });
   const staffApi = overrides.staffApi ?? new HttpStaffApi({ baseUrl: config.apiBaseUrl });
   const merchantApi = overrides.merchantApi ?? new HttpMerchantApi({ baseUrl: config.apiBaseUrl });
+  // Without a client id the feature is off (ADR-0012): the fake stays available=false, so the
+  // account screen renders exactly as before Google sign-in existed.
+  const googleSignIn =
+    overrides.googleSignIn ??
+    (config.googleClientId === null
+      ? new FakeGoogleSignIn({ available: false })
+      : new GoogleIdentitySignIn({ clientId: config.googleClientId }));
   const store = overrides.store ?? LocalStorageStore.fromWindow(win);
   const staffStore = overrides.staffStore ?? LocalStorageStore.fromSession(win);
   const connectivity = overrides.connectivity ?? new BrowserConnectivity(win);
@@ -89,6 +111,7 @@ export function createAppServices(
     api,
     staffApi,
     merchantApi,
+    googleSignIn,
     merchantSession: new MerchantSessionStore(store, now),
     merchantStoreRecord: new MerchantStoreRecord(store),
     staffSession: new StaffSessionStore(staffStore),

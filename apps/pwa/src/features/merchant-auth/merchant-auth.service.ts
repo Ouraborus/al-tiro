@@ -2,11 +2,23 @@ import type { MerchantSessionDto } from '@al-tiro/contracts';
 import type { AppServices } from '../../app/composition-root';
 import type { ApiResult } from '../../services/api/shopper-api';
 import type { MerchantSession } from '../../services/merchant-session';
-import { authError, emailProblem, nameProblem, passwordProblem, type AuthError } from './merchant-auth-state';
+import {
+  authError,
+  emailProblem,
+  googleAuthError,
+  nameProblem,
+  passwordProblem,
+  type AuthError,
+  type GoogleAuthError,
+} from './merchant-auth-state';
 
 export type AuthResult =
   | { readonly ok: true; readonly session: MerchantSession }
   | { readonly ok: false; readonly error: AuthError };
+
+export type GoogleAuthResult =
+  | { readonly ok: true; readonly session: MerchantSession }
+  | { readonly ok: false; readonly error: GoogleAuthError };
 
 /**
  * Signing up and signing in. Validates what the screen can validate without a round trip, stores
@@ -42,6 +54,20 @@ export class MerchantAuthService {
   }
 
   /**
+   * Exchanges the ID token Google handed the browser for the normal merchant session cookie. The
+   * token is forwarded untouched: the API verifies it (ADR-0012), and a rejected token is an
+   * ordinary `invalidToken` failure the screen renders without losing the password form.
+   */
+  async signInWithGoogle(idToken: string): Promise<GoogleAuthResult> {
+    const token = idToken.trim();
+    if (token.length === 0) return { ok: false, error: 'invalidToken' };
+
+    const result = await this.services.merchantApi.signInWithGoogle(token);
+    if (!result.ok) return { ok: false, error: googleAuthError(result.error) };
+    return { ok: true, session: this.save(result.value) };
+  }
+
+  /**
    * Signs the merchant out: forgets the account and the store last created here, and revokes the
    * server session (best-effort). The local state goes away synchronously, so the screen never
    * waits on the network; if the API call fails the HttpOnly cookie expires on its own.
@@ -57,11 +83,12 @@ export class MerchantAuthService {
 
   private keep(result: ApiResult<MerchantSessionDto>): AuthResult {
     if (!result.ok) return { ok: false, error: authError(result.error) };
-    // Only the display hint is kept on the device; the credential is the API's HttpOnly cookie.
-    this.services.merchantSession.save(result.value);
-    return {
-      ok: true,
-      session: { merchant: result.value.merchant, expiresAt: result.value.expiresAt },
-    };
+    return { ok: true, session: this.save(result.value) };
+  }
+
+  /** Only the display hint is kept on the device; the credential is the API's HttpOnly cookie. */
+  private save(value: MerchantSessionDto): MerchantSession {
+    this.services.merchantSession.save(value);
+    return { merchant: value.merchant, expiresAt: value.expiresAt };
   }
 }

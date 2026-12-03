@@ -1,5 +1,6 @@
 import type {
   CodiStatusDto,
+  GoogleSignInRequest,
   HourlySalesDto,
   MerchantDto,
   MerchantSessionDto,
@@ -45,6 +46,12 @@ export interface InMemoryMetricsScript {
   readonly checkRate?: number;
 }
 
+/** What Google would assert for an ID token: the verified name and email (ADR-0012). */
+export interface InMemoryGoogleAccount {
+  readonly name: string;
+  readonly email: string;
+}
+
 export interface InMemoryMerchantApiOptions {
   /** What the fake verifier reports when a store connects (`PENDING` by default, like pey). */
   readonly codiStatus?: CodiStatusDto | null;
@@ -59,12 +66,20 @@ export interface InMemoryMerchantApiOptions {
   readonly sessionHours?: number;
   /** The metrics every owned store reports. Defaults to a store without sales. */
   readonly metrics?: InMemoryMetricsScript;
+  /**
+   * Scripted Google identities: ID token → the verified account Google would assert. A token that
+   * is not in the script answers `401 invalid-credentials`, like a forged token at the API.
+   */
+  readonly googleAccounts?: Readonly<Record<string, InMemoryGoogleAccount>>;
+  /** When true, Google sign-in answers 503 `identity-provider-unavailable` (JWKS unreachable). */
+  readonly googleUnavailable?: boolean;
   readonly now?: () => Date;
 }
 
 interface Account {
   readonly merchant: MerchantDto;
-  readonly password: string;
+  /** `null` for a merchant created through Google: password login can never match (ADR-0012). */
+  readonly password: string | null;
 }
 
 const SESSION_HOURS = 12;
@@ -85,15 +100,18 @@ const MAX_STORES = 100;
  * exercised through every state (signed out, email taken, waiting for pey, live) without a server.
  *
  * The session is an internal "active session", the fake equivalent of the API's HttpOnly cookie:
- * sign-up/sign-in open it, sign-out closes it, and every other call answers `unauthorized`
- * without one. Two knobs are public and mutable so a test can change the world between steps:
- * `fail` makes calls fail with a code, `unauthorized` makes merchant calls answer 401.
+ * sign-up/sign-in (password or Google) open it, sign-out closes it, and every other call answers
+ * `unauthorized` without one. Three knobs are public and mutable so a test can change the world
+ * between steps: `fail` makes calls fail with a code, `unauthorized` makes merchant calls answer
+ * 401, and `googleUnavailable` makes Google sign-in answer 503.
  */
 export class InMemoryMerchantApi implements MerchantApi {
   /** When set, every call fails with this code (switch it between steps in a test). */
   fail: ApiErrorCode | null;
   /** When true, merchant calls answer 401: the stored session is no longer valid. */
   unauthorized: boolean;
+  /** When true, sign-in with Google answers 503: Google's keys could not be reached. */
+  googleUnavailable: boolean;
 
   readonly requests: CreateStoreInput[] = [];
   readonly connectRequests: ConnectPaymentAccountInput[] = [];
@@ -101,9 +119,12 @@ export class InMemoryMerchantApi implements MerchantApi {
   readonly disconnectRequests: string[] = [];
   readonly signUpRequests: SignUpInput[] = [];
   readonly signInRequests: SignInInput[] = [];
+  readonly googleSignInRequests: GoogleSignInRequest[] = [];
   readonly metricsRequests: MetricsWindowInput[] = [];
 
   private readonly accounts = new Map<string, Account>();
+  /** The scripted Google identities: ID token → verified account. */
+  private readonly googleAccounts = new Map<string, InMemoryGoogleAccount>();
   /** The fake cookie jar: one signed-in merchant at a time, exactly like one browser profile. */
   private active: MerchantSessionDto | null = null;
   private readonly stores = new Map<string, StoreProfileDto>();
@@ -118,6 +139,10 @@ export class InMemoryMerchantApi implements MerchantApi {
   constructor(private readonly options: InMemoryMerchantApiOptions = {}) {
     this.fail = null;
     this.unauthorized = false;
+    this.googleUnavailable = options.googleUnavailable ?? false;
+    for (const [idToken, account] of Object.entries(options.googleAccounts ?? {})) {
+      this.googleAccounts.set(idToken, account);
+    }
     this.now = options.now ?? (() => new Date());
   }
 
@@ -147,6 +172,41 @@ export class InMemoryMerchantApi implements MerchantApi {
       return Promise.resolve(failure('invalid-credentials', 401));
     }
     return Promise.resolve(success(this.openSession(account.merchant), 200));
+  }
+
+  /**
+   * Mirrors `SignInMerchantWithGoogle` (#117): an ID token scripted by the test signs in the
+   * merchant Google asserted; first use creates a passwordless merchant, and an existing password
+   * account with the same verified email is linked instead of duplicated. An unscripted token is
+   * rejected as forged (`401`), and `googleUnavailable` scripts the unreachable-JWKS answer.
+   */
+  signInWithGoogle(idToken: string): Promise<ApiResult<MerchantSessionDto>> {
+    const request: GoogleSignInRequest = { idToken };
+    this.googleSignInRequests.push(request);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (this.googleUnavailable) return Promise.resolve(failure('identity-provider-unavailable', 503));
+
+    const googleAccount = this.googleAccounts.get(idToken);
+    if (!googleAccount) return Promise.resolve(failure('invalid-credentials', 401));
+
+    // Google verified the email, so casing never creates a second account (ADR-0012).
+    const email = googleAccount.email.trim().toLowerCase();
+    const existing = this.accounts.get(email);
+    if (existing) return Promise.resolve(success(this.openSession(existing.merchant), 200));
+
+    const merchant: MerchantDto = {
+      id: `merchant-${++this.merchantCount}`,
+      name: googleAccount.name.trim() || email,
+      email,
+    };
+    // No password: this account only signs in through Google, like the API's passwordless merchant.
+    this.accounts.set(email, { merchant, password: null });
+    return Promise.resolve(success(this.openSession(merchant), 200));
+  }
+
+  /** Scripts a Google identity for a later `signInWithGoogle`, between steps of a test. */
+  scriptGoogleAccount(idToken: string, account: InMemoryGoogleAccount): void {
+    this.googleAccounts.set(idToken, account);
   }
 
   /** Revokes the active session. Idempotent, like the server: succeeds with none. */

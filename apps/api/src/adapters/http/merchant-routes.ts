@@ -1,6 +1,7 @@
 import {
   ConnectPaymentAccountRequest,
   ENDPOINTS,
+  GoogleSignInRequest,
   MerchantMetricsQuery,
   MerchantSignInRequest,
   MerchantSignUpRequest,
@@ -42,6 +43,10 @@ import type {
 } from '../../application/use-cases/merchant/sign-in-merchant.js';
 import type { SignOutMerchant } from '../../application/use-cases/merchant/sign-out-merchant.js';
 import type {
+  SignInMerchantWithGoogle,
+  SignInMerchantWithGoogleError,
+} from '../../application/use-cases/merchant/sign-in-merchant-with-google.js';
+import type {
   SignUpMerchant,
   SignUpMerchantError,
 } from '../../application/use-cases/merchant/sign-up-merchant.js';
@@ -68,6 +73,19 @@ const SIGN_UP_ERRORS: Record<SignUpMerchantError, ErrorCode> = {
 
 const SIGN_IN_ERRORS: Record<SignInMerchantError, ErrorCode> = {
   'invalid-credentials': 'invalid-credentials',
+};
+
+const GOOGLE_SIGN_IN_ERRORS: Record<SignInMerchantWithGoogleError, ErrorCode> = {
+  'invalid-credentials': 'invalid-credentials',
+  'identity-provider-unavailable': 'identity-provider-unavailable',
+  'internal-error': 'internal-error',
+};
+
+/** Developer-facing messages: the PWA shows its own copy per error code. */
+const GOOGLE_SIGN_IN_MESSAGES: Record<SignInMerchantWithGoogleError, string> = {
+  'invalid-credentials': 'Invalid Google credential',
+  'identity-provider-unavailable': 'Could not verify the Google identity right now',
+  'internal-error': 'Could not complete the Google sign-in',
 };
 
 const CONNECT_ERRORS: Record<ConnectPaymentAccountError, ErrorCode> = {
@@ -108,6 +126,8 @@ export interface MerchantRoutesDependencies {
   readonly auth: MerchantAuthenticator;
   readonly signUp: SignUpMerchant;
   readonly signIn: SignInMerchant;
+  /** Google ID-token sign-in: create, link or sign in a merchant (#117, ADR-0012). */
+  readonly signInWithGoogle: SignInMerchantWithGoogle;
   readonly signOut: SignOutMerchant;
   /** Computes the session cookie's `Max-Age` from the clock that issued `expiresAt`. */
   readonly clock: Clock;
@@ -171,6 +191,22 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     }
     // The password was proved: the email identity starts fresh, while the IP keeps its count.
     await deps.throttle.clearMerchantSignIn(input.email);
+    openSession(req, res, result.value);
+  });
+
+  router.post(route(ENDPOINTS.merchantGoogleSignIn), async (req, res) => {
+    const input = body(GoogleSignInRequest, req, res);
+    if (!input) return;
+    // Anonymous and credential-only: a dedicated per-IP bucket keeps a token-guessing client from
+    // making the JWKS path a load amplifier (#117). Success is not cleared: there is no identity
+    // bucket to forget, and a valid token has already proved nothing to protect.
+    const decision = await deps.throttle.checkGoogleSignIn(req.ip ?? null);
+    if (!decision.allowed) return sendRateLimited(res, decision.retryAfterSeconds);
+    const result = await deps.signInWithGoogle.execute(input);
+    if (!result.ok) {
+      await deps.throttle.registerGoogleSignInFailure(req.ip ?? null);
+      return sendError(res, GOOGLE_SIGN_IN_ERRORS[result.error], GOOGLE_SIGN_IN_MESSAGES[result.error]);
+    }
     openSession(req, res, result.value);
   });
 

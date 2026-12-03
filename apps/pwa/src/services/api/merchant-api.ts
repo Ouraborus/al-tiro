@@ -14,6 +14,7 @@ import {
 } from '@al-tiro/contracts';
 import type {
   ConnectPaymentAccountRequest,
+  GoogleSignInRequest,
   MerchantSignInRequest,
   MerchantSignUpRequest,
   RotatePaymentAccountRequest,
@@ -55,6 +56,13 @@ export interface MerchantApi {
   signUp(input: SignUpInput): Promise<ApiResult<MerchantSessionDto>>;
   /** Signs in with email and password (the API sets the session cookie). */
   signIn(input: SignInInput): Promise<ApiResult<MerchantSessionDto>>;
+  /**
+   * Signs in with the Google ID token the browser got from Google Identity Services and opens the
+   * normal session cookie (#117, ADR-0012). The API verifies the token, creates a passwordless
+   * merchant on first use or links an existing account with the same verified email. The token is
+   * passed straight through: the PWA never reads or trusts its claims.
+   */
+  signInWithGoogle(idToken: string): Promise<ApiResult<MerchantSessionDto>>;
   /** Revokes the server session and clears the cookie. Idempotent: succeeds without one. */
   signOut(): Promise<ApiResult<MerchantSignedOutResponse>>;
   /** The signed-in merchant (catches a session the server revoked before its local expiry). */
@@ -113,6 +121,12 @@ export class HttpMerchantApi implements MerchantApi {
 
   signIn(input: SignInInput) {
     return this.send(ENDPOINTS.merchantSignIn, MerchantSessionDto, { body: input });
+  }
+
+  signInWithGoogle(idToken: string) {
+    // Same endpoint contract as every merchant call: POST JSON, cookie + CSRF header in `send`.
+    const body: GoogleSignInRequest = { idToken };
+    return this.send(ENDPOINTS.merchantGoogleSignIn, MerchantSessionDto, { body });
   }
 
   signOut() {

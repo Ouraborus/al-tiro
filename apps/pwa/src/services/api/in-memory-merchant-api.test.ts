@@ -180,6 +180,108 @@ describe('InMemoryMerchantApi session', () => {
   });
 });
 
+describe('InMemoryMerchantApi Google sign-in', () => {
+  const googleToken = 'google-id-token-katia';
+
+  it('creates a passwordless merchant on first use and opens the session', async () => {
+    const api = new InMemoryMerchantApi({
+      now: () => start,
+      googleAccounts: {
+        [googleToken]: { name: 'Katia López', email: 'Katia@Ejemplo.MX' },
+      },
+    });
+
+    const signedIn = await api.signInWithGoogle(googleToken);
+
+    expect(signedIn).toMatchObject({
+      ok: true,
+      value: { merchant: { name: 'Katia López', email: 'katia@ejemplo.mx' } },
+    });
+    expect(api.googleSignInRequests).toEqual([{ idToken: googleToken }]);
+    // The fake opened its "cookie": merchant calls now work without another credential.
+    expect(await api.me()).toMatchObject({ ok: true, value: { email: 'katia@ejemplo.mx' } });
+  });
+
+  it('reuses the identity, so signing in twice never duplicates the merchant', async () => {
+    const api = new InMemoryMerchantApi({
+      googleAccounts: { [googleToken]: { name: 'Katia López', email: 'katia@ejemplo.mx' } },
+    });
+    const first = await api.signInWithGoogle(googleToken);
+    if (!first.ok) throw new Error(first.error);
+
+    const second = await api.signInWithGoogle(googleToken);
+
+    expect(second).toMatchObject({ ok: true, value: { merchant: { id: first.value.merchant.id } } });
+  });
+
+  it('links an existing password account with the same verified email, casing included', async () => {
+    const api = new InMemoryMerchantApi({
+      googleAccounts: { [googleToken]: { name: 'Katia desde Google', email: 'KATIA@ejemplo.mx' } },
+    });
+    const created = await signUp(api, { name: 'Katia López', email: 'katia@ejemplo.mx' });
+
+    const signedInWithGoogle = await api.signInWithGoogle(googleToken);
+
+    // Linked, not duplicated: the original account (and its name) is kept.
+    expect(signedInWithGoogle).toMatchObject({
+      ok: true,
+      value: { merchant: { id: created.merchant.id, name: 'Katia López' } },
+    });
+    // Both methods keep working after the link.
+    expect(await api.signIn({ email: 'katia@ejemplo.mx', password })).toMatchObject({
+      ok: true,
+      value: { merchant: { id: created.merchant.id } },
+    });
+  });
+
+  it('never lets a Google-created merchant sign in with a password', async () => {
+    const api = new InMemoryMerchantApi({
+      googleAccounts: { [googleToken]: { name: 'Katia', email: 'katia@ejemplo.mx' } },
+    });
+    await api.signInWithGoogle(googleToken);
+
+    expect(await api.signIn({ email: 'katia@ejemplo.mx', password })).toMatchObject({
+      ok: false,
+      error: 'invalid-credentials',
+      status: 401,
+    });
+  });
+
+  it('rejects an unscripted token like a forged one, without a session', async () => {
+    const api = new InMemoryMerchantApi();
+
+    expect(await api.signInWithGoogle('forged-token')).toEqual({
+      ok: false,
+      error: 'invalid-credentials',
+      status: 401,
+    });
+    expect(await api.me()).toMatchObject({ ok: false, error: 'unauthorized' });
+  });
+
+  it('scripts an unreachable identity provider and leaves the password path intact', async () => {
+    const api = new InMemoryMerchantApi({
+      googleAccounts: { [googleToken]: { name: 'Katia', email: 'katia@ejemplo.mx' } },
+    });
+    api.googleUnavailable = true;
+
+    expect(await api.signInWithGoogle(googleToken)).toEqual({
+      ok: false,
+      error: 'identity-provider-unavailable',
+      status: 503,
+    });
+
+    await signUp(api);
+    expect(await api.signIn({ email: 'katia@ejemplo.mx', password })).toMatchObject({ ok: true });
+  });
+
+  it('scripts a Google account after construction', async () => {
+    const api = new InMemoryMerchantApi();
+    api.scriptGoogleAccount(googleToken, { name: 'Katia', email: 'katia@ejemplo.mx' });
+
+    expect(await api.signInWithGoogle(googleToken)).toMatchObject({ ok: true });
+  });
+});
+
 describe('InMemoryMerchantApi rotation', () => {
   it('stores the new key and reports when the retired webhook secret stops', async () => {
     const { api, storeId } = await connectedStore();

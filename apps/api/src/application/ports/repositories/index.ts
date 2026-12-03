@@ -6,6 +6,7 @@ export type { ReceiptRepository } from './receipt-repository.js';
 export { ApiKeyInUseError, type StoreRepository } from './store-repository.js';
 export type { AuditCheckRepository, AuditCheckRecord, AuditOutcome } from './audit-check-repository.js';
 export { EmailInUseError, type MerchantRepository } from './merchant-repository.js';
+export { IdentityInUseError, type MerchantIdentityRepository } from './merchant-identity-repository.js';
 export type { MerchantSessionRepository } from './merchant-session-repository.js';
 export type { HourlySales, MetricsRepository, MetricsSample, MetricsWindow } from './metrics-repository.js';
 
@@ -17,6 +18,7 @@ import type { ReceiptRepository } from './receipt-repository.js';
 import type { SessionRepository } from './session-repository.js';
 import type { AuditCheckRepository } from './audit-check-repository.js';
 import type { MerchantRepository } from './merchant-repository.js';
+import type { MerchantIdentityRepository } from './merchant-identity-repository.js';
 import type { MerchantSessionRepository } from './merchant-session-repository.js';
 import type { MetricsRepository } from './metrics-repository.js';
 import type { StoreRepository } from './store-repository.js';
@@ -31,6 +33,8 @@ export interface Repositories {
   readonly stores: StoreRepository;
   readonly auditChecks: AuditCheckRepository;
   readonly merchants: MerchantRepository;
+  /** External identities (Google) that can sign a merchant in (#117, ADR-0012). */
+  readonly merchantIdentities: MerchantIdentityRepository;
   readonly merchantSessions: MerchantSessionRepository;
   /** Fixed-window authentication attempts: hashed identity and IP keys (#110). */
   readonly authAttempts: AuthAttemptStore;

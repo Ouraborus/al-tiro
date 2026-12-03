@@ -1,7 +1,14 @@
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
+import type { GoogleSignIn, GoogleSignInFailure } from '../../services/google-sign-in';
 import { logoMarkSvg } from '../../ui';
-import { EMPTY_AUTH, type AuthError, type AuthMode, type AuthState } from './merchant-auth-state';
+import {
+  EMPTY_AUTH,
+  type AuthError,
+  type AuthMode,
+  type AuthState,
+  type GoogleAuthError,
+} from './merchant-auth-state';
 import { MerchantAuthService } from './merchant-auth.service';
 
 type Copy = ViewContext['strings']['merchantAuth'];
@@ -19,27 +26,40 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /**
- * Merchant entry (`/alta/acceso`): one form that creates an account or opens an existing one.
+ * Merchant entry (`/alta/acceso`): one form that creates an account or opens an existing one,
+ * plus "Continuar con Google" above it when the build has a Google client id (#117, ADR-0012).
  * A successful sign-up/sign-in keeps only the display hint on the device — the credential is the
  * API's HttpOnly cookie — and continues to the store form.
  *
  * Validation is done after submitting (never while typing), with `aria-invalid` on the field,
  * the message announced through one `role="status"` region, and focus moved to what needs fixing.
  * Email and password use the platform's autofill hints so a password manager does the work.
+ *
+ * Google's official button is rendered by the provider into a container this view owns. The block
+ * is built **once** and moved between renders: Google's iframe must not be re-created on every
+ * form state change (duplicate buttons), and it is cleaned up when the view disconnects.
  */
 export class MerchantAuthView extends HTMLElement implements FeatureView {
   context: ViewContext | null = null;
   private service: MerchantAuthService | null = null;
+  private google: GoogleSignIn | null = null;
   private state: AuthState = EMPTY_AUTH;
   private values: Record<FieldName, string> = { name: '', email: '', password: '' };
   private showPassword = false;
   private inputs: Partial<Record<FieldName, HTMLInputElement>> = {};
+  /** The Google block, kept between renders so the provider's iframe is mounted exactly once. */
+  private googleBox: HTMLElement | null = null;
+  private googleSlot: HTMLElement | null = null;
+  private googleMessage: HTMLElement | null = null;
+  private googleCleanup: (() => void) | null = null;
+  private googleMounted = false;
 
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
     this.classList.add('merchant-auth');
     this.service = new MerchantAuthService(context.services);
+    this.google = context.services.googleSignIn;
     // Already signed in: the account screen is not a place to linger.
     if (this.service.session()) {
       void context.navigate(PATHS.merchantOnboarding, { replace: true });
@@ -47,6 +67,17 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     }
     this.state = { ...EMPTY_AUTH, sessionEnded: context.query.get('motivo') === 'sesion' };
     this.render();
+  }
+
+  disconnectedCallback(): void {
+    this.googleCleanup?.();
+    this.googleCleanup = null;
+    // A later reconnect rebuilds the block and mounts a fresh provider button.
+    this.googleBox = null;
+    this.googleSlot = null;
+    this.googleMessage = null;
+    this.googleMounted = false;
+    this.google = null;
   }
 
   private setState(next: AuthState): void {
@@ -59,7 +90,107 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     if (!context) return;
     const copy = context.strings.merchantAuth;
     this.inputs = {};
-    this.replaceChildren(this.band(copy), this.form(copy));
+    this.replaceChildren(this.band(copy), this.content(copy));
+    // After insertion: Google's button needs a laid-out container to measure its width.
+    this.updateGoogleMessage(copy);
+    this.mountGoogleOnce();
+  }
+
+  private content(copy: Copy): HTMLElement {
+    const content = el('div', 'merchant-auth__content');
+    const google = this.googleSection(copy);
+    if (google) content.append(google, el('p', 'merchant-auth__divider', copy.google.divider));
+    content.append(this.form(copy));
+    return content;
+  }
+
+  /** The Google block, or `null` when the build has no client id (the screen is exactly as before). */
+  private googleSection(copy: Copy): HTMLElement | null {
+    if (!this.google?.available) return null;
+    if (this.googleBox) return this.googleBox;
+
+    const box = el('section', 'merchant-auth__google');
+    box.setAttribute('aria-label', copy.google.label);
+    const slot = el('div', 'merchant-auth__google-slot');
+    const message = el('p', 'merchant-auth__google-message');
+    message.id = 'merchant-auth-google-message';
+    message.setAttribute('role', 'status');
+    box.append(slot, message);
+    this.googleBox = box;
+    this.googleSlot = slot;
+    this.googleMessage = message;
+    return box;
+  }
+
+  private updateGoogleMessage(copy: Copy): void {
+    const message = this.googleMessage;
+    if (!message) return;
+    const error = this.state.googleError;
+    const text = this.state.googlePending
+      ? copy.google.connecting
+      : error === null
+        ? ''
+        : copy.google.errors[error];
+    message.textContent = text;
+    message.hidden = text.length === 0;
+    // A closed Google window is not a failure: it is a neutral note, never red.
+    message.className =
+      error === 'cancelled'
+        ? 'merchant-auth__google-message merchant-auth__notice'
+        : 'merchant-auth__google-message merchant-auth__error';
+    // The script failed: leave the explanation and let the password form take over.
+    if (this.googleSlot) this.googleSlot.hidden = error === 'scriptUnavailable';
+    this.googleBox?.setAttribute('aria-busy', String(this.state.googlePending));
+  }
+
+  private mountGoogleOnce(): void {
+    if (this.googleMounted) return;
+    const port = this.google;
+    const slot = this.googleSlot;
+    if (!port?.available || !slot) return;
+    this.googleMounted = true;
+    void this.mountGoogle(port, slot);
+  }
+
+  private async mountGoogle(port: GoogleSignIn, slot: HTMLElement): Promise<void> {
+    const box = this.googleBox;
+    const cleanup = await port.mount(
+      slot,
+      (credential) => {
+        void this.signInWithGoogle(credential.idToken);
+      },
+      (failure) => this.googleFailed(failure),
+    );
+    // The view went away (or re-rendered into a different block) while the script loaded.
+    if (!this.isConnected || this.googleBox !== box) {
+      cleanup();
+      return;
+    }
+    this.googleCleanup = cleanup;
+  }
+
+  private googleFailed(failure: GoogleSignInFailure): void {
+    if (!this.isConnected) return;
+    const error: GoogleAuthError = failure === 'cancelled' ? 'cancelled' : 'scriptUnavailable';
+    // The message lives in the persistent `role="status"` region, so it is announced without
+    // stealing focus from the password form the merchant may be typing into.
+    this.setState({ ...this.state, googlePending: false, googleError: error });
+  }
+
+  private async signInWithGoogle(idToken: string): Promise<void> {
+    const service = this.service;
+    if (!service || this.state.googlePending) return;
+    // What the merchant typed in the password form survives a Google detour.
+    this.syncValues();
+    this.setState({ ...this.state, googlePending: true, googleError: null });
+
+    const result = await service.signInWithGoogle(idToken);
+    if (!this.isConnected) return;
+    if (!result.ok) {
+      this.setState({ ...this.state, googlePending: false, googleError: result.error });
+      return;
+    }
+    await this.context?.navigate(PATHS.merchantOnboarding, { replace: true });
   }
 
   private band(copy: Copy): HTMLElement {
@@ -82,7 +213,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
 
   private form(copy: Copy): HTMLElement {
     const signUp = this.state.mode === 'sign-up';
-    const form = el('form', 'merchant-auth__content merchant-auth__form');
+    const form = el('form', 'merchant-auth__form');
     form.noValidate = true;
 
     if (this.state.sessionEnded) {
@@ -293,7 +424,13 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     // A password typed for one mode never carries over to the other.
     this.values.password = '';
     this.showPassword = false;
-    this.setState({ ...EMPTY_AUTH, mode, sessionEnded: this.state.sessionEnded });
+    // Google is account-wide: its last note (e.g. the script did not load) survives a mode switch.
+    this.setState({
+      ...EMPTY_AUTH,
+      mode,
+      sessionEnded: this.state.sessionEnded,
+      googleError: this.state.googleError,
+    });
     this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
   }
 
@@ -304,7 +441,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
       field.focus();
       return;
     }
-    const message = this.querySelector<HTMLElement>('.merchant-auth__error');
+    const message = this.querySelector<HTMLElement>('#merchant-auth-error');
     if (message) {
       message.tabIndex = -1;
       message.focus({ preventScroll: true });

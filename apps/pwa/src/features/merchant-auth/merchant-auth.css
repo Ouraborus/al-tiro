@@ -14,7 +14,7 @@
 
 .merchant-auth__content {
   display: grid;
-  align-content: start;
+  align-content: end;
   gap: var(--space-4);
   padding: var(--space-5) var(--page-gutter) var(--space-8);
   padding-block-end: max(var(--space-8), env(safe-area-inset-bottom));
@@ -22,7 +22,50 @@
 
 /* The main action lives in the thumb zone: the form ends at the bottom of the screen. */
 .merchant-auth__form {
+  display: grid;
   align-content: end;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+/*
+ * Sign in with Google (#117): Google's official button sits above the email form, which stays the
+ * fallback. The slot reserves the button's height so the lazy script does not shift the layout.
+ */
+.merchant-auth__google {
+  display: grid;
+  justify-items: stretch;
+  gap: var(--space-3);
+}
+
+.merchant-auth__google-slot {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  min-block-size: var(--tap-min);
+}
+
+/* `display` above would beat the UA's `[hidden]` rule: keep the failure state truly removed. */
+.merchant-auth__google-slot[hidden] {
+  display: none;
+}
+
+/* A line with the fallback invitation, between Google and the email form. */
+.merchant-auth__divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+}
+
+.merchant-auth__divider::before,
+.merchant-auth__divider::after {
+  content: '';
+  flex: 1;
+  block-size: 1px;
+  background: var(--color-line);
 }
 
 .merchant-auth__field {

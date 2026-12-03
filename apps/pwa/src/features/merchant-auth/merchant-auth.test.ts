@@ -4,8 +4,17 @@ import { PATHS } from '../../app/paths';
 import { signInTestMerchant, testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
 import { InMemoryMerchantApi } from '../../services/api/in-memory-merchant-api';
+import { FakeGoogleSignIn } from '../../services/google-sign-in';
+import type { GoogleSignIn } from '../../services/google-sign-in';
 import { defineElements } from '../../ui';
-import { authError, emailProblem, fieldError, nameProblem, passwordProblem } from './merchant-auth-state';
+import {
+  authError,
+  emailProblem,
+  fieldError,
+  googleAuthError,
+  nameProblem,
+  passwordProblem,
+} from './merchant-auth-state';
 import { MerchantAuthService } from './merchant-auth.service';
 import { MerchantAuthView } from './merchant-auth-view';
 
@@ -16,9 +25,18 @@ if (!customElements.get('at-merchant-auth')) {
 
 const copy = esMX.merchantAuth;
 
-const mount = (options: { readonly merchantApi?: InMemoryMerchantApi; readonly query?: string } = {}) => {
+const mount = (
+  options: {
+    readonly merchantApi?: InMemoryMerchantApi;
+    readonly query?: string;
+    readonly googleSignIn?: GoogleSignIn;
+  } = {},
+) => {
   const merchantApi = options.merchantApi ?? new InMemoryMerchantApi();
-  const setup = testServices(true, 'granted', null, { merchantApi });
+  const setup = testServices(true, 'granted', null, {
+    merchantApi,
+    ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
+  });
   const view = document.createElement('at-merchant-auth') as MerchantAuthView;
   const navigate = vi.fn(() => Promise.resolve());
   const context: ViewContext = {
@@ -37,6 +55,8 @@ const setValue = (view: HTMLElement, name: string, value: string): void => {
   const input = view.querySelector<HTMLInputElement>(`input[name="${name}"]`);
   if (!input) throw new Error(`Missing field ${name}`);
   input.value = value;
+  // What a merchant typing (or autofill) does: the view keeps the value for later re-renders.
+  input.dispatchEvent(new Event('input'));
 };
 
 const submit = (view: HTMLElement): void => {
@@ -67,6 +87,17 @@ describe('merchant auth state', () => {
     expect(fieldError('emailTaken')).toBe(false);
     // A rate limit is not the merchant's email or password: it belongs to the whole form.
     expect(fieldError('rateLimited')).toBe(false);
+  });
+
+  it('maps Google sign-in failures to specific messages', () => {
+    // A rejected or malformed ID token is the same story for the merchant: Google was not believed.
+    expect(googleAuthError('invalid-credentials')).toBe('invalidToken');
+    expect(googleAuthError('validation-failed')).toBe('invalidToken');
+    // An unreachable JWKS is the provider being down, not a bad credential.
+    expect(googleAuthError('identity-provider-unavailable')).toBe('providerUnavailable');
+    expect(googleAuthError('rate-limited')).toBe('rateLimited');
+    expect(googleAuthError('network-unavailable')).toBe('offline');
+    expect(googleAuthError('internal-error')).toBe('unavailable');
   });
 });
 
@@ -115,6 +146,38 @@ describe('merchant auth service', () => {
     });
     expect(merchantApi.signUpRequests).toEqual([]);
     expect(merchantApi.signInRequests).toEqual([]);
+  });
+
+  it('keeps the session a Google sign-in opens', async () => {
+    const merchantApi = new InMemoryMerchantApi({
+      googleAccounts: { 'google-token': { name: 'Katia López', email: 'katia@ejemplo.mx' } },
+    });
+    const service = new MerchantAuthService(testServices(true, 'granted', null, { merchantApi }).services);
+
+    const result = await service.signInWithGoogle('google-token');
+
+    expect(result.ok).toBe(true);
+    expect(service.session()?.merchant.email).toBe('katia@ejemplo.mx');
+    expect(merchantApi.googleSignInRequests).toEqual([{ idToken: 'google-token' }]);
+  });
+
+  it('reports a forged Google token without opening a session', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const service = new MerchantAuthService(testServices(true, 'granted', null, { merchantApi }).services);
+
+    expect(await service.signInWithGoogle('forged-token')).toEqual({
+      ok: false,
+      error: 'invalidToken',
+    });
+    expect(service.session()).toBeNull();
+  });
+
+  it('never calls the API with an empty Google token', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const service = new MerchantAuthService(testServices(true, 'granted', null, { merchantApi }).services);
+
+    expect(await service.signInWithGoogle('   ')).toEqual({ ok: false, error: 'invalidToken' });
+    expect(merchantApi.googleSignInRequests).toEqual([]);
   });
 });
 
@@ -318,5 +381,201 @@ describe('merchant auth screen', () => {
     expect(input?.type).toBe('text');
     expect(view.querySelector('.merchant-auth__reveal')?.getAttribute('aria-pressed')).toBe('true');
     expect(view.querySelector('.merchant-auth__reveal')?.textContent).toBe(copy.fields.hidePassword);
+  });
+});
+
+describe('merchant auth with Google', () => {
+  const SCRIPTED_TOKEN = 'google-id-token-katia';
+  const googleMessage = (view: HTMLElement): HTMLElement | null =>
+    view.querySelector<HTMLElement>('.merchant-auth__google-message');
+
+  /** The fake API with the identity the fake provider will assert. */
+  const googleMerchantApi = (): InMemoryMerchantApi =>
+    new InMemoryMerchantApi({
+      googleAccounts: {
+        [SCRIPTED_TOKEN]: { name: 'Katia López', email: 'katia@ejemplo.mx' },
+      },
+    });
+
+  it('shows Google above the email form with a divider and keeps the password fallback', async () => {
+    const google = new FakeGoogleSignIn();
+    const { view } = mount({ googleSignIn: google });
+
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+    expect(view.querySelector('.merchant-auth__google')?.getAttribute('aria-label')).toBe(copy.google.label);
+    expect(view.querySelector('.merchant-auth__divider')?.textContent).toBe(copy.google.divider);
+    expect(google.container).toBe(view.querySelector('.merchant-auth__google-slot'));
+    // Google, divider, then the form: the button never replaces the fallback.
+    const content = view.querySelector('.merchant-auth__content');
+    expect([...(content?.children ?? [])].map((node) => node.className)).toEqual([
+      'merchant-auth__google',
+      'merchant-auth__divider',
+      'merchant-auth__form',
+    ]);
+    expect(view.querySelector('label[for="merchant-auth-email"]')?.textContent).toBe(copy.fields.email);
+    expect(view.querySelector('label[for="merchant-auth-password"]')?.textContent).toBe(copy.fields.password);
+  });
+
+  it('shows no Google UI at all without a client id', () => {
+    const { view } = mount();
+
+    expect(view.querySelector('.merchant-auth__google')).toBeNull();
+    expect(view.querySelector('.merchant-auth__divider')).toBeNull();
+    // The screen is exactly the one password merchants already know.
+    expect(view.querySelector('h1')?.textContent).toBe(copy.signIn.heading);
+    expect(view.querySelector('input[name="email"]')).not.toBeNull();
+    expect(view.querySelector('.at-button--primary')?.textContent).toBe(copy.signIn.submit);
+  });
+
+  it('signs the merchant in with a Google credential and continues to the store form', async () => {
+    const google = new FakeGoogleSignIn({ idToken: SCRIPTED_TOKEN });
+    const merchantApi = googleMerchantApi();
+    const { navigate, services } = mount({ merchantApi, googleSignIn: google });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    google.signIn();
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(PATHS.merchantOnboarding, { replace: true }),
+    );
+    expect(services.merchantSession.load()?.merchant.email).toBe('katia@ejemplo.mx');
+    expect(merchantApi.googleSignInRequests).toEqual([{ idToken: SCRIPTED_TOKEN }]);
+  });
+
+  it('explains that the Google button could not load and leaves the password form working', async () => {
+    const google = new FakeGoogleSignIn();
+    const { view } = mount({ googleSignIn: google });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    google.fail();
+
+    await vi.waitFor(() =>
+      expect(googleMessage(view)?.textContent).toBe(copy.google.errors.scriptUnavailable),
+    );
+    // The broken button is removed; the message says what to do instead.
+    expect(view.querySelector('.merchant-auth__google-slot')?.hasAttribute('hidden')).toBe(true);
+    setValue(view, 'email', 'katia@ejemplo');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+    await vi.waitFor(() =>
+      expect(view.querySelector('#merchant-auth-error')?.textContent).toBe(copy.errors.email),
+    );
+  });
+
+  it('treats a closed Google window as a neutral note, not an error', async () => {
+    const google = new FakeGoogleSignIn();
+    const { view, navigate } = mount({ googleSignIn: google });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    google.cancel();
+
+    await vi.waitFor(() => expect(googleMessage(view)?.textContent).toBe(copy.google.errors.cancelled));
+    const message = googleMessage(view);
+    expect(message?.className).toContain('merchant-auth__notice');
+    expect(message?.getAttribute('role')).toBe('status');
+    // Announced politely (it is a status region), and nothing is marked invalid: nothing failed.
+    expect(view.querySelector('[aria-invalid="true"]')).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says Google could not confirm the account when the API rejects the token', async () => {
+    const google = new FakeGoogleSignIn({ idToken: 'forged-token' });
+    const merchantApi = new InMemoryMerchantApi();
+    const { view, navigate, services } = mount({ merchantApi, googleSignIn: google });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    google.signIn();
+
+    await vi.waitFor(() => expect(googleMessage(view)?.textContent).toBe(copy.google.errors.invalidToken));
+    expect(services.merchantSession.load()).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('explains an unavailable Google service without blocking the password fallback', async () => {
+    const google = new FakeGoogleSignIn({ idToken: SCRIPTED_TOKEN });
+    const merchantApi = googleMerchantApi();
+    merchantApi.googleUnavailable = true;
+    const { view } = mount({ merchantApi, googleSignIn: google });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    google.signIn();
+
+    await vi.waitFor(() =>
+      expect(googleMessage(view)?.textContent).toBe(copy.google.errors.providerUnavailable),
+    );
+    expect(view.querySelector('input[name="password"]')).not.toBeNull();
+  });
+
+  it('explains a Google rate limit and keeps what the merchant typed in the form', async () => {
+    const google = new FakeGoogleSignIn({ idToken: SCRIPTED_TOKEN });
+    const merchantApi = googleMerchantApi();
+    merchantApi.fail = 'rate-limited';
+    const { view } = mount({ merchantApi, googleSignIn: google });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+
+    google.signIn();
+
+    await vi.waitFor(() => expect(googleMessage(view)?.textContent).toBe(copy.google.errors.rateLimited));
+    // What they typed survives: the fallback does not start from scratch.
+    expect(view.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('katia@ejemplo.mx');
+    expect(view.querySelector<HTMLInputElement>('input[name="password"]')?.value).toBe('frijoles con pan');
+    // The credentials are not the problem, so no field is marked invalid.
+    expect(view.querySelector('input[name="email"]')?.getAttribute('aria-invalid')).toBeNull();
+    expect(view.querySelector<HTMLButtonElement>('.at-button--primary')?.disabled).toBe(false);
+  });
+
+  it('reports no connection for a Google attempt', async () => {
+    const google = new FakeGoogleSignIn({ idToken: SCRIPTED_TOKEN });
+    const merchantApi = googleMerchantApi();
+    merchantApi.fail = 'network-unavailable';
+    const { view } = mount({ merchantApi, googleSignIn: google });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    google.signIn();
+
+    await vi.waitFor(() => expect(googleMessage(view)?.textContent).toBe(copy.google.errors.offline));
+  });
+
+  it('still signs in with the password form while Google is available', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({
+      name: 'Katia',
+      email: 'katia@ejemplo.mx',
+      password: 'frijoles con pan',
+    });
+    const { view, navigate } = mount({
+      merchantApi,
+      googleSignIn: new FakeGoogleSignIn(),
+    });
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(PATHS.merchantOnboarding, { replace: true }),
+    );
+  });
+
+  it('mounts Google once across re-renders and cleans it up when the view disconnects', async () => {
+    const google = new FakeGoogleSignIn();
+    const { view } = mount({ googleSignIn: google });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    switchMode(view);
+    switchMode(view);
+    submit(view);
+    await vi.waitFor(() =>
+      expect(view.querySelector('#merchant-auth-error')?.textContent).toBe(copy.errors.email),
+    );
+
+    // Errors and mode switches re-render the form, never the provider's button.
+    expect(google.mountCount).toBe(1);
+    expect(view.querySelectorAll('.merchant-auth__google-slot')).toHaveLength(1);
+
+    view.remove();
+    expect(google.cleanupCount).toBe(1);
   });
 });

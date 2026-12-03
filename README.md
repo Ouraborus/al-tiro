@@ -44,10 +44,13 @@ into both (real stores load their own). See [`docs/demo/`](docs/demo/README.md).
 **Staff:** `/staff` with a store code and PIN: `demo` / `4821`, or `katia` / `4822` — published
 demo credentials; a real deployment sets `STAFF_PINS` and `STAFF_TOKENS`.
 
-**Merchants:** `/alta` (or the link on the landing page) creates a merchant account, registers a
-store, copies the demo catalog and prints its entry QR. Step 2 shows the exact webhook URL to
-paste in pey, takes the merchant's own API key and webhook secret, and keeps the store simulated
-until pey reports the CoDi account `ACTIVE` ([merchant onboarding](docs/MERCHANT_ONBOARDING.md)).
+**Merchants:** `/alta` (or the link on the landing page) creates a merchant account — with email
+and password, or with **Continuar con Google**, which gives a Google-verified email. The browser
+session is an HttpOnly cookie ([ADR-0011](docs/adr/0011-merchant-session-cookie.md)) and sign-in is
+rate limited. The merchant registers a store, copies the demo catalog and prints its entry QR.
+Step 2 shows the exact webhook URL to paste in pey, takes the merchant's own API key and webhook
+secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE`
+([merchant onboarding](docs/MERCHANT_ONBOARDING.md)).
 
 ## How it works
 
@@ -61,8 +64,9 @@ until pey reports the CoDi account `ACTIVE` ([merchant onboarding](docs/MERCHANT
    bought, and a risk-based policy decides random quick checks.
 7. A store owner registers at `/alta`, gets an entry QR and can be shopped immediately
    (in `demo` mode: simulated payments until their own pey account is connected).
-8. Next for merchants: a metrics screen and an **MCP server** to connect inventory and
-   AI assistants (issues #35 and #34, not built yet).
+8. The merchant dashboard (`/panel`) shows real sales, peak hours and exit-check numbers, and
+   sign-in works with Google ([ADR-0012](docs/adr/0012-google-sign-in.md)). Next for merchants: the
+   **MCP server** to connect inventory and AI assistants (#34, not built yet).
 
 ## Documentation
 

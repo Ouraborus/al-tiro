@@ -55,6 +55,12 @@ export interface AppConfig {
   readonly staffPins: readonly { storeId: string; pin: string }[];
   /** Secret the fake payment provider signs its webhooks with (`ADAPTERS=fake` only). */
   readonly fakeWebhookSecret: string;
+  /**
+   * Public Google OAuth **web** client id used to verify Google ID tokens (#117, ADR-0012).
+   * Optional in every mode: without it the Google endpoint answers `identity-provider-unavailable`
+   * and the PWA hides the button; email + password keeps working. Not a secret.
+   */
+  readonly googleClientId: string | null;
   /** Load the test/demo catalog into the empty demo store. Only ever true with `ADAPTERS=fake`. */
   readonly seedDemoCatalog: boolean;
   /** pey credentials; `null` with `ADAPTERS=fake`. */
@@ -129,6 +135,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     staffTokens: parseStaffTokens(required('STAFF_TOKENS', DEV_DEFAULTS.staffTokens)),
     staffPins: parseStaffPins(env['STAFF_PINS']?.trim() || DEV_DEFAULTS.staffPins),
     fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
+    googleClientId: env['GOOGLE_CLIENT_ID']?.trim() || null,
     webhookSecretOverlapMs: webhookSecretOverlapMs(env['WEBHOOK_SECRET_OVERLAP_MS']),
     suspendedAlertAfterMs: suspendedAlertAfterMs(env['SUSPENDED_ALERT_AFTER_MS']),
     authThrottle: authThrottle(env),
@@ -248,6 +255,10 @@ function authThrottle(env: NodeJS.ProcessEnv): AuthThrottleLimits {
     merchantSignInIp: {
       ...AUTH_THROTTLE_LIMITS.merchantSignInIp,
       limit: limit('AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.merchantSignInIp.limit),
+    },
+    googleSignInIp: {
+      ...AUTH_THROTTLE_LIMITS.googleSignInIp,
+      limit: limit('AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.googleSignInIp.limit),
     },
     merchantSignUpIp: {
       ...AUTH_THROTTLE_LIMITS.merchantSignUpIp,
