@@ -87,6 +87,8 @@ export interface GlobalInvoiceRepository {
   find(storeId: StoreId, periodKey: string): Promise<GlobalInvoiceRecord | null>;
   /** A store's records, newest period first (merchant console). */
   listByStore(storeId: StoreId): Promise<readonly GlobalInvoiceRecord[]>;
+  /** Whether the store has any record at all, of any status (#146: the zone lock). */
+  hasAnyForStore(storeId: StoreId): Promise<boolean>;
   /** Every `pending` or `blocked` record, oldest period first: what the job must retry. */
   listUnfinished(): Promise<readonly GlobalInvoiceRecord[]>;
   /** Inserts or replaces by `(storeId, periodKey)`. */

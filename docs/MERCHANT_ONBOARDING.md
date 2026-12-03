@@ -305,13 +305,28 @@ console screen is #139.
 | Step | Endpoint | Notes |
 |---|---|---|
 | Read the setup | `GET /v1/merchant/stores/{storeId}/invoicing` | `available` says whether this deployment has a PAC; `state` is `not-configured`, `external`, `needs-certificate`, `active`, `certificate-not-yet-valid` (the CSD's validity starts later) or `certificate-expired` |
-| Issuer profile and who invoices | `PATCH /v1/merchant/stores/{storeId}/invoicing` | RFC, name exactly as registered at SAT, régimen, place-of-issue CP, and `mode`: `al-tiro` or `external` (another POS/ERP invoices these sales, so the same sale never lands in two global invoices). Changing the RFC drops the CSD on record. Optional `timeZone` (`America/Mexico_City` by default; `America/Cancun`, `America/Mazatlan`, `America/Hermosillo`, `America/Tijuana`, `America/Ciudad_Juarez`, `America/Ojinaga`, `America/Matamoros`): global invoice periods follow it. Once the store has a global invoice the zone is locked (`invoicing-time-zone-locked`, 409) |
+| Issuer profile and who invoices | `PATCH /v1/merchant/stores/{storeId}/invoicing` | RFC, name exactly as registered at SAT, régimen, place-of-issue CP, and `mode`: `al-tiro` or `external` (another POS/ERP invoices these sales, so the same sale never lands in two global invoices). Changing the RFC drops the CSD on record. Optional `timeZone` (`America/Mexico_City` by default; `America/Cancun`, `America/Mazatlan`, `America/Hermosillo`, `America/Tijuana`, `America/Ciudad_Juarez`, `America/Ojinaga`, `America/Matamoros`): global invoice periods follow it. **Send it with the first profile:** once the store has any global invoice record (they appear within an hour of choosing `al-tiro`, even for empty periods) the zone is locked (`invoicing-time-zone-locked`, 409) |
 | CSD | `POST /v1/merchant/stores/{storeId}/invoicing/certificate` | `.cer`, `.key` (base64) and the key password, handed to the PAC. Al Tiro keeps only the certificate number and validity; the key and password are never stored or logged. We never ask for the e.firma |
 
 Errors: `invoicing-unavailable` (no PAC or unreachable), `invoicing-not-configured` (no profile, or
 `external`), `invoicing-issuer-rejected` (the PAC refused the issuer profile, e.g. the name does not
 match SAT's registry: fix the profile), `certificate-invalid`, `certificate-rfc-mismatch`,
 `certificate-expired`, `certificate-revoked`.
+
+### Choosing the time zone (#146)
+
+Most of Mexico, including cities whose IANA name is not on the list, uses `America/Mexico_City`:
+
+| Where the store is | `timeZone` |
+|---|---|
+| Most of the country, including Monterrey, Mérida, Chihuahua city and Bahía de Banderas | `America/Mexico_City` |
+| Quintana Roo | `America/Cancun` |
+| Baja California Sur, Sinaloa, Nayarit (except Bahía de Banderas) | `America/Mazatlan` |
+| Sonora | `America/Hermosillo` |
+| Baja California | `America/Tijuana` |
+| Ciudad Juárez | `America/Ciudad_Juarez` |
+| Ojinaga and nearby Chihuahua border municipalities | `America/Ojinaga` |
+| Border strip of Coahuila, Nuevo León and Tamaulipas | `America/Matamoros` |
 
 ### Product tax data (#135)
 

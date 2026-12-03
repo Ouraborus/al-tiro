@@ -22,6 +22,10 @@ export class InMemoryGlobalInvoiceRepository implements GlobalInvoiceRepository 
       );
   }
 
+  async hasAnyForStore(storeId: StoreId): Promise<boolean> {
+    return [...this.records.values()].some((record) => record.storeId === storeId);
+  }
+
   async listUnfinished(): Promise<readonly GlobalInvoiceRecord[]> {
     return [...this.records.values()]
       .filter((record) => record.status === 'pending' || record.status === 'blocked')

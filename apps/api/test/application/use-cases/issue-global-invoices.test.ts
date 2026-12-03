@@ -354,6 +354,25 @@ describe('IssueGlobalInvoices', () => {
     expect(third).toMatchObject({ status: 'stamped', receiptIds: ['r-next'] });
   });
 
+  it('skips a new period when the store zone changed after the run listed the stores', async () => {
+    await sell('r-1', [line('soda', 2_500)]);
+    const find = repos.stores.findById.bind(repos.stores);
+    let moved = false;
+    // The zone changes between the run's listing and the period's lease.
+    repos.stores.findById = async (id) => {
+      const store = await find(id);
+      const setup = store?.invoicing;
+      if (!store || !setup || moved || id !== STORE) return store;
+      moved = true;
+      const changed = store.configureInvoicing(setup.issuer, 'al-tiro', clock.now(), 'America/Tijuana');
+      await repos.stores.save(changed);
+      return changed;
+    };
+    await job.execute();
+    expect(await record()).toBeNull();
+    expect(pac.stamped).toBe(0);
+  });
+
   it('finishes an unfinished period in the zone it started in after the store changes zone', async () => {
     await sell('r-1', [line('soda', 2_500)]);
     pac.failNext('issue', 'timeout');

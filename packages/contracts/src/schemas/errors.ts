@@ -40,8 +40,9 @@ export const ERROR_CODES = [
   /** The store has no issuer profile, or another system invoices its sales. */
   'invoicing-not-configured',
   /**
-   * The store already has global invoices, so its time zone can no longer change: period
-   * boundaries would shift and leave sales uninvoiced or invoiced twice (#146).
+   * The store already has global invoice records (any status, even empty periods), so its time
+   * zone can no longer change: period boundaries would shift and leave sales uninvoiced or invoiced
+   * twice (#146). Send `timeZone` with the first invoicing profile.
    */
   'invoicing-time-zone-locked',
   /**

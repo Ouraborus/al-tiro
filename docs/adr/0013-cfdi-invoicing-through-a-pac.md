@@ -81,8 +81,8 @@ H5). Research in #120 established that:
   side: correcting a wrongly confirmed rate in the catalog does not fix sales already made; their
   CFDI must be cancelled and reissued with an explicit correction (#126). Periods follow the
   store's own Mexican time zone, `America/Mexico_City` by default (#146): border zones keep US
-  daylight saving, so a day can last 23 or 25 hours. The zone is chosen before the first global
-  invoice and is then locked, because moving period boundaries would leave sales uninvoiced or
+  daylight saving, so a day can last 23 or 25 hours. The zone is sent with the first invoicing
+  profile and is locked once any global invoice record exists, because moving period boundaries would leave sales uninvoiced or
   invoiced twice at the switch.
 - Production use waits for #132 (provider, sandbox numbers) and #128 (advisor answers).
 
