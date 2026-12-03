@@ -62,6 +62,7 @@ import type {
   SessionRepository,
 } from '../../../application/ports/repositories/index.js';
 import { decode, encode } from './json-codec.js';
+import { SqliteGlobalInvoiceRepository, SqliteJobLease } from './sqlite-global-invoices.js';
 import { SqliteMetricsRepository } from './sqlite-metrics-repository.js';
 
 /** Decodes a `data` column and rebuilds the aggregate, or returns null when there is no row. */
@@ -243,6 +244,17 @@ export class SqliteReceiptRepository implements ReceiptRepository {
       this.db.prepare('SELECT data FROM receipts WHERE checkout_id = ?').get(id),
       (s: ReceiptSnapshot) => Receipt.restore(s),
     );
+  }
+
+  async listIssuedBetween(storeId: StoreId, from: Date, to: Date): Promise<readonly Receipt[]> {
+    // ISO instants compare correctly as text; `receipts_store_issued` serves this query.
+    const rows = this.db
+      .prepare(
+        `SELECT data FROM receipts WHERE store_id = ? AND issued_at >= ? AND issued_at < ?
+         ORDER BY issued_at, id`,
+      )
+      .all(storeId, from.toISOString(), to.toISOString()) as { data: string }[];
+    return rows.map((row) => Receipt.restore(decode<ReceiptSnapshot>(row.data)));
   }
 
   async save(receipt: Receipt): Promise<void> {
@@ -435,6 +447,8 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     merchantSessions: new SqliteMerchantSessionRepository(db),
     authAttempts: new SqliteAuthAttemptStore(db),
     metrics: new SqliteMetricsRepository(db),
+    globalInvoices: new SqliteGlobalInvoiceRepository(db),
+    jobLeases: new SqliteJobLease(db),
   };
 }
 

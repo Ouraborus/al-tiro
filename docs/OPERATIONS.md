@@ -284,10 +284,15 @@ SIGINT/SIGTERM). One run does, in order:
    A valid session keeps working across a run; expiry is enforced on authentication anyway.
 5. **Long-suspended stores** (#115): one `error` line per store and run when
    `suspendedAt` is older than `SUSPENDED_ALERT_AFTER_MS` (24 h by default, `0` disables).
+6. **Global invoices** (#125, only when a PAC is configured): for every store in mode "Al Tiro
+   invoices", stamps the global CFDI to the general public for each of the last 7 closed daily
+   periods (Mexico City time) that still owes one, and retries unfinished ones. Idempotent per
+   `(store, period)`: a lease keeps two instances off the same period and the PAC call reuses
+   `invoiceId = global:<periodKey>`.
 
 Counts are aggregated in one `maintenance run finished` info line (only when something happened):
 `retiredSecretsDeleted`, `orphanSecretsDeleted`, `sessionsDeleted`, `throttleRowsDeleted`,
-`longSuspendedStores`. Each step is isolated: an unavailable secret store or a failing repository
+`longSuspendedStores`, `globalInvoicesStamped`, `globalInvoicesAtRisk`. Each step is isolated: an unavailable secret store or a failing repository
 logs `… will retry` and the rest of the run continues. Every step is idempotent and safe with more
 than one instance; a missed run is repaired by the next one.
 
@@ -302,6 +307,33 @@ than one instance; a missed run is repaired by the next one.
 4. Confirm the store is back to `live` (or deliberately `demo`) and that a test charge settles.
    A store that stays suspended keeps selling only simulated payments: shoppers leave without
    money moving, so this is the alert that matters most after the credentials are live.
+
+### What to do when `global invoice at risk of missing its deadline` fires
+
+A store's global CFDI for a period is still not stamped 6 hours before the deadline (period end +
+24 h, rule 2.7.1.21), or the deadline has passed (`deadlinePassed: true`). The fine for not issuing
+it is MXN 22,300 to 127,530 per omission (#120), so act on it the same day.
+
+1. Read `reason`:
+   - `provider-unavailable` / `timeout`: the PAC is down or slow. Check the provider status page;
+     the job retries every hour on its own. If the outage will outlast the deadline, tell the
+     merchant (their accountant may stamp it from their own system).
+   - `missing-tax-data`: some products sold in the period have no confirmed tax data. The
+     `global invoice blocked until the merchant acts` warning says how many. The merchant confirms
+     the data (#135); the next run stamps it.
+   - `certificate-missing` / `certificate-expired` / `issuer-not-registered`: the store has no valid
+     CSD with the PAC. The merchant uploads a valid `.cer`/`.key` in the invoicing setup (#122).
+   - `provider-rejected`: the PAC refused the CFDI. Check the provider's dashboard for the reason;
+     this usually needs a code fix or a merchant data fix, not a retry.
+2. Confirm in the next `maintenance run finished` line (`globalInvoicesStamped`) or with the
+   record (`global_invoices` table, `status = 'stamped'`, `uuid` set).
+3. If the deadline passed, the CFDI is still stamped late (better than never); the merchant's
+   accountant decides about the late-filing consequences.
+
+The job only looks back 7 periods. A store that switches to "Al Tiro invoices" after invoicing in
+another system could get a global invoice for days already covered elsewhere; until the console
+lets the merchant pick a start date (#139), switch modes right after a period closes and check the
+first records.
 
 ## Authentication abuse (rate limits)
 

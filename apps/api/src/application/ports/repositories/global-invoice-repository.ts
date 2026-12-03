@@ -1,0 +1,61 @@
+import type { GlobalPeriodicity, Money, ReceiptId, StoreId } from '@al-tiro/domain';
+
+/**
+ * Where a store's global invoice for one period stands (#125).
+ *
+ * - `pending`: owed and not stamped yet; the next maintenance run retries.
+ * - `blocked`: owed, but cannot be stamped until the merchant acts (`reason` says what: missing tax
+ *   data, no valid CSD). Retried every run, so it clears on its own once fixed.
+ * - `stamped`: the PAC stamped it (`uuid`).
+ * - `empty`: there turned out to be nothing to invoice (for example, every sale got a nominative
+ *   CFDI after an earlier attempt failed).
+ */
+export type GlobalInvoiceStatus = 'pending' | 'blocked' | 'stamped' | 'empty';
+
+export type GlobalInvoiceBlockReason =
+  | 'missing-tax-data'
+  | 'certificate-missing'
+  | 'certificate-expired'
+  | 'issuer-not-registered'
+  | 'provider-rejected';
+
+/**
+ * One row per `(storeId, periodKey)`. Holds ids, counts and amounts only: no receiver data (the
+ * receiver is the general public) and no receipt contents.
+ */
+export interface GlobalInvoiceRecord {
+  readonly storeId: StoreId;
+  /** `GlobalPeriod.key`, e.g. `daily:2026-12-02`. */
+  readonly periodKey: string;
+  readonly periodicity: GlobalPeriodicity;
+  readonly periodStart: Date;
+  readonly periodEnd: Date;
+  /** Latest instant to stamp it (period end + 24 h, rule 2.7.1.21). */
+  readonly deadline: Date;
+  readonly status: GlobalInvoiceStatus;
+  readonly reason: GlobalInvoiceBlockReason | null;
+  /** Receipts the last attempt covered. */
+  readonly receiptIds: readonly ReceiptId[];
+  /** What shoppers paid for those receipts. */
+  readonly gross: Money;
+  /** Stamped total; differs from `gross` by `roundingDifference` until #134. */
+  readonly total: Money | null;
+  readonly roundingDifference: number;
+  readonly uuid: string | null;
+  readonly stampedAt: Date | null;
+  readonly attempts: number;
+  /** Last error code from the PAC or the builder, never free text from the provider. */
+  readonly lastError: string | null;
+  readonly lastAttemptAt: Date | null;
+}
+
+/** Port: global invoice records. Every query is scoped by store, except the job's own listing. */
+export interface GlobalInvoiceRepository {
+  find(storeId: StoreId, periodKey: string): Promise<GlobalInvoiceRecord | null>;
+  /** A store's records, newest period first (merchant console). */
+  listByStore(storeId: StoreId): Promise<readonly GlobalInvoiceRecord[]>;
+  /** Every `pending` or `blocked` record, oldest period first: what the job must retry. */
+  listUnfinished(): Promise<readonly GlobalInvoiceRecord[]>;
+  /** Inserts or replaces by `(storeId, periodKey)`. */
+  save(record: GlobalInvoiceRecord): Promise<void>;
+}

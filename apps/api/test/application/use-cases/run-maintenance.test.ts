@@ -180,6 +180,8 @@ describe('RunMaintenance', () => {
           sessionsDeleted: 1,
           throttleRowsDeleted: 1,
           longSuspendedStores: 0,
+          globalInvoicesStamped: 0,
+          globalInvoicesAtRisk: 0,
         },
       },
     ]);
@@ -365,6 +367,8 @@ describe('RunMaintenance', () => {
       sessionsDeleted: 1,
       throttleRowsDeleted: 1,
       longSuspendedStores: 0,
+      globalInvoicesStamped: 0,
+      globalInvoicesAtRisk: 0,
     });
     expect(await maintenance.execute()).toMatchObject({
       retiredSecretsDeleted: 0,
@@ -372,6 +376,8 @@ describe('RunMaintenance', () => {
       sessionsDeleted: 0,
       throttleRowsDeleted: 0,
       longSuspendedStores: 0,
+      globalInvoicesStamped: 0,
+      globalInvoicesAtRisk: 0,
     });
   });
 

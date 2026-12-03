@@ -5,8 +5,9 @@
  * daylight saving time in 2022 (the same rule as the merchant metrics).
  *
  * **One time zone for every store.** Stores in Quintana Roo (UTC−5), Sonora (UTC−7) or Baja
- * California (UTC−8, with US daylight saving) would get day boundaries shifted by one or two hours,
- * and the deadline computed here would be later than their local one. A per-store time zone is #146.
+ * California (UTC−8, with US daylight saving) would get day boundaries shifted by one or two hours.
+ * For Quintana Roo the deadline computed here is one hour later than the local one; for the western
+ * zones it is earlier (the safe side). A per-store time zone is #146.
  *
  * **No period crosses a month boundary.** A CFDI's `InformacionGlobal` names one month (`Meses`), so
  * a week that starts in one month and ends in the next is split into two periods, each in its own
