@@ -4,8 +4,10 @@ import type { Server } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DEMO_STORE, aRequestedCheckout } from '@al-tiro/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
+import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { composeApp } from '../../src/main/composition-root.js';
 import { loadConfig } from '../../src/main/config.js';
 
@@ -45,8 +47,35 @@ describe('GET /health', () => {
       webhook: null,
       database: 'memory',
       secrets: 'memory',
+      payments: { needsReview: 0 },
       time: '2026-12-01T12:00:00.000Z',
     });
+  });
+
+  it('counts the payments a human must reconcile, without leaking who they belong to (#180)', async () => {
+    const repos = inMemoryRepositories();
+    await repos.checkouts.save(
+      aRequestedCheckout().markNeedsReview({
+        reason: 'amount-mismatch',
+        outcome: 'paid',
+        now: new Date('2026-12-01T11:55:00.000Z'),
+      }),
+    );
+    const { app } = composeApp(loadConfig({}), {
+      clock: fixedClock,
+      logger: new MemoryLogger(),
+      repositories: repos,
+    });
+    const { server, baseUrl } = await listen(app);
+    const body = (await (await fetch(`${baseUrl}/health`)).json()) as Record<string, unknown>;
+    await close(server);
+
+    expect(body['payments']).toEqual({ needsReview: 1 });
+    // The counter is an integer for monitors: no checkout, store or shopper data in `/health`.
+    const serialized = JSON.stringify(body);
+    expect(serialized).not.toContain(DEMO_STORE);
+    expect(serialized).not.toContain('amount-mismatch');
+    expect(serialized).not.toContain('@');
   });
 
   it('says whether the data lives on a file, so a deploy that forgot DATABASE_PATH is visible', async () => {

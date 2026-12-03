@@ -92,6 +92,7 @@ import { ReceiptQrService } from '../application/services/receipt-qr-service.js'
 import { HandleBankAccountWebhook } from '../application/use-cases/payments/handle-bank-account-webhook.js';
 import { HandlePaymentWebhook } from '../application/use-cases/payments/handle-payment-webhook.js';
 import { HandleProviderWebhook } from '../application/use-cases/payments/handle-provider-webhook.js';
+import { ListNeedsReviewPayments } from '../application/use-cases/payments/list-needs-review-payments.js';
 import { ReconcilePayments } from '../application/use-cases/payments/reconcile-payments.js';
 import { ShopperReceipt } from '../application/use-cases/receipts/shopper-receipt.js';
 import { CreateCheckout } from '../application/use-cases/shopping/create-checkout.js';
@@ -345,6 +346,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     webhook,
     database: config.databasePath === ':memory:' ? 'memory' : 'file',
     secrets: config.secrets === null ? 'memory' : 'encrypted',
+    needsReview: () => repos.checkouts.countNeedsReview(),
     logger,
     allowedOrigins: config.allowedOrigins,
     ...(pwa ? { pwa } : {}),
@@ -386,6 +388,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           ids,
         }),
         readAuditSummary: new ReadAuditSummary({ checks: repos.auditChecks, clock }),
+        listNeedsReviewPayments: new ListNeedsReviewPayments({ checkouts: repos.checkouts, clock }),
       }),
       devRoutes(simulatePayment, simulateSessionPayment),
       merchantRoutes({

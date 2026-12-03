@@ -14,6 +14,7 @@ import {
   type CartId,
   type CartSnapshot,
   type CheckoutId,
+  type CheckoutNeedsReview,
   type CheckoutSnapshot,
   type MerchantId,
   type MerchantIdentityProvider,
@@ -211,14 +212,66 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
       .filter((c) => (c.paymentRequest?.expiresAt.getTime() ?? 0) >= since.getTime());
   }
 
+  async findNeedsReview(storeId: StoreId): Promise<readonly Checkout[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT data FROM checkouts
+         WHERE store_id = ? AND needs_review_at IS NOT NULL
+         ORDER BY needs_review_at ASC`,
+      )
+      .all(storeId) as { data: string }[];
+    return rows.map((row) => Checkout.restore(decode<CheckoutSnapshot>(row.data)));
+  }
+
+  async countNeedsReview(): Promise<number> {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS total FROM checkouts WHERE needs_review_at IS NOT NULL')
+      .get() as { total: number };
+    return row.total;
+  }
+
+  async markNeedsReview(id: CheckoutId, mark: CheckoutNeedsReview): Promise<void> {
+    this.mutateMetadata(id, (checkout) =>
+      checkout.markNeedsReview({ reason: mark.reason, outcome: mark.outcome, now: mark.recordedAt }),
+    );
+  }
+
+  async clearNeedsReview(id: CheckoutId): Promise<void> {
+    this.mutateMetadata(id, (checkout) => checkout.clearNeedsReview());
+  }
+
+  /**
+   * Metadata-only write used by the needs-review mark (#180): it updates the snapshot and the
+   * indexed column on the current row, so a concurrent settlement can never be clobbered and a
+   * `paid` checkout (terminal for `save`) can still gain or lose the mark.
+   */
+  private mutateMetadata(id: CheckoutId, update: (checkout: Checkout) => Checkout): void {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const row = this.db.prepare('SELECT data FROM checkouts WHERE id = ?').get(id) as
+        { data: string } | undefined;
+      if (row) {
+        const updated = update(Checkout.restore(decode<CheckoutSnapshot>(row.data)));
+        this.db
+          .prepare('UPDATE checkouts SET needs_review_at = ?, data = ? WHERE id = ?')
+          .run(updated.needsReview?.recordedAt.toISOString() ?? null, encode(updated.toSnapshot()), id);
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   async save(checkout: Checkout): Promise<CheckoutSaveResult> {
     try {
       const result = this.db
         .prepare(
-          `INSERT INTO checkouts (id, store_id, session_id, created_at, paid_at, payment_request_id, status, data)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO checkouts (id, store_id, session_id, created_at, paid_at, payment_request_id, status, needs_review_at, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
-             status = excluded.status, paid_at = excluded.paid_at, data = excluded.data
+             status = excluded.status, paid_at = excluded.paid_at,
+             needs_review_at = excluded.needs_review_at, data = excluded.data
            -- A paid checkout is terminal: a stale writer (e.g. reconciliation) can never rewrite it.
            WHERE checkouts.status <> 'paid'`,
         )
@@ -230,6 +283,7 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
           checkout.payment?.paidAt.toISOString() ?? null,
           checkout.paymentRequest?.id ?? null,
           checkout.status,
+          checkout.needsReview?.recordedAt.toISOString() ?? null,
           encode(checkout.toSnapshot()),
         );
       if (Number(result.changes) === 0) {

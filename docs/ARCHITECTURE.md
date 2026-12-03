@@ -232,15 +232,20 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    `HandleProviderWebhook` reads the claimed `type` only to route it to `HandleBankAccountWebhook`.
    Then `PaymentSettlement` applies the outcome idempotently: `paid` →
    signed `Receipt` issued once and session completed; `expired` / `failed` → cart unlocked
-   for a retry; anything inconsistent (e.g. a different amount) → logged as `needs-review`,
-   never applied.
+   for a retry; anything inconsistent (e.g. a different amount) → a persisted `needsReview` mark
+   on the checkout plus one `error` line with the stable code `payment-needs-review`, never
+   applied (#180). Operations see the mark from `/health` (`payments.needsReview`, a counter) and
+   from the staff-scoped `GET /v1/staff/payments/needs-review`; a later accepted outcome clears
+   it.
 4. The event bus pushes the change to the open SSE stream; the PWA shows the digital receipt
    and fetches its rotating QR from `GET /v1/sessions/{sessionId}/receipt/qr`.
 5. Staff scan it → `POST /v1/staff/receipts/verify` → verdict + items (see below) →
    `AuditPolicy` decides "go" or "quick check" (#21).
 
 Fallback: `ReconcilePayments` runs every 15 s and asks the provider for the status of checkouts
-that have waited more than 20 s, applying the same `PaymentSettlement`.
+that have waited more than 20 s, applying the same `PaymentSettlement`. A rejected settlement
+leaves a queryable mark (`CheckoutRepository.findNeedsReview(storeId)` +
+`countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`.
 
 Development: `POST /v1/dev/payments/{paymentRequestId}/settle`
 (`{"outcome": "paid" | "expired" | "failed"}`) plays the shopper's bank by delivering a signed

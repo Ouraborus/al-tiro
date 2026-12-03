@@ -47,6 +47,18 @@ export interface Transition {
   readonly event: DomainEvent | null;
 }
 
+/**
+ * A provider outcome the checkout could not apply (amount mismatch, an impossible transition).
+ * It is metadata, not a state: the checkout keeps its status, and a human reconciles it (#180).
+ */
+export interface CheckoutNeedsReview {
+  /** Stable machine reason: the `CheckoutError` that rejected the outcome. */
+  readonly reason: string;
+  /** What the provider reported when the checkout could not accept it. */
+  readonly outcome: 'paid' | 'expired' | 'failed';
+  readonly recordedAt: Date;
+}
+
 export interface CheckoutSnapshot {
   readonly id: CheckoutId;
   readonly storeId: StoreId;
@@ -59,6 +71,11 @@ export interface CheckoutSnapshot {
   readonly paymentRequest: PaymentRequest | null;
   readonly payment: PaymentConfirmation | null;
   readonly failureReason: string | null;
+  /**
+   * Set when the provider reported an outcome this checkout could not accept. `null` for every
+   * normal checkout and for snapshots written before the mark existed (#180).
+   */
+  readonly needsReview: CheckoutNeedsReview | null;
 }
 
 export class Checkout {
@@ -66,7 +83,8 @@ export class Checkout {
 
   /** Rebuilds a checkout from persistence. Trusts the snapshot (written by `toSnapshot`). */
   static restore(snapshot: CheckoutSnapshot): Checkout {
-    return new Checkout(snapshot);
+    // Snapshots written before #180 have no mark: default it instead of migrating every row.
+    return new Checkout({ ...snapshot, needsReview: snapshot.needsReview ?? null });
   }
 
   toSnapshot(): CheckoutSnapshot {
@@ -91,6 +109,7 @@ export class Checkout {
         paymentRequest: null,
         payment: null,
         failureReason: null,
+        needsReview: null,
       }),
     );
   }
@@ -129,6 +148,23 @@ export class Checkout {
     return this.state.failureReason;
   }
 
+  /** The unresolved provider inconsistency, or `null` when there is nothing to reconcile (#180). */
+  get needsReview(): CheckoutNeedsReview | null {
+    return this.state.needsReview;
+  }
+
+  /** Records that the provider reported an outcome this checkout cannot accept (#180). */
+  markNeedsReview(props: { reason: string; outcome: 'paid' | 'expired' | 'failed'; now: Date }): Checkout {
+    return this.with({
+      needsReview: { reason: props.reason, outcome: props.outcome, recordedAt: props.now },
+    });
+  }
+
+  /** Clears the mark once an outcome was accepted. A checkout without a mark is returned as is. */
+  clearNeedsReview(): Checkout {
+    return this.state.needsReview === null ? this : this.with({ needsReview: null });
+  }
+
   /** The CoDi Payment Request was created with the payment provider. */
   markRequested(request: PaymentRequest, now: Date): Result<Transition, CheckoutError> {
     if (this.status !== 'created') return err('invalid-transition');
@@ -155,9 +191,11 @@ export class Checkout {
     const request = this.paymentRequest;
     if (request === null) return err('invalid-transition');
     if (request.id !== confirmation.paymentRequestId) return err('unknown-payment-request');
+    // Before the idempotency short-circuit: a duplicate delivery for a different amount is a
+    // provider inconsistency a human must see, not a harmless repeat (#180).
+    if (!confirmation.amount.equals(this.amount)) return err('amount-mismatch');
     if (this.status === 'paid') return ok({ checkout: this, event: null });
     if (this.status !== 'requested' && this.status !== 'expired') return err('invalid-transition');
-    if (!confirmation.amount.equals(this.amount)) return err('amount-mismatch');
 
     const lateConfirmation = this.status === 'expired';
     const checkout = this.with({ status: 'paid', payment: confirmation });

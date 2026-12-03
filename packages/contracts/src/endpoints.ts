@@ -10,6 +10,7 @@ import {
   VerificationDto,
   VerifyReceiptRequest,
 } from './schemas/receipt.js';
+import { NeedsReviewPaymentsDto } from './schemas/operations.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
 import { StaffSessionDto, StaffSignInRequest } from './schemas/staff.js';
 import {
@@ -403,6 +404,15 @@ export const ENDPOINTS = {
     summary: 'Checks performed recently at the store and how many found a difference',
     audience: 'staff',
     response: AuditSummaryDto,
+    errors: ['unauthorized'],
+  },
+  staffNeedsReviewPayments: {
+    method: 'GET',
+    path: '/v1/staff/payments/needs-review',
+    summary:
+      'Checkouts whose provider outcome the state machine could not accept, oldest first, for this staff store (#180)',
+    audience: 'staff',
+    response: NeedsReviewPaymentsDto,
     errors: ['unauthorized'],
   },
   paymentWebhook: {
