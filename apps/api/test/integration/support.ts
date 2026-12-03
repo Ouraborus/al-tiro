@@ -45,7 +45,7 @@ export interface TestServer extends ComposedApp {
 }
 
 /** The real app (fake adapters) on a random port, with a small seeded catalog. */
-export async function startTestServer(): Promise<TestServer> {
+export async function startTestServer(env: NodeJS.ProcessEnv = {}): Promise<TestServer> {
   const repos = inMemoryRepositories();
   await repos.catalog.save(product('p-leche', 'Leche entera 1 L', BARCODES.ean13, 2_650));
   await repos.catalog.save(product('p-pan', 'Pan de caja', BARCODES.ean8, 4_200));
@@ -63,7 +63,7 @@ export async function startTestServer(): Promise<TestServer> {
 
   const clock = new FixedClock('2026-12-01T12:00:00.000Z');
   const logger = new MemoryLogger();
-  const composed = composeApp(loadConfig({}), {
+  const composed = composeApp(loadConfig(env), {
     clock,
     ids: new SequentialIds('t'),
     logger,
