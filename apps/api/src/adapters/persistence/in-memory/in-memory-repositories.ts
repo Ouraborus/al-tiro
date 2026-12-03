@@ -1,3 +1,4 @@
+import { InMemoryGlobalInvoiceRepository, InMemoryJobLease } from './in-memory-global-invoices.js';
 import type { Repositories } from '../../../application/ports/repositories/index.js';
 import { InMemoryAuditCheckRepository } from './in-memory-audit-check-repository.js';
 import { InMemoryAuthAttemptStore } from './in-memory-auth-attempt-store.js';
@@ -30,5 +31,7 @@ export function inMemoryRepositories(): Repositories {
     authAttempts: new InMemoryAuthAttemptStore(),
     // Reads the same instances the receipt and check use cases write through.
     metrics: new InMemoryMetricsRepository({ receipts, auditChecks }),
+    globalInvoices: new InMemoryGlobalInvoiceRepository(),
+    jobLeases: new InMemoryJobLease(),
   };
 }

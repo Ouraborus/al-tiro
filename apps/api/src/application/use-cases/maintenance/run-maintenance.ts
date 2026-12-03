@@ -4,6 +4,7 @@ import type { Logger } from '../../ports/logger.js';
 import type { MerchantSessionRepository } from '../../ports/repositories/merchant-session-repository.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
 import type { SecretStore } from '../../ports/secret-store.js';
+import type { IssueGlobalInvoices } from '../invoicing/issue-global-invoices.js';
 import type { CleanupRetiredWebhookSecrets } from '../merchant/cleanup-retired-webhook-secrets.js';
 
 export interface RunMaintenanceDependencies {
@@ -20,6 +21,8 @@ export interface RunMaintenanceDependencies {
    * (#115). `0` disables the alert.
    */
   readonly suspendedAlertAfterMs: number;
+  /** Stamps owed global invoices (#125); `null` or absent when no PAC is configured. */
+  readonly issueGlobalInvoices?: IssueGlobalInvoices | null;
 }
 
 /** What one maintenance run did. All counts are rows/refs removed or alerts emitted. */
@@ -34,6 +37,10 @@ export interface MaintenanceCounts {
   readonly throttleRowsDeleted: number;
   /** Stores suspended for at least `suspendedAlertAfterMs` that were alerted on (#115). */
   readonly longSuspendedStores: number;
+  /** Global invoices stamped in this run (#125). */
+  readonly globalInvoicesStamped: number;
+  /** Owed global invoices still not stamped within 6 h of their deadline (#125). */
+  readonly globalInvoicesAtRisk: number;
 }
 
 /**
@@ -51,6 +58,8 @@ export interface MaintenanceCounts {
  * - **Expired sessions and throttle rows** (#113): `merchant_sessions` and `auth_throttle` rows
  *   whose expiry passed are deleted. Expiry is still enforced on authentication, so this is data
  *   hygiene, not a security boundary.
+ * - **Global invoices** (#125): stamps each store's global CFDI for the last closed period and
+ *   retries unfinished ones (`IssueGlobalInvoices`, idempotent and leased per period).
  * - **Long-suspended stores** (#115): logs one stable `error` line per store and run so Render's
  *   log alerting can page the operator without parsing free text. Suspension stops real charges
  *   and degrades the store to simulated payments; nobody else is told.
@@ -77,12 +86,16 @@ export class RunMaintenance {
       this.deps.authAttempts.deleteExpired(now),
     );
 
+    const globalInvoices = await this.issueGlobalInvoices();
+
     const counts: MaintenanceCounts = {
       retiredSecretsDeleted,
       orphanSecretsDeleted,
       sessionsDeleted,
       throttleRowsDeleted,
       longSuspendedStores,
+      globalInvoicesStamped: globalInvoices.stamped,
+      globalInvoicesAtRisk: globalInvoices.atRisk,
     };
     if (Object.values(counts).some((count) => count > 0)) {
       this.deps.logger?.info('maintenance run finished', { ...counts });
@@ -99,6 +112,16 @@ export class RunMaintenance {
         reason: describeError(error),
       });
       return 0;
+    }
+  }
+
+  private async issueGlobalInvoices(): Promise<{ stamped: number; atRisk: number }> {
+    if (!this.deps.issueGlobalInvoices) return { stamped: 0, atRisk: 0 };
+    try {
+      return await this.deps.issueGlobalInvoices.execute();
+    } catch (error) {
+      this.deps.logger?.error('global invoice run failed; will retry', { reason: describeError(error) });
+      return { stamped: 0, atRisk: 0 };
     }
   }
 
