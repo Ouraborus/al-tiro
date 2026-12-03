@@ -1,45 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { Money } from '../money/money.js';
 import { taxOn } from '../invoicing/fiscal-identity.js';
+import { Money } from '../money/money.js';
 import { createTaxProfile, splitTaxIncluded, type TaxProfile } from './tax-profile.js';
 
-const profile = (overrides: Partial<TaxProfile> = {}): TaxProfile => ({
+const profile = (iva: TaxProfile['iva'] = 'rate-16'): TaxProfile => ({
   productKey: '50202306',
   unitKey: 'H87',
-  iva: 'rate-16',
-  iepsRatePpm: null,
-  ...overrides,
+  iva,
 });
 
 describe('TaxProfile', () => {
   it('normalises and accepts a valid profile', () => {
     expect(createTaxProfile({ productKey: ' 50202306 ', unitKey: 'kgm', iva: 'rate-0' })).toEqual({
       ok: true,
-      value: { productKey: '50202306', unitKey: 'KGM', iva: 'rate-0', iepsRatePpm: null },
+      value: { productKey: '50202306', unitKey: 'KGM', iva: 'rate-0' },
     });
   });
 
-  it('rejects bad keys and IEPS rates', () => {
+  it('rejects bad keys and unknown IVA treatments', () => {
     expect(createTaxProfile({ productKey: '5020230', unitKey: 'H87', iva: 'rate-16' })).toEqual({
       ok: false,
       error: 'invalid-product-key',
     });
-    expect(createTaxProfile({ productKey: '50202306', unitKey: 'XYZ', iva: 'rate-16' })).toEqual({
+    expect(createTaxProfile({ productKey: '50202306', unitKey: 'E48', iva: 'rate-16' })).toEqual({
       ok: false,
       error: 'invalid-unit-key',
     });
-    for (const rate of [0, 0.08, -1, 4_000_000])
-      expect(
-        createTaxProfile({ productKey: '50202306', unitKey: 'H87', iva: 'rate-16', iepsRatePpm: rate }),
-      ).toEqual({
-        ok: false,
-        error: 'invalid-ieps-rate',
-      });
-    expect(
-      createTaxProfile({ productKey: '50202306', unitKey: 'H87', iva: 'none', iepsRatePpm: 80_000 }),
-    ).toEqual({
+    expect(createTaxProfile({ productKey: '50202306', unitKey: 'H87', iva: 'rate-8' })).toEqual({
       ok: false,
-      error: 'ieps-without-iva',
+      error: 'invalid-iva',
     });
   });
 });
@@ -47,24 +36,38 @@ describe('TaxProfile', () => {
 describe('splitTaxIncluded', () => {
   it('splits a 16 % price exactly when a whole-centavo base exists', () => {
     // $116.00 = 100.00 + 16.00
-    expect(splitTaxIncluded(Money.of(11_600), profile())).toMatchObject({
+    expect(splitTaxIncluded(Money.of(11_600), profile())).toEqual({
       base: Money.of(10_000),
+      taxes: [
+        { tax: 'IVA', factor: 'Tasa', ratePpm: 160_000, base: Money.of(10_000), amount: Money.of(1_600) },
+      ],
       taxObject: '02',
       roundingDifference: 0,
     });
   });
 
+  it('reports the one-centavo difference when no base rebuilds the price', () => {
+    const gaps = [];
+    for (let gross = 1; gross <= 200; gross += 1) {
+      const split = splitTaxIncluded(Money.of(gross), profile());
+      if (split.roundingDifference !== 0) gaps.push(gross);
+    }
+    expect(gaps.length).toBeGreaterThan(0);
+    const first = splitTaxIncluded(Money.of(gaps[0] ?? 0), profile());
+    expect(Math.abs(first.roundingDifference)).toBe(1);
+  });
+
   it('keeps 0 % and exempt goods at their full price, and goods outside IVA without taxes', () => {
-    const zero = splitTaxIncluded(Money.of(2_500), profile({ iva: 'rate-0' }));
+    const zero = splitTaxIncluded(Money.of(2_500), profile('rate-0'));
     expect(zero.base).toEqual(Money.of(2_500));
     expect(zero.taxes).toEqual([
       { tax: 'IVA', factor: 'Tasa', ratePpm: 0, base: Money.of(2_500), amount: Money.ZERO },
     ]);
-    const exempt = splitTaxIncluded(Money.of(2_500), profile({ iva: 'exempt' }));
+    const exempt = splitTaxIncluded(Money.of(2_500), profile('exempt'));
     expect(exempt.taxes).toEqual([
       { tax: 'IVA', factor: 'Exento', ratePpm: 0, base: Money.of(2_500), amount: Money.ZERO },
     ]);
-    expect(splitTaxIncluded(Money.of(2_500), profile({ iva: 'none' }))).toEqual({
+    expect(splitTaxIncluded(Money.of(2_500), profile('none'))).toEqual({
       base: Money.of(2_500),
       taxes: [],
       taxObject: '01',
@@ -72,38 +75,23 @@ describe('splitTaxIncluded', () => {
     });
   });
 
-  it('applies IEPS and IVA on the same base', () => {
-    const split = splitTaxIncluded(Money.of(12_400), profile({ iepsRatePpm: 80_000 }));
-    // 124.00 / 1.24 = 100.00; IEPS 8.00, IVA 16.00
-    expect(split.base).toEqual(Money.of(10_000));
-    expect(split.taxes.map((t) => [t.tax, t.amount.centavos])).toEqual([
-      ['IEPS', 800],
-      ['IVA', 1_600],
-    ]);
+  it('fails loudly on a stored profile with an unknown IVA treatment', () => {
+    const corrupt = { ...profile(), iva: 'rate-8' } as unknown as TaxProfile;
+    expect(() => splitTaxIncluded(Money.of(100), corrupt)).toThrow(/Unknown IVA treatment/);
   });
 
-  it('is off by at most one centavo, and its taxes always follow the rounding rule', () => {
-    const profiles = [
-      profile(),
-      profile({ iva: 'rate-0' }),
-      profile({ iepsRatePpm: 80_000 }),
-      profile({ iepsRatePpm: 265_000 }),
-    ];
-    for (const p of profiles) {
-      let exact = 0;
-      for (let gross = 1; gross <= 20_000; gross += 1) {
-        const split = splitTaxIncluded(Money.of(gross), p);
-        expect(Math.abs(split.roundingDifference)).toBeLessThanOrEqual(1);
-        const rebuilt = split.base.centavos + split.taxes.reduce((sum, t) => sum + t.amount.centavos, 0);
-        expect(rebuilt + split.roundingDifference).toBe(gross);
-        for (const t of split.taxes) {
-          expect(t.base).toEqual(split.base);
-          if (t.factor === 'Tasa') expect(t.amount).toEqual(taxOn(split.base, t.ratePpm));
-        }
-        if (split.roundingDifference === 0) exact += 1;
-      }
-      // Most prices split exactly (86 % at IVA 16 %, 70 % with IEPS 26.5 % + IVA); #134 absorbs the rest.
-      expect(exact / 20_000).toBeGreaterThan(0.7);
+  it('at 16 %, is exact for 86 % of prices and never more than one centavo off', () => {
+    let exact = 0;
+    for (let gross = 0; gross <= 20_000; gross += 1) {
+      const split = splitTaxIncluded(Money.of(gross), profile());
+      expect(Math.abs(split.roundingDifference)).toBeLessThanOrEqual(1);
+      const [iva] = split.taxes;
+      expect(iva?.base).toEqual(split.base);
+      expect(iva?.amount).toEqual(taxOn(split.base, 160_000));
+      expect(split.base.centavos + (iva?.amount.centavos ?? 0) + split.roundingDifference).toBe(gross);
+      if (split.roundingDifference === 0) exact += 1;
     }
+    // Measured: 17,242 of 20,001 prices (86.2 %); #134 absorbs the rest.
+    expect(exact).toBe(17_242);
   });
 });

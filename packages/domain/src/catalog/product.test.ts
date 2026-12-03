@@ -25,7 +25,6 @@ describe('createProduct', () => {
       productKey: '50131700',
       unitKey: 'H87' as const,
       iva: 'rate-0' as const,
-      iepsRatePpm: null,
     };
     const withTax = createProduct({ ...unit, tax });
     const without = createProduct(unit);

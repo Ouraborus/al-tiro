@@ -93,7 +93,6 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           productKey: '50131700',
           unitKey: 'H87' as const,
           iva: 'rate-0' as const,
-          iepsRatePpm: null,
         };
         const milk = { ...aUnitProduct(), tax };
         const tomato = aWeighedProduct();

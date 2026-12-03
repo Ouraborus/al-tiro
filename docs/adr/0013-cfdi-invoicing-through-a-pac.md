@@ -62,9 +62,13 @@ H5). Research in #120 established that:
   charged per unit (`Cuota`). #123 decides whether the catalog needs them.
 - Tax rounding (`taxOn`: `base × rate`, half-up to the centavo) lives in the domain, so the catalog
   (#123) and the port use the same rule.
-- Products carry an optional, merchant-confirmed `TaxProfile` (#123). Shelf prices include taxes;
-  `splitTaxIncluded` derives the CFDI base and taxes and reports a rounding difference of at most one
-  centavo when no whole-centavo base rebuilds the price exactly. The PAC adapter absorbs it (#134).
+- Products carry an optional, merchant-confirmed `TaxProfile` (#123) with **IVA only** (16 %, 0 %,
+  exempt, not subject). Shelf prices include IVA; `splitTaxIncluded` derives the CFDI base and IVA and
+  reports a rounding difference of at most one centavo (about 14 % of prices at 16 %). The PAC
+  adapter absorbs it (#134).
+- IEPS is deferred to #137: art. 12 LIVA puts IEPS inside the IVA base, rates of 100 % or more break
+  the one-centavo bound, and whether a reseller to the public breaks IEPS out at all goes to #128.
+  The port keeps the `IEPS` tax shape for that work. Border-region IVA (8 %) is not modelled.
 - Production use waits for #132 (provider, sandbox numbers) and #128 (advisor answers).
 
 ## Alternatives considered
