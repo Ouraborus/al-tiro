@@ -55,6 +55,19 @@ Raw values are defined per mode; components only use the semantic tokens.
 | `--color-on-band` / `-muted` | `#EEF7F1` / `#A9CDB8` | same | Text on the band |
 | `--color-band-brand` | `#4BC98A` | same | Brand marks on the band (logo square, chip icon) |
 
+### Camera stage
+
+The scanner and staff verification draw the camera on a dark stage in both themes: the camera is
+the screen, so these tokens do not flip. Features use the tokens, never the literals.
+
+| Token | Value | Use |
+|---|---|---|
+| `--color-camera-stage` | `#050A07` | Camera background |
+| `--color-camera-glow` | `#13241A` | Radial glow behind the viewfinder |
+| `--color-camera-shade` | `rgb(4 12 8 / 0.62)` | Scrim for text over the live video |
+| `--color-camera-scrim` | `rgb(5 10 7 / 0.45)` | Floating controls over the video |
+| `--color-camera-frame` | `rgb(238 247 241 / 0.9)` | Viewfinder frame |
+
 ### Surfaces and text
 
 | Token | Light | Dark | Use |

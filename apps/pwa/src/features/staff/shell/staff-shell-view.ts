@@ -101,6 +101,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     );
     submit.type = 'submit';
     submit.disabled = state.submitting;
+    if (state.submitting) submit.setAttribute('aria-busy', 'true');
 
     if (state.error !== null && fieldProblem(state.error)) {
       storeCode.input.setAttribute('aria-invalid', 'true');

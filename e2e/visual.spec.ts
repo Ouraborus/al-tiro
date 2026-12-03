@@ -29,6 +29,12 @@ for (const theme of THEMES) {
   test(`shopper screens at 360×780 (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
 
+    // 0. Landing page: the door QR, the demonstration stores and the merchant links.
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
+    await expect(page.locator('.home__store').first()).toBeVisible();
+    await shoot(page, `home-${theme}`);
+
     // 1. Store entry, first visit: the door QR explains the flow before asking for the camera.
     await page.goto('/s/demo');
     await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeFocused();

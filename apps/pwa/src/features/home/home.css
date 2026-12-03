@@ -37,6 +37,51 @@
   display: none;
 }
 
+/* Loading: rows with the footprint of a store, so the list does not jump when it lands. */
+.home__store-skeleton {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--tap-min);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-sunken);
+}
+
+.home__store-skeleton-name {
+  inline-size: 55%;
+  block-size: 0.9rem;
+}
+
+.home__store-skeleton-badge {
+  inline-size: 4.5rem;
+  block-size: 1.5rem;
+  border-radius: var(--radius-pill);
+}
+
+/* The list could not be read: the reason and one tap to try again. */
+.home__stores-problem {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  --icon-size: 1.25rem;
+}
+
+.home__stores-problem > .at-icon {
+  color: var(--color-danger-text);
+}
+
+.home__stores-problem-body {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.45;
+}
+
 .home__section-title {
   font-family: var(--font-text);
   font-size: var(--text-small);

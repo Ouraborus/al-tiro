@@ -55,7 +55,7 @@
   place-items: center;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  background: #050a07;
+  background: var(--color-camera-stage);
   min-block-size: 55dvh;
   align-self: stretch;
 }
@@ -73,7 +73,7 @@
   inline-size: min(64%, 16rem);
   aspect-ratio: 1;
   border-radius: var(--radius-md);
-  box-shadow: 0 0 0 100vmax rgb(4 12 8 / 0.55);
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--color-camera-stage) 55%, transparent);
 }
 
 .staff-verify__frame::before,
@@ -82,7 +82,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  border: 2px solid rgb(238 247 241 / 0.9);
+  border: 2px solid var(--color-camera-frame);
 }
 
 @media (prefers-reduced-motion: no-preference) {

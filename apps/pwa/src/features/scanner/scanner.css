@@ -8,13 +8,13 @@
 .scanner {
   display: grid;
   min-block-size: 100dvh;
-  --scanner-shade: rgb(4 12 8 / 0.62);
+  --scanner-shade: var(--color-camera-shade);
   --frame-inline: min(80vw, 21rem);
 
   position: relative;
   grid-template-rows: auto auto 1fr;
   color: var(--color-on-band);
-  background: #050a07;
+  background: var(--color-camera-stage);
   color-scheme: dark;
 }
 
@@ -23,7 +23,7 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(120% 80% at 50% 40%, #13241a, #050a07);
+  background: radial-gradient(120% 80% at 50% 40%, var(--color-camera-glow), var(--color-camera-stage));
 }
 
 .scanner__video {
@@ -293,7 +293,7 @@
   padding-inline: var(--space-4);
   border: 0;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, #050a07 45%, transparent);
+  background: var(--color-camera-scrim);
   color: var(--color-on-band);
   font: inherit;
   font-size: var(--text-small);

@@ -111,6 +111,10 @@ export const esMX = {
     body: 'Está en la entrada de la tienda. Ábrelo con la cámara de tu teléfono para empezar a comprar.',
     storesTitle: 'Tiendas de demostración',
     storesLede: 'Para probar aquí mismo: una cobra de verdad con CoDi y la otra simula el pago.',
+    /** The list could not be read; the screen keeps working, this is the way back. */
+    storesError:
+      'No pudimos cargar las tiendas de demostración. Escanea el QR de la entrada o inténtalo de nuevo.',
+    storesRetry: 'Reintentar',
     simulated: 'Pagos simulados',
     live: 'Pagos reales con CoDi',
     merchantLink: '¿Tienes una tienda? Da de alta Al Tiro',
