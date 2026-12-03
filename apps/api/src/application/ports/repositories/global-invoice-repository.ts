@@ -10,7 +10,7 @@ import type { GlobalPeriodicity, MexicanTimeZone, Money, ReceiptId, StoreId } fr
  * - `empty`: there turned out to be nothing to invoice (for example, every sale got a nominative
  *   CFDI after an earlier attempt failed).
  * - `cancelled`: cancelled with motive 04 after a reissue without some receipts (#126). Its
- *   replacement is another record, keyed `<periodKey>-r<n>`, with `replaces` pointing back here.
+ *   replacement is another record, keyed `<periodKey>-r<n>-<digest>`, with `replaces` pointing back here.
  */
 export type GlobalInvoiceStatus = 'pending' | 'blocked' | 'stamped' | 'empty' | 'cancelled';
 

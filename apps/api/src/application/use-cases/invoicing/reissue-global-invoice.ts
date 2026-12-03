@@ -9,6 +9,7 @@ import {
   type Clock,
   type GlobalCancellationBlock,
   type GlobalInvoiceDraft,
+  type IdGenerator,
   type ProductId,
   type ReceiptId,
   type Result,
@@ -36,6 +37,8 @@ export interface ReissueGlobalInvoiceDependencies {
   readonly clock: Clock;
   /** Identifies this API instance in leases. */
   readonly instanceId: string;
+  /** Makes each request's lease owner unique, across objects and instances. */
+  readonly ids: IdGenerator;
   readonly logger?: Logger;
 }
 
@@ -106,7 +109,7 @@ export type ReissueGlobalInvoiceError =
  *
  * 1. Record the intent on the original (`reissue`, step `replacement`).
  * 2. Stamp the replacement: the original's receipts minus the excluded ones, related to the original
- *    with `TipoRelacion 04`, idempotent per `global:<periodKey>-r<n>`. Save it as its own record.
+ *    with `TipoRelacion 04`, idempotent per `global:<periodKey>-r<n>-<digest>`. Save it as its own record.
  * 3. Cancel the original with motive 04, naming the replacement (step `cancel`, then `done`).
  *
  * **Resumable, never duplicated.** Each step is saved before the next starts. Repeating the same
@@ -171,7 +174,7 @@ export class ReissueGlobalInvoice {
     const leaseName = `global-invoice:${original.storeId}:${original.periodKey}`;
     // One owner per call, never per instance: two requests in the same process must exclude each
     // other too (leases are re-entrant for their owner).
-    const owner = `${this.deps.instanceId}:reissue:${(this.calls += 1)}`;
+    const owner = `${this.deps.instanceId}:reissue:${this.deps.ids.next()}`;
     if (!(await this.deps.leases.acquire(leaseName, owner, this.deps.clock.now(), GLOBAL_INVOICE_LEASE_MS))) {
       return err('busy');
     }
@@ -191,13 +194,14 @@ export class ReissueGlobalInvoice {
         if (remaining.length === 0) return err('global-would-be-empty');
         const block = this.cancellationBlock(record, issuer);
         if (block) return err(block);
-        const draft = await this.replacementDraft(record, requested, nextKey(record.periodKey), issuer);
+        const replacementKey = replacementKeyFor(record.periodKey, remaining);
+        const draft = await this.replacementDraft(record, requested, replacementKey, issuer);
         if (!draft.ok) return draft;
         record = {
           ...record,
           reissue: {
             excludedReceiptIds: requested,
-            replacementKey: nextKey(record.periodKey),
+            replacementKey,
             step: 'replacement',
             sent: false,
             requestedAt: this.deps.clock.now(),
@@ -248,9 +252,6 @@ export class ReissueGlobalInvoice {
     }
   }
 
-  /** Per-call lease owners within this instance. */
-  private calls = 0;
-
   /**
    * The deadline and RESICO checks, with a margin: the replacement is stamped and the original
    * cancelled a moment later, and the cancellation must still be allowed by then.
@@ -296,9 +297,7 @@ export class ReissueGlobalInvoice {
     });
     if (!built.ok)
       return err(built.error === 'missing-tax-data' ? 'missing-tax-data' : 'global-would-be-empty');
-    const revision = Number(
-      replacementKey.slice(replacementKey.lastIndexOf(REVISION_MARK) + REVISION_MARK.length),
-    );
+    const revision = revisionOf(replacementKey);
     const draft = toCfdiDraft(built.value, issuer, this.deps.clock.now(), {
       key: replacementKey,
       revision,
@@ -321,13 +320,15 @@ export class ReissueGlobalInvoice {
     if (!reissue || !issuer) throw new Error('unreachable: reissue of a configured store');
 
     // Re-check before every stamp: a retry may come after the deadline or the RESICO month.
+    // Read once: whether an earlier call may have reached the PAC with this key.
+    const sentBefore = reissue.sent;
     const block = this.cancellationBlock(original, issuer);
     const prepared = block
       ? null
       : await this.replacementDraft(original, reissue.excludedReceiptIds, reissue.replacementKey, issuer);
     const refusal = block ?? (prepared && !prepared.ok ? prepared.error : null);
     if (refusal) {
-      if (!reissue.sent) {
+      if (!sentBefore) {
         // Nothing reached the PAC: drop the intent so the global stays as it was.
         await this.deps.globalInvoices.save({ ...original, reissue: null });
         return err(refusal);
@@ -345,13 +346,27 @@ export class ReissueGlobalInvoice {
     if (!prepared?.ok) throw new Error('unreachable: prepared above');
     const { draft, built } = prepared.value;
 
-    if (!reissue.sent)
+    if (!sentBefore) {
       await this.deps.globalInvoices.save({ ...original, reissue: { ...reissue, sent: true } });
+    }
     const stamped = await this.deps.invoicing.issue(draft);
     if (!stamped.ok) {
       if (stamped.error === 'provider-unavailable' || stamped.error === 'timeout')
         return err('provider-unavailable');
-      // A definitive refusal: the PAC holds nothing for this key (a stamped one would be returned).
+      if (sentBefore) {
+        // An earlier call may have stamped this key before timing out; a refusal now (our draft
+        // changed, the issuer changed) does not prove the PAC holds nothing. Keep the intent.
+        this.deps.logger?.error(
+          'global reissue rejected after its replacement may have been stamped; needs an operator',
+          {
+            storeId: original.storeId,
+            periodKey: original.periodKey,
+            replacementKey: reissue.replacementKey,
+          },
+        );
+        return err('provider-rejected');
+      }
+      // Nothing was sent with this key before: the PAC holds nothing for it. Drop the intent.
       await this.deps.globalInvoices.save({ ...original, reissue: null });
       return err('provider-rejected');
     }
@@ -414,7 +429,14 @@ export class ReissueGlobalInvoice {
         status.value.state === 'cancellation-pending' ? 'cancellation-pending' : 'provider-rejected',
       );
     }
-    if (cancelled.error === 'deadline-passed') return err('deadline-passed');
+    if (cancelled.error === 'deadline-passed') {
+      // The replacement is already stamped: the period now has two active CFDI.
+      this.deps.logger?.error(
+        'global reissue: the PAC refused to cancel the original after the replacement; needs an operator',
+        { storeId: original.storeId, periodKey: original.periodKey, replacementUuid },
+      );
+      return err('deadline-passed');
+    }
     if (cancelled.error === 'provider-unavailable' || cancelled.error === 'timeout')
       return err('provider-unavailable');
     return err('provider-rejected');
@@ -438,16 +460,36 @@ function isActiveGlobal(record: GlobalInvoiceRecord): boolean {
 }
 
 /**
- * Replacement keys: `daily:2026-12-02` → `daily:2026-12-02-r1`; `…-r1` → `…-r2`. Only URL-safe
- * characters, because the key is the PAC idempotency key (`global:<key>`) and a real adapter may put
- * it in a URL or header (#132).
+ * The replacement key for a record and the receipts the replacement keeps:
+ * `daily:2026-12-02` → `daily:2026-12-02-r1-<digest>`, `…-r1-<a>` → `…-r2-<b>`.
+ *
+ * The key is the PAC idempotency key (`global:<key>`, "first wins"), so two different drafts must
+ * never share it: the digest of the kept receipts makes the key name the draft's content, not just
+ * its revision. Only URL-safe characters, because a real adapter may put it in a URL or header (#132).
  */
-const REVISION_MARK = '-r';
+export function replacementKeyFor(periodKey: string, keptReceiptIds: readonly ReceiptId[]): string {
+  const match = REPLACEMENT_SUFFIX.exec(periodKey);
+  const base = match ? periodKey.slice(0, match.index) : periodKey;
+  const revision = match ? Number(match[1]) + 1 : 1;
+  return `${base}-r${revision}-${digest(sorted(keptReceiptIds).join('\n'))}`;
+}
 
-function nextKey(periodKey: string): string {
-  const at = periodKey.lastIndexOf(REVISION_MARK);
-  if (at === -1) return `${periodKey}${REVISION_MARK}1`;
-  return `${periodKey.slice(0, at)}${REVISION_MARK}${Number(periodKey.slice(at + REVISION_MARK.length)) + 1}`;
+const REPLACEMENT_SUFFIX = /-r(\d+)-[0-9a-f]{8}$/;
+
+function revisionOf(replacementKey: string): number {
+  const match = REPLACEMENT_SUFFIX.exec(replacementKey);
+  if (!match) throw new Error(`unreachable: not a replacement key: ${replacementKey}`);
+  return Number(match[1]);
+}
+
+/** FNV-1a, 32 bits, as 8 hex digits. Identifies a set of receipt ids; not a security measure. */
+function digest(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
 }
 
 /** Room left before a deadline or month end, for the replacement and the cancellation to both land. */

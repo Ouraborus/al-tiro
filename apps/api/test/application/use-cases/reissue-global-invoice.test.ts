@@ -21,7 +21,10 @@ import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memor
 import type { InvoicingGateway } from '../../../src/application/ports/invoicing-gateway.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import { IssueGlobalInvoices } from '../../../src/application/use-cases/invoicing/issue-global-invoices.js';
-import { ReissueGlobalInvoice } from '../../../src/application/use-cases/invoicing/reissue-global-invoice.js';
+import {
+  ReissueGlobalInvoice,
+  replacementKeyFor,
+} from '../../../src/application/use-cases/invoicing/reissue-global-invoice.js';
 
 const STORE = storeId('store-katia');
 const NEIGHBOUR = storeId('store-vecina');
@@ -33,12 +36,17 @@ const HOUR_MS = 3_600_000;
 // 2 December 2026, Mexico City; the job stamps it at 01:00 local on the 3rd.
 const DAY = globalPeriodContaining(new Date('2026-12-02T18:00:00.000Z'), 'daily');
 const inDay = (minutes: number) => new Date(DAY.start.getTime() + minutes * 60_000);
+/** The replacement without r-2 (keeps r-1 and r-3), and its own replacement without r-3. */
+const R1 = replacementKeyFor(DAY.key, [receiptId('r-1'), receiptId('r-3')]);
+const R2 = replacementKeyFor(R1, [receiptId('r-1')]);
 
 describe('ReissueGlobalInvoice (motive 04, #126)', () => {
   let repos: Repositories;
   let clock: FixedClock;
   let pac: FakeInvoicingGateway;
   let logger: MemoryLogger;
+  /** Shared like the real id generator, so lease owners never repeat across objects. */
+  let leaseIds: SequentialIds;
 
   const reissue = (instanceId = 'api-1') =>
     new ReissueGlobalInvoice({
@@ -50,6 +58,7 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
       invoicing: pac,
       clock,
       instanceId,
+      ids: leaseIds,
       logger,
     });
 
@@ -157,6 +166,7 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     clock = new FixedClock('2026-12-01T10:00:00.000Z');
     pac = new FakeInvoicingGateway({ clock, ids: new SequentialIds('cfdi') });
     logger = new MemoryLogger();
+    leaseIds = new SequentialIds('lease');
     await seedStore(STORE, 'katia-tienda', GENERAL);
     await seedStore(NEIGHBOUR, 'vecina-tienda', { ...GENERAL, rfc: 'XIA190128J61' });
   });
@@ -169,9 +179,9 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     expect(result.notInGlobal).toEqual([]);
     expect(result.reissued).toHaveLength(1);
     const [done] = result.reissued;
-    expect(done).toMatchObject({ cancelledUuid: original.uuid, replacementKey: `${DAY.key}-r1` });
+    expect(done).toMatchObject({ cancelledUuid: original.uuid, replacementKey: R1 });
 
-    const replacement = await record(`${DAY.key}-r1`);
+    const replacement = await record(R1);
     expect(replacement).toMatchObject({
       status: 'stamped',
       receiptIds: ['r-1', 'r-3'],
@@ -182,7 +192,7 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     expect((replacement?.gross.centavos ?? 0) + 2_320).toBe(original.gross.centavos);
     expect(await record()).toMatchObject({
       status: 'cancelled',
-      reissue: { excludedReceiptIds: ['r-2'], step: 'done', sent: true, replacementKey: `${DAY.key}-r1` },
+      reissue: { excludedReceiptIds: ['r-2'], step: 'done', sent: true, replacementKey: R1 },
     });
     expect(await pac.status(STORE, original.uuid ?? '')).toMatchObject({
       ok: true,
@@ -261,7 +271,7 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     const save = repos.globalInvoices.save.bind(repos.globalInvoices);
     let crashed = false;
     repos.globalInvoices.save = async (r) => {
-      if (!crashed && r.periodKey === `${DAY.key}-r1`) {
+      if (!crashed && r.periodKey === R1) {
         crashed = true;
         throw new Error('process killed');
       }
@@ -273,7 +283,7 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     expect(await record()).toMatchObject({ reissue: { step: 'replacement', sent: true } });
     // The PAC answers the same CFDI for the same key: no second stamp.
     value(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] }));
-    expect(await record(`${DAY.key}-r1`)).toMatchObject({ status: 'stamped', receiptIds: ['r-1', 'r-3'] });
+    expect(await record(R1)).toMatchObject({ status: 'stamped', receiptIds: ['r-1', 'r-3'] });
     expect(await record()).toMatchObject({ status: 'cancelled', reissue: { step: 'done' } });
     expect(pac.stamped).toBe(2);
   });
@@ -287,7 +297,26 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     ]);
     expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: 'busy' }]);
     expect(pac.stamped).toBe(2);
-    expect(await record(`${DAY.key}-r1`)).toMatchObject({ receiptIds: ['r-1', 'r-3'] });
+    expect(await record(R1)).toMatchObject({ receiptIds: ['r-1', 'r-3'] });
+  });
+
+  it('lets only one of two request objects of the same instance work the period', async () => {
+    await stampedGlobal();
+    const results = await Promise.all([
+      reissue('api-1').execute({ storeId: STORE, receiptIds: [receiptId('r-2')] }),
+      reissue('api-1').execute({ storeId: STORE, receiptIds: [receiptId('r-3')] }),
+    ]);
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: 'busy' }]);
+    expect(pac.stamped).toBe(2);
+  });
+
+  it('keys each replacement by its revision and the receipts it keeps, so drafts never share a key', () => {
+    const [a, b, c] = [receiptId('r-1'), receiptId('r-2'), receiptId('r-3')];
+    const withoutB = replacementKeyFor(DAY.key, [a, c]);
+    expect(withoutB).toMatch(/^daily:2026-12-02-r1-[0-9a-f]{8}$/);
+    expect(replacementKeyFor(DAY.key, [c, a])).toBe(withoutB);
+    expect(replacementKeyFor(DAY.key, [a, b])).not.toBe(withoutB);
+    expect(replacementKeyFor(withoutB, [a])).toMatch(/^daily:2026-12-02-r2-[0-9a-f]{8}$/);
   });
 
   it('records nothing when a receipt of the global cannot be read back', async () => {
@@ -350,9 +379,9 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     await stampedGlobal();
     value(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] }));
     const second = value(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-3')] }));
-    expect(second.reissued[0]?.replacementKey).toBe(`${DAY.key}-r2`);
-    expect(await record(`${DAY.key}-r2`)).toMatchObject({ receiptIds: ['r-1'], replaces: `${DAY.key}-r1` });
-    expect(await record(`${DAY.key}-r1`)).toMatchObject({ status: 'cancelled' });
+    expect(second.reissued[0]?.replacementKey).toBe(R2);
+    expect(await record(R2)).toMatchObject({ receiptIds: ['r-1'], replaces: R1 });
+    expect(await record(R1)).toMatchObject({ status: 'cancelled' });
   });
 
   it('reports receipts no global covers yet, and refuses another store receipts', async () => {
@@ -457,6 +486,8 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
         invoicing,
         clock,
         instanceId: 'api-1',
+        ids: leaseIds,
+        logger,
       });
     const request = { storeId: STORE, receiptIds: [receiptId('r-2')] };
 
@@ -467,7 +498,29 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
       expect(await record()).toMatchObject({ status: 'stamped', reissue: null });
       // Nothing is left in progress: another set of receipts can be reissued.
       value(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-3')] }));
-      expect(await record(`${DAY.key}-r1`)).toMatchObject({ receiptIds: ['r-1', 'r-2'] });
+      expect(await record(replacementKeyFor(DAY.key, [receiptId('r-1'), receiptId('r-2')]))).toMatchObject({
+        receiptIds: ['r-1', 'r-2'],
+      });
+    });
+
+    it('keeps the intent when the PAC rejects a retry after an earlier call may have stamped', async () => {
+      await stampedGlobal();
+      pac.failNext('issue', 'timeout');
+      expect(await reissue().execute(request)).toEqual({ ok: false, error: 'provider-unavailable' });
+      const rejected = scripted({ issue: async () => ({ ok: false, error: 'provider-rejected' }) });
+      expect(await reissueWith(rejected).execute(request)).toEqual({ ok: false, error: 'provider-rejected' });
+      expect(await record()).toMatchObject({
+        status: 'stamped',
+        reissue: { step: 'replacement', sent: true, replacementKey: R1 },
+      });
+      expect(logger.entries.some((e) => e.level === 'error' && /needs an operator/.test(e.message))).toBe(
+        true,
+      );
+      // Another set of receipts cannot take over the key the PAC may hold.
+      expect(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-3')] })).toEqual({
+        ok: false,
+        error: 'reissue-in-progress',
+      });
     });
 
     it('stops with replacement-mismatch when the PAC answers a CFDI for another draft', async () => {
@@ -483,7 +536,7 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
         status: 'stamped',
         reissue: { step: 'replacement', sent: true },
       });
-      expect(await record(`${DAY.key}-r1`)).toBeNull();
+      expect(await record(R1)).toBeNull();
     });
 
     it('waits when the cancellation needs acceptance, then finishes once the PAC confirms it', async () => {
@@ -537,6 +590,10 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
       await stampedGlobal();
       const late = scripted({ cancel: async () => ({ ok: false, error: 'deadline-passed' }) });
       expect(await reissueWith(late).execute(request)).toEqual({ ok: false, error: 'deadline-passed' });
+      // The replacement is stamped and the original could not be cancelled: two active CFDI.
+      expect(logger.entries.some((e) => e.level === 'error' && /needs an operator/.test(e.message))).toBe(
+        true,
+      );
       const refused = scripted({ cancel: async () => ({ ok: false, error: 'replacement-required' }) });
       expect(await reissueWith(refused).execute(request)).toEqual({ ok: false, error: 'provider-rejected' });
     });

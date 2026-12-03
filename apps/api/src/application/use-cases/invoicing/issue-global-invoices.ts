@@ -471,7 +471,7 @@ function blockingReason(error: IssueError): GlobalInvoiceBlockReason | null {
 }
 
 /**
- * A reissue of a global invoice (#126): its record key (`<periodKey>-r<n>`), revision number and
+ * A reissue of a global invoice (#126): its record key (`<periodKey>-r<n>-<digest>`), revision number and
  * the UUID it replaces, related with `TipoRelacion 04` (sustitución de los CFDI previos).
  */
 export interface GlobalReplacement {
