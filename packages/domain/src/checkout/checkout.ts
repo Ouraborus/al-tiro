@@ -1,6 +1,6 @@
 import type { Cart, CartLine } from '../cart/cart.js';
 import type { Money } from '../money/money.js';
-import type { DomainEvent } from '../shared/events.js';
+import type { DomainEvent } from '../events/events.js';
 import type { CartId, CheckoutId, PaymentRequestId, SessionId, StoreId } from '../shared/ids.js';
 import { err, ok, type Result } from '../shared/result.js';
 

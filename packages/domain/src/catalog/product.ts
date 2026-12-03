@@ -1,7 +1,7 @@
 import type { Barcode } from '../barcode/barcode.js';
 import type { Money } from '../money/money.js';
 import type { MerchantId, ProductId, StoreId } from '../shared/ids.js';
-import type { TaxProfile } from './tax-profile.js';
+import type { TaxProfile } from '../invoicing/tax-profile.js';
 import { err, ok, type Result } from '../shared/result.js';
 
 /** Sold by the piece, or by weight (fruits and vegetables) with a price per kilogram. */

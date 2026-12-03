@@ -1,5 +1,5 @@
 import type { Product } from '../catalog/product.js';
-import type { TaxProfile } from '../catalog/tax-profile.js';
+import type { TaxProfile } from '../invoicing/tax-profile.js';
 import { MAX_GRAMS, Money } from '../money/money.js';
 import type { CartId, ProductId, SessionId, StoreId } from '../shared/ids.js';
 import { err, ok, type Result } from '../shared/result.js';

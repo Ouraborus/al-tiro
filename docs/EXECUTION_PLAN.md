@@ -17,7 +17,7 @@ Work the milestones in order. Inside a milestone, follow the order of the table.
 
 1. **Vertical foundations first, screens second.** Domain, contracts, payment port and the fake adapter exist before any screen, so every screen can run end to end with fake payments from day one.
 2. **Design system before screens.** `DESIGN.md` + tokens + primitives (issue #4) are done before the first screen. Screens compose primitives; they never invent styles.
-3. **One screen = one issue = one feature folder = one PR.** A screen issue only touches `apps/pwa/src/features/<feature>/` (plus its line in `apps/pwa/src/app/features.ts`). Shared UI or contract changes become their own small issue and PR, merged first.
+3. **One screen = one issue = one feature folder = one PR.** A screen issue only touches `apps/pwa/src/features/<feature>/` (plus its line in `apps/pwa/src/features/index.ts`). Shared UI or contract changes become their own small issue and PR, merged first.
 4. **Build screens in journey order**, each one finished (all states, copy, a11y, tests, screenshots) before starting the next: entry → scanner → cart → checkout → receipt → staff.
 5. **Fake first, real second.** Screens are built against `FakePaymentGateway`; switching to pey is a composition-root change, never a screen change.
 6. **Protect the critical path:** pey validation (#1) is started on day 0 because it can take ~5 business days.

@@ -16,7 +16,7 @@ Screens are built in parallel issues and must not touch shared code to be added
 **Routing.** A small History API router (`apps/pwa/src/app/router.ts`), no framework:
 
 - Each screen exports a `FeatureDefinition` (`id`, `path` like `/s/:storeCode`, journey `order`,
-  `title`, lazy `load`). `app/features.ts` lists them; adding a screen is one folder and one line.
+  `title`, lazy `load`). `src/features/index.ts` lists them; adding a screen is one folder and one line.
 - Same-origin `<a href>` clicks are intercepted; screens write plain links. Modified clicks,
   `target` and `download` are left to the browser.
 - Screen code is loaded on first visit (one chunk per screen) and cached; a failed download

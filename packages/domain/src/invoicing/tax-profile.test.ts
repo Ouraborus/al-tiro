@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { taxOn } from '../invoicing/fiscal-identity.js';
+import { taxOn } from './fiscal-identity.js';
 import { Money } from '../money/money.js';
 import { createTaxProfile, splitTaxIncluded, type TaxProfile } from './tax-profile.js';
 

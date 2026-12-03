@@ -41,12 +41,13 @@ al-tiro/
 │  │     └─ main/           config, composition root, server entry, seed
 │  └─ pwa/                  Mobile-first PWA (TypeScript + Web Components)
 │     └─ src/
-│        ├─ app/            entry, shell, router, app menu, event bus,
+│        ├─ app/            shell, router, app menu, event bus,
 │        │                  composition root, service worker
+│        ├─ main.ts         entry: imports the feature registry, starts the shell
 │        ├─ ui/             design tokens + primitive components (shared)
 │        ├─ i18n/           es-MX.ts (all visible strings)
 │        ├─ services/       API clients, scanners, storage, connectivity
-│        └─ features/       one folder per screen (isolated)
+│        └─ features/       one folder per screen (isolated); index.ts lists them
 │           ├─ home/, privacy/, store-entry/, scanner/, cart/, checkout/
 │           ├─ exit-pass/                 digital receipt (shopper)
 │           ├─ staff/shell/, staff/verify-pass/
@@ -110,7 +111,9 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `apps/api/src/adapters/<name>` | the same adapter, application, domain, contracts |
 | `apps/api/src/main` | everything in the API (the composition root) |
 | `apps/pwa/src/features/<name>` | the same feature, app, ui, services, i18n, domain, contracts |
-| `apps/pwa/src/app` | features, ui, services, i18n, domain, contracts |
+| `apps/pwa/src/features/index.ts` | feature definitions, app, ui, services, i18n, domain, contracts |
+| `apps/pwa/src/main.ts` | the registry, app, ui, services, i18n, domain, contracts |
+| `apps/pwa/src/app` | ui, services, i18n, domain, contracts (never a feature, #185) |
 | `apps/pwa/src/ui` | itself only (no copy, no features) |
 | `apps/pwa/src/services` | itself, domain, contracts |
 
@@ -432,6 +435,13 @@ yet: a chain is a later problem, and listing is the only endpoint that returns m
 tenant.
 
 ## PWA navigation and screens
+
+The PWA entry point is `apps/pwa/src/main.ts`: it imports the feature registry
+(`apps/pwa/src/features/index.ts`), composes the services and calls
+`startShell({ features })`. The shell (`apps/pwa/src/app/**`) never imports a feature, so the
+`app ↔ features` package cycle is gone (#185); features keep importing the shell (router, event
+bus, `defineView`), which is the allowed direction. `tests/architecture/import-boundaries.test.ts`
+enforces it.
 
 The shell (`apps/pwa/src/app/shell.ts`) owns the frame every screen plugs into: the history
 router ([ADR-0004](adr/0004-pwa-shell-routing-and-offline.md)), the toast region, connectivity

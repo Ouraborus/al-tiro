@@ -1,0 +1,38 @@
+import { cartFeature } from './cart';
+import { checkoutFeature } from './checkout';
+import { exitPassFeature } from './exit-pass';
+import { homeFeature } from './home';
+import { merchantAuthFeature } from './merchant-auth';
+import { merchantMetricsFeature } from './merchant-metrics';
+import { merchantOnboardingFeature } from './merchant-onboarding';
+import { merchantPaymentsFeature } from './merchant-payments';
+import { privacyFeature } from './privacy';
+import { scannerFeature } from './scanner';
+import { staffShellFeature } from './staff/shell';
+import { staffVerifyFeature } from './staff/verify-pass';
+import { storeEntryFeature } from './store-entry';
+import type { FeatureDefinition } from '../app/feature';
+
+/**
+ * Every screen of the PWA, in journey order. This registry lives in the feature layer and is
+ * imported only by the entry point (`src/main.ts`), so `src/app` never imports `src/features`
+ * and a feature can still import the shell (router, event bus, `defineView`) (#185).
+ *
+ * Adding a screen = a new `features/<name>/` folder plus one line here (import its definition
+ * from `./<name>`).
+ */
+export const FEATURES: readonly FeatureDefinition[] = [
+  homeFeature,
+  privacyFeature,
+  merchantAuthFeature,
+  merchantOnboardingFeature,
+  merchantPaymentsFeature,
+  merchantMetricsFeature,
+  storeEntryFeature,
+  scannerFeature,
+  cartFeature,
+  checkoutFeature,
+  exitPassFeature,
+  staffShellFeature,
+  staffVerifyFeature,
+];

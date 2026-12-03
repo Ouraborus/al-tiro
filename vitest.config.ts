@@ -21,7 +21,7 @@ export default defineConfig({
         '**/*.md',
         '**/index.ts',
         'apps/api/src/main/server.ts',
-        'apps/pwa/src/app/main.ts',
+        'apps/pwa/src/main.ts',
       ],
       reporter: ['text', 'html', 'json-summary'],
       thresholds: {

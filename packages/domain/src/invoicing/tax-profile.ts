@@ -1,4 +1,4 @@
-import { IVA_GENERAL_PPM, IVA_ZERO_PPM, taxOn, type RatePpm } from '../invoicing/fiscal-identity.js';
+import { IVA_GENERAL_PPM, IVA_ZERO_PPM, taxOn, type RatePpm } from './fiscal-identity.js';
 import { Money } from '../money/money.js';
 import { err, ok, type Result } from '../shared/result.js';
 
