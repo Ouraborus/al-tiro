@@ -2,7 +2,7 @@ import type { DemoStoreDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { createWordmark, el, icon } from '../../ui';
+import { announce, announcer, createWordmark, el, icon } from '../../ui';
 import { HomeService } from './home.service';
 
 type Copy = ViewContext['strings']['home'];
@@ -18,6 +18,7 @@ export class HomeView extends HTMLElement implements FeatureView {
   private service: HomeService | null = null;
   private stores: HTMLElement | null = null;
   private storeList: HTMLUListElement | null = null;
+  private status: HTMLElement | null = null;
 
   connectedCallback(): void {
     const context = this.context;
@@ -29,16 +30,49 @@ export class HomeView extends HTMLElement implements FeatureView {
   }
 
   private async load(): Promise<void> {
-    if (!this.service) return;
-    const stores = await this.service.demoStores();
-    const context = this.context;
-    if (!this.isConnected || !context || !this.stores || !this.storeList) return;
-    for (const store of stores) {
-      this.storeList.append(this.storeItem(store, context.strings.home));
+    const copy = this.context?.strings.home;
+    if (!this.service || !copy || !this.stores || !this.storeList) return;
+    // The section keeps its shape while the list arrives, instead of popping in.
+    this.stores.hidden = false;
+    this.stores.setAttribute('aria-busy', 'true');
+    this.storeList.replaceChildren(...this.skeletonRows());
+    const result = await this.service.demoStores();
+    if (!this.isConnected || !this.context || !this.stores || !this.storeList) return;
+    this.stores.setAttribute('aria-busy', 'false');
+    this.storeList.replaceChildren();
+    if (result.ok) {
+      for (const store of result.stores) this.storeList.append(this.storeItem(store, copy));
+      // Nothing to list: no section at all, instead of an empty heading.
+      this.stores.hidden = result.stores.length === 0;
+      return;
     }
-    // Hidden until there is something to show: every deployment has fixtures, but a failed
-    // read must not leave an empty heading on screen.
-    this.stores.hidden = stores.length === 0;
+    // A failed read is reported, not hidden: the shopper can retry instead of seeing nothing.
+    this.storeList.append(this.storesProblem(copy));
+    if (this.status) announce(this.status, copy.storesError);
+  }
+
+  /** Skeleton rows with the footprint of a store row, so nothing shifts when the list lands. */
+  private skeletonRows(): HTMLElement[] {
+    return [0, 1].map(() => {
+      const item = el('li', 'home__store-skeleton');
+      item.setAttribute('aria-hidden', 'true');
+      item.append(
+        el('span', 'at-skeleton home__store-skeleton-name'),
+        el('span', 'at-skeleton home__store-skeleton-badge'),
+      );
+      return item;
+    });
+  }
+
+  /** The list could not be read: say why and offer one tap to try again. */
+  private storesProblem(copy: Copy): HTMLLIElement {
+    const item = el('li', 'home__stores-problem');
+    const retry = el('button', 'at-button at-button--secondary at-button--small');
+    retry.type = 'button';
+    retry.append(icon('undo'), el('span', '', copy.storesRetry));
+    retry.addEventListener('click', () => void this.load());
+    item.append(icon('warning'), el('p', 'home__stores-problem-body', copy.storesError), retry);
+    return item;
   }
 
   private render(): void {
@@ -72,7 +106,7 @@ export class HomeView extends HTMLElement implements FeatureView {
 
   private demoStoresSection(copy: Copy): HTMLElement {
     const section = el('section', 'home__stores');
-    section.hidden = true;
+    section.setAttribute('aria-busy', 'true');
     const heading = el('h2', 'home__section-title', copy.storesTitle);
     heading.id = 'home-stores-title';
     section.setAttribute('aria-labelledby', heading.id);
@@ -80,7 +114,8 @@ export class HomeView extends HTMLElement implements FeatureView {
     const list = el('ul', 'home__store-list');
     this.stores = section;
     this.storeList = list;
-    section.append(heading, el('p', 'home__section-lede', copy.storesLede), list);
+    this.status = announcer('home__status');
+    section.append(heading, el('p', 'home__section-lede', copy.storesLede), list, this.status);
     return section;
   }
 

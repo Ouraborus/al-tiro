@@ -208,6 +208,16 @@
   --layer-dock: 20;
   --layer-toast: 40;
 
+  /* ---------- Camera stage (always dark: the camera is the screen) ----------
+   * Scanner and staff verification draw the camera as a dark stage in both themes, so these are
+   * fixed values rather than per-mode colours. Features use the tokens, never the literals.
+   */
+  --color-camera-stage: #050a07;
+  --color-camera-glow: #13241a;
+  --color-camera-shade: rgb(4 12 8 / 0.62);
+  --color-camera-scrim: rgb(5 10 7 / 0.45);
+  --color-camera-frame: rgb(238 247 241 / 0.9);
+
   /* ---------- Safe areas (notches, home indicator) ---------- */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
