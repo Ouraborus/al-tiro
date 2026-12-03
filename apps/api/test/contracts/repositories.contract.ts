@@ -108,6 +108,12 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         await repos.catalog.save(tomato);
         expect((await repos.catalog.findById(milk.id))?.tax).toEqual(tax);
         expect((await repos.catalog.findById(tomato.id))?.tax).toBeUndefined();
+
+        const at = new Date('2026-12-03T12:00:00.000Z');
+        await repos.catalog.save({ ...milk, taxConfirmation: { by: merchantId('m-1'), at } });
+        const confirmed = await repos.catalog.findById(milk.id);
+        expect(confirmed?.taxConfirmation).toEqual({ by: 'm-1', at });
+        expect(confirmed?.taxConfirmation?.at).toBeInstanceOf(Date);
       });
 
       it('returns real value objects', async () => {

@@ -4,6 +4,7 @@ import type {
   CartLineDto,
   CheckoutDto,
   MerchantDto,
+  MerchantProductDto,
   MerchantStoreDto,
   PaymentAccountDto,
   ReceiptDto,
@@ -18,6 +19,7 @@ import {
   type CartLine,
   type Checkout,
   type Merchant,
+  type Product,
   type Receipt,
   type Store,
 } from '@al-tiro/domain';
@@ -210,3 +212,18 @@ export function invoicingSetupToDto(store: Store, available: boolean, now: Date)
           },
   };
 }
+
+/** A product for the merchant console (#135). Confirmation metadata stays server-side but the instant. */
+export const merchantProductToDto = (product: Product): MerchantProductDto => ({
+  id: product.id,
+  name: product.name,
+  pricing: product.pricing.kind,
+  priceCentavos:
+    product.pricing.kind === 'unit' ? product.pricing.price.centavos : product.pricing.pricePerKg.centavos,
+  barcode: product.barcode?.value ?? null,
+  itemCode: product.pricing.kind === 'weighted' ? product.pricing.itemCode : null,
+  tax: product.tax
+    ? { productKey: product.tax.productKey, unitKey: product.tax.unitKey, iva: product.tax.iva }
+    : null,
+  taxConfirmedAt: product.taxConfirmation?.at.toISOString() ?? null,
+});

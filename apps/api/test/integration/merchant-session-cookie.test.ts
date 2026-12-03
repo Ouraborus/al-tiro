@@ -138,6 +138,15 @@ describe('merchant session cookie transport over HTTP (#116)', () => {
       const created = await http.post('/v1/stores', NEW_STORE, { ...cookie, ...CSRF });
       expect([created.status, created.body]).toMatchObject([200, { name: 'Abarrotes La Esquina' }]);
 
+      // PUT is a mutation too (#135): refused without the header, let through with it.
+      const storeId = (created.body as { id: string }).id;
+      const taxPath = `/v1/merchant/stores/${storeId}/products/p-nada/tax`;
+      const tax = { productKey: '50202306', unitKey: 'H87', iva: 'rate-16' };
+      const forgedPut = await http.put(taxPath, tax, cookie);
+      expect([forgedPut.status, errorCode(forgedPut.body)]).toEqual([403, 'forbidden']);
+      const put = await http.put(taxPath, tax, { ...cookie, ...CSRF });
+      expect([put.status, errorCode(put.body)]).toEqual([404, 'product-not-found']);
+
       // GET is never CSRF-checked.
       expect((await http.get('/v1/merchant/me', cookie)).status).toBe(200);
 

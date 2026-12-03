@@ -27,12 +27,18 @@ import {
 import { CreateStoreRequest, DemoStoresResponse, StoreProfileDto } from './schemas/store.js';
 import { MerchantMetricsQuery, StoreMetricsDto } from './schemas/metrics.js';
 import {
+  ConfirmProductTaxRequest,
+  ListMerchantProductsQuery,
+  MerchantProductDto,
+  MerchantProductListDto,
+} from './schemas/catalog.js';
+import {
   ConfigureInvoicingRequest,
   InvoicingSetupDto,
   RegisterInvoicingCertificateRequest,
 } from './schemas/invoicing.js';
 
-export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant';
 
 export interface Endpoint {
@@ -306,6 +312,24 @@ export const ENDPOINTS = {
     query: MerchantMetricsQuery,
     response: StoreMetricsDto,
     errors: ['validation-failed', 'unauthorized', 'store-not-found'],
+  },
+  listMerchantProducts: {
+    method: 'GET',
+    path: '/v1/merchant/stores/{storeId}/products',
+    summary: "The store's products with their tax data; `missingTax=true` lists only what blocks invoicing",
+    audience: 'merchant',
+    query: ListMerchantProductsQuery,
+    response: MerchantProductListDto,
+    errors: ['validation-failed', 'unauthorized', 'store-not-found'],
+  },
+  confirmProductTax: {
+    method: 'PUT',
+    path: '/v1/merchant/stores/{storeId}/products/{productId}/tax',
+    summary: "Confirm a product's tax data for CFDI (records who and when); past sales keep theirs",
+    audience: 'merchant',
+    request: ConfirmProductTaxRequest,
+    response: MerchantProductDto,
+    errors: ['validation-failed', 'unauthorized', 'store-not-found', 'product-not-found'],
   },
   getInvoicingSetup: {
     method: 'GET',

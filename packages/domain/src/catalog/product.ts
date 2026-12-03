@@ -1,6 +1,6 @@
 import type { Barcode } from '../barcode/barcode.js';
 import type { Money } from '../money/money.js';
-import type { ProductId, StoreId } from '../shared/ids.js';
+import type { MerchantId, ProductId, StoreId } from '../shared/ids.js';
 import type { TaxProfile } from './tax-profile.js';
 import { err, ok, type Result } from '../shared/result.js';
 
@@ -27,6 +27,13 @@ export interface Product {
    * snapshots stored before invoicing existed: such a product can be sold but not invoiced.
    */
   readonly tax?: TaxProfile;
+  /** Who confirmed `tax` and when (#135). Absent for data that came from a seed or an import. */
+  readonly taxConfirmation?: TaxConfirmation;
+}
+
+export interface TaxConfirmation {
+  readonly by: MerchantId;
+  readonly at: Date;
 }
 
 export type ProductError = 'empty-name' | 'zero-price' | 'missing-barcode' | 'invalid-item-code';
@@ -59,6 +66,15 @@ export function createProduct(props: ProductProps): Result<Product, ProductError
   const { tax, ...rest } = props;
   const product: Product = { ...rest, name, requiresCheck: props.requiresCheck ?? false };
   return ok(tax ? { ...product, tax } : product);
+}
+
+/**
+ * Records the merchant's confirmation of a product's tax data (#135). Validate the data with
+ * `createTaxProfile` first; this only stamps who confirmed it and when. Lines already sold keep
+ * the data they were sold with (#141).
+ */
+export function confirmProductTax(product: Product, tax: TaxProfile, by: MerchantId, at: Date): Product {
+  return { ...product, tax, taxConfirmation: { by, at } };
 }
 
 /** Whether a product can appear on a CFDI: it needs merchant-confirmed tax data. */

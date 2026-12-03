@@ -29,7 +29,7 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
       res.set('access-control-allow-origin', origin);
       res.set('vary', 'Origin');
       res.set('access-control-allow-headers', 'content-type, authorization');
-      res.set('access-control-allow-methods', 'GET, POST, PATCH, DELETE');
+      res.set('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE');
       if (req.method === 'OPTIONS') return void res.status(204).end();
     }
     next();
