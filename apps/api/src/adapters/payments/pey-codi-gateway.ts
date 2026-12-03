@@ -155,16 +155,10 @@ export class PeyCodiGateway implements PaymentGateway {
     }
 
     const eventId = header(webhook.headers, WEBHOOK_ID_HEADER);
-    const amount = Number(payload['amount']);
+    const amount = pesosFrom(payload['amount']);
     const paidAtSeconds = Number(payload['datePaid']);
     const transactionId = payload['transactionId'];
-    if (
-      !eventId ||
-      !Number.isFinite(amount) ||
-      amount <= 0 ||
-      !Number.isFinite(paidAtSeconds) ||
-      paidAtSeconds <= 0
-    ) {
+    if (!eventId || amount === null || !Number.isFinite(paidAtSeconds) || paidAtSeconds <= 0) {
       return err('malformed-payload');
     }
 
@@ -173,9 +167,6 @@ export class PeyCodiGateway implements PaymentGateway {
 
     const requestId = this.requestIdFromPayload(type, payload);
     if (requestId === 'malformed') return err('malformed-payload');
-
-    const money = Money.fromCentavos(Math.round(amount * 100));
-    if (!money.ok) return err('malformed-payload');
 
     const apiKeyId = payload['apiKeyId'];
     if (apiKeyId !== undefined && typeof apiKeyId !== 'string') return err('malformed-payload');
@@ -197,7 +188,7 @@ export class PeyCodiGateway implements PaymentGateway {
       checkoutId: eventCheckout,
       paymentRequestId: requestId,
       accountId: apiKeyId ?? null,
-      amount: money.value,
+      amount,
       reference: typeof transactionId === 'string' ? transactionId : null,
       occurredAt: new Date(paidAtSeconds * 1_000),
       verifiedWith,
@@ -250,7 +241,9 @@ export class PeyCodiGateway implements PaymentGateway {
 
   private requestBody(input: CreatePaymentRequest, expiration: number): Record<string, unknown> {
     const shared = {
-      amount: Number((input.amount.centavos / 100).toFixed(2)),
+      // pey takes pesos as a JSON number. A two-decimal text read as a number serializes back to the
+      // same text (`86.50` → `86.5`), so no float arithmetic touches the amount (ADR-0014).
+      amount: Number(input.amount.toDecimal()),
       concept: input.concept.trim(),
       expiration,
       // pey only accepts primitive metadata values and echoes them back nested under
@@ -418,21 +411,31 @@ export class PeyCodiGateway implements PaymentGateway {
         item['status'] === 'PAID' &&
         (item['payableId'] === undefined || item['payableId'] === id),
     );
-    if (!isRecord(paid)) {
-      return {
+    const pending: PaymentStatusSnapshot = {
+      paymentRequestId: id,
+      status: 'pending',
+      amount: known.amount,
+      reference: null,
+      paidAt: null,
+    };
+    if (!isRecord(paid)) return pending;
+
+    // Absent: pey did not say, so the requested amount stands. Present but malformed (`86.505`,
+    // `"86,50"`, `0`): never confirm a sale on it, and never substitute the expected amount, which
+    // would hide a mismatch (#151). Stay pending; the webhook or a later check settles it.
+    const reported = paid['amount'];
+    const amount = reported === undefined || reported === null ? known.amount : pesosFrom(reported);
+    if (amount === null) {
+      this.options.logger?.warn('pey reported a paid transaction with a malformed amount', {
         paymentRequestId: id,
-        status: 'pending',
-        amount: known.amount,
-        reference: null,
-        paidAt: null,
-      };
+      });
+      return pending;
     }
-    const amount = Number(paid['amount']);
     const paidAt = Number(paid['datePaid']);
     return {
       paymentRequestId: id,
       status: 'paid',
-      amount: Number.isFinite(amount) && amount > 0 ? Money.of(Math.round(amount * 100)) : known.amount,
+      amount,
       reference: typeof paid['id'] === 'string' ? paid['id'] : null,
       paidAt: Number.isFinite(paidAt) && paidAt > 0 ? new Date(paidAt * 1_000) : null,
     };
@@ -477,3 +480,15 @@ export class PeyCodiGateway implements PaymentGateway {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * A peso amount from pey (a JSON number such as `86.5`, or a string): exact, positive, at most two
+ * decimals. Anything else (`86.505`, `1e21`, `"86,50"`, `0`) is `null`: never rounded into a
+ * plausible amount (ADR-0014).
+ */
+function pesosFrom(value: unknown): Money | null {
+  const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+  if (typeof text !== 'string') return null;
+  const parsed = Money.parseDecimal(text);
+  return parsed.ok && !parsed.value.isZero() ? parsed.value : null;
+}

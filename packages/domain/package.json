@@ -2,8 +2,9 @@
   "name": "@al-tiro/domain",
   "version": "0.1.0",
   "private": true,
-  "description": "Pure business core of Al Tiro: value objects, aggregates, policies and domain events. Zero dependencies.",
+  "description": "Pure business core of Al Tiro: value objects, aggregates, policies and domain events. One dependency (decimal.js, inside Money only; ADR-0014).",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "source": "./src/index.ts",
@@ -13,5 +14,8 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "dependencies": {
+    "decimal.js": "10.6.0"
+  }
 }

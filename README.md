@@ -117,7 +117,7 @@ npm run dev            # API on :3000, PWA on :5173
 ```
 apps/api            HTTP API — hexagonal (application · adapters · main)
 apps/pwa            Mobile-first PWA — one folder per screen
-packages/domain     Pure business core, zero dependencies
+packages/domain     Pure business core (only decimal.js, inside Money)
 packages/contracts  Shared API schemas
 packages/testing    Builders and port contract suites
 tests/architecture  Executable architecture rules

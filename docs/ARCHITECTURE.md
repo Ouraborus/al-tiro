@@ -43,7 +43,7 @@ al-tiro/
 │           ├─ staff/ (verify-receipt, add-weighed-item, audit)
 │           └─ merchant-onboarding/, merchant-metrics/
 ├─ packages/
-│  ├─ domain/               pure business logic, zero dependencies
+│  ├─ domain/               pure business logic (only decimal.js, inside Money)
 │  ├─ contracts/            shared schemas (runtime-validated) + types
 │  └─ testing/              builders, fixtures, port contract test suites
 ├─ tests/architecture/      executable import-boundary rules

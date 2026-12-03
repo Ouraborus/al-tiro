@@ -15,6 +15,8 @@ export interface RecordedCharge {
   readonly transactionId: string;
   paid: boolean;
   datePaid: number | null;
+  /** What transaction listings report as the paid amount, when a test overrides it. */
+  reported?: { readonly amount: unknown };
 }
 
 export interface RecordedCall {
@@ -95,6 +97,16 @@ export class FakePeyServer {
   /** Makes the next `times` requests fail with `status` (used for retry and error mapping). */
   failNext(status: number, times = 1): void {
     this.failure = { status, times };
+  }
+
+  /**
+   * Makes transaction listings report `amount` for a paid charge instead of its real amount
+   * (`undefined` leaves the field out), to test how the gateway reads what pey says it received.
+   */
+  reportPaidAmount(id: string, amount: unknown): void {
+    const charge = this.charges.get(id);
+    if (!charge) throw new Error(`unknown fake pey charge ${id}`);
+    charge.reported = { amount };
   }
 
   /** Marks a charge as paid and returns the webhook pey would deliver. */
@@ -208,7 +220,7 @@ export class FakePeyServer {
         .map((charge) => ({
           id: charge.transactionId,
           status: 'PAID',
-          amount: charge.amount,
+          amount: charge.reported ? charge.reported.amount : charge.amount,
           datePaid: charge.datePaid,
           payableId: charge.id,
         }));
@@ -245,7 +257,7 @@ export class FakePeyServer {
             {
               id: charge.transactionId,
               status: 'PAID',
-              amount: charge.amount,
+              amount: charge.reported ? charge.reported.amount : charge.amount,
               datePaid: charge.datePaid,
             },
           ]
