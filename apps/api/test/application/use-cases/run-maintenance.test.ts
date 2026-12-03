@@ -27,6 +27,7 @@ import type {
   SecretWriteError,
 } from '../../../src/application/ports/secret-store.js';
 import { CleanupRetiredWebhookSecrets } from '../../../src/application/use-cases/merchant/cleanup-retired-webhook-secrets.js';
+import type { IssueGlobalInvoices } from '../../../src/application/use-cases/invoicing/issue-global-invoices.js';
 import {
   RunMaintenance,
   type RunMaintenanceDependencies,
@@ -399,5 +400,36 @@ describe('RunMaintenance', () => {
     const failure = storeLogs('could not purge expired rows; will retry');
     expect(failure).toHaveLength(1);
     expect(failure[0]?.context).toEqual({ table: 'merchant_sessions', reason: 'database is locked' });
+  });
+
+  describe('global invoices (#125)', () => {
+    it('reports what the global invoice step stamped and put at risk', async () => {
+      const job = { execute: async () => ({ stamped: 2, pending: 1, blocked: 0, atRisk: 1 }) };
+      const run = maintenanceWith({ issueGlobalInvoices: job as unknown as IssueGlobalInvoices });
+      expect(await run.execute()).toMatchObject({ globalInvoicesStamped: 2, globalInvoicesAtRisk: 1 });
+      expect(logs.find((l) => l.message === 'maintenance run finished')?.context).toMatchObject({
+        globalInvoicesStamped: 2,
+        globalInvoicesAtRisk: 1,
+      });
+    });
+
+    it('keeps the other steps going when the global invoice step throws', async () => {
+      await repos.merchantSessions.save(session('a', BASE));
+      clock.advance(DAY);
+      const job = {
+        execute: async () => {
+          throw new Error('pac exploded');
+        },
+      };
+      const run = maintenanceWith({ issueGlobalInvoices: job as unknown as IssueGlobalInvoices });
+      expect(await run.execute()).toMatchObject({
+        sessionsDeleted: 1,
+        globalInvoicesStamped: 0,
+        globalInvoicesAtRisk: 0,
+      });
+      expect(logs.find((l) => l.message === 'global invoice run failed; will retry')?.context).toEqual({
+        reason: 'pac exploded',
+      });
+    });
   });
 });

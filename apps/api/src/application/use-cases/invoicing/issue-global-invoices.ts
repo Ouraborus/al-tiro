@@ -1,4 +1,7 @@
 import {
+  GLOBAL_CONCEPT_DESCRIPTION,
+  GLOBAL_CONCEPT_PRODUCT_KEY,
+  GLOBAL_CONCEPT_UNIT_KEY,
   GLOBAL_PERIODICITY_CODES,
   Money,
   buildGlobalInvoice,
@@ -9,14 +12,12 @@ import {
   lastClosedGlobalPeriod,
   previousGlobalPeriod,
   productsWithoutTaxData,
-  GLOBAL_CONCEPT_DESCRIPTION,
-  GLOBAL_CONCEPT_PRODUCT_KEY,
-  GLOBAL_CONCEPT_UNIT_KEY,
   type Clock,
   type GlobalInvoiceDraft,
   type GlobalPeriod,
   type GlobalPeriodicity,
   type ProductId,
+  type Receipt,
   type ReceiptId,
   type Store,
   type StoreId,
@@ -43,6 +44,11 @@ export const GLOBAL_INVOICE_LEASE_MS = 5 * 60 * 1_000;
  * days: a period nobody tried yet has no record, so it would otherwise never be looked at.
  */
 export const GLOBAL_INVOICE_LOOKBACK_PERIODS = 7;
+/**
+ * Consecutive outage answers (`provider-unavailable`, `timeout`) after which a run stops calling
+ * the PAC. The remaining periods are retried next run; their alerts still fire.
+ */
+export const GLOBAL_INVOICE_CIRCUIT_BREAKER = 3;
 /** Every store invoices daily until the periodicity setting exists (#139). */
 export const DEFAULT_GLOBAL_PERIODICITY: GlobalPeriodicity = 'daily';
 /** Series of global CFDI, so their folios never collide with nominative ones. */
@@ -62,7 +68,8 @@ export interface IssueGlobalInvoicesDependencies {
   readonly instanceId: string;
   /**
    * Receipts already covered by a nominative CFDI. Nominative invoices arrive with #124; until then
-   * no receipt has one.
+   * no receipt has one. #124 must refuse a nominative CFDI for a receipt frozen in a `pending`
+   * global attempt (see `IssueGlobalInvoices`).
    */
   readonly nominativelyInvoiced?: (
     storeId: StoreId,
@@ -81,43 +88,59 @@ export interface GlobalInvoiceRunCounts {
 
 type Outcome = 'stamped' | 'pending' | 'blocked' | 'empty' | 'skipped';
 
+interface Attempt {
+  readonly store: Store;
+  readonly period: GlobalPeriod;
+  readonly existing: GlobalInvoiceRecord | null;
+  readonly now: Date;
+  /** The draft handed to the PAC, once one was; kept so a crash afterwards freezes its receipts. */
+  sentDraft: GlobalInvoiceDraft | null;
+}
+
+type Built = GlobalInvoiceDraft | { readonly missingTaxData: number } | 'nothing-to-invoice';
+
 /**
  * Stamps every store's global invoice to the general public (rule 2.7.1.21, #125, ADR-0013). Runs
  * from the hourly maintenance: for each store that Al Tiro invoices, it handles the last
  * `GLOBAL_INVOICE_LOOKBACK_PERIODS` closed periods plus every earlier one still `pending` or
- * `blocked`. Periods already stamped (or found empty) are skipped with one lookup; a period with
- * no sales leaves no record.
+ * `blocked`. A period already `stamped` or `empty` is skipped with one lookup.
  *
- * Safe to run on several instances and to repeat: a lease per `(store, period)` keeps two instances
- * off the same period, a stamped record is never touched again, and the PAC call is idempotent per
+ * **Idempotent, and safe on several instances.** A lease per `(store, period)` keeps two instances
+ * off the same period; the record is re-read under the lease; and the PAC call is idempotent per
  * `(storeId, invoiceId)` with `invoiceId = global:<periodKey>`, so a retry after a crash returns the
  * same CFDI instead of stamping a second one.
  *
- * It never fails silently: every period that is owed and not stamped within 6 hours of its deadline
- * logs one `error` per run (stable fields, for log alerting), and a missed deadline keeps alerting
- * until it is stamped. Logs carry ids, counts and codes only, never receipt contents.
+ * **Frozen receipts after an ambiguous failure.** Once the PAC was called and the outcome is
+ * unknown (outage, timeout, crash), the period is `pending` with the receipts that call carried, and
+ * every retry sends exactly those receipts: the PAC may already have stamped them, and "first wins"
+ * would return that CFDI whatever we send. Such a period is never turned `empty`.
+ *
+ * **Never silent.** A period owed and not stamped within 6 hours of its deadline logs one `error` per
+ * run (stable fields, for log alerting), also after the deadline and also when the attempt crashed.
+ * A run stops calling the PAC after `GLOBAL_INVOICE_CIRCUIT_BREAKER` consecutive outage answers so a
+ * long outage cannot stall the maintenance run. Logs carry ids, counts and codes only.
  */
 export class IssueGlobalInvoices {
   constructor(private readonly deps: IssueGlobalInvoicesDependencies) {}
 
   async execute(): Promise<GlobalInvoiceRunCounts> {
-    const now = this.deps.clock.now();
     const counts = { stamped: 0, pending: 0, blocked: 0, atRisk: 0 };
-    const work = await this.periodsToHandle(now);
+    let consecutiveOutages = 0;
 
-    for (const { store, period } of work) {
-      const outcome = await this.handle(store, period, now);
+    for (const { store, period } of await this.periodsToHandle(this.deps.clock.now())) {
+      const circuitOpen = consecutiveOutages >= GLOBAL_INVOICE_CIRCUIT_BREAKER;
+      const { outcome, atRisk, outage } = await this.handle(store, period, circuitOpen);
       if (outcome === 'stamped') counts.stamped += 1;
       if (outcome === 'pending') counts.pending += 1;
       if (outcome === 'blocked') counts.blocked += 1;
-      if ((outcome === 'pending' || outcome === 'blocked') && this.isAtRisk(period, now)) {
-        counts.atRisk += 1;
-      }
+      if (atRisk) counts.atRisk += 1;
+      if (outcome === 'stamped') consecutiveOutages = 0;
+      if (outage) consecutiveOutages += 1;
     }
     return counts;
   }
 
-  /** The last closed period of every store Al Tiro invoices, plus every unfinished earlier one. */
+  /** The last closed periods of every store Al Tiro invoices, plus every unfinished earlier one. */
   private async periodsToHandle(now: Date): Promise<{ store: Store; period: GlobalPeriod }[]> {
     const stores = (await this.deps.stores.list()).filter((store) => store.invoicing?.mode === 'al-tiro');
     const byId = new Map(stores.map((store) => [store.id, store]));
@@ -139,82 +162,83 @@ export class IssueGlobalInvoices {
     return [...work.values()].sort((a, b) => a.period.start.getTime() - b.period.start.getTime());
   }
 
-  private async handle(store: Store, period: GlobalPeriod, now: Date): Promise<Outcome> {
-    const existing = await this.deps.globalInvoices.find(store.id, period.key);
-    if (existing?.status === 'stamped' || existing?.status === 'empty') return 'skipped';
+  private async handle(
+    store: Store,
+    period: GlobalPeriod,
+    circuitOpen: boolean,
+  ): Promise<{ outcome: Outcome; atRisk: boolean; outage: boolean }> {
+    const skipped = { outcome: 'skipped' as const, atRisk: false, outage: false };
+    const before = await this.deps.globalInvoices.find(store.id, period.key);
+    if (isDone(before)) return skipped;
 
+    // Read the clock per period: a run may take long, and leases and alerts need the current time.
+    const now = this.deps.clock.now();
     const leaseName = `global-invoice:${store.id}:${period.key}`;
     if (!(await this.deps.leases.acquire(leaseName, this.deps.instanceId, now, GLOBAL_INVOICE_LEASE_MS))) {
-      return 'skipped';
+      return skipped;
     }
+    const attempt: Attempt = { store, period, existing: before, now, sentDraft: null };
     try {
-      const outcome = await this.attempt(store, period, existing, now);
-      return outcome;
+      // Another instance may have finished the period between the first read and the lease.
+      const existing = await this.deps.globalInvoices.find(store.id, period.key);
+      if (isDone(existing)) return skipped;
+      const result = await this.attempt(Object.assign(attempt, { existing }), circuitOpen);
+      const unfinished = result.outcome === 'pending' || result.outcome === 'blocked';
+      return { ...result, atRisk: unfinished && this.isAtRisk(period, now) };
     } catch (error) {
-      this.deps.logger?.error('global invoice attempt failed; will retry', {
-        storeId: store.id,
-        periodKey: period.key,
-        reason: error instanceof Error ? error.message : String(error),
-      });
-      return 'pending';
+      return { outcome: 'pending', atRisk: await this.recordCrash(attempt, error), outage: false };
     } finally {
       await this.deps.leases.release(leaseName, this.deps.instanceId);
     }
   }
 
   private async attempt(
-    store: Store,
-    period: GlobalPeriod,
-    existing: GlobalInvoiceRecord | null,
-    now: Date,
-  ): Promise<Outcome> {
-    const receipts = await this.deps.receipts.listIssuedBetween(store.id, period.start, period.end);
-    const invoiced = this.deps.nominativelyInvoiced
-      ? await this.deps.nominativelyInvoiced(
-          store.id,
-          receipts.map((receipt) => receipt.id),
-        )
-      : new Set<ReceiptId>();
-    const taxData = await this.taxData(
-      store.id,
-      receipts.flatMap((r) => r.lines.map((l) => l.productId)),
-    );
-    const taxFor = (productId: ProductId) => taxData.get(productId);
-    const built = buildGlobalInvoice({
-      storeId: store.id,
-      period,
-      receipts,
-      isNominativelyInvoiced: (id) => invoiced.has(id),
-      taxFor,
-    });
-    const base = { store, period, existing, now };
+    attempt: Attempt,
+    circuitOpen: boolean,
+  ): Promise<{ outcome: Outcome; outage: boolean }> {
+    const { store, period, existing, now } = attempt;
+    const frozen =
+      existing?.status === 'pending' && existing.receiptIds.length > 0 ? existing.receiptIds : null;
+    const built = await this.build(store, period, frozen);
 
-    if (!built.ok && built.error === 'nothing-to-invoice') {
-      // Nothing owed. Only a period that was owed before needs a record saying so.
-      if (existing) await this.save({ ...base, status: 'empty', reason: null, draft: null, error: null });
-      return 'empty';
+    if (built === 'nothing-to-invoice') {
+      // Saved too, so the next runs skip the period with one lookup.
+      await this.save(attempt, { status: 'empty', reason: null, draft: null, error: null });
+      return { outcome: 'empty', outage: false };
     }
-    if (!built.ok) {
-      const missing = productsWithoutTaxData(receipts, taxFor).length;
-      return this.block({
-        ...base,
-        reason: 'missing-tax-data',
-        draft: null,
-        detail: { productsMissingTaxData: missing },
+    if ('missingTaxData' in built) {
+      const outcome = await this.block(attempt, 'missing-tax-data', null, undefined, {
+        productsMissingTaxData: built.missingTaxData,
       });
+      return { outcome, outage: false };
     }
 
-    const draft = built.value;
-    const state = invoicingState(store.invoicing ?? null, now);
+    const draft = built;
     const setup = store.invoicing;
-    if (setup === null || setup === undefined || setup.mode !== 'al-tiro') return 'skipped';
-    if (state === 'needs-certificate') return this.block({ ...base, reason: 'certificate-missing', draft });
-    if (state === 'certificate-expired') return this.block({ ...base, reason: 'certificate-expired', draft });
+    if (!setup || setup.mode !== 'al-tiro') return { outcome: 'skipped', outage: false };
+    const state = invoicingState(setup, now);
+    if (state !== 'active') {
+      const reason: GlobalInvoiceBlockReason =
+        state === 'certificate-expired'
+          ? 'certificate-expired'
+          : state === 'needs-certificate'
+            ? 'certificate-missing'
+            : 'certificate-not-yet-valid';
+      return { outcome: await this.block(attempt, reason, draft), outage: false };
+    }
 
+    if (circuitOpen) {
+      // The PAC is down this run: record the period as owed (not frozen: nothing was sent) so it
+      // stays on the retry list however long the outage lasts, and alert as usual.
+      await this.save(attempt, { status: 'pending', reason: null, draft: null, error: 'circuit-open' });
+      this.alertIfAtRisk(store.id, period, now, 'circuit-open', draft.receiptIds.length);
+      return { outcome: 'pending', outage: false };
+    }
+
+    attempt.sentDraft = draft;
     const stamped = await this.deps.invoicing.issue(toCfdiDraft(draft, setup.issuer, now));
     if (stamped.ok) {
-      await this.save({
-        ...base,
+      await this.save(attempt, {
         status: 'stamped',
         reason: null,
         draft,
@@ -229,56 +253,131 @@ export class IssueGlobalInvoices {
         receipts: draft.receiptIds.length,
         concepts: draft.concepts.length,
       });
-      return 'stamped';
+      return { outcome: 'stamped', outage: false };
     }
 
     const reason = blockingReason(stamped.error);
-    if (reason) return this.block({ ...base, reason, draft, error: stamped.error });
-    await this.save({ ...base, status: 'pending', reason: null, draft, error: stamped.error });
+    if (reason) return { outcome: await this.block(attempt, reason, draft, stamped.error), outage: false };
+    // Outage or timeout: the PAC may have stamped it. Keep these receipts for every retry.
+    await this.save(attempt, { status: 'pending', reason: null, draft, error: stamped.error });
     this.alertIfAtRisk(store.id, period, now, stamped.error, draft.receiptIds.length);
-    return 'pending';
+    return { outcome: 'pending', outage: true };
   }
 
-  private async block(input: {
-    store: Store;
-    period: GlobalPeriod;
-    existing: GlobalInvoiceRecord | null;
-    now: Date;
-    reason: GlobalInvoiceBlockReason;
-    draft: GlobalInvoiceDraft | null;
-    error?: string;
-    detail?: Record<string, number>;
-  }): Promise<Outcome> {
-    await this.save({ ...input, status: 'blocked', error: input.error ?? input.reason });
-    this.deps.logger?.warn('global invoice blocked until the merchant acts', {
-      storeId: input.store.id,
-      periodKey: input.period.key,
-      reason: input.reason,
-      ...input.detail,
+  /**
+   * Builds the period's draft: from the receipts still owed, or, after an ambiguous PAC failure,
+   * from exactly the receipts that call carried.
+   */
+  private async build(
+    store: Store,
+    period: GlobalPeriod,
+    frozen: readonly ReceiptId[] | null,
+  ): Promise<Built> {
+    const inPeriod = await this.deps.receipts.listIssuedBetween(store.id, period.start, period.end);
+    let receipts: readonly Receipt[] = inPeriod;
+    let invoiced: ReadonlySet<ReceiptId> = new Set();
+    if (frozen) {
+      const keep = new Set(frozen);
+      receipts = inPeriod.filter((receipt) => keep.has(receipt.id));
+      await this.warnIfInvoicedTwice(store.id, period, frozen);
+    } else if (this.deps.nominativelyInvoiced) {
+      invoiced = await this.deps.nominativelyInvoiced(
+        store.id,
+        inPeriod.map((receipt) => receipt.id),
+      );
+    }
+
+    const taxData = await this.taxData(store.id);
+    const taxFor = (productId: ProductId) => taxData.get(productId);
+    const built = buildGlobalInvoice({
+      storeId: store.id,
+      period,
+      receipts,
+      isNominativelyInvoiced: (id) => invoiced.has(id),
+      taxFor,
     });
-    this.alertIfAtRisk(
-      input.store.id,
-      input.period,
-      input.now,
-      input.reason,
-      input.draft?.receiptIds.length ?? null,
-    );
+    if (built.ok) return built.value;
+    if (built.error === 'missing-tax-data') {
+      return { missingTaxData: productsWithoutTaxData(receipts, taxFor).length };
+    }
+    return built.error;
+  }
+
+  /** A frozen receipt that also got a nominative CFDI would be income declared twice (#124 guards). */
+  private async warnIfInvoicedTwice(
+    storeId: StoreId,
+    period: GlobalPeriod,
+    frozen: readonly ReceiptId[],
+  ): Promise<void> {
+    if (!this.deps.nominativelyInvoiced) return;
+    const both = await this.deps.nominativelyInvoiced(storeId, frozen);
+    if (both.size === 0) return;
+    this.deps.logger?.error('receipts in a pending global invoice also have a nominative CFDI', {
+      storeId,
+      periodKey: period.key,
+      receipts: both.size,
+    });
+  }
+
+  private async block(
+    attempt: Attempt,
+    reason: GlobalInvoiceBlockReason,
+    draft: GlobalInvoiceDraft | null,
+    error?: IssueError,
+    detail: Record<string, number> = {},
+  ): Promise<Outcome> {
+    const { store, period, now } = attempt;
+    await this.save(attempt, { status: 'blocked', reason, draft, error: error ?? reason });
+    this.deps.logger?.warn('global invoice blocked until someone acts', {
+      storeId: store.id,
+      periodKey: period.key,
+      reason,
+      ...detail,
+    });
+    this.alertIfAtRisk(store.id, period, now, reason, draft?.receiptIds.length ?? null);
     return 'blocked';
+  }
+
+  /**
+   * An unexpected failure (a repository throwing, a broken invariant). Records the period as
+   * `pending` on a best-effort basis, so it stays on the retry list beyond the lookback, and alerts
+   * like any other unfinished period. Returns whether it was at risk.
+   */
+  private async recordCrash(attempt: Attempt, error: unknown): Promise<boolean> {
+    const { store, period, now } = attempt;
+    this.deps.logger?.error('global invoice attempt failed; will retry', {
+      storeId: store.id,
+      periodKey: period.key,
+      reason: error instanceof Error ? error.message : String(error),
+    });
+    try {
+      const existing = await this.deps.globalInvoices.find(store.id, period.key);
+      if (!isDone(existing)) {
+        await this.save(
+          { ...attempt, existing },
+          { status: 'pending', reason: null, draft: attempt.sentDraft, error: 'internal' },
+        );
+      }
+    } catch {
+      // The repository itself is failing: the next run tries again, and the alert below still fires.
+    }
+    const receipts = attempt.sentDraft?.receiptIds.length ?? null;
+    return this.alertIfAtRisk(store.id, period, now, 'internal', receipts);
   }
 
   private isAtRisk(period: GlobalPeriod, now: Date): boolean {
     return now.getTime() >= globalInvoiceDeadline(period).getTime() - GLOBAL_INVOICE_ALERT_BEFORE_MS;
   }
 
-  /** One stable `error` line per period and run, for log alerting. */
+  /** One stable `error` line per period and run, for log alerting. Returns whether it fired. */
   private alertIfAtRisk(
     storeId: StoreId,
     period: GlobalPeriod,
     now: Date,
     reason: string,
     receipts: number | null,
-  ): void {
-    if (!this.isAtRisk(period, now)) return;
+  ): boolean {
+    if (!this.isAtRisk(period, now)) return false;
     const deadline = globalInvoiceDeadline(period);
     this.deps.logger?.error('global invoice at risk of missing its deadline', {
       storeId,
@@ -288,22 +387,23 @@ export class IssueGlobalInvoices {
       reason,
       receipts,
     });
+    return true;
   }
 
-  private async save(input: {
-    store: Store;
-    period: GlobalPeriod;
-    existing: GlobalInvoiceRecord | null;
-    now: Date;
-    status: GlobalInvoiceRecord['status'];
-    reason: GlobalInvoiceBlockReason | null;
-    draft: GlobalInvoiceDraft | null;
-    error: string | null;
-    uuid?: string;
-    total?: Money;
-    stampedAt?: Date;
-  }): Promise<void> {
-    const { store, period, existing, now, draft } = input;
+  private async save(
+    attempt: Attempt,
+    input: {
+      status: GlobalInvoiceRecord['status'];
+      reason: GlobalInvoiceBlockReason | null;
+      draft: GlobalInvoiceDraft | null;
+      error: string | null;
+      uuid?: string;
+      total?: Money;
+      stampedAt?: Date;
+    },
+  ): Promise<void> {
+    const { store, period, existing, now } = attempt;
+    const { draft } = input;
     await this.deps.globalInvoices.save({
       storeId: store.id,
       periodKey: period.key,
@@ -315,8 +415,9 @@ export class IssueGlobalInvoices {
       reason: input.reason,
       receiptIds: draft?.receiptIds ?? existing?.receiptIds ?? [],
       gross: draft?.gross ?? existing?.gross ?? Money.ZERO,
+      // `receiptIds` above stays empty unless a draft reached the PAC: only those are frozen.
       total: input.total ?? null,
-      roundingDifference: draft?.roundingDifference ?? 0,
+      roundingDifference: draft?.roundingDifference ?? existing?.roundingDifference ?? 0,
       uuid: input.uuid ?? null,
       stampedAt: input.stampedAt ?? null,
       attempts: (existing?.attempts ?? 0) + 1,
@@ -325,26 +426,28 @@ export class IssueGlobalInvoices {
     });
   }
 
-  private async taxData(
-    storeId: StoreId,
-    productIds: readonly ProductId[],
-  ): Promise<Map<ProductId, TaxProfile>> {
+  /** The store's confirmed tax data, in one query (store-scoped by construction). */
+  private async taxData(storeId: StoreId): Promise<Map<ProductId, TaxProfile>> {
     const result = new Map<ProductId, TaxProfile>();
-    for (const productId of new Set(productIds)) {
-      const product = await this.deps.catalog.findById(productId);
-      // Store-scoped: another store's product with the same id never lends its tax data.
-      if (product && product.storeId === storeId && product.tax) result.set(productId, product.tax);
+    for (const product of await this.deps.catalog.listByStore(storeId)) {
+      if (product.storeId === storeId && product.tax) result.set(product.id, product.tax);
     }
     return result;
   }
 }
 
-/** Errors the merchant must fix; anything else (outages, timeouts) is retried as `pending`. */
+function isDone(record: GlobalInvoiceRecord | null): boolean {
+  return record?.status === 'stamped' || record?.status === 'empty';
+}
+
+/** Errors someone must fix; anything else (outages, timeouts) is retried as `pending`. */
 function blockingReason(error: IssueError): GlobalInvoiceBlockReason | null {
   if (error === 'issuer-not-registered') return 'issuer-not-registered';
   if (error === 'csd-expired') return 'certificate-expired';
-  if (error === 'provider-rejected' || error === 'invalid-draft') return 'provider-rejected';
-  return null;
+  // Our own draft failed the port's checks: a bug to fix on our side, not at the provider.
+  if (error === 'invalid-draft') return 'invalid-draft';
+  if (error === 'provider-unavailable' || error === 'timeout') return null;
+  return 'provider-rejected';
 }
 
 /** The global CFDI for a draft, as SAT's filling guide asks (ADR-0013). */
@@ -354,6 +457,7 @@ export function toCfdiDraft(
   issuedAt: Date,
 ): CfdiDraft {
   const { period } = draft;
+  const firstDay = period.key.slice(period.key.indexOf(':') + 1).replaceAll('-', '');
   return {
     invoiceId: `global:${period.key}`,
     storeId: draft.storeId,
@@ -366,7 +470,7 @@ export function toCfdiDraft(
     },
     series: GLOBAL_INVOICE_SERIES,
     // `daily:2026-12-02` → `01-20261202`: periodicity code and first day, unique per store.
-    folio: `${GLOBAL_PERIODICITY_CODES[period.periodicity]}-${period.key.slice(period.key.indexOf(':') + 1).replaceAll('-', '')}`,
+    folio: `${GLOBAL_PERIODICITY_CODES[period.periodicity]}-${firstDay}`,
     issuedAt,
     paymentForm: PAYMENT_FORM_TRANSFER,
     paymentMethod: 'PUE',

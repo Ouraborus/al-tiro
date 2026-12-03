@@ -288,7 +288,10 @@ SIGINT/SIGTERM). One run does, in order:
    invoices", stamps the global CFDI to the general public for each of the last 7 closed daily
    periods (Mexico City time) that still owes one, and retries unfinished ones. Idempotent per
    `(store, period)`: a lease keeps two instances off the same period and the PAC call reuses
-   `invoiceId = global:<periodKey>`.
+   `invoiceId = global:<periodKey>`. After an outage or a crash the period's receipts are frozen:
+   retries send exactly what the first call sent. After 3 outage answers in one run it stops
+   calling the PAC (the rest are recorded as owed and retried next hour). The boot run starts after
+   `listen`, so a PAC outage never delays startup, and runs never overlap on one instance.
 
 Counts are aggregated in one `maintenance run finished` info line (only when something happened):
 `retiredSecretsDeleted`, `orphanSecretsDeleted`, `sessionsDeleted`, `throttleRowsDeleted`,
@@ -315,14 +318,18 @@ A store's global CFDI for a period is still not stamped 6 hours before the deadl
 it is MXN 22,300 to 127,530 per omission (#120), so act on it the same day.
 
 1. Read `reason`:
-   - `provider-unavailable` / `timeout`: the PAC is down or slow. Check the provider status page;
-     the job retries every hour on its own. If the outage will outlast the deadline, tell the
-     merchant (their accountant may stamp it from their own system).
+   - `provider-unavailable` / `timeout` / `circuit-open`: the PAC is down or slow (`circuit-open`:
+     the run stopped calling it after 3 outage answers). Check the provider status page; the job
+     retries every hour on its own. **Do not stamp the period anywhere else** while the job retries:
+     after a timeout the PAC may already hold it, and the next run would stamp a second CFDI.
+   - `internal`: our code or database failed (see the `global invoice attempt failed` line just
+     before). Fix the cause; the period stays on the retry list.
+   - `invalid-draft`: our own draft failed the port's checks. A bug on our side: fix and deploy.
    - `missing-tax-data`: some products sold in the period have no confirmed tax data. The
      `global invoice blocked until the merchant acts` warning says how many. The merchant confirms
      the data (#135); the next run stamps it.
-   - `certificate-missing` / `certificate-expired` / `issuer-not-registered`: the store has no valid
-     CSD with the PAC. The merchant uploads a valid `.cer`/`.key` in the invoicing setup (#122).
+   - `certificate-missing` / `certificate-not-yet-valid` / `certificate-expired` /
+     `issuer-not-registered`: the store has no valid CSD with the PAC. The merchant uploads a valid `.cer`/`.key` in the invoicing setup (#122).
    - `provider-rejected`: the PAC refused the CFDI. Check the provider's dashboard for the reason;
      this usually needs a code fix or a merchant data fix, not a retry.
 2. Confirm in the next `maintenance run finished` line (`globalInvoicesStamped`) or with the

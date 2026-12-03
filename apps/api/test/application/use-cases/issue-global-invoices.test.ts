@@ -49,6 +49,20 @@ describe('IssueGlobalInvoices', () => {
   let nominative: Set<ReceiptId>;
   let job: IssueGlobalInvoices;
 
+  const deps = (instanceId = 'api-1') => ({
+    stores: repos.stores,
+    receipts: repos.receipts,
+    catalog: repos.catalog,
+    globalInvoices: repos.globalInvoices,
+    leases: repos.jobLeases,
+    invoicing: pac,
+    clock,
+    instanceId,
+    nominativelyInvoiced: async (_store: StoreId, ids: readonly ReceiptId[]) =>
+      new Set(ids.filter((id) => nominative.has(id))),
+    logger,
+  });
+
   const newJob = (instanceId = 'api-1') =>
     new IssueGlobalInvoices({
       stores: repos.stores,
@@ -198,12 +212,12 @@ describe('IssueGlobalInvoices', () => {
     expect(await record()).toBeNull();
   });
 
-  it('issues nothing and records nothing for a period without uninvoiced sales', async () => {
+  it('issues nothing for a period without uninvoiced sales, and records it as empty', async () => {
     await sell('r-1', [line('soda', 2_500)]);
     nominative.add(receiptId('r-1'));
     expect(await job.execute()).toEqual({ stamped: 0, pending: 0, blocked: 0, atRisk: 0 });
     expect(pac.stamped).toBe(0);
-    expect(await record()).toBeNull();
+    expect(await record()).toMatchObject({ status: 'empty', receiptIds: [] });
   });
 
   it('retries a PAC outage and alerts before the 24 h window closes', async () => {
@@ -305,15 +319,115 @@ describe('IssueGlobalInvoices', () => {
     });
   });
 
-  it('marks a period empty when every owed sale got a nominative CFDI after a failed attempt', async () => {
+  it('retries an ambiguous failure with exactly the receipts it sent, never turning it empty', async () => {
     await sell('r-1', [line('soda', 2_500)]);
+    await sell('r-2', [line('soda', 1_000)], inDay(70));
     pac.failNext('issue', 'timeout');
     await job.execute();
+    expect(await record()).toMatchObject({ status: 'pending', receiptIds: ['r-1', 'r-2'] });
+
+    // A nominative CFDI for r-1 shows up meanwhile (#124 must prevent this); the retry still
+    // sends both receipts, because the PAC may have stamped them already, and raises the alarm.
+    nominative.add(receiptId('r-1'));
+    clock.advance(HOUR_MS);
+    expect(await job.execute()).toMatchObject({ stamped: 1 });
+    expect(await record()).toMatchObject({ status: 'stamped', receiptIds: ['r-1', 'r-2'], attempts: 2 });
+    expect(logger.entries.find((e) => e.level === 'error')).toMatchObject({
+      message: 'receipts in a pending global invoice also have a nominative CFDI',
+      context: { storeId: STORE, periodKey: DAY.key, receipts: 1 },
+    });
+  });
+
+  it('turns a period empty when it never reached the PAC and every sale got a nominative CFDI', async () => {
+    await seedProduct(STORE, 'mystery', null);
+    await sell('r-1', [line('mystery', 700)]);
+    await job.execute();
+    expect(await record()).toMatchObject({ status: 'blocked' });
     nominative.add(receiptId('r-1'));
     clock.advance(HOUR_MS);
     await job.execute();
     expect(await record()).toMatchObject({ status: 'empty', attempts: 2 });
     expect(pac.stamped).toBe(0);
+  });
+
+  it('records a crash as pending and alerts, so the period is never lost', async () => {
+    await sell('r-1', [line('soda', 2_500)]);
+    const listIssuedBetween = repos.receipts.listIssuedBetween.bind(repos.receipts);
+    let failures = 1;
+    repos.receipts.listIssuedBetween = async (store, from, to) => {
+      if (store === STORE && from.getTime() === DAY.start.getTime() && failures-- > 0) {
+        throw new Error('database is locked');
+      }
+      return listIssuedBetween(store, from, to);
+    };
+    // Late enough that the alert fires.
+    clock.advance(DAY.end.getTime() + 20 * HOUR_MS - clock.now().getTime());
+    const counts = await job.execute();
+    expect(counts).toMatchObject({ pending: 1, atRisk: 1 });
+    expect(await record()).toMatchObject({ status: 'pending', lastError: 'internal', receiptIds: [] });
+    expect(logger.entries.filter((e) => e.level === 'error').map((e) => e.message)).toEqual([
+      'global invoice attempt failed; will retry',
+      'global invoice at risk of missing its deadline',
+    ]);
+    expect((await repos.globalInvoices.listUnfinished()).map((r) => r.periodKey)).toEqual([DAY.key]);
+
+    clock.advance(HOUR_MS);
+    expect(await job.execute()).toMatchObject({ stamped: 1 });
+  });
+
+  it('stops calling the PAC after repeated outages, and still alerts for owed periods', async () => {
+    const stores = ['a', 'b', 'c', 'd', 'e'].map((suffix) => storeId(`store-${suffix}`));
+    const rfcs = ['AAA010101AA1', 'BBB010101BB2', 'CCC010101CC3', 'DDD010101DD4', 'EEE010101EE5'];
+    for (const [i, store] of stores.entries()) {
+      await seedStore(store, `tienda-${i}`, { ...ISSUER, rfc: rfcs[i] ?? '' });
+      await seedProduct(store, `soda-${i}`, 'rate-16');
+      await sell(`r-${i}`, [line(`soda-${i}`, 1_000)], inDay(5), store);
+    }
+    const calls: string[] = [];
+    const down = new IssueGlobalInvoices({
+      ...deps(),
+      invoicing: {
+        registerIssuer: (input) => pac.registerIssuer(input),
+        issue: async (draft) => {
+          calls.push(draft.storeId);
+          return { ok: false, error: 'provider-unavailable' };
+        },
+        cancel: (input) => pac.cancel(input),
+        status: (store, uuid) => pac.status(store, uuid),
+      },
+    });
+    const counts = await down.execute();
+    expect(calls).toHaveLength(3);
+    expect(counts.pending).toBe(5);
+    // The two periods the breaker kept from the PAC are recorded as owed, not frozen.
+    const skipped = await Promise.all(stores.slice(3).map((s) => repos.globalInvoices.find(s, DAY.key)));
+    expect(skipped.map((r) => [r?.status, r?.lastError, r?.receiptIds])).toEqual([
+      ['pending', 'circuit-open', []],
+      ['pending', 'circuit-open', []],
+    ]);
+
+    // Next run, close to the deadline: the breaker opens again after three calls, and every owed
+    // period is still reported at risk.
+    clock.advance(DAY.end.getTime() + 19 * HOUR_MS - clock.now().getTime());
+    calls.length = 0;
+    const late = await down.execute();
+    expect(calls).toHaveLength(3);
+    expect(late.atRisk).toBe(5);
+    expect(logger.entries.filter((e) => e.context['reason'] === 'circuit-open')).toHaveLength(2);
+  });
+
+  it('re-reads the record under the lease and leaves a period another instance just stamped', async () => {
+    await sell('r-1', [line('soda', 2_500)]);
+    await job.execute();
+    const stamped = await record();
+    const find = repos.globalInvoices.find.bind(repos.globalInvoices);
+    let reads = 0;
+    // The first read (before the lease) sees nothing yet; the read under the lease sees the stamp.
+    repos.globalInvoices.find = async (store, key) => (reads++ === 0 ? null : find(store, key));
+    clock.advance(HOUR_MS);
+    await newJob('api-2').execute();
+    expect(pac.stamped).toBe(1);
+    expect(await record()).toEqual(stamped);
   });
 });
 

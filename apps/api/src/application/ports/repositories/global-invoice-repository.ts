@@ -3,7 +3,9 @@ import type { GlobalPeriodicity, Money, ReceiptId, StoreId } from '@al-tiro/doma
 /**
  * Where a store's global invoice for one period stands (#125).
  *
- * - `pending`: owed and not stamped yet; the next maintenance run retries.
+ * - `pending`: owed and not stamped yet; the next maintenance run retries. After an outage or a
+ *   crash its `receiptIds` are frozen: retries send exactly those receipts (the PAC may already
+ *   have stamped them).
  * - `blocked`: owed, but cannot be stamped until the merchant acts (`reason` says what: missing tax
  *   data, no valid CSD). Retried every run, so it clears on its own once fixed.
  * - `stamped`: the PAC stamped it (`uuid`).
@@ -15,8 +17,11 @@ export type GlobalInvoiceStatus = 'pending' | 'blocked' | 'stamped' | 'empty';
 export type GlobalInvoiceBlockReason =
   | 'missing-tax-data'
   | 'certificate-missing'
+  | 'certificate-not-yet-valid'
   | 'certificate-expired'
   | 'issuer-not-registered'
+  /** Our own draft failed the port's checks: a bug on our side. */
+  | 'invalid-draft'
   | 'provider-rejected';
 
 /**
