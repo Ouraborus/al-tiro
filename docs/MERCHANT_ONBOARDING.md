@@ -1,8 +1,11 @@
 # Merchant onboarding: connecting a merchant's own CoDi account
 
-Status: **runtime implemented (#96, #97, #98); merchant-facing connect step pending** (#99
-merchant accounts, #100 `/alta` step 2) and the legal answer in #31. Everything here is either quoted from pey's documentation (links inline) or
-explicitly marked as an assumption.
+Status: **implemented end to end**: per-store accounts and secrets (#96–#98), merchant accounts
+and store registration (#99), the merchant connect/refresh/rotate/disconnect flow (#100, #101,
+#109) and the screenshot-verified screens under `/alta` and `/alta/pagos/:storeId`. Open items: the
+legal answer (#31), email verification (#111) and password reset (#112) for password-only accounts,
+and an automated pre-live verification charge. Everything here is either quoted from pey's
+documentation (links inline) or explicitly marked as an assumption.
 
 Owner: the team representative. Read together with `docs/BUSINESS_MODEL.md` (money flow),
 `docs/ARCHITECTURE.md` (ports and multi-tenancy) and `docs/integrations/pey.md` (pey API
@@ -103,11 +106,11 @@ draft ──signup──▶ demo ──merchant registers CLABE──▶ account
                                                     ERROR (fix data)        suspended
 ```
 
-| State | Store `paymentMode` | Payment gateway | What the merchant sees (`/alta`) |
+| State | Store `paymentMode` | Payment gateway | What the merchant sees (`/alta`, connect at `/alta/pagos/:storeId`) |
 |---|---|---|---|
-| `demo` | `demo` | Simulated provider | "Tu tienda ya funciona con pagos simulados. Conecta tu cuenta CoDi para cobrar de verdad." |
+| `demo` | `demo` | Simulated provider | "Tu tienda ya funciona con pagos simulados. Conecta tu cuenta CoDi para cobrar de verdad." (`/alta` stores list leads to step 2) |
 | `account_pending` | `demo` | Simulated | "Estamos esperando a tu banco (hasta 5 días hábiles)." |
-| `account_active` | `demo` | Simulated | The three steps to create the key and the webhook, with the URL to paste and a field to hand over the key and secret. |
+| `account_active` | `demo` | Simulated | Step 2 (`/alta/pagos/:storeId`): create the key and the webhook, with the one URL to paste and fields to hand over the key and secret. |
 | `live` | `live` | The merchant's `PeyCodiGateway` | "Ya cobras con CoDi en tu cuenta." |
 | `suspended` | `demo` (the paths that suspend degrade it) | `store-not-connected`: no charge is attempted | "Tu cobro con CoDi está en pausa." with the reason and "Revisar de nuevo" / "Actualizar datos de cobro" / "Dar de baja" |
 | `disconnected` | `demo` | Simulated provider | The connect form again, with the webhook URL to paste into pey |
@@ -130,8 +133,8 @@ Design decisions behind the table:
   `bank.account.updated`) is cleared by a later `ACTIVE` or by "Revisar de nuevo" once the bank
   data is fixed; a `live` store only comes back after a refresh proves the key valid and the
   account `ACTIVE`.
-- **Offboarding** deletes the two secret refs, forgets the account and returns the store to
-  `demo` (idempotent). The admin/merchant process is documented in `docs/OPERATIONS.md`.
+- **Offboarding** deletes the three secret refs (`api-key`, `webhook-secret`,
+  `webhook-secret.previous`), forgets the account and returns the store to `demo` (idempotent). The admin/merchant process is documented in `docs/OPERATIONS.md`.
 
 ## 6. Data and secrets
 
@@ -180,7 +183,8 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
    hash of the credentials and destination, so a rotated key, secret or bank account builds a
    fresh gateway and the stale one is never used. Requests created with the old key settle by
    their webhook, not by status polling (the new key cannot list the old key's transactions);
-   #101 adds the overlap window that keeps the old gateway until they settle.
+   the rotation overlap (ADR-0010, #109) keeps the retired `whsec_…` verifying deliveries for 24 h
+   while charging always uses the new key.
    A store may only read credentials under its own namespace (`store/<storeId>/…`):
    `Store.connectPaymentAccount` refuses a foreign ref and the factory re-checks it.
 3. Webhooks are routed by `apiKeyId` (#96): the key the delivery claims picks the store, that
@@ -194,7 +198,8 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
    `bankAccountId` (`stores.bank_account_id`, migration 9), and the delivery is authenticated
    with that store's `whsec_…` (`PaymentAccountWebhookParser`). `ERROR` suspends the account,
    `ACTIVE` clears an `account-error` suspension; a verified delivery for an unknown store is
-   acknowledged and logged rather than retried. Key rotation with an overlap window is #109.
+   acknowledged and logged rather than retried. Rotation with the 24 h overlap is implemented
+   (#109, ADR-0010).
 5. `bankAccountId`: sent on `/codi/qr` and `/codi/pn` when the store's account names one;
    without it pey uses the key's default account (#98).
 6. One API key, one webhook per merchant: pey ties the webhook URL and signing secret to the
@@ -214,9 +219,9 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 | Merchant authentication | Email + password (scrypt) and opaque 12 h sessions (#99, [ADR-0008](adr/0008-merchant-auth.md)); sign-in and sign-up are rate limited per identity and per IP (#110); the browser keeps the session in an HttpOnly cookie with CSRF-protected mutations (#116, [ADR-0011](adr/0011-merchant-session-cookie.md)); "Continuar con Google" creates/links an account with a verified email (#117, [ADR-0012](adr/0012-google-sign-in.md)) | Email verification (#111) and password reset (#112) for password-only accounts are follow-ups |
 | Connect step in `/alta` | Step 2 shows the webhook URL, stores the credentials and follows the CoDi activation (#100) | An automated MXN 0.01 verification charge before going live |
 | Account status feedback | `bank.account.updated` webhook moves `codiStatus`; "Revisar de nuevo" re-reads `GET /bank-account/{id}` (#101) | A scheduled poll independent of the webhook |
-| Suspension | Key rejection and CoDi `ERROR` suspend the account; checkout refuses before calling pey; the screen shows the reason (#101, [ADR-0009](adr/0009-payment-account-suspension-and-offboarding.md)) | An operator alert when a store stays suspended |
+| Suspension | Key rejection and CoDi `ERROR` suspend the account; checkout refuses before calling pey; the screen shows the reason (#101, [ADR-0009](adr/0009-payment-account-suspension-and-offboarding.md)); `RunMaintenance` logs one `store suspended for too long` error per store after 24 h (#115) | — |
 | Offboarding | "Dar de baja" in `/alta/pagos` and `DELETE …/payment-account`: secrets deleted, store back to `demo`, idempotent (#101) | — |
-| Rotation | "Cambiar mis llaves" (`POST …/payment-account/rotate`) replaces the key and secret, keeps the retired `whsec_…` for a 24 h overlap and shows the deadline; an hourly job deletes it (#109, [ADR-0010](adr/0010-webhook-secret-rotation.md)) | A pre-rotation verification charge for the new key |
+| Rotation | "Cambiar mis llaves" (`POST …/payment-account/rotate`) verifies the new key, replaces the pair, keeps the retired `whsec_…` for a 24 h overlap and shows the deadline; an hourly job deletes it (#109, [ADR-0010](adr/0010-webhook-secret-rotation.md)) | A pre-rotation verification charge for the new key |
 
 The runtime supports several live merchants, each with its own key, secret and account (proved
 by `apps/api/test/integration/two-live-stores.test.ts`), and a merchant connects their own
@@ -246,7 +251,8 @@ stays pointed at `store-demo`; with `PEY_API_KEY_ID` set, routing by `apiKeyId` 
 
 - Merchant asks to leave → revoke the API key in their pey portal, then use "Dar de baja mi
   cuenta de cobro" in `/alta/pagos` (or `DELETE /v1/merchant/stores/{storeId}/payment-account`).
-  The API deletes the API key and webhook secret from the secret store, forgets the account and
+  The API deletes the API key, the webhook secret and any retired webhook secret from the secret
+  store, forgets the account and
   suspension, returns the store to the simulated provider, and is idempotent. Receipts stay
   verifiable: they are our signature, not pey's.
 - A store whose key stops working is suspended automatically (`key-rejected`) or by pey's
@@ -297,10 +303,11 @@ Texto para el comercio, en español y sin jerga:
 6. Nosotros hacemos un cobro de prueba de $0.01 a tu cuenta y te confirmamos que todo quedó
    conectado.
 
-## 13. Invoicing setup (CFDI, roadmap)
+## 13. Invoicing setup (CFDI)
 
-Optional and off unless the deployment sets `INVOICING_PROVIDER` (ADR-0013). API only for now; the
-console screen is #139.
+Optional and off unless the deployment sets `INVOICING_PROVIDER` (ADR-0016). The API is
+implemented against an `InvoicingGateway` port, but only the simulated PAC is wired
+(`INVOICING_PROVIDER=fake`); a real PAC adapter is pending (#132) and the console screen is #139.
 
 | Step | Endpoint | Notes |
 |---|---|---|

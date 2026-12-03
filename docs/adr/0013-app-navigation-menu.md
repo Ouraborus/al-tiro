@@ -33,8 +33,8 @@ imports another.
 **Destinations are role-aware and computed when the sheet opens.** The entries are Inicio (`/`),
 Mis tiendas (`/alta`) or Para comercios (`/alta/acceso`) when there is no merchant session, Panel
 de ventas (`/panel`, merchant session only), Personal de apoyo (`/staff`) and Cerrar sesión
-(merchant session only; it revokes the cookie and clears the device hint, replacing the current
-entry). The session read is the display hint from ADR-0011, so the menu never gates access: the
+(merchant session only; it revokes the cookie through the API and clears the session hint, keeping
+the last-created-store view preference, which is not a credential). The session read is the display hint from ADR-0011, so the menu never gates access: the
 API still decides.
 
 **Links are plain `<a href>` and go through the existing router.** The router intercepts the
@@ -43,8 +43,9 @@ sheet closes on the click so it never covers the next screen. It also closes on 
 Escape/light dismiss, and `popstate`, so browser back/forward cannot leave it over a new screen.
 The current destination is marked with `aria-current="page"`.
 
-**Every top row gets the trigger**, including the scanner's own camera header, the staff
-verification header and the shell messages. The trigger is an icon button with an accessible name
+**Every screen's top row gets the trigger**, including the scanner's own camera header, the staff
+verification header and the shell messages. The public `/privacidad` notice is the one exception:
+it is a legal leaf opened from the app and its wordmark links home, so it adds no destination row. The trigger is an icon button with an accessible name
 ("Abrir el menú") and `aria-haspopup="dialog"`; the band styling gives it the contrast of the
 other band actions (`DESIGN.md`).
 
@@ -60,8 +61,8 @@ other band actions (`DESIGN.md`).
 
 ## Consequences
 
-- New screens must include the trigger in their top row (`createMenuTrigger`), like they include
-  the band today; the app-menu unit tests and the navigation E2E spec fail if they do not.
+- New screens include the trigger in their top row (`createMenuTrigger`), like they include the
+  band today; the app-menu unit tests and the navigation E2E spec cover the screens they exercise.
 - Menu copy lives in `shell.menu` in `es-MX.ts`; no destination labels are hard-coded.
 - The sheet is not routed: there is no `/menu` address, so a reload or a shared link never opens
   over a screen.

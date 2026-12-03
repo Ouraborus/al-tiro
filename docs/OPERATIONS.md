@@ -64,6 +64,9 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `SECRETS_MASTER_KEY` | optional; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable. Without it the API logs a warning at boot and merchant credentials can only be held in memory (lost on restart): only `katia` can charge |
 | `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with every encrypted value; change it when rotating |
 | `SECRETS_PREVIOUS_MASTER_KEYS` | optional, `kid=base64;kid=base64` | Retired master keys, still accepted for decryption after a rotation |
+| `INVOICING_PROVIDER` | unset / `off` | CFDI invoicing is off. `fake` (the simulated PAC) is refused outside `ADAPTERS=fake`, so production cannot stamp a CFDI without fiscal validity; real PACs arrive with #132 |
+| `RECEIPT_ED25519_PRIVATE_KEY` | optional | PKCS#8 PEM (newlines escaped). Setting it switches receipt signing from HMAC to Ed25519; `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` keeps rotated keys valid |
+| `AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX` | optional | Per-IP bucket for the Google sign-in endpoint (default 20 failures / 15 min); see the rate-limit table below |
 
 `ALLOWED_ORIGINS` is only needed if the PWA is served from another origin; with the
 single-origin setup the browser does not need CORS headers.
@@ -276,14 +279,14 @@ SIGINT/SIGTERM). One run does, in order:
 
 1. **Retired webhook secrets** (#109): deletes `<secretRef>/webhook-secret.previous` when the
    overlap window closed, and clears the retirement instant.
-2. **Orphan retired secrets** (#114): for every connected account without a retirement instant,
-   probes that single ref and deletes it when present (a rotation that crashed between the copy
-   and the save).
-3. **Expired sessions** (#113): `DELETE FROM merchant_sessions WHERE expires_at <= now`.
-4. **Expired authentication attempts** (#113): deletes `auth_throttle` rows whose window closed.
-   A valid session keeps working across a run; expiry is enforced on authentication anyway.
-5. **Long-suspended stores** (#115): one `error` line per store and run when
+2. **List the stores once**, then **orphan retired secrets** (#114): for every connected account
+   without a retirement instant, probes that single ref and deletes it when present (a rotation
+   that crashed between the copy and the save).
+3. **Long-suspended stores** (#115): one `error` line per store and run when
    `suspendedAt` is older than `SUSPENDED_ALERT_AFTER_MS` (24 h by default, `0` disables).
+4. **Expired sessions** (#113): `DELETE FROM merchant_sessions WHERE expires_at <= now`.
+5. **Expired authentication attempts** (#113): deletes `auth_throttle` rows whose window closed.
+   A valid session keeps working across a run; expiry is enforced on authentication anyway.
 6. **Global invoices** (#125, only when a PAC is configured): for every store in mode "Al Tiro
    invoices", stamps the global CFDI to the general public for each of the last 7 closed daily
    periods (in each store's time zone, Mexico City by default, #146) that still owes one, and retries unfinished ones. Idempotent per
@@ -317,6 +320,11 @@ outside a clean period boundary leaves sales uninvoiced or invoiced twice. The s
 is tracked in #153.
 
 ### Reissuing a global invoice without some sales (motive 04, #126)
+
+> **Status: not wired yet.** `ReissueGlobalInvoice` exists and is tested, but no route or
+> maintenance step calls it: nominative invoicing (#124) is not implemented and `IssueGlobalInvoices`
+> is composed without the `nominativelyInvoiced` dependency. The procedure below applies once #124
+> exposes the trigger; it is not an operation available in the current build.
 
 When a shopper invoices a sale that is already in a stamped global invoice, `ReissueGlobalInvoice`
 first stamps the global again without that sale (record `<periodKey>-r<n>-<digest>`, `replaces` = the
@@ -417,8 +425,9 @@ Operating it:
   once, and rows rebuild on the next attempts. Prefer waiting.
 - `/health` does not report the limiter; a blocked request is observable in the logs and in the
   `429` answer. The counters are in SQLite, so restarting the service does not clear them.
-- Not covered here, on purpose: email verification (#111), password reset (#112) and moving the
-  session cookie out of `localStorage` (#115). Rate limits make guessing expensive; they do not
+- Not covered here, on purpose: email verification (#111) and password reset (#112) for
+  password-only accounts. The session cookie already moved out of `localStorage` (#116,
+  [ADR-0011](adr/0011-merchant-session-cookie.md)). Rate limits make guessing expensive; they do not
   prove who owns an email.
 
 ## Merchant sessions (HttpOnly cookie)
@@ -432,7 +441,9 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 - **Mutaciones con cookie** need `x-al-tiro-csrf: 1`; without it they answer `403 forbidden`. The
   PWA sends it on every merchant call; curl/API clients that use the cookie must add it.
 - **Sign-out** is `POST /v1/merchant/sessions/sign-out`: revokes the session row and clears the
-  cookie, idempotent even with no session. The PWA also clears its local record.
+  cookie, idempotent even with no session. The `/alta` and `/alta/acceso` flows also clear the
+  device's store record; the app-menu sign-out clears only the session hint (the store record is a
+  view preference, never a credential).
 - **Primer inicio de sesión tras este despliegue**: the browser still has the old token in
   `localStorage`, which is no longer used; the store drops it and the first API call answers `401`,
   so the merchant signs in once. Nothing to clean up by hand.
@@ -511,8 +522,10 @@ and password reset (#112) stay open; the 2026-12-03 decision is to use a **verif
 - `/health` returns the adapter mode; a wrong mode after a deploy is the first thing to check.
 - `/health` also returns `webhook`: `ok` (secret present and usable), `placeholder`,
   `malformed`, `missing`, or `null` in fake mode. It never returns the secret. A value other
-  than `ok` with `ADAPTERS=production` means paid sales stay `requested` until they expire:
-  fix `PEY_WEBHOOK_SECRET` in Render and redeploy.
+  than `ok` with `ADAPTERS=production` means the fast webhook path is lost: push charges created
+  by the running process can still settle through reconciliation, but after a restart nothing can
+  poll them (pey has no get-by-id for push), so they stay `requested` until they expire. Fix
+  `PEY_WEBHOOK_SECRET` in Render and redeploy.
 - A checkout that expires but was paid at the provider is settled by reconciliation for 30
   minutes after its deadline (`LATE_PAYMENT_GRACE_MS`); the log line is
   `late payment confirmed by reconciliation`.

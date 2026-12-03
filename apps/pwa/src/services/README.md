@@ -9,8 +9,12 @@ app shell or UI. Every port has a real adapter and an in-memory one (AGENTS.md Â
 | `KeyValueStore` (`storage/`) | `LocalStorageStore` (namespaced, never throws) | `MemoryStore` |
 | `Connectivity` | `BrowserConnectivity` (`online` / `offline`) | `ManualConnectivity` |
 | `BarcodeScanner` (`scanner/`) | `CameraBarcodeScanner`: rear camera + `Detector` strategy (native `BarcodeDetector`, else self-hosted ZXing WebAssembly), torch, screen wake lock | `FakeBarcodeScanner` (`read(code)`) |
-| `DemoBank` (`demo-bank.ts`) | `HttpDemoBank`: available only when `/health` reports the simulated provider; settles through the development route | `InMemoryDemoBank` |
+| `DemoBank` (`demo-bank.ts`) | `HttpDemoBank`: settles through the development route; the checkout screen offers it only when the store's `paymentMode` is `demo`, never from deployment state | `InMemoryDemoBank` |
 | `CameraPermission` | `BrowserCameraPermission` (Permissions API + `getUserMedia`, camera released at once) | `FakeCameraPermission` (scripted answer) |
+| `StaffApi` (`api/staff-api.ts`) | `HttpStaffApi`: staff bearer token, `verifyReceipt` and audit endpoints | `InMemoryStaffApi` (scripted) |
+| `MerchantApi` (`api/merchant-api.ts`) | `HttpMerchantApi`: merchant stores, payment account, metrics and invoicing; HttpOnly cookie + CSRF header for browser mutations | `InMemoryMerchantApi` (scripted) |
+| `QrScanner` (`scanner/`) | `CameraQrScanner`: rear camera + native `BarcodeDetector` (QR only) | scripted reads (`FakeQrScanner`) |
+| `GoogleSignIn` (`google-sign-in.ts`) | `GoogleIdentitySignIn`: Google Identity Services, ID token | `FakeGoogleSignIn` (unavailable unless a client id is configured) |
 
 Built on those ports:
 

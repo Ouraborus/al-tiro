@@ -2,6 +2,22 @@
 
 Status: accepted — see [ADR-0001](adr/0001-monorepo-and-hexagonal-architecture.md), [ADR-0002](adr/0002-pwa-on-web-platform.md) and [ADR-0004](adr/0004-pwa-shell-routing-and-offline.md) (PWA shell).
 
+## Diagrams
+
+Source-backed diagrams generated from the code at commit `0c7e24c` (2026-12-03). Each is a
+standalone HTML file that cites the files it was verified against.
+
+| Diagram | What it answers |
+|---|---|
+| [System architecture](diagrams/system-architecture.html) | Components, runtime boundaries, the shopper journey, the webhook return path and SSE |
+| [Pay and leave](diagrams/pay-and-leave.html) | Sequence from the checkout request to a verified receipt |
+| [Checkout lifecycle](diagrams/checkout-lifecycle.html) | Payment state machine and who may move it |
+| [Persistence schema](diagrams/persistence-erd.html) | Every SQLite table, column, key and relationship |
+| [Webhook routing](diagrams/webhook-routing.html) | How one signed URL routes payment and bank-account events |
+
+Regenerate them with the `archify` skill after changing the runtime topology, the payment flow or
+the schema.
+
 ## Goals
 
 1. **Swappable modules** — every external system behind a port with real and
@@ -12,44 +28,40 @@ Status: accepted — see [ADR-0001](adr/0001-monorepo-and-hexagonal-architecture
 4. **Easy to review** — clear boundaries, documented contracts, tests as
    executable documentation.
 
-## Monorepo layout (target)
+## Monorepo layout
 
 ```
 al-tiro/
 ├─ apps/
 │  ├─ api/                  Node.js + TypeScript HTTP API
 │  │  └─ src/
-│  │     ├─ application/    use cases + ports (interfaces)
-│  │     ├─ adapters/
-│  │     │  ├─ http/        routes, controllers, webhook handler
-│  │     │  ├─ payments/    pey-codi-gateway.ts, fake-payment-gateway.ts
-│  │     │  ├─ persistence/ sqlite/, in-memory/
-│  │     │  └─ realtime/    server-sent events
-│  │     └─ main/          config, composition root, server entry
-│  ├─ mcp/                  Merchant MCP server (calls the public merchant API)
+│  │     ├─ application/    use cases, services and ports (interfaces)
+│  │     ├─ adapters/       http, payments, persistence, invoicing, auth,
+│  │     │                  secrets, stores, realtime, events, logging, system
+│  │     └─ main/           config, composition root, server entry, seed
 │  └─ pwa/                  Mobile-first PWA (TypeScript + Web Components)
 │     └─ src/
-│        ├─ app/            entry (main.ts), shell, router, event bus, composition root
+│        ├─ app/            entry, shell, router, app menu, event bus,
+│        │                  composition root, service worker
 │        ├─ ui/             design tokens + primitive components (shared)
 │        ├─ i18n/           es-MX.ts (all visible strings)
-│        ├─ services/       API client, scanner port + adapters, storage
+│        ├─ services/       API clients, scanners, storage, connectivity
 │        └─ features/       one folder per screen (isolated)
-│           ├─ home/
-│           ├─ store-entry/
-│           ├─ scanner/
-│           ├─ cart/
-│           ├─ checkout/
-│           ├─ receipt/
-│           ├─ staff/ (verify-receipt, add-weighed-item, audit)
-│           └─ merchant-onboarding/, merchant-metrics/
+│           ├─ home/, privacy/, store-entry/, scanner/, cart/, checkout/
+│           ├─ exit-pass/                 digital receipt (shopper)
+│           ├─ staff/shell/, staff/verify-pass/
+│           └─ merchant-auth/, merchant-onboarding/, merchant-payments/,
+│              merchant-metrics/
 ├─ packages/
 │  ├─ domain/               pure business logic (only decimal.js, inside Money)
 │  ├─ contracts/            shared schemas (runtime-validated) + types
-│  └─ testing/              builders, fixtures, port contract test suites
+│  └─ testing/              deterministic doubles + domain builders
 ├─ tests/architecture/      executable import-boundary rules
-├─ docs/                    architecture, ADRs, API, plan, constraints
+├─ docs/                    architecture, ADRs, API, plan, constraints, diagrams
 └─ e2e/                     Playwright tests: built PWA + built API at 360×780
 ```
+
+`apps/mcp` does not exist yet: the merchant MCP server is planned (#34), not built.
 
 ## Layers and dependency rule
 
@@ -74,13 +86,15 @@ Nothing inside `domain` or `application` imports an adapter.
 | `Product` | entity | `storeId`, barcode, name, price |
 | `Cart` | aggregate | lines and totals, no item limit; belongs to a shopping session |
 | `ShoppingSession` | aggregate | started from a store entry QR |
-| `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed` |
+| `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed`; an `expired` checkout still becomes `paid` on a late confirmation |
 | `Merchant`, `Store` | aggregates | tenant root; each store links its own pey payment account |
 | `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count |
 | `AuditPolicy` | strategy | decides random audits (risk-weighted by history) |
 
-Domain events: `ItemScanned`, `CheckoutRequested`, `PaymentConfirmed`,
-`PaymentFailed`, `ReceiptIssued`, `ReceiptVerified`, `AuditRequested`.
+Domain events are in-process only: the SSE stream consumes the checkout events
+(`CheckoutRequested`, `PaymentConfirmed`, `PaymentExpired`, `PaymentFailed`), and the receipt events
+(`ReceiptIssued`, `ReceiptVerified`) are published for future consumers. `PaymentConfirmed` carries
+`lateConfirmation`.
 
 ## Enforced boundaries
 
@@ -100,6 +114,10 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `apps/pwa/src/ui` | itself only (no copy, no features) |
 | `apps/pwa/src/services` | itself, domain, contracts |
 
+`eslint.config.js` also classifies the test and tooling trees (`api-test`, `e2e`,
+`architecture-test`, `pwa-i18n`, `pwa-dev`); `tests/architecture/import-boundaries.test.ts` proves a
+forbidden import is rejected.
+
 ## Ports
 
 | Port | Real adapter | Fake adapter |
@@ -108,9 +126,9 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `CatalogRepository`, `SessionRepository`, `CartRepository`, `CheckoutRepository`, `ReceiptRepository` | SQLite via `node:sqlite`, JSON snapshots ([ADR-0003](adr/0003-persistence-sqlite-snapshots.md)); Postgres when scaling | in-memory |
 | `Clock`, `IdGenerator`, `Random` | system | deterministic |
 | `StoreRepository` (tenants) | SQLite | in-memory |
-| `StoreDirectory` (entry code / id → profile) | `RepositoryStoreDirectory` | static list |
-| `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` stores use the merchant's pey account, `demo` stores the simulated provider | always fake |
-| `ReceiptSigner` | Ed25519 (Node `crypto`), key id rotation | deterministic |
+| `StoreDirectory` (entry code / id → profile) | `RepositoryStoreDirectory` over the SQLite stores | the same adapter over in-memory repositories |
+| `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` → `PeyGatewayFactory` builds a `PeyCodiGateway` for that store; `demo` → `FakePaymentGateway` | `FakePaymentGateway` for every store |
+| `ReceiptSigner` | `Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is set (several public keys, so keys rotate); `HmacReceiptSigner` otherwise. The public Render blueprint signs with HMAC | HMAC signer with a development secret (same implementation) |
 | `SecretStore` / `SecretReader` (merchant pey keys and webhook secrets by opaque ref) | `EncryptedSecretStore`: AES-256-GCM, random 96-bit IV, AAD = ref, versioned master keys, ciphertext in SQLite ([ADR-0006](adr/0006-secret-store-encryption.md)); `EnvSecretStore` (read-only, environment variables) | `InMemorySecretStore` |
 | `PaymentAccountVerifier` (is this pey key valid? what is the CoDi status?) | `PeyPaymentAccountVerifier` (`GET /transaction/api-key`, `GET /bank-account/{id}`) | `FakePaymentAccountVerifier` (PENDING by default, scriptable) |
 | `PaymentAccountWebhookParser` / `PaymentAccountWebhookParsers` (`bank.account.updated`: authenticate with the store's own webhook secret, then read the CoDi status) | `PeyBankAccountUpdatedParser` (Standard Webhooks, per-store `whsec_…`) | `FakeBankAccountUpdatedParser` (the simulated provider's HMAC) |
@@ -118,11 +136,11 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `MerchantRepository`, `MerchantSessionRepository` (merchant accounts and opaque sessions) | SQLite ([ADR-0008](adr/0008-merchant-auth.md)) | in-memory |
 | `MerchantIdentityRepository` (external identities: provider + subject → merchant) | SQLite ([ADR-0012](adr/0012-google-sign-in.md)) | in-memory |
 | `GoogleIdentityVerifier` (verify a Google ID token against Google's JWKS) | `GoogleJwksIdentityVerifier` (`node:crypto` + cached JWKS fetch), configured by `GOOGLE_CLIENT_ID` | `FakeGoogleIdentityVerifier` (scriptable, ADAPTERS=fake) |
-| `InvoicingGateway` (CFDI 4.0 through an authorized PAC with the merchant's CSD: register issuer, issue, cancel, status) | Pending provider choice (#132) | `FakeInvoicingGateway` (in-memory PAC, SAT cancellation rules, `INVOICING_PROVIDER=fake` with ADAPTERS=fake only) ([ADR-0013](adr/0013-cfdi-invoicing-through-a-pac.md)) |
-| `GlobalInvoiceRepository` (global invoice status per store and period: pending, blocked, stamped, empty) | SQLite `global_invoices` (migration 12) | in-memory |
+| `InvoicingGateway` (CFDI 4.0 through an authorized PAC with the merchant's CSD: register issuer, issue, cancel, status) | Pending provider choice (#132) | `FakeInvoicingGateway` (in-memory PAC, SAT cancellation rules, `INVOICING_PROVIDER=fake` with ADAPTERS=fake only) ([ADR-0016](adr/0016-cfdi-invoicing-through-a-pac.md)) |
+| `GlobalInvoiceRepository` (global invoice status per store and period: pending, blocked, stamped, empty, cancelled) | SQLite `global_invoices` (migration 12) | in-memory |
 | `JobLease` (one instance at a time per piece of scheduled work) | SQLite `job_leases` (migration 12), one atomic upsert per acquire | in-memory (single process) |
 | `AuthAttemptStore` (fixed-window authentication failures by hashed identity and client IP) | SQLite `auth_throttle` (migration 10), window expiry index for the maintenance job | in-memory |
-| `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window) | `SqliteMetricsRepository`: aggregate SQL over `receipts`, `checkouts` and `audit_checks`, using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
+| `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window) | `SqliteMetricsRepository`: aggregate SQL over `receipts` (sales and hourly series) and `audit_checks` (checks), using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
 | `PasswordHasher`, `MerchantTokens`, `MerchantAuthenticator` | `ScryptPasswordHasher` (N=16384, per-account salt), `HashedMerchantTokens` (SHA-256 digest, 12 h TTL), `SessionMerchantAuthenticator` | scripted in tests |
 | `EventPublisher` (domain events) | `InMemoryEventBus` + Server-Sent Events to the PWA | in-memory recorder |
 | PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
@@ -133,10 +151,14 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | PWA `CameraPermission` | Permissions API + `getUserMedia` | scripted answer |
 | PWA `DemoBank` | development route, only with the simulated provider | in-memory settle |
 | PWA `BarcodeScanner` | camera + native `BarcodeDetector`, or ZXing WebAssembly where there is none | scripted reads (`FakeBarcodeScanner`); typing the code is always available |
+| PWA `GoogleSignIn` | `GoogleIdentitySignIn` (Google Identity Services, ID token) | `FakeGoogleSignIn` (unavailable unless a client id is configured) |
 
-Each port has a **contract test suite** that every adapter must pass. Suites for API ports
-live next to their consumers in `apps/api/test/contracts/` (e.g. `payment-gateway.contract.ts`);
-suites for ports shared across apps live in `packages/testing`.
+Not every port has two adapters: `InvoicingGateway` has only the simulated PAC until a real provider is chosen (#132), and the internal `StaffAuthenticator`, `StaffCredentials`, `MerchantTokens` and `PasswordHasher` ports have a single production adapter exercised by unit tests. The remaining application ports (`Logger`, `EventSubscriber`, `AuditCheckRepository`, `WebhookAccountHint`, `BankAccountWebhookHint`) work the same way and live in `apps/api/src/application/ports/`.
+
+Ports with more than one adapter have a **contract test suite** that every adapter must pass.
+Suites for API ports live next to their consumers in `apps/api/test/contracts/` (e.g.
+`payment-gateway.contract.ts`); the shared helpers (deterministic doubles, builders) live in
+`packages/testing`.
 
 ## Critical flow: pay and leave
 
@@ -168,11 +190,13 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
 Fallback: `ReconcilePayments` runs every 15 s and asks the provider for the status of checkouts
 that have waited more than 20 s, applying the same `PaymentSettlement`.
 
-Development: with `ADAPTERS=fake`, `POST /v1/dev/payments/{paymentRequestId}/settle`
+Development: `POST /v1/dev/payments/{paymentRequestId}/settle`
 (`{"outcome": "paid" | "expired" | "failed"}`) plays the shopper's bank by delivering a signed
-fake webhook. `POST /v1/dev/sessions/{sessionId}/checkout/settle` does the same for a session's
-latest checkout; the PWA's demo panel uses it when `/health` reports `adapters: "fake"`. Neither
-is part of the public contract, and they are never mounted with real adapters.
+fake webhook, and `POST /v1/dev/sessions/{sessionId}/checkout/settle` does the same for a session's
+latest checkout. Both routes exist in every adapter mode, but they only act on a store that
+resolves to the simulated gateway (any other store is `not-found`), and they are absent from the
+public contract. The PWA offers the demo panel when the store's own `paymentMode` is `demo`, never
+from deployment state.
 
 ## User-facing errors
 
@@ -208,8 +232,9 @@ reuse the same id.
 
 ## Multi-tenancy and money flow
 
-- `Store` is the tenant root; every aggregate carries `storeId` and every repository
-  query is scoped by it. Stores are created from `/alta` and owned by a `Merchant`
+- `Store` is the tenant root; every aggregate carries `storeId`. Tenant-facing use cases resolve
+  the caller's store (`findOwnedStore`) and every route scopes to it; scheduled jobs intentionally
+  query across tenants (waiting checkouts, unfinished global invoices). Stores are created from `/alta` and owned by a `Merchant`
   aggregate (#99), so a merchant only ever sees and manages their own tenants.
 - Each store links **its own** pey account. `PaymentGatewayResolver(storeId)`
   returns the gateway for that store, so CoDi Payment Requests are always created
@@ -274,7 +299,8 @@ current destination is marked with `aria-current="page"` and the entries are com
 sheet opens from the device's session hint (ADR-0011), never from cached permissions. Screens add
 only the trigger (`createMenuTrigger(strings, context.openMenu)`) to their top row, so every
 screen, including the scanner, the staff verification screen, the 404 and the load-failed
-message, can reach the rest of the app. Links are plain `<a href>` handled by the router, which
+message, can reach the rest of the app. The one exception is the public `/privacidad` notice: it
+is a legal leaf opened from the app and its wordmark links home. Links are plain `<a href>` handled by the router, which
 closes the sheet, swaps the screen with its directional transition and focuses the new `<h1>`;
 the sheet also closes on Escape, light dismiss, its close button and `popstate`.
 
@@ -345,8 +371,9 @@ issued by Al Tiro, the payment was confirmed by pey, and it belongs to this stor
 Implementation (#32): token `AT1.<base64url payload>.<base64url signature>` with payload
 `{k: keyId, r: receiptId, s: storeId, w: window, e: expiresAt}`. A new QR every 15 s,
 accepted for its window plus 15 s of grace and never beyond the receipt's own expiry.
-`Ed25519ReceiptSigner` in production (several public keys at once, so keys rotate without
-breaking live receipts); `HmacReceiptSigner` for development. Use case:
+`Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is configured (several public keys at
+once, so keys rotate without breaking live receipts); `HmacReceiptSigner` otherwise and for
+development. The public Render blueprint currently signs with HMAC (`render.yaml`). Use case:
 `apps/api/src/application/use-cases/verify-receipt/`. Verdicts: `valid`, `already-verified`,
 `expired`, `other-store`, `not-paid`, `forged`, `stale-qr`, `not-found`; purchase details are
 returned only to staff of the receipt's own store and only when the payment is confirmed.
@@ -391,10 +418,11 @@ loading/empty/error/offline states.
 
 ## Merchant integrations (MCP)
 
-`apps/mcp` is an MCP server that exposes merchant tools (catalog/inventory upsert,
-sales summary, top products, check statistics). It calls the public merchant API
-with a scoped merchant API key, so it holds no business logic and no database access
-of its own. Shopper personal data is never exposed through MCP tools.
+Planned, not built (#34): `apps/mcp` will be an MCP server that exposes merchant tools
+(catalog/inventory upsert, sales summary, top products, check statistics). It will call the public
+merchant API with a scoped merchant API key, so it holds no business logic and no database access
+of its own; shopper personal data must never be exposed through MCP tools. There is no MCP code in
+this repository today.
 
 ## Scalability notes
 

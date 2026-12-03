@@ -53,8 +53,9 @@ this run.
 - **Physical devices.** This is emulation. A pass on a low-end Android and on an iPhone (Safari)
   is still pending and is tracked in #26.
 - **Field data.** No INP/CLS from real shoppers; there is no traffic yet.
-- **Cold start.** The free Render instance sleeps when idle, so the first request can take ~30 s.
-  That is a hosting property, documented in `docs/OPERATIONS.md`, not a bundle problem.
+- **Cold start.** The service runs on Render Starter, which does not sleep, so there is no
+  idle cold start. A deploy restarts the process, and the first request after it pays normal
+  startup (migrations and the demo seed), not a bundle problem.
 
 ## Reproduce
 

@@ -2,7 +2,8 @@
 
 Source of truth for how Al Tiro looks, reads and moves. Tokens live in
 `apps/pwa/src/ui/tokens.css`; primitives in `apps/pwa/src/ui/`. Review everything on a phone
-at `npm run dev:pwa` → `/dev/ui/`.
+at `npm run dev:pwa` → `/dev/ui/` (the component gallery is a Vite dev-server page, not part of the
+built PWA).
 
 ## Overview
 

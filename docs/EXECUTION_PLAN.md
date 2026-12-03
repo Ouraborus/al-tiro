@@ -2,6 +2,11 @@
 
 Target: **everything applied and submitted by Dec 10, 23:59** (official submission closes Dec 12).
 
+> **Status 2026-12-03:** the shipped code went past this plan. Merchant accounts, the
+> payment-account lifecycle, authentication throttling, the HttpOnly merchant cookie, Google
+> sign-in and the CFDI invoicing API (simulated PAC) are implemented; the MCP server (#34) is still
+> not built. This file stays as the historical order in which the work was planned and executed.
+
 Product scope: multi-tenant self-checkout platform for CoDi merchants (see
 `docs/BUSINESS_MODEL.md`). The shopper journey stays the core of the demo; merchant
 onboarding, metrics and MCP are added after it works end to end and are the first to
@@ -12,7 +17,7 @@ Work the milestones in order. Inside a milestone, follow the order of the table.
 
 1. **Vertical foundations first, screens second.** Domain, contracts, payment port and the fake adapter exist before any screen, so every screen can run end to end with fake payments from day one.
 2. **Design system before screens.** `DESIGN.md` + tokens + primitives (issue #4) are done before the first screen. Screens compose primitives; they never invent styles.
-3. **One screen = one issue = one feature folder = one PR.** A screen issue only touches `apps/pwa/src/features/<feature>/` (plus its line in the router). Shared UI or contract changes become their own small issue and PR, merged first.
+3. **One screen = one issue = one feature folder = one PR.** A screen issue only touches `apps/pwa/src/features/<feature>/` (plus its line in `apps/pwa/src/app/features.ts`). Shared UI or contract changes become their own small issue and PR, merged first.
 4. **Build screens in journey order**, each one finished (all states, copy, a11y, tests, screenshots) before starting the next: entry → scanner → cart → checkout → receipt → staff.
 5. **Fake first, real second.** Screens are built against `FakePaymentGateway`; switching to pey is a composition-root change, never a screen change.
 6. **Protect the critical path:** pey validation (#1) is started on day 0 because it can take ~5 business days.
@@ -88,7 +93,7 @@ Staff tools and merchant onboarding: weighed produce, receipt verification, risk
 | Order | Issue | Title |
 |---|---|---|
 | 1 | #19 | Staff mode: sign-in and staff shell |
-| 2 | #20 | Screen 6 (staff) — Add weighed produce to a shopper's cart |
+| 2 | #20 | Screen 6 (staff) — Add weighed produce to a shopper's cart (delivered as the scanner's help sheet plus weighed barcode/contract support; no separate screen exists) |
 | 3 | #21 | Screen 7 (staff) — Verify the digital receipt QR with risk-based random check |
 | 4 | #33 | Merchant onboarding: register a store, connect its own pey account, get the entry QR |
 

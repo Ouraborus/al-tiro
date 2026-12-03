@@ -1,10 +1,11 @@
 # pey / CoDi integration notes
 
-Status: **adapter implemented, real charge pending.** Verified against
-<https://docs.pey.mx> on 2026-12-01 (API version `2026-10-20`). The portal account, the
-immediately-active test account and the API key exist; the key lives in the local `.env`.
-The items under [Open questions](#open-questions) need a real MXN 0.01 charge to answer.
-Owner: the team representative (#1).
+Status: **adapter implemented and exercised end to end in production.** One real MXN 1.00
+CoDi push charge was paid on 2026-12-01 (see [Verified against production](#verified-against-production));
+two more charges and one expired request are pending for #23. Verified against
+<https://docs.pey.mx> (API version `2026-10-20`). The portal account and API key exist; the key
+lives in the deployment environment, never in the repository. The items under
+[Open questions](#open-questions) still need answers. Owner: the team representative (#1).
 
 Everything in this page is either quoted from pey's documentation (source linked inline)
 or explicitly marked as an assumption. Do not treat assumptions as facts.
@@ -248,8 +249,9 @@ Still open:
 
 - [x] Create the account at <https://portal.pey.mx>
 - [x] Register the immediately-active test account to unblock the 0.01 charge today
-- [ ] Register the team's own CLABE in parallel (up to 5 business days); a merchant's own
-      account follows [`MERCHANT_ONBOARDING.md`](../MERCHANT_ONBOARDING.md)
+- [x] Register the team's own CLABE (the real demonstration store's CoDi account; the 2026-12-01
+      charge settled into it); a merchant's own account follows
+      [`MERCHANT_ONBOARDING.md`](../MERCHANT_ONBOARDING.md)
 - [x] Create the API key linked to that payment account
 - [x] Configure the webhook URL and store the `whsec_…` secret in the deploy secret store
       (verified: the 2026-12-01 MXN 1.00 charge settled through the webhook)

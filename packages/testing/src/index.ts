@@ -1,7 +1,7 @@
 /**
- * @al-tiro/testing — builders, deterministic doubles and port contract suites.
+ * @al-tiro/testing — deterministic doubles and domain builders for tests.
  *
- * Every port adapter (fake and real) must pass the same contract suite from this package.
+ * Port contract suites live in apps/api/test/contracts/ and import these helpers.
  */
 export * from './doubles/deterministic.js';
 export * from './builders/domain-builders.js';
