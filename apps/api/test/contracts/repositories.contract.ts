@@ -88,6 +88,21 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.catalog.findById(productId('nope'))).toBeNull();
       });
 
+      it('keeps the confirmed tax data of a product, and products saved without it have none', async () => {
+        const tax = {
+          productKey: '50131700',
+          unitKey: 'H87' as const,
+          iva: 'rate-0' as const,
+          iepsRatePpm: null,
+        };
+        const milk = { ...aUnitProduct(), tax };
+        const tomato = aWeighedProduct();
+        await repos.catalog.save(milk);
+        await repos.catalog.save(tomato);
+        expect((await repos.catalog.findById(milk.id))?.tax).toEqual(tax);
+        expect((await repos.catalog.findById(tomato.id))?.tax).toBeUndefined();
+      });
+
       it('returns real value objects', async () => {
         await repos.catalog.save(aUnitProduct());
         const found = await repos.catalog.findByBarcode(DEMO_STORE, barcode(BARCODES.ean13));
