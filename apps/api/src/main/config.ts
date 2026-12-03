@@ -55,6 +55,7 @@ export interface AppConfig {
   /** Browser origins allowed to call the API (the PWA). */
   readonly allowedOrigins: readonly string[];
   readonly receiptSigning: ReceiptSigningConfig;
+  /** Deprecated bootstrap staff bearer token per store (#191); runtime tokens live in the database. */
   readonly staffTokens: readonly { storeId: string; token: string }[];
   /** Sign-in PINs shown at the store counter, one per store. Demo defaults are published. */
   readonly staffPins: readonly { storeId: string; pin: string }[];

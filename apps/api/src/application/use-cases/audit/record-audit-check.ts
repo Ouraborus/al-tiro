@@ -1,4 +1,4 @@
-import type { AuditSample, Clock, IdGenerator, ReceiptId, StoreId } from '@al-tiro/domain';
+import type { AuditSample, Clock, IdGenerator, ReceiptId, StaffTokenId, StoreId } from '@al-tiro/domain';
 import type { AuditCheckRepository, AuditOutcome } from '../../ports/repositories/audit-check-repository.js';
 import type { ReceiptRepository } from '../../ports/repositories/receipt-repository.js';
 import { auditWindowStart } from '../../services/audit-window.js';
@@ -7,6 +7,11 @@ export interface RecordAuditCheckInput {
   readonly receiptId: ReceiptId;
   readonly staffStoreId: StoreId;
   readonly outcome: AuditOutcome;
+  /**
+   * Which staff credential performed the check (#191), for accountability; `null` for the
+   * deprecated environment bootstrap token.
+   */
+  readonly staffTokenId?: StaffTokenId | null;
 }
 
 export interface RecordAuditCheckDependencies {
@@ -24,7 +29,12 @@ export interface RecordAuditCheckDependencies {
 export class RecordAuditCheck {
   constructor(private readonly deps: RecordAuditCheckDependencies) {}
 
-  async execute({ receiptId, staffStoreId, outcome }: RecordAuditCheckInput): Promise<AuditSample | null> {
+  async execute({
+    receiptId,
+    staffStoreId,
+    outcome,
+    staffTokenId = null,
+  }: RecordAuditCheckInput): Promise<AuditSample | null> {
     const receipt = await this.deps.receipts.findById(receiptId);
     if (!receipt || receipt.storeId !== staffStoreId) return null;
 
@@ -34,6 +44,7 @@ export class RecordAuditCheck {
       receiptId,
       outcome,
       checkedAt: this.deps.clock.now(),
+      staffTokenId,
     });
     return this.deps.checks.summary(staffStoreId, auditWindowStart(this.deps.clock));
   }

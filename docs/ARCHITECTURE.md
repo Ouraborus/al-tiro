@@ -178,7 +178,7 @@ are still listed there; decomposing that screen is tracked in #194.
 | PWA `BarcodeScanner` | camera + native `BarcodeDetector`, or ZXing WebAssembly where there is none | scripted reads (`FakeBarcodeScanner`); typing the code is always available |
 | PWA `GoogleSignIn` | `GoogleIdentitySignIn` (Google Identity Services, ID token) | `FakeGoogleSignIn` (unavailable unless a client id is configured) |
 
-Not every port has two adapters: `InvoicingGateway` has only the simulated PAC until a real provider is chosen (#132), and the internal `StaffAuthenticator`, `StaffCredentials`, `MerchantTokens` and `PasswordHasher` ports have a single production adapter exercised by unit tests. The remaining application ports (`Logger`, `EventSubscriber`, `AuditCheckRepository`, `WebhookAccountHint`, `BankAccountWebhookHint`) work the same way and live in `apps/api/src/application/ports/`.
+Not every port has two adapters: `InvoicingGateway` has only the simulated PAC until a real provider is chosen (#132), the internal `StaffCredentials`, `MerchantTokens` and `PasswordHasher` ports have a single production adapter exercised by unit tests, and `StaffAuthenticator` has a repository adapter plus the deprecated environment-token fallback (#191). The remaining application ports (`Logger`, `EventSubscriber`, `AuditCheckRepository`, `WebhookAccountHint`, `BankAccountWebhookHint`) work the same way and live in `apps/api/src/application/ports/`.
 
 Ports with more than one adapter have a **contract test suite** that every adapter must pass.
 Suites for API ports live next to their consumers in `apps/api/test/contracts/` (e.g.
@@ -406,6 +406,13 @@ it. A password account is never linked until it verifies its email (#111): the a
 `409 account-requires-password` and the merchant signs in with the password (#173). Email + password
 stays the fallback. The feature is optional (`GOOGLE_CLIENT_ID`); without it the button is hidden and
 the endpoint answers `503`.
+
+Staff access is separate from the merchant flows: a staff bearer token authenticates the counter
+endpoints and is now a runtime-issued aggregate (`StaffToken`: store, label, SHA-256 digest,
+created/last-used/revoked instants, #191). `RepositoryStaffAuthenticator` looks the digest up,
+compares in constant time, fails closed on a revoked row, records `lastUsedAt` and returns the
+token id so an exit check can store which credential performed it; `STAFF_TOKENS` from the
+environment remains as the deprecated bootstrap fallback for the demo.
 
 Anonymous credential endpoints are rate limited (#110): `AuthThrottle` composes a per-identity and
 a per-client-IP fixed window on top of `AuthAttemptStore`, merchant sign-in and sign-up and staff

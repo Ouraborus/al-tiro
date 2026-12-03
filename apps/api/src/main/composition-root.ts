@@ -19,6 +19,8 @@ import { GoogleJwksIdentityVerifier } from '../adapters/auth/google-identity-ver
 import { HashedMerchantTokens } from '../adapters/auth/hashed-merchant-tokens.js';
 import { SessionMerchantAuthenticator } from '../adapters/auth/session-merchant-authenticator.js';
 import { StaticStaffAuthenticator } from '../adapters/auth/static-staff-authenticator.js';
+import { RepositoryStaffAuthenticator } from '../adapters/auth/repository-staff-authenticator.js';
+import { HashedStaffTokens } from '../adapters/auth/hashed-staff-tokens.js';
 import { StaticStaffCredentials } from '../adapters/auth/static-staff-credentials.js';
 import { Ed25519ReceiptSigner } from '../adapters/crypto/ed25519-receipt-signer.js';
 import { HmacReceiptSigner } from '../adapters/crypto/hmac-receipt-signer.js';
@@ -404,9 +406,16 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
         sseClients,
       }),
       staffRoutes({
-        auth: new StaticStaffAuthenticator(
-          config.staffTokens.map((t) => ({ token: t.token, storeId: storeId(t.storeId) })),
-        ),
+        // Repository-issued staff tokens first (#191); the environment list is the deprecated
+        // bootstrap fallback that keeps the demo working without a database write.
+        auth: new RepositoryStaffAuthenticator({
+          tokens: repos.staffTokens,
+          secrets: new HashedStaffTokens(),
+          clock,
+          fallback: new StaticStaffAuthenticator(
+            config.staffTokens.map((t) => ({ token: t.token, storeId: storeId(t.storeId) })),
+          ),
+        }),
         signIn: new StaffSignIn({ stores, credentials: staffCredentials }),
         throttle: authThrottle,
         verifyReceipt: new VerifyReceipt({
