@@ -69,7 +69,31 @@ const policies = [
     'testing',
   ]),
 
-  // PWA — a feature only imports itself plus shared layers, never another feature
+  // PWA — a feature only imports itself plus shared layers, never another feature. The app shell
+  // never imports a feature: the entry point imports the registry and starts the shell (#185).
+  // `src/main.ts` and `features/index.ts` are single files, so they are file categories.
+  {
+    from: { file: { categories: 'pwa-main' } },
+    allow: {
+      to: [
+        { file: { categories: 'pwa-features' } },
+        {
+          element: {
+            types: ['pwa-app', 'pwa-feature', 'pwa-ui', 'pwa-services', 'pwa-i18n', 'domain', 'contracts'],
+          },
+        },
+      ],
+    },
+  },
+  {
+    from: { file: { categories: 'pwa-features' } },
+    allow: {
+      to: [
+        { element: { type: 'pwa-feature' } },
+        { element: { types: ['pwa-app', 'pwa-ui', 'pwa-services', 'pwa-i18n', 'domain', 'contracts'] } },
+      ],
+    },
+  },
   {
     from: { element: { type: 'pwa-feature' } },
     allow: {
@@ -79,7 +103,7 @@ const policies = [
       ],
     },
   },
-  allow('pwa-app', ['pwa-app', 'pwa-feature', 'pwa-ui', 'pwa-services', 'pwa-i18n', 'domain', 'contracts']),
+  allow('pwa-app', ['pwa-app', 'pwa-ui', 'pwa-services', 'pwa-i18n', 'domain', 'contracts']),
   allow('pwa-ui', ['pwa-ui']),
   allow('pwa-services', ['pwa-services', 'domain', 'contracts']),
   allow('pwa-i18n', ['pwa-i18n']),
@@ -102,7 +126,11 @@ export default defineConfig([
     plugins: { boundaries },
     settings: {
       'boundaries/elements': elements,
-      'boundaries/files': [{ pattern: '**/*.test.ts', category: 'test' }],
+      'boundaries/files': [
+        { pattern: '**/*.test.ts', category: 'test' },
+        { pattern: 'apps/pwa/src/main.ts', category: 'pwa-main' },
+        { pattern: 'apps/pwa/src/features/index.ts', category: 'pwa-features' },
+      ],
       'import/resolver': {
         typescript: {
           conditionNames: ['source', 'types', 'import', 'node', 'default'],

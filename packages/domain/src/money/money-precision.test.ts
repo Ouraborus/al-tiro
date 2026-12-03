@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitTaxIncluded } from '../catalog/tax-profile.js';
+import { splitTaxIncluded } from '../invoicing/tax-profile.js';
 import { taxOn } from '../invoicing/fiscal-identity.js';
 import { centavosToDecimalText } from './decimal-text.js';
 import { MAX_GRAMS, Money } from './money.js';

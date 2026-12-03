@@ -1,5 +1,5 @@
 import type { Money } from '../money/money.js';
-import type { CheckoutId, PaymentRequestId, ReceiptId, StoreId } from './ids.js';
+import type { CheckoutId, PaymentRequestId, ReceiptId, StoreId } from '../shared/ids.js';
 
 interface BaseEvent {
   readonly storeId: StoreId;

@@ -1,7 +1,7 @@
 import { DEMO_STORE, OTHER_STORE } from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
 import type { CartLine } from '../cart/cart.js';
-import type { IvaTreatment, TaxProfile } from '../catalog/tax-profile.js';
+import type { IvaTreatment, TaxProfile } from './tax-profile.js';
 import { Money } from '../money/money.js';
 import { Receipt } from '../receipt/receipt.js';
 import {

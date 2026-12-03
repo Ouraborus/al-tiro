@@ -32,7 +32,7 @@ export interface FeatureView extends HTMLElement {
 
 /**
  * The contract every screen fulfils: `features/<name>/index.ts` exports one of these and
- * `app/features.ts` lists it. Nothing else in the shell changes to add a screen.
+ * `src/features/index.ts` lists it. Nothing else in the shell changes to add a screen.
  */
 export interface FeatureDefinition {
   /** Stable identifier, also used as `data-feature` on the mounted view. */

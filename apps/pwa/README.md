@@ -37,7 +37,7 @@ Test on a real phone first (360×780 is the reference viewport). The component g
    };
    ```
 
-3. Add it to `FEATURES` in `src/app/features.ts`. Nothing else in the shell changes.
+3. Add it to `FEATURES` in `src/features/index.ts`. Nothing else in the shell changes.
 4. Give its top row the app menu trigger (`createMenuTrigger` from `src/app/app-menu.ts`) so the
    screen is not a navigation dead end (#155).
 

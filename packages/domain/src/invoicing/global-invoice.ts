@@ -1,10 +1,5 @@
 import type { CartLine } from '../cart/cart.js';
-import {
-  splitTaxIncluded,
-  type IvaTreatment,
-  type TaxProfile,
-  type TaxSplit,
-} from '../catalog/tax-profile.js';
+import { splitTaxIncluded, type IvaTreatment, type TaxProfile, type TaxSplit } from './tax-profile.js';
 import { Money } from '../money/money.js';
 import type { Receipt } from '../receipt/receipt.js';
 import type { ProductId, ReceiptId, StoreId } from '../shared/ids.js';
