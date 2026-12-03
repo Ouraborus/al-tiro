@@ -172,6 +172,14 @@ root.innerHTML = `
   </a>
 </nav>
 
+<at-demo-notice
+  heading="Estás en una tienda de demostración"
+  body="Aquí los pagos son simulados: no se te cobra nada."
+  chip-label="Demo"
+  collapse-label="Entendido"
+  expand-label="Ver aviso de demostración"
+></at-demo-notice>
+
 <at-bottom-sheet>
   <dialog aria-labelledby="g-sheet-title">
     <h2 id="g-sheet-title">¿Llevas fruta o verdura?</h2>

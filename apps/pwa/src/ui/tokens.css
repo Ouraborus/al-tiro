@@ -206,6 +206,8 @@
   /* ---------- Layers ---------- */
   --layer-sticky: 10;
   --layer-dock: 20;
+  /* The demo-mode notice floats over content and the dock's layer, under toasts. */
+  --layer-notice: 30;
   --layer-toast: 40;
 
   /* ---------- Camera stage (always dark: the camera is the screen) ----------
