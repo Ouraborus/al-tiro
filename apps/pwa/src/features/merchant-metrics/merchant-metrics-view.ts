@@ -58,7 +58,7 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('merchant-metrics');
+    this.classList.add('merchant-metrics', 'at-screen');
     this.service = new MetricsService(context.services);
     if (!this.service.session()) {
       void context.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });

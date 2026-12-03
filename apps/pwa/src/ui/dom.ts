@@ -32,3 +32,18 @@ export function icon(name: string): HTMLElement {
   node.setAttribute('aria-hidden', 'true');
   return node;
 }
+
+/** A polite live region for status messages (visually hidden, `role="status"`). */
+export function announcer(className = ''): HTMLElement {
+  const node = el('p', className ? `at-visually-hidden ${className}` : 'at-visually-hidden');
+  node.setAttribute('role', 'status');
+  return node;
+}
+
+/** Announces `text` on a region made by `announcer`; repeats are re-announced. */
+export function announce(region: HTMLElement, text: string): void {
+  region.textContent = '';
+  requestAnimationFrame(() => {
+    region.textContent = text;
+  });
+}

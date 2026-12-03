@@ -38,7 +38,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('staff-verify');
+    this.classList.add('staff-verify', 'at-screen');
     this.service = new VerifyPassService(context.services);
     this.render();
     if (this.service.session()) void this.startCamera();

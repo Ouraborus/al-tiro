@@ -16,7 +16,7 @@ export class PrivacyView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('privacy');
+    this.classList.add('privacy', 'at-screen');
     const copy = context.strings.privacy;
 
     // Local band: the wordmark is the link back home and the heading block is not wrapped in

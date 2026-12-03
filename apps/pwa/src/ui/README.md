@@ -8,8 +8,8 @@ What lives here:
 
 | Module | What it provides |
 |---|---|
-| `tokens.css`, `base.css`, `components.css`, `icons.css` | The design system: tokens, base styles, component classes, icon masks |
-| `dom.ts` | `el(tag, class?, text?)` and `icon(name)`: text-only element builders, no HTML strings |
+| `tokens.css`, `base.css`, `components.css`, `icons.css` | The design system: tokens, base styles (`.at-screen` shell included), component classes, icon masks |
+| `dom.ts` | `el(tag, class?, text?)`, `icon(name)`, `announcer(class?)` and `announce(region, text)`: text-only element builders and live-region helpers, no HTML strings |
 | `patterns.ts` | `createWordmark`, `createBand`, `createEmptyState`: the repeated screen patterns, reusing the classes above |
 | `elements/` | Custom elements with behaviour: `<at-price>`, `<at-quantity-stepper>`, `<at-bottom-sheet>`, `<at-toast-region>` |
 | `format.ts`, `qr.ts`, `brand/` | Money formatting, QR rendering, the wordmark mark |

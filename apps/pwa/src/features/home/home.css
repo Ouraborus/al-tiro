@@ -1,11 +1,7 @@
 /* Landing page (`/`). Tokens and primitives only (DESIGN.md). */
 
 .home {
-  display: grid;
   grid-template-rows: auto 1fr;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .home__band .at-display {

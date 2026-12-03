@@ -29,7 +29,7 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('store-entry');
+    this.classList.add('store-entry', 'at-screen');
     this.service = new StoreEntryService(context.services);
     // Offline at the door: enter by ourselves as soon as the connection returns.
     this.stopListening = context.services.bus.on('connectivity-changed', ({ online }) => {

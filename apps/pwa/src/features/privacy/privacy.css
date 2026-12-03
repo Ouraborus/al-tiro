@@ -1,11 +1,7 @@
 /* Privacy notice (`/privacidad`). Long-form reading: tokens and primitives only (DESIGN.md). */
 
 .privacy {
-  display: grid;
   grid-template-rows: auto 1fr;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .privacy__wordmark {

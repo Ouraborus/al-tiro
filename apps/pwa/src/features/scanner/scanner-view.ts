@@ -13,7 +13,7 @@ import type { FeatureView, ViewContext } from '../../app/feature';
 import { createMenuTrigger } from '../../app/app-menu';
 import { PATHS } from '../../app/paths';
 import type { ScannerSession } from '../../services/scanner/barcode-scanner';
-import { formatMoney, type AtBottomSheet, type AtErrorState, el, icon } from '../../ui';
+import { formatMoney, type AtBottomSheet, type AtErrorState, el, icon, announce, announcer } from '../../ui';
 import { feedback } from './scanner-feedback';
 import type { CameraState, ScanResult, UndoToken } from './scanner-state';
 import { ScannerService } from './scanner.service';
@@ -253,18 +253,9 @@ export class ScannerView extends HTMLElement implements FeatureView {
     }
     this.card.replaceChildren(row);
     this.card.hidden = false;
-    this.announce(announcement);
+    announce(this.announcer, announcement);
     this.card.dataset['state'] = 'shown';
     this.cardTimer = setTimeout(() => this.hideCard(), CARD_MS);
-  }
-
-  /** One polite live region for the screen (modern-web-guidance "accessibility"). */
-  private announce(text: string): void {
-    this.announcer.textContent = '';
-    // A fresh text node after clearing makes screen readers repeat identical messages.
-    requestAnimationFrame(() => {
-      this.announcer.textContent = text;
-    });
   }
 
   private hideCard(): void {
@@ -537,8 +528,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
     const bottom = el('div', 'scanner__bottom');
     this.card = el('div', 'at-surface scanner__card');
     this.card.hidden = true;
-    this.announcer = el('p', 'at-visually-hidden');
-    this.announcer.setAttribute('role', 'status');
+    this.announcer = announcer();
     const produce = el('button', 'scanner__produce');
     produce.type = 'button';
     produce.append(icon('produce'), el('span', '', copy.produce));

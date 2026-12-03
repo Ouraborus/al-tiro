@@ -1,11 +1,7 @@
 /* `/alta` step 2 — connect the merchant's pey account. Tokens and primitives only (DESIGN.md). */
 
 .merchant-payments {
-  display: grid;
   grid-template-rows: auto 1fr;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .merchant-payments__band .at-display {
@@ -121,11 +117,6 @@
   font-weight: var(--weight-semibold);
 }
 
-.merchant-payments__input:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 .merchant-payments__input[aria-invalid='true'] {
   border-color: var(--color-danger);
 }
@@ -153,11 +144,6 @@
 
 .merchant-payments__rotate-heading {
   outline: none;
-}
-
-.merchant-payments__rotate-heading:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 .merchant-payments__rotate-points {
@@ -238,11 +224,6 @@
   text-wrap: pretty;
 }
 
-.merchant-payments__rotated:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 .merchant-payments__overlap {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -259,11 +240,6 @@
 }
 
 .merchant-payments__checked:focus-visible,
-.merchant-payments__status-title:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 .merchant-payments__error {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -272,11 +248,6 @@
   color: var(--color-danger-text);
   font-size: var(--text-small);
   font-weight: var(--weight-semibold);
-}
-
-.merchant-payments__error:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 /* ---------- Suspended account: why it cannot charge ---------- */
@@ -302,11 +273,6 @@
 
 .merchant-payments__confirm .merchant-payments__section-title {
   font-size: var(--text-title-3);
-}
-
-.merchant-payments__confirm .merchant-payments__section-title:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 .merchant-payments__disconnect {

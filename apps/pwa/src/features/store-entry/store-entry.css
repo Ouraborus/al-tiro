@@ -1,11 +1,7 @@
 /* Screen 1 — store entry. Tokens and primitives only (DESIGN.md). */
 
 .store-entry {
-  display: grid;
   grid-template-rows: auto 1fr auto;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .store-entry__band .at-display {

@@ -58,7 +58,7 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('merchant-payments');
+    this.classList.add('merchant-payments', 'at-screen');
     this.service = new PaymentsService(context.services);
     if (!this.service.session()) {
       void context.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
