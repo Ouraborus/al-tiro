@@ -8,7 +8,16 @@ export type ErrorTone = 'danger' | 'warning' | 'info';
 
 /** Icon token names from `ui/icons.css`. The app decides; features may override when adopting. */
 export type ErrorIcon =
-  'warning' | 'offline' | 'info' | 'clock' | 'camera-off' | 'store' | 'shield' | 'receipt' | 'basket';
+  | 'warning'
+  | 'offline'
+  | 'info'
+  | 'clock'
+  | 'camera-off'
+  | 'store'
+  | 'shield'
+  | 'receipt'
+  | 'basket'
+  | 'qr-code';
 
 /** What the shopper can do about the failure. Rendered by `render-error.ts`. */
 export type Recovery =
@@ -62,6 +71,8 @@ export interface PresentErrorOptions {
   /** The screen's own wording; when absent, the shared copy for the kind is used. */
   readonly copy?: ErrorCopy;
   readonly icon?: ErrorIcon;
+  /** Overrides the kind's severity when the context calls for it (a held camera is no error). */
+  readonly tone?: ErrorTone;
   /** The screen's own way out; when absent, the kind's default rule applies. */
   readonly recovery?: Recovery;
   /** Fully overrides the actions (e.g. the last-resort screen offers retry *and* home). */
@@ -157,7 +168,7 @@ export function presentError(error: AppError, options: PresentErrorOptions): Err
   const reference = errorReference(options.at, error.code, options.route);
   return {
     copy,
-    tone: TONE_BY_KIND[error.kind],
+    tone: options.tone ?? TONE_BY_KIND[error.kind],
     icon: options.icon ?? ICON_BY_KIND[error.kind],
     actions: options.actions ?? defaultActions(recovery, copy, strings),
     reference,
