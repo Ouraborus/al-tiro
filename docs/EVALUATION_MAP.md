@@ -42,7 +42,7 @@ purpose. Last reviewed: 2026-12-01.
 | Claim | Evidence |
 |---|---|
 | A design system, followed on every screen | `DESIGN.md`, `apps/pwa/src/ui/` (tokens, primitives, icons) |
-| Every screen built at 360×780 first | `docs/screenshots/` (landing page, store entry simulated and real, scanner, cart, checkout, receipt, staff sign-in, staff home, staff verify, merchant onboarding, payments, key rotation form and rotated state, dashboard, store picker and store discovery, last-resort, unknown-address and failed-payment error states; light and dark) |
+| Every screen built at 360×780 first | `docs/screenshots/` (landing page, store entry simulated and real, scanner, cart, checkout, receipt, staff sign-in, staff home, staff verify, merchant onboarding, payments, key rotation form and rotated state, dashboard, store picker and store discovery, last-resort, unknown-address, failed-payment and staff-verification error states; light and dark) |
 | Copy written against a glossary | `docs/UX_WRITING.md`, every string in `apps/pwa/src/i18n/es-MX.ts` |
 | Navigation: no screen is a dead end | App menu (`apps/pwa/src/app/app-menu.ts`, [ADR-0013](adr/0013-app-navigation-menu.md)): one bottom-sheet menu on every screen with the destinations valid for the current session, `aria-current="page"`, and the current page's `<h1>` focused after every router navigation; `e2e/navigation.spec.ts` walks visitor, merchant and staff journeys from previously dead-end screens. Screenshots: `docs/screenshots/app-menu.png`, `app-menu-dark.png` |
 | Accessibility: semantic forms, focus moves, live regions, reduced motion | e.g. `staff-shell-view.ts` (focus to the error and to the new heading), `verify-pass.css` (`prefers-reduced-motion`) |

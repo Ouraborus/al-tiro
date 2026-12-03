@@ -527,10 +527,31 @@ export const esMX = {
           action: 'Intentar de nuevo',
         },
       },
-      network: {
-        title: 'No pudimos revisar el comprobante',
-        body: 'Revisa tu conexión e inténtalo de nuevo.',
-        action: 'Intentar de nuevo',
+      /**
+       * A verification the server could not answer. Each one says what happened and what the
+       * staff member can do; the shared error state adds the reference to show their encargado.
+       */
+      errors: {
+        offline: {
+          title: 'No pudimos revisar el comprobante',
+          body: 'Revisa tu conexión e inténtalo de nuevo.',
+          action: 'Intentar de nuevo',
+        },
+        unavailable: {
+          title: 'El sistema no respondió',
+          body: 'No pudimos revisar el comprobante. Inténtalo de nuevo; si sigue, avisa a tu encargado con el código de referencia.',
+          action: 'Intentar de nuevo',
+        },
+        invalidCode: {
+          title: 'No pudimos leer este código',
+          body: 'Apunta la cámara al QR del comprobante. Si es una captura de pantalla, pide el código en pantalla.',
+          action: 'Escanear otro',
+        },
+        rateLimited: {
+          title: 'Espera un momento',
+          body: 'Hubo varios intentos seguidos. Espera un momento y vuelve a escanear.',
+          action: 'Escanear otro',
+        },
       },
       sessionLost: {
         title: 'Tu sesión terminó',

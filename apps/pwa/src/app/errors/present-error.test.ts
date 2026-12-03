@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { esMX } from '../../i18n/es-MX';
 import { PATHS } from '../paths';
-import { ERROR_KINDS, apiError, appError } from './app-error';
+import { ERROR_KINDS, apiError, appError, cameraError } from './app-error';
 import { presentError, type PresentErrorOptions } from './present-error';
 
 const options: PresentErrorOptions = {
@@ -93,6 +93,13 @@ describe('presentError', () => {
     });
     expect(presentation.actions).toHaveLength(2);
     expect(presentation.tone).toBe('danger');
+  });
+
+  it('lets the context soften the tone (another app holding the camera is not a red error)', () => {
+    const presentation = presentError(cameraError('unavailable'), { ...options, tone: 'warning' });
+    expect(presentation.tone).toBe('warning');
+    // Without the override the kind decides: a device problem is a danger by default.
+    expect(presentError(cameraError('unavailable'), options).tone).toBe('danger');
   });
 
   it('carries the reference and the diagnosis of this exact failure', () => {

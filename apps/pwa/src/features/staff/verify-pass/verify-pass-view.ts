@@ -1,3 +1,14 @@
+import {
+  appError,
+  cameraError,
+  presentError,
+  renderErrorState,
+  type AppError,
+  type ErrorAction,
+  type ErrorCopy,
+  type ErrorIcon,
+  type ErrorTone,
+} from '../../../app/errors';
 import type { FeatureView, ViewContext } from '../../../app/feature';
 import { createMenuTrigger } from '../../../app/app-menu';
 import { PATHS } from '../../../app/paths';
@@ -60,8 +71,11 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     this.state = next;
     if (!this.isConnected) return;
     this.render();
-    if (next.kind === 'result' || next.kind === 'network') {
-      this.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+    if (next.kind !== 'scanning' && next.kind !== 'verifying') {
+      // The result panel or the failure is what the staff member must read next.
+      this.querySelector<HTMLElement>('.staff-verify__panel-title, at-error-state .at-error__heading')?.focus(
+        { preventScroll: true },
+      );
     }
   }
 
@@ -119,19 +133,14 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
         this.append(this.scanner(copy, state.kind === 'verifying'));
         return;
       case 'camera-error':
-        this.append(this.cameraError(copy, state.error));
+        this.append(this.cameraProblem(copy, state.error));
         return;
-      case 'network':
-        this.append(
-          this.message(copy.network.title, copy.network.body, copy.network.action, () => this.retry()),
-        );
+      case 'failure':
+        this.append(this.failure(copy, state.error));
         return;
-      case 'unauthorized': {
-        const action = el('a', 'at-button at-button--primary at-button--block', copy.sessionLost.action);
-        action.href = PATHS.staff;
-        this.append(this.message(copy.sessionLost.title, copy.sessionLost.body, null, null, action));
+      case 'unauthorized':
+        this.append(this.sessionLost(copy));
         return;
-      }
       case 'result':
         this.append(this.result(copy, state));
         return;
@@ -148,7 +157,11 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     bar.append(back);
     if (this.context) bar.append(createMenuTrigger(this.context.strings, this.context.openMenu));
 
-    const h1 = el('h1', 'staff-verify__title', state.kind === 'result' ? copy.title : copy.heading);
+    // Scanning is the instruction; a result or a failure is the screen itself, so it says the
+    // neutral title instead of telling the staff member to scan while the state says otherwise.
+    const instruction =
+      state.kind === 'scanning' || state.kind === 'verifying' || state.kind === 'camera-error';
+    const h1 = el('h1', 'staff-verify__title', instruction ? copy.heading : copy.title);
     h1.tabIndex = -1;
     head.append(bar, h1);
     if (state.kind === 'scanning') head.append(el('p', 'staff-verify__lede', copy.lede));
@@ -169,10 +182,94 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     return stage;
   }
 
-  private cameraError(copy: Copy, error: 'denied' | 'unsupported' | 'unavailable'): HTMLElement {
-    const detail = copy.cameraErrors[error];
-    return this.message(detail.title, detail.body, 'action' in detail ? detail.action : null, () =>
-      this.retry(),
+  /** The camera refused: a permission or a device problem, not a failure of the receipt. */
+  private cameraProblem(copy: Copy, problem: 'denied' | 'unsupported' | 'unavailable'): HTMLElement {
+    const detail = copy.cameraErrors[problem];
+    const action = 'action' in detail ? detail.action : null;
+    return this.errorState(
+      cameraError(problem),
+      detail,
+      'camera-off',
+      action === null ? [] : [this.retryAction(action)],
+      // Another app holding the camera or a missing permission is a warning, not a red error.
+      'warning',
+      false,
+    );
+  }
+
+  /** A verification the server could not answer; the copy depends on why (never a guess). */
+  private failure(copy: Copy, error: AppError): HTMLElement {
+    const byCode: Partial<Record<string, { copy: ErrorCopy; icon: ErrorIcon }>> = {
+      'network-unavailable': { copy: copy.errors.offline, icon: 'offline' },
+      'validation-failed': { copy: copy.errors.invalidCode, icon: 'qr-code' },
+      'rate-limited': { copy: copy.errors.rateLimited, icon: 'clock' },
+    };
+    const view = byCode[error.code] ?? { copy: copy.errors.unavailable, icon: 'warning' as ErrorIcon };
+    const actions = view.copy.action ? [this.retryAction(view.copy.action)] : [];
+    return this.errorState(
+      error,
+      view.copy,
+      view.icon,
+      actions,
+      error.kind === 'offline' ? 'info' : 'warning',
+      true,
+    );
+  }
+
+  /** No staff session: the way back to the PIN screen is the only action. */
+  private sessionLost(copy: Copy): HTMLElement {
+    return this.errorState(
+      appError({ kind: 'auth', code: 'unauthorized' }),
+      copy.sessionLost,
+      'shield',
+      [
+        {
+          label: copy.sessionLost.action,
+          recovery: { kind: 'navigate', path: PATHS.staff },
+          primary: true,
+        },
+      ],
+      'warning',
+      false,
+    );
+  }
+
+  private retryAction(label: string): ErrorAction {
+    return { label, recovery: { kind: 'retry' }, primary: true };
+  }
+
+  /**
+   * The shared error state (ADR-0015): what happened, what to do, the `ALT-XXXXX` reference and
+   * the copyable diagnosis the staff member can hand to their encargado.
+   */
+  private errorState(
+    error: AppError,
+    copy: ErrorCopy,
+    icon: ErrorIcon,
+    actions: readonly ErrorAction[],
+    tone: ErrorTone,
+    support: boolean,
+  ): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.staffVerify : location.pathname,
+      at: new Date(),
+      online: this.context?.services.connectivity.online ?? true,
+      userAgent: navigator.userAgent,
+      copy,
+      icon,
+      tone,
+      actions,
+    });
+    return renderErrorState(
+      presentation,
+      {
+        onRetry: () => this.retry(),
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      { headingLevel: 2, retryOnOnline: error.kind === 'offline', showSupport: support },
     );
   }
 
