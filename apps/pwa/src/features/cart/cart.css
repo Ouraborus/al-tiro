@@ -77,24 +77,27 @@
 .cart-line__controls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   margin-block-start: var(--space-1);
+}
+
+/* Price on the title line, "Quitar" below it, both flush to the row's trailing edge. */
+.cart-line__trail {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+  padding-block-start: 0.2rem;
 }
 
 .cart-line__remove {
   color: var(--color-ink-muted);
 }
 
-.cart-line__total {
-  padding-block-start: 0.35rem;
-  font-size: var(--text-body);
-}
-
-/* The weighed badge sits where the stepper would be, at the same height. */
+/* The weighed badge sits where the stepper would be, at the same height, and never wraps. */
 .cart-line__controls .at-badge {
   min-block-size: var(--tap-min);
   padding-inline: var(--space-3);
+  white-space: nowrap;
 }
 
 /* ---------- Produce reminder ---------- */

@@ -9,7 +9,7 @@ import {
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { GoogleSignIn, GoogleSignInFailure } from '../../services/google-sign-in';
-import { createBand, el } from '../../ui';
+import { createBand, createField, el, type FieldParts } from '../../ui';
 import {
   EMPTY_AUTH,
   googleEmailHint,
@@ -335,6 +335,10 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     return form;
   }
 
+  /**
+   * A field plus this screen's value persistence: what the merchant types survives a re-render,
+   * and the ids keep the `merchant-auth-*` names the tests assert. Markup is `createField`'s.
+   */
   private field(
     label: string,
     hint: string | null,
@@ -350,42 +354,28 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
       readonly autocapitalize?: 'none';
       readonly spellcheck?: boolean;
     },
-  ): { field: HTMLElement; input: HTMLInputElement } {
-    const field = el('div', 'merchant-auth__field');
-    const id = `merchant-auth-${options.name}`;
-    const labelNode = el('label', 'merchant-auth__label', label);
-    labelNode.htmlFor = id;
-
-    const input = el('input', 'merchant-auth__input');
-    input.id = id;
-    input.name = options.name;
-    input.type = options.type;
-    input.autocomplete = options.autocomplete;
-    input.maxLength = options.maxLength;
-    input.enterKeyHint = options.enterKeyHint;
-    if (options.inputmode !== undefined) input.inputMode = options.inputmode;
-    if (options.minLength !== undefined) input.minLength = options.minLength;
-    if (options.autocorrect !== undefined) input.setAttribute('autocorrect', options.autocorrect);
-    if (options.autocapitalize !== undefined) {
-      input.setAttribute('autocapitalize', options.autocapitalize);
-    }
-    if (options.spellcheck !== undefined) input.spellcheck = options.spellcheck;
-    input.value = this.values[options.name];
-    input.addEventListener('input', () => {
-      this.values[options.name] = input.value;
+  ): FieldParts {
+    const parts = createField({
+      id: `merchant-auth-${options.name}`,
+      name: options.name,
+      type: options.type,
+      label,
+      hint: hint ?? undefined,
+      value: this.values[options.name],
+      autocomplete: options.autocomplete,
+      inputMode: options.inputmode,
+      minLength: options.minLength,
+      maxLength: options.maxLength,
+      enterKeyHint: options.enterKeyHint,
+      autocorrect: options.autocorrect,
+      autocapitalize: options.autocapitalize,
+      spellcheck: options.spellcheck,
+      className: 'merchant-auth__field',
     });
-
-    const describedBy: string[] = [];
-    if (hint !== null) {
-      const hintNode = el('p', 'merchant-auth__hint', hint);
-      hintNode.id = `${id}-hint`;
-      describedBy.push(hintNode.id);
-      field.append(labelNode, hintNode, input);
-    } else {
-      field.append(labelNode, input);
-    }
-    if (describedBy.length > 0) input.setAttribute('aria-describedby', describedBy.join(' '));
-    return { field, input };
+    parts.input.addEventListener('input', () => {
+      this.values[options.name] = parts.input.value;
+    });
+    return parts;
   }
 
   /** Marks the field(s) a local check or the API pointed at, and wires the message to them. */
