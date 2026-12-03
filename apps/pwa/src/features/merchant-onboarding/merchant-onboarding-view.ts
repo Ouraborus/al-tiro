@@ -66,7 +66,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('onboarding');
+    this.classList.add('onboarding', 'at-screen');
     this.service = new OnboardingService(context.services);
     if (!this.service.session()) {
       // Stores belong to a merchant: sign-up/sign-in comes first, and the form is never shown

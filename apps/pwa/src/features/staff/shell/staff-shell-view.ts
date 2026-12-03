@@ -24,7 +24,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('staff-shell');
+    this.classList.add('staff-shell', 'at-screen');
     this.service = new StaffShellService(context.services);
     const session = this.service.session();
     this.state = session ? { kind: 'signed-in', storeName: session.store.name } : SIGNED_OUT;

@@ -1,11 +1,7 @@
 /* Staff entry — sign in at the counter, then the staff home. Tokens and primitives only (DESIGN.md). */
 
 .staff-shell {
-  display: grid;
   grid-template-rows: auto 1fr;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .staff-shell__band .at-display {
@@ -55,11 +51,6 @@
   letter-spacing: 0.04em;
 }
 
-.staff-shell__input:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 .staff-shell__input[aria-invalid='true'] {
   border-color: var(--color-danger);
 }
@@ -77,11 +68,6 @@
   background: var(--color-danger-soft);
   color: var(--color-danger-text);
   font-weight: var(--weight-semibold);
-}
-
-.staff-shell__error:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 /* ---------- Staff home ---------- */
@@ -130,11 +116,6 @@
 .staff-shell__action:hover {
   background: var(--color-brand-soft);
   filter: brightness(0.97);
-}
-
-.staff-shell__action:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 .staff-shell__action-text {

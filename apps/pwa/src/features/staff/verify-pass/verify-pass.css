@@ -1,12 +1,8 @@
 /* Screen 7 — staff verification. Tokens and primitives only (DESIGN.md). */
 
 .staff-verify {
-  display: grid;
   grid-template-rows: auto 1fr;
   gap: var(--space-4);
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
   padding: var(--space-4) var(--page-gutter) var(--space-6);
   padding-block-end: max(var(--space-6), var(--safe-bottom));
 }

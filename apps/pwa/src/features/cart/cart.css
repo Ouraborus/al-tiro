@@ -1,11 +1,7 @@
 /* Screen 3 — cart. Tokens and primitives only (DESIGN.md). */
 
 .cart {
-  display: grid;
   grid-template-rows: auto 1fr auto;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .cart__band .at-band__top .at-icon-button {
@@ -64,10 +60,6 @@
 }
 
 /* ---------- Lines ---------- */
-.cart__lines:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
 
 .cart__lines[hidden] {
   display: none;

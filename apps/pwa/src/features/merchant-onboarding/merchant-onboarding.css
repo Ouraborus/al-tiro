@@ -1,11 +1,7 @@
 /* Merchant onboarding — the merchant's stores, the create form and the entry QR. Tokens only. */
 
 .onboarding {
-  display: grid;
   grid-template-rows: auto 1fr;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .onboarding__band .at-display {
@@ -162,11 +158,6 @@
   font-weight: var(--weight-semibold);
 }
 
-.onboarding__input:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 .onboarding__input[aria-invalid='true'] {
   border-color: var(--color-danger);
 }
@@ -185,11 +176,6 @@
   background: var(--color-danger-soft);
   color: var(--color-danger-text);
   font-weight: var(--weight-semibold);
-}
-
-.onboarding__error:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 /* ---------- Done: the entry QR ---------- */

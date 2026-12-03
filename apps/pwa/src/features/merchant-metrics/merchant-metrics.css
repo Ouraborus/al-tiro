@@ -1,11 +1,7 @@
 /* Merchant dashboard (`/panel`). Tokens and primitives only (DESIGN.md). */
 
 .merchant-metrics {
-  display: grid;
   grid-template-rows: auto 1fr;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .merchant-metrics__band .at-display {
@@ -56,11 +52,6 @@
   background: var(--color-surface);
   color: var(--color-ink);
   box-shadow: var(--shadow-1);
-}
-
-.merchant-metrics__period:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 /* ---------- Store picker (only with more than one store) ---------- */

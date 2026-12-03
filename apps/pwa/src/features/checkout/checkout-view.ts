@@ -45,7 +45,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('checkout');
+    this.classList.add('checkout', 'at-screen');
     this.service = new CheckoutService(context.services);
     this.render();
 
@@ -266,7 +266,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     // so a provider outage is never shown as if the number were wrong.
     if (this.payError !== null) {
       content.append(this.failurePanel(this.payError));
-      this.replaceChildren(this.band(copy.heading, copy.lede), content, this.announcer());
+      this.replaceChildren(this.band(copy.heading, copy.lede), content);
       this.renderConnectivity();
       // The failure is what matters now: scroll it fully into view instead of leaving it below
       // the ticket, and let assistive technology land on it (the state is also an alert).
@@ -290,7 +290,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     back.href = PATHS.cart;
     actions.append(note, pay, back);
 
-    this.replaceChildren(this.band(copy.heading, copy.lede), content, actions, this.announcer());
+    this.replaceChildren(this.band(copy.heading, copy.lede), content, actions);
     this.renderConnectivity();
   }
 
@@ -538,7 +538,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     helpButton.addEventListener('click', () => sheet.show());
     actions.append(helpButton);
 
-    this.replaceChildren(this.band(copy.waiting.heading, null), content, actions, sheet, this.announcer());
+    this.replaceChildren(this.band(copy.waiting.heading, null), content, actions, sheet);
     this.renderConnectivity();
   }
 
@@ -572,7 +572,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     open.type = 'button';
     open.addEventListener('click', () => void this.openReceipt());
     body.append(mark, h1, el('p', 'checkout__result-body', copy.paid.body), open);
-    this.replaceChildren(body, this.announcer());
+    this.replaceChildren(body);
   }
 
   private renderSettledWithoutPayment(copy: Copy, kind: 'expired' | 'failed'): void {
@@ -591,7 +591,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
       ],
       1,
     );
-    this.replaceChildren(this.band(null, null), panel, this.announcer());
+    this.replaceChildren(this.band(null, null), panel);
   }
 
   /** The screen could not start a new payment at all (empty cart, ended visit). */
@@ -602,7 +602,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
       [{ label: copy.action ?? '', recovery: { kind: 'navigate', path: href }, primary: true }],
       1,
     );
-    this.replaceChildren(panel, this.announcer());
+    this.replaceChildren(panel);
   }
 
   /** Builds a full-screen error from the shared system; retry re-reads where the visit stands. */
@@ -657,11 +657,5 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     }
     const offlineNote = this.querySelector<HTMLElement>('[data-connectivity-note]');
     if (offlineNote) offlineNote.hidden = online;
-  }
-
-  private announcer(): HTMLElement {
-    const region = el('p', 'at-visually-hidden');
-    region.setAttribute('role', 'status');
-    return region;
   }
 }

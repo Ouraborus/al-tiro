@@ -12,7 +12,7 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { formatMoney, type AtQuantityStepper, el, icon } from '../../ui';
+import { formatMoney, type AtQuantityStepper, el, icon, announce, announcer } from '../../ui';
 import { formatWeight, payBlock, withoutLine, withQuantity, type PayBlock } from './cart-state';
 import { CartService } from './cart.service';
 
@@ -70,7 +70,7 @@ export class CartView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('cart');
+    this.classList.add('cart', 'at-screen');
     this.service = new CartService(context.services);
     const copy = context.strings.cart;
     const session = this.service.session();
@@ -154,7 +154,8 @@ export class CartView extends HTMLElement implements FeatureView {
     this.update();
     const copy = this.context?.strings.cart;
     const cart = this.displayed();
-    if (copy && cart) this.announce(copy.quantityChanged(line.name, value, formatMoney(cart.totalCentavos)));
+    if (copy && cart)
+      announce(this.announcer, copy.quantityChanged(line.name, value, formatMoney(cart.totalCentavos)));
   }
 
   private async saveQuantity(lineKey: string): Promise<void> {
@@ -187,7 +188,7 @@ export class CartView extends HTMLElement implements FeatureView {
     undo.append(icon('undo'), el('span', '', copy.undo));
     undo.addEventListener('click', () => this.undoRemoval());
     this.showCard(copy.removed(line.name), undo);
-    this.announce(copy.removed(line.name));
+    announce(this.announcer, copy.removed(line.name));
     // The row and its buttons are gone: keep keyboard users in the list.
     this.list.focus({ preventScroll: true });
   }
@@ -200,7 +201,7 @@ export class CartView extends HTMLElement implements FeatureView {
     this.removal = null;
     this.hideCard();
     this.update();
-    this.announce(copy.restored(removal.line.name));
+    announce(this.announcer, copy.restored(removal.line.name));
     this.rows.get(removal.line.key)?.remove.focus();
   }
 
@@ -493,13 +494,6 @@ export class CartView extends HTMLElement implements FeatureView {
     );
   }
 
-  private announce(text: string): void {
-    this.announcer.textContent = '';
-    requestAnimationFrame(() => {
-      this.announcer.textContent = text;
-    });
-  }
-
   private renderScreen(copy: Copy, storeName: string): void {
     const band = el('header', 'at-band cart__band');
     const top = el('div', 'at-band__top');
@@ -571,8 +565,7 @@ export class CartView extends HTMLElement implements FeatureView {
     this.payButton.addEventListener('click', () => void this.pay());
     this.dock.append(scanAgain, summary, this.payButton);
 
-    this.announcer = el('p', 'at-visually-hidden');
-    this.announcer.setAttribute('role', 'status');
+    this.announcer = announcer();
 
     this.replaceChildren(band, content, this.undoCard, this.dock, this.announcer);
   }

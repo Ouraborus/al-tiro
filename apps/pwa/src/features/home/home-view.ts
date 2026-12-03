@@ -22,7 +22,7 @@ export class HomeView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('home');
+    this.classList.add('home', 'at-screen');
     this.service = new HomeService(context.services);
     this.render();
     void this.load();

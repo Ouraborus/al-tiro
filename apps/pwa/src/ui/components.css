@@ -230,6 +230,14 @@
     inset 0 0 0 1px color-mix(in srgb, var(--color-line) 55%, transparent);
 }
 
+/* Every feature screen is one 30 rem column on a full viewport height, centred. */
+.at-screen {
+  display: grid;
+  min-block-size: 100dvh;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
 /* Double-bezel: a surface seated in a tray. Reserved for the moment that matters on a screen
    (the total to pay, the digital receipt). */
 .at-bezel {

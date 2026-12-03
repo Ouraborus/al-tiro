@@ -3,14 +3,16 @@
  * primitives only (DESIGN.md). Text on the camera uses the band colours (AA on the dark shade).
  */
 
+/* Full-bleed on purpose: the camera needs the whole viewport, so this screen does not use
+   the shared `.at-screen` column. */
 .scanner {
+  display: grid;
+  min-block-size: 100dvh;
   --scanner-shade: rgb(4 12 8 / 0.62);
   --frame-inline: min(80vw, 21rem);
 
   position: relative;
-  display: grid;
   grid-template-rows: auto auto 1fr;
-  min-block-size: 100dvh;
   color: var(--color-on-band);
   background: #050a07;
   color-scheme: dark;
@@ -367,11 +369,6 @@
   font-size: var(--text-title-2);
   font-weight: var(--weight-semibold);
   letter-spacing: 0.04em;
-}
-
-.scanner__input:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 .scanner__input[aria-invalid='true'] {

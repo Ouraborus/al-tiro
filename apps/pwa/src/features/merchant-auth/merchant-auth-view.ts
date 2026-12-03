@@ -54,7 +54,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('merchant-auth');
+    this.classList.add('merchant-auth', 'at-screen');
     this.service = new MerchantAuthService(context.services);
     this.google = context.services.googleSignIn;
     // Already signed in: the account screen is not a place to linger.

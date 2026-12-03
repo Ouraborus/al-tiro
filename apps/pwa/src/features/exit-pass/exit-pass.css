@@ -1,11 +1,7 @@
 /* Screen 5 — digital receipt. Tokens and primitives only (DESIGN.md). */
 
 .exit-pass {
-  display: grid;
   grid-template-rows: auto 1fr auto;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .exit-pass__band .at-display,

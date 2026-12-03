@@ -42,7 +42,7 @@ export class ExitPassView extends HTMLElement implements FeatureView {
   connectedCallback(): void {
     const context = this.context;
     if (!context) return;
-    this.classList.add('exit-pass');
+    this.classList.add('exit-pass', 'at-screen');
     this.service = new ExitPassService(context.services);
     this.render({ kind: 'loading' });
 

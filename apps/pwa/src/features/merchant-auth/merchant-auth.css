@@ -1,11 +1,7 @@
 /* Merchant account — sign-up / sign-in. Tokens and primitives only (DESIGN.md). */
 
 .merchant-auth {
-  display: grid;
   grid-template-rows: auto 1fr;
-  min-block-size: 100dvh;
-  max-inline-size: 30rem;
-  margin-inline: auto;
 }
 
 .merchant-auth__band .at-display {
@@ -92,11 +88,6 @@
   font-weight: var(--weight-semibold);
 }
 
-.merchant-auth__input:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 .merchant-auth__input[aria-invalid='true'] {
   border-color: var(--color-danger);
 }
@@ -132,11 +123,6 @@
   color: var(--color-danger-text);
   font-size: var(--text-small);
   font-weight: var(--weight-semibold);
-}
-
-.merchant-auth__error:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 /* Quiet link to the privacy notice (#118), below the form: it never competes with the action. */
