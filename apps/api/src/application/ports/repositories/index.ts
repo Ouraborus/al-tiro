@@ -8,9 +8,17 @@ export type { AuditCheckRepository, AuditCheckRecord, AuditOutcome } from './aud
 export { EmailInUseError, type MerchantRepository } from './merchant-repository.js';
 export { IdentityInUseError, type MerchantIdentityRepository } from './merchant-identity-repository.js';
 export type { MerchantSessionRepository } from './merchant-session-repository.js';
+export type {
+  GlobalInvoiceBlockReason,
+  GlobalInvoiceRecord,
+  GlobalInvoiceRepository,
+  GlobalInvoiceStatus,
+} from './global-invoice-repository.js';
 export type { HourlySales, MetricsRepository, MetricsSample, MetricsWindow } from './metrics-repository.js';
 
 import type { AuthAttemptStore } from '../auth-attempt-store.js';
+import type { JobLease } from '../job-lease.js';
+import type { GlobalInvoiceRepository } from './global-invoice-repository.js';
 import type { CartRepository } from './cart-repository.js';
 import type { CatalogRepository } from './catalog-repository.js';
 import type { CheckoutRepository } from './checkout-repository.js';
@@ -40,4 +48,8 @@ export interface Repositories {
   readonly authAttempts: AuthAttemptStore;
   /** Aggregated sales and check numbers, read from the other repositories' tables. */
   readonly metrics: MetricsRepository;
+  /** Global invoice records per store and period (#125). */
+  readonly globalInvoices: GlobalInvoiceRepository;
+  /** Leases for scheduled work across API instances (#125). */
+  readonly jobLeases: JobLease;
 }

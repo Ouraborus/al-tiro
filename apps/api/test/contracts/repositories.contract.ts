@@ -4,6 +4,7 @@ import {
   EntryCode,
   GOOGLE_IDENTITY_PROVIDER,
   Merchant,
+  Money,
   MerchantIdentity,
   MerchantSession,
   Store,
@@ -36,8 +37,15 @@ import {
   ApiKeyInUseError,
   EmailInUseError,
   IdentityInUseError,
+  type GlobalInvoiceRecord,
   type Repositories,
 } from '../../src/application/ports/repositories/index.js';
+
+const unwrapReceipt = (id: string) => {
+  const issued = Receipt.issue({ id: receiptId(id), checkout: aPaidCheckout(), now: new Date() });
+  if (!issued.ok) throw new Error(issued.error);
+  return issued.value.receipt;
+};
 
 const barcode = (raw: string): Barcode => {
   const parsed = Barcode.parse(raw);
@@ -606,6 +614,29 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.receipts.findByCheckoutId(checkoutId('nope'))).toBeNull();
       });
 
+      it('lists a store receipts issued in [from, to), oldest first (#125)', async () => {
+        const at = (iso: string, id: string, store = DEMO_STORE) =>
+          Receipt.restore({
+            ...unwrapReceipt(id).toSnapshot(),
+            storeId: store,
+            checkoutId: checkoutId(`c-${id}`),
+            issuedAt: new Date(iso),
+          });
+        await repos.receipts.save(at('2026-12-02T10:00:00.000Z', 'r-late'));
+        await repos.receipts.save(at('2026-12-02T06:00:00.000Z', 'r-start'));
+        await repos.receipts.save(at('2026-12-03T06:00:00.000Z', 'r-end'));
+        await repos.receipts.save(at('2026-12-02T05:59:59.999Z', 'r-before'));
+        await repos.receipts.save(at('2026-12-02T09:00:00.000Z', 'r-other', OTHER_STORE));
+
+        const listed = await repos.receipts.listIssuedBetween(
+          DEMO_STORE,
+          new Date('2026-12-02T06:00:00.000Z'),
+          new Date('2026-12-03T06:00:00.000Z'),
+        );
+        expect(listed.map((r) => r.id)).toEqual(['r-start', 'r-late']);
+        expect(listed[0]?.total.centavos).toBe(5_300);
+      });
+
       it('round-trips the tax data snapshotted on receipt lines (#141)', async () => {
         const tax = { productKey: '50202306', unitKey: 'H87', iva: 'rate-16' } as const;
         const base = Receipt.issue({ id: receiptId('r-tax'), checkout: aPaidCheckout(), now: new Date() });
@@ -619,6 +650,110 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         const stored = await repos.receipts.findById(receiptId('r-tax'));
         expect(stored?.toSnapshot()).toEqual(receipt.toSnapshot());
         expect(stored?.lines.every((line) => line.tax?.iva === 'rate-16')).toBe(true);
+      });
+    });
+
+    describe('global invoices (#125)', () => {
+      const record = (overrides: Partial<GlobalInvoiceRecord> = {}): GlobalInvoiceRecord => ({
+        storeId: DEMO_STORE,
+        periodKey: 'daily:2026-12-02',
+        periodicity: 'daily',
+        periodStart: new Date('2026-12-02T06:00:00.000Z'),
+        periodEnd: new Date('2026-12-03T06:00:00.000Z'),
+        deadline: new Date('2026-12-04T06:00:00.000Z'),
+        status: 'pending',
+        reason: null,
+        receiptIds: [receiptId('r-1'), receiptId('r-2')],
+        gross: Money.of(5_300),
+        total: null,
+        roundingDifference: 1,
+        uuid: null,
+        stampedAt: null,
+        attempts: 1,
+        lastError: 'timeout',
+        lastAttemptAt: new Date('2026-12-03T07:00:00.000Z'),
+        frozenReceiptIds: [receiptId('r-1')],
+        ...overrides,
+      });
+
+      it('round-trips a record and replaces it by store and period', async () => {
+        await repos.globalInvoices.save(record());
+        expect(await repos.globalInvoices.find(DEMO_STORE, 'daily:2026-12-02')).toEqual(record());
+
+        const stamped = record({
+          status: 'stamped',
+          uuid: 'uuid-1',
+          total: Money.of(5_299),
+          stampedAt: new Date('2026-12-03T08:00:00.000Z'),
+          attempts: 2,
+          lastError: null,
+        });
+        await repos.globalInvoices.save(stamped);
+        const found = await repos.globalInvoices.find(DEMO_STORE, 'daily:2026-12-02');
+        expect(found).toEqual(stamped);
+        expect(found?.gross).toBeInstanceOf(Money);
+        expect(found?.periodStart).toBeInstanceOf(Date);
+        expect(await repos.globalInvoices.find(OTHER_STORE, 'daily:2026-12-02')).toBeNull();
+      });
+
+      it('lists by store newest first, and unfinished records oldest first across stores', async () => {
+        const day = (n: number) => new Date(Date.UTC(2026, 11, n, 6));
+        await repos.globalInvoices.save(
+          record({ periodKey: 'daily:2026-12-01', periodStart: day(1), status: 'stamped' }),
+        );
+        await repos.globalInvoices.save(
+          record({ periodKey: 'daily:2026-12-03', periodStart: day(3), status: 'blocked' }),
+        );
+        await repos.globalInvoices.save(record({ periodKey: 'daily:2026-12-02', periodStart: day(2) }));
+        await repos.globalInvoices.save(
+          record({ storeId: OTHER_STORE, periodKey: 'daily:2026-12-01', periodStart: day(1) }),
+        );
+        await repos.globalInvoices.save(
+          record({
+            storeId: OTHER_STORE,
+            periodKey: 'daily:2026-12-04',
+            periodStart: day(4),
+            status: 'empty',
+          }),
+        );
+
+        expect((await repos.globalInvoices.listByStore(DEMO_STORE)).map((r) => r.periodKey)).toEqual([
+          'daily:2026-12-03',
+          'daily:2026-12-02',
+          'daily:2026-12-01',
+        ]);
+        expect(
+          (await repos.globalInvoices.listUnfinished()).map((r) => `${r.storeId} ${r.periodKey}`),
+        ).toEqual([
+          `${OTHER_STORE} daily:2026-12-01`,
+          `${DEMO_STORE} daily:2026-12-02`,
+          `${DEMO_STORE} daily:2026-12-03`,
+        ]);
+      });
+    });
+
+    describe('job leases (#125)', () => {
+      const t0 = new Date('2026-12-03T07:00:00.000Z');
+      const later = (ms: number) => new Date(t0.getTime() + ms);
+
+      it('gives a free lease to one owner until it expires or is released', async () => {
+        expect(await repos.jobLeases.acquire('job', 'a', t0, 60_000)).toBe(true);
+        expect(await repos.jobLeases.acquire('job', 'b', later(59_999), 60_000)).toBe(false);
+        // The owner can extend its own lease.
+        expect(await repos.jobLeases.acquire('job', 'a', later(30_000), 60_000)).toBe(true);
+        expect(await repos.jobLeases.acquire('job', 'b', later(60_000), 60_000)).toBe(false);
+        expect(await repos.jobLeases.acquire('job', 'b', later(90_000), 60_000)).toBe(true);
+
+        // Only the owner releases.
+        await repos.jobLeases.release('job', 'a');
+        expect(await repos.jobLeases.acquire('job', 'a', later(100_000), 60_000)).toBe(false);
+        await repos.jobLeases.release('job', 'b');
+        expect(await repos.jobLeases.acquire('job', 'a', later(100_000), 60_000)).toBe(true);
+      });
+
+      it('keeps leases of different names apart', async () => {
+        expect(await repos.jobLeases.acquire('one', 'a', t0, 60_000)).toBe(true);
+        expect(await repos.jobLeases.acquire('two', 'b', t0, 60_000)).toBe(true);
       });
     });
 

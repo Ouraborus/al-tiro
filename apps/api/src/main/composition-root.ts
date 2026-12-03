@@ -63,6 +63,7 @@ import { AuthThrottle } from '../application/services/auth-throttle.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
 import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
+import { IssueGlobalInvoices } from '../application/use-cases/invoicing/issue-global-invoices.js';
 import { RunMaintenance } from '../application/use-cases/maintenance/run-maintenance.js';
 import { CleanupRetiredWebhookSecrets } from '../application/use-cases/merchant/cleanup-retired-webhook-secrets.js';
 import { ConnectPaymentAccount } from '../application/use-cases/merchant/connect-payment-account.js';
@@ -282,6 +283,23 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     bankAccounts: handleAccountWebhook,
   });
   const reconcile = new ReconcilePayments({ repos, gateways, settlement, clock, logger });
+  const invoicing: InvoicingGateway | null =
+    config.invoicingProvider === 'fake' ? new FakeInvoicingGateway({ clock, ids }) : null;
+  // Global invoices ride on the hourly maintenance run (#125); nothing to stamp without a PAC.
+  const issueGlobalInvoices =
+    invoicing === null
+      ? null
+      : new IssueGlobalInvoices({
+          stores: repos.stores,
+          receipts: repos.receipts,
+          catalog: repos.catalog,
+          globalInvoices: repos.globalInvoices,
+          leases: repos.jobLeases,
+          invoicing,
+          clock,
+          instanceId: `api-${ids.next()}`,
+          logger,
+        });
   const cleanupRetiredWebhookSecrets = new CleanupRetiredWebhookSecrets({
     stores: repos.stores,
     secrets,
@@ -300,6 +318,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     clock,
     logger,
     suspendedAlertAfterMs: config.suspendedAlertAfterMs,
+    issueGlobalInvoices,
   });
 
   /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
@@ -320,9 +339,6 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   };
 
   const pwa = config.pwaDistPath !== null ? pwaDist(config.pwaDistPath, logger) : null;
-  const invoicing: InvoicingGateway | null =
-    config.invoicingProvider === 'fake' ? new FakeInvoicingGateway({ clock, ids }) : null;
-
   const app = createHttpApp({
     clock,
     adapters: config.adapters,

@@ -284,10 +284,18 @@ SIGINT/SIGTERM). One run does, in order:
    A valid session keeps working across a run; expiry is enforced on authentication anyway.
 5. **Long-suspended stores** (#115): one `error` line per store and run when
    `suspendedAt` is older than `SUSPENDED_ALERT_AFTER_MS` (24 h by default, `0` disables).
+6. **Global invoices** (#125, only when a PAC is configured): for every store in mode "Al Tiro
+   invoices", stamps the global CFDI to the general public for each of the last 7 closed daily
+   periods (Mexico City time) that still owes one, and retries unfinished ones. Idempotent per
+   `(store, period)`: a lease keeps two instances off the same period and the PAC call reuses
+   `invoiceId = global:<periodKey>`. Once a draft reached the PAC without a stamp, its receipts
+   are frozen (`frozenReceiptIds`): every retry sends exactly what that call sent. After 3 outage answers in one run it stops
+   calling the PAC (the rest are recorded as owed and retried next hour). The boot run starts after
+   `listen`, so a PAC outage never delays startup, and runs never overlap on one instance.
 
 Counts are aggregated in one `maintenance run finished` info line (only when something happened):
 `retiredSecretsDeleted`, `orphanSecretsDeleted`, `sessionsDeleted`, `throttleRowsDeleted`,
-`longSuspendedStores`. Each step is isolated: an unavailable secret store or a failing repository
+`longSuspendedStores`, `globalInvoicesStamped`, `globalInvoicesAtRisk`. Each step is isolated: an unavailable secret store or a failing repository
 logs `… will retry` and the rest of the run continues. Every step is idempotent and safe with more
 than one instance; a missed run is repaired by the next one.
 
@@ -302,6 +310,37 @@ than one instance; a missed run is repaired by the next one.
 4. Confirm the store is back to `live` (or deliberately `demo`) and that a test charge settles.
    A store that stays suspended keeps selling only simulated payments: shoppers leave without
    money moving, so this is the alert that matters most after the credentials are live.
+
+### What to do when `global invoice at risk of missing its deadline` fires
+
+A store's global CFDI for a period is still not stamped 6 hours before the deadline (period end +
+24 h, rule 2.7.1.21), or the deadline has passed (`deadlinePassed: true`). The fine for not issuing
+it is MXN 22,300 to 127,530 per omission (#120), so act on it the same day.
+
+1. Read `reason`:
+   - `provider-unavailable` / `timeout` / `circuit-open`: the PAC is down or slow (`circuit-open`:
+     the run stopped calling it after 3 outage answers). Check the provider status page; the job
+     retries every hour on its own. **Do not stamp the period anywhere else** while the job retries:
+     after a timeout the PAC may already hold it, and the next run would stamp a second CFDI.
+   - `internal`: our code or database failed (see the `global invoice attempt failed` line just
+     before). Fix the cause; the period stays on the retry list.
+   - `invalid-draft`: our own draft failed the port's checks. A bug on our side: fix and deploy.
+   - `missing-tax-data`: some products sold in the period have no confirmed tax data. The
+     `global invoice blocked until someone acts` warning says how many. The merchant confirms
+     the data (#135); the next run stamps it.
+   - `certificate-missing` / `certificate-not-yet-valid` / `certificate-expired` /
+     `issuer-not-registered`: the store has no valid CSD with the PAC. The merchant uploads a valid `.cer`/`.key` in the invoicing setup (#122).
+   - `provider-rejected`: the PAC refused the CFDI. Check the provider's dashboard for the reason;
+     this usually needs a code fix or a merchant data fix, not a retry.
+2. Confirm in the next `maintenance run finished` line (`globalInvoicesStamped`) or with the
+   record (`global_invoices` table, `status = 'stamped'`, `uuid` set).
+3. If the deadline passed, the CFDI is still stamped late (better than never); the merchant's
+   accountant decides about the late-filing consequences.
+
+The job only looks back 7 periods. A store that switches to "Al Tiro invoices" after invoicing in
+another system could get a global invoice for days already covered elsewhere; until the console
+lets the merchant pick a start date (#139), switch modes right after a period closes and check the
+first records.
 
 ## Authentication abuse (rate limits)
 

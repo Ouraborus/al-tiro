@@ -219,4 +219,28 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX merchant_identities_merchant ON merchant_identities (merchant_id);
     `,
   },
+  {
+    version: 12,
+    name: 'global invoices and job leases',
+    // Global invoice records (#125): one row per store and period, the JSON snapshot plus the
+    // columns the job (unfinished, oldest first) and the console (by store, newest first) query.
+    // `job_leases` lets one API instance at a time work on a period; expiry is an ISO instant.
+    sql: `
+      CREATE TABLE global_invoices (
+        store_id      TEXT NOT NULL,
+        period_key    TEXT NOT NULL,
+        period_start  TEXT NOT NULL,
+        status        TEXT NOT NULL,
+        data          TEXT NOT NULL,
+        PRIMARY KEY (store_id, period_key)
+      ) STRICT;
+      CREATE INDEX global_invoices_status ON global_invoices (status, period_start);
+
+      CREATE TABLE job_leases (
+        name        TEXT PRIMARY KEY,
+        owner       TEXT NOT NULL,
+        expires_at  TEXT NOT NULL
+      ) STRICT;
+    `,
+  },
 ];

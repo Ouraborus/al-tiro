@@ -63,6 +63,8 @@ describe('scheduled maintenance (composed app)', () => {
       sessionsDeleted: 0,
       throttleRowsDeleted: 0,
       longSuspendedStores: 0,
+      globalInvoicesStamped: 0,
+      globalInvoicesAtRisk: 0,
     });
   });
 
