@@ -57,7 +57,9 @@ import type {
   CatalogRepository,
   CatalogSaveError,
   CheckoutRepository,
+  CheckoutSaveResult,
   ReceiptRepository,
+  ReceiptSaveResult,
   Repositories,
   SessionRepository,
 } from '../../../application/ports/repositories/index.js';
@@ -209,24 +211,44 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
       .filter((c) => (c.paymentRequest?.expiresAt.getTime() ?? 0) >= since.getTime());
   }
 
-  async save(checkout: Checkout): Promise<void> {
-    this.db
-      .prepare(
-        `INSERT INTO checkouts (id, store_id, session_id, created_at, paid_at, payment_request_id, status, data)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
-           status = excluded.status, paid_at = excluded.paid_at, data = excluded.data`,
-      )
-      .run(
-        checkout.id,
-        checkout.storeId,
-        checkout.sessionId,
-        checkout.createdAt.toISOString(),
-        checkout.payment?.paidAt.toISOString() ?? null,
-        checkout.paymentRequest?.id ?? null,
-        checkout.status,
-        encode(checkout.toSnapshot()),
-      );
+  async save(checkout: Checkout): Promise<CheckoutSaveResult> {
+    try {
+      const result = this.db
+        .prepare(
+          `INSERT INTO checkouts (id, store_id, session_id, created_at, paid_at, payment_request_id, status, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
+             status = excluded.status, paid_at = excluded.paid_at, data = excluded.data
+           -- A paid checkout is terminal: a stale writer (e.g. reconciliation) can never rewrite it.
+           WHERE checkouts.status <> 'paid'`,
+        )
+        .run(
+          checkout.id,
+          checkout.storeId,
+          checkout.sessionId,
+          checkout.createdAt.toISOString(),
+          checkout.payment?.paidAt.toISOString() ?? null,
+          checkout.paymentRequest?.id ?? null,
+          checkout.status,
+          encode(checkout.toSnapshot()),
+        );
+      if (Number(result.changes) === 0) {
+        // The row exists and is paid: report the settled snapshot so the caller can re-read.
+        return { saved: false, refusal: 'paid-is-terminal', stored: await this.findById(checkout.id) };
+      }
+      return { saved: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      // The partial unique index of migration 13: another active checkout of this session won.
+      if (message.includes('UNIQUE constraint failed: checkouts.session_id')) {
+        return {
+          saved: false,
+          refusal: 'active-checkout-exists',
+          stored: await this.findById(checkout.id),
+        };
+      }
+      throw error;
+    }
   }
 }
 
@@ -257,13 +279,15 @@ export class SqliteReceiptRepository implements ReceiptRepository {
     return rows.map((row) => Receipt.restore(decode<ReceiptSnapshot>(row.data)));
   }
 
-  async save(receipt: Receipt): Promise<void> {
-    this.db
+  async save(receipt: Receipt): Promise<ReceiptSaveResult> {
+    const result = this.db
       .prepare(
         `INSERT INTO receipts (id, store_id, checkout_id, issued_at, total_centavos, data)
          VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET data = excluded.data,
-           issued_at = excluded.issued_at, total_centavos = excluded.total_centavos`,
+           issued_at = excluded.issued_at, total_centavos = excluded.total_centavos
+         -- One receipt per checkout: a concurrent delivery that issued another one loses.
+         ON CONFLICT (checkout_id) DO NOTHING`,
       )
       .run(
         receipt.id,
@@ -273,6 +297,7 @@ export class SqliteReceiptRepository implements ReceiptRepository {
         receipt.total.centavos,
         encode(receipt.toSnapshot()),
       );
+    return Number(result.changes) === 0 ? 'duplicate' : 'saved';
   }
 }
 

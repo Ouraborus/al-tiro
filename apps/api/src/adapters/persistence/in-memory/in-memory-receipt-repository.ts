@@ -1,5 +1,5 @@
 import type { CheckoutId, Receipt, ReceiptId, StoreId } from '@al-tiro/domain';
-import type { ReceiptRepository } from '../../../application/ports/repositories/receipt-repository.js';
+import type { ReceiptRepository, ReceiptSaveResult } from '../../../application/ports/repositories/index.js';
 
 export class InMemoryReceiptRepository implements ReceiptRepository {
   private readonly receipts = new Map<ReceiptId, Receipt>();
@@ -26,8 +26,18 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       .sort((a, b) => a.issuedAt.getTime() - b.issuedAt.getTime() || (a.id < b.id ? -1 : 1));
   }
 
-  async save(receipt: Receipt): Promise<void> {
+  /**
+   * Enforces the same `checkout_id` uniqueness as SQLite (contract tests compare both): the
+   * first receipt for a checkout wins, a later one is reported as `duplicate` and not stored.
+   */
+  async save(receipt: Receipt): Promise<ReceiptSaveResult> {
+    if (this.receipts.has(receipt.id)) {
+      this.receipts.set(receipt.id, receipt);
+      return 'saved';
+    }
+    if (await this.findByCheckoutId(receipt.checkoutId)) return 'duplicate';
     this.receipts.set(receipt.id, receipt);
+    return 'saved';
   }
 
   /** Read-model seam: every stored receipt, newest last. Used by the metrics adapter. */

@@ -76,7 +76,18 @@ export class CreateCheckout {
     const opened = Checkout.open({ id: checkoutId(this.deps.ids.next()), cart: locked.value, now });
     if (!opened.ok) return err('empty-cart');
     await this.deps.repos.carts.save(locked.value);
-    await this.deps.repos.checkouts.save(opened.value);
+    const openedSave = await this.deps.repos.checkouts.save(opened.value);
+    if (!openedSave.saved) {
+      // The check-then-act race: another request inserted its active checkout for this session
+      // between our read above and this write. The unique index refused ours; answer the same
+      // 409 as the pre-check instead of a 500, and leave the winner's locked cart untouched.
+      this.deps.logger.warn('checkout creation lost the race', {
+        storeId: store.id,
+        sessionId,
+        refusal: openedSave.refusal,
+      });
+      return err(openedSave.refusal === 'active-checkout-exists' ? 'checkout-in-progress' : 'internal-error');
+    }
 
     const request = await gateway.value.createRequest({
       storeId: store.id,

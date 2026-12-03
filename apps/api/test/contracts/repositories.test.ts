@@ -1,8 +1,17 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EntryCode, Store, paymentAccount, storeId } from '@al-tiro/domain';
-import { DEMO_STORE, aRequestedCheckout, aUnitProduct } from '@al-tiro/testing';
+import {
+  Checkout,
+  EntryCode,
+  Store,
+  checkoutId,
+  paymentAccount,
+  paymentRequestId,
+  sessionId,
+  storeId,
+} from '@al-tiro/domain';
+import { DEMO_STORE, aPaidCheckout, aRequestedCheckout, aUnitProduct } from '@al-tiro/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { encode } from '../../src/adapters/persistence/sqlite/json-codec.js';
@@ -109,6 +118,108 @@ describe('SQLite database', () => {
     // The new lookup can route a delivery written before the column existed.
     expect((await sqliteRepositories(upgraded).stores.findByBankAccountId('bank_old'))?.id).toBe('store-old');
     upgraded.close();
+  });
+
+  it('migration 13 closes duplicate active checkouts before adding the one-active index (#174)', () => {
+    const file = tempFile();
+    const before = openSqliteDatabase(file, MIGRATIONS.slice(0, 12));
+
+    const labels = (checkout: Checkout, id: string, session: string, request: string): Checkout => {
+      const snapshot = checkout.toSnapshot();
+      return Checkout.restore({
+        ...snapshot,
+        id: checkoutId(id),
+        sessionId: sessionId(session),
+        paymentRequest: snapshot.paymentRequest && {
+          ...snapshot.paymentRequest,
+          id: paymentRequestId(request),
+        },
+      });
+    };
+    const requestedOf = (id: string, session: string, request: string, at: string): Checkout =>
+      labels(aRequestedCheckout(new Date(at)), id, session, request);
+    const paidOf = (id: string, session: string, request: string, at: string): Checkout =>
+      labels(aPaidCheckout(new Date(at)), id, session, request);
+
+    const insert = (checkout: Checkout): void => {
+      before
+        .prepare(
+          `INSERT INTO checkouts (id, store_id, session_id, created_at, payment_request_id, status, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          checkout.id,
+          checkout.storeId,
+          checkout.sessionId,
+          checkout.createdAt.toISOString(),
+          checkout.paymentRequest?.id ?? null,
+          checkout.status,
+          encode(checkout.toSnapshot()),
+        );
+    };
+
+    // A settled payment outranks a newer request: cleanup must never rewrite `paid` as failed.
+    insert(paidOf('co-paid', 'session-a', 'pr-paid', '2026-12-01T10:00:00.000Z'));
+    insert(requestedOf('co-newer', 'session-a', 'pr-newer', '2026-12-01T12:00:00.000Z'));
+    // Two requests for one session (the double-charge race): keep the newest, close the rest.
+    insert(requestedOf('co-old', 'session-b', 'pr-old', '2026-12-01T11:00:00.000Z'));
+    insert(requestedOf('co-new', 'session-b', 'pr-new', '2026-12-01T12:00:00.000Z'));
+    // A single active checkout is left alone.
+    insert(paidOf('co-lone', 'session-c', 'pr-lone', '2026-12-01T09:00:00.000Z'));
+    before.close();
+
+    const upgraded = openSqliteDatabase(file);
+    const row = (id: string) =>
+      upgraded.prepare('SELECT status, data FROM checkouts WHERE id = ?').get(id) as {
+        status: string;
+        data: string;
+      };
+    expect(row('co-paid').status).toBe('paid');
+    expect(row('co-lone').status).toBe('paid');
+    expect(row('co-new').status).toBe('requested');
+    expect(row('co-newer').status).toBe('failed');
+    expect(row('co-old').status).toBe('failed');
+    // The JSON snapshot (what the aggregate restores) agrees with the indexed column.
+    expect(JSON.parse(row('co-newer').data)).toMatchObject({
+      status: 'failed',
+      failureReason: expect.stringContaining('superseded'),
+    });
+    expect(JSON.parse(row('co-old').data)).toMatchObject({ status: 'failed' });
+
+    // The index exists and a second active checkout for a session can no longer be written.
+    expect(
+      upgraded
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'checkouts_one_active_per_session'",
+        )
+        .get(),
+    ).toEqual({ name: 'checkouts_one_active_per_session' });
+    const extra = requestedOf('co-extra', 'session-c', 'pr-extra', '2026-12-01T13:00:00.000Z');
+    expect(() =>
+      upgraded
+        .prepare(
+          `INSERT INTO checkouts (id, store_id, session_id, created_at, payment_request_id, status, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          extra.id,
+          extra.storeId,
+          extra.sessionId,
+          extra.createdAt.toISOString(),
+          'pr-extra',
+          extra.status,
+          encode(extra.toSnapshot()),
+        ),
+    ).toThrow(/UNIQUE constraint failed: checkouts\.session_id/);
+    upgraded.close();
+
+    // Reopening does not run the cleanup again: the migration is recorded, not repeated.
+    const reopened = openSqliteDatabase(file);
+    expect(
+      (reopened.prepare('SELECT status FROM checkouts WHERE id = ?').get('co-new') as { status: string })
+        .status,
+    ).toBe('requested');
+    reopened.close();
   });
 
   it('applies a missing migration even when a later one is already recorded', () => {

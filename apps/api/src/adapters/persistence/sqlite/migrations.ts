@@ -243,4 +243,44 @@ export const MIGRATIONS: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    version: 13,
+    name: 'one active checkout per session',
+    // #174: CreateCheckout checks "no active checkout for this session" and then inserts; under
+    // concurrency two requests could both pass and the shopper could be charged twice. The
+    // partial unique index makes exactly one insert win (the adapter maps the constraint to the
+    // existing `checkout-in-progress` answer).
+    //
+    // A database written before the index may already contain two active checkouts for one
+    // session. Close the surplus rows as `failed` (never delete: a receipt and the audit trail
+    // must stay readable) before creating the index, or the migration would fail. A paid
+    // checkout always outranks a non-paid one because a settled payment is never rewritten;
+    // among equals the newest active checkout is kept. The JSON snapshot is updated too, so the
+    // aggregate reads the same status as the indexed column.
+    sql: `
+      UPDATE checkouts
+      SET status = 'failed',
+          data = json_set(
+            data,
+            '$.status', 'failed',
+            '$.failureReason', 'superseded by a newer checkout (migration 13)'
+          )
+      WHERE id IN (
+        SELECT id FROM (
+          SELECT id,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY session_id
+                   ORDER BY (status = 'paid') DESC, created_at DESC, id DESC
+                 ) AS position
+          FROM checkouts
+          WHERE session_id IS NOT NULL AND status IN ('created', 'requested', 'paid')
+        )
+        WHERE position > 1
+      );
+
+      CREATE UNIQUE INDEX checkouts_one_active_per_session
+        ON checkouts (session_id)
+        WHERE status IN ('created', 'requested', 'paid');
+    `,
+  },
 ];
