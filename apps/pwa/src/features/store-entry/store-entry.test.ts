@@ -7,7 +7,7 @@ import { testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
 import { defineElements } from '../../ui';
 import { storeEntryFeature } from './index';
-import { entryErrorFor } from './store-entry-state';
+
 import { StoreEntryView } from './store-entry-view';
 import { StoreEntryService } from './store-entry.service';
 
@@ -60,16 +60,12 @@ describe('store entry service', () => {
   it('explains why the store could not be opened', async () => {
     expect(await new StoreEntryService(testServices().services).enter('nope')).toEqual({
       kind: 'error',
-      error: 'not-found',
+      error: expect.objectContaining({ kind: 'not-found', code: 'store-not-found' }),
     });
     expect(await new StoreEntryService(testServices(false).services).enter('demo')).toEqual({
       kind: 'error',
-      error: 'offline',
+      error: expect.objectContaining({ kind: 'offline', code: 'network-unavailable' }),
     });
-    expect(entryErrorFor('validation-failed')).toBe('not-found');
-    expect(entryErrorFor('network-unavailable')).toBe('offline');
-    expect(entryErrorFor('internal-error')).toBe('unavailable');
-    expect(entryErrorFor('invalid-response')).toBe('unavailable');
   });
 });
 
@@ -170,12 +166,14 @@ describe('store entry screen', () => {
   it('sends an unknown store home and retries other failures', async () => {
     const { view } = mount('nope');
     await vi.waitFor(() => expect(h1(view)).toBe(copy.errors.notFound.title));
-    expect(view.querySelector('a')?.getAttribute('href')).toBe(PATHS.home);
+    expect(view.querySelector('at-error-state a')?.getAttribute('href')).toBe(PATHS.home);
 
     const offline = mount('demo', testServices(false));
     await vi.waitFor(() => expect(h1(offline.view)).toBe(copy.errors.offline.title));
+    // A failure worth reporting carries the reference the shopper can show staff.
+    expect(offline.view.textContent).toContain('Código de referencia: ALT-');
     offline.connectivity.set(true);
-    offline.view.querySelector<HTMLButtonElement>('.store-entry__error button')?.click();
+    offline.view.querySelector<HTMLButtonElement>('at-error-state button')?.click();
     await vi.waitFor(() => expect(h1(offline.view)).toBe(copy.heading));
     offline.view.remove(); // stops listening
   });
