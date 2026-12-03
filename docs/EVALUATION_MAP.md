@@ -70,6 +70,9 @@ on purpose. Last reviewed: 2026-12-03, against `main` at `063eac5`.
 - No partnership with Tiendas 3B, pey or Banco de México; 3B is a public case study.
 - No measured savings, conversion or lost-sales figure.
 - No MCP server yet (#34).
+- Horizontal scaling: the API runs as one instance (SQLite on a persistent disk, in-process SSE bus).
+  [ADR-0017](adr/0017-multi-instance-scale-out.md) records the phased plan and the invariants
+  required before adding replicas.
 - No CFDI has ever been issued. The invoicing domain and backend exist and are tested against a
   fake PAC only; no real PAC is connected (#132) and there is no invoicing screen. The receipt is a
   proof of payment, not a fiscal document.

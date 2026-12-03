@@ -50,6 +50,10 @@ this run.
 
 ## Not measured here
 
+- **Horizontal scale.** The API runs as a single instance by design (SQLite on one disk,
+  in-process SSE bus); the phased path to more instances is [ADR-0017](adr/0017-multi-instance-scale-out.md).
+  Any multi-instance throughput or latency figure would be a projection, not a measurement.
+
 - **Physical devices.** This is emulation. A pass on a low-end Android and on an iPhone (Safari)
   is still pending and is tracked in #26.
 - **Field data.** No INP/CLS from real shoppers; there is no traffic yet.
