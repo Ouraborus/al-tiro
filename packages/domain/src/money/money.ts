@@ -17,6 +17,9 @@ export type RoundingMode = 'half-up' | 'half-even' | 'down' | 'up';
 /** Upper bound that keeps every amount far inside safe integer range. */
 const MAX_CENTAVOS = 100_000_000_000; // MXN 1,000,000,000.00
 
+/** Digits in the whole pesos of the largest amount (1,000,000,000). */
+const MAX_WHOLE_PESO_DIGITS = String(MAX_CENTAVOS / 100).length;
+
 /** Largest weighed line accepted (100 kg). */
 export const MAX_GRAMS = 100_000;
 
@@ -69,6 +72,8 @@ export class Money {
    */
   static parseDecimal(text: string): Result<Money, MoneyParseError> {
     if (!DECIMAL_TEXT.test(text)) return err('invalid-decimal');
+    // More whole digits than the ceiling has: out of range, before any arithmetic.
+    if ((text.split('.')[0] ?? '').length > MAX_WHOLE_PESO_DIGITS) return err('amount-too-large');
     return Money.fromCentavos(new Exact(text).times(100).toNumber());
   }
 
@@ -83,7 +88,7 @@ export class Money {
 
   /** Price × whole units. */
   times(units: number): Money {
-    if (!Number.isInteger(units) || units < 0) throw new Error(`Invalid units ${units}`);
+    if (!Number.isSafeInteger(units) || units < 0) throw new Error(`Invalid units ${units}`);
     return Money.of(new Exact(this.centavos).times(units).toNumber());
   }
 
@@ -92,8 +97,8 @@ export class Money {
    * a ratio is applied to an amount: tax rates in ppm, prices per kilogram, splits.
    */
   scale(numerator: number, denominator: number, rounding: RoundingMode): Money {
-    if (!Number.isInteger(numerator) || numerator < 0) throw new Error(`Invalid numerator ${numerator}`);
-    if (!Number.isInteger(denominator) || denominator <= 0)
+    if (!Number.isSafeInteger(numerator) || numerator < 0) throw new Error(`Invalid numerator ${numerator}`);
+    if (!Number.isSafeInteger(denominator) || denominator <= 0)
       throw new Error(`Invalid denominator ${denominator}`);
     const exact = new Exact(this.centavos).times(numerator).dividedBy(denominator);
     return Money.of(exact.toDecimalPlaces(0, ROUNDING[rounding]).toNumber());
@@ -126,7 +131,7 @@ export class Money {
    */
   allocate(weights: readonly number[]): Money[] {
     if (weights.length === 0) throw new Error('allocate needs at least one weight');
-    if (weights.some((w) => !Number.isInteger(w) || w < 0))
+    if (weights.some((w) => !Number.isSafeInteger(w) || w < 0))
       throw new Error('Weights must be non-negative integers');
     const total = weights.reduce((sum, w) => sum + w, 0);
     if (total === 0) throw new Error('allocate needs a positive total weight');

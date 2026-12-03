@@ -10,13 +10,23 @@ import { describe, expect, it } from 'vitest';
  * (`toDecimal`, `parseDecimal`, `scale`, `forGrams`, `gramsAt`, `allocate`) instead.
  */
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
-const SOURCES = ['packages/domain/src', 'packages/contracts/src', 'apps/api/src', 'apps/pwa/src'];
+const SOURCES = [
+  'packages/domain/src',
+  'packages/contracts/src',
+  'packages/testing/src',
+  'apps/api/src',
+  'apps/pwa/src',
+];
 const MONEY_DIR = 'packages/domain/src/money/';
 
 const FORBIDDEN: readonly { pattern: RegExp; why: string }[] = [
-  { pattern: /[*/]\s*100(?![\d_])/, why: 'multiplies or divides by 100 (pesos ↔ centavos)' },
+  {
+    pattern: /[*/]\s*(?:100(?![\d_.])|100\.0*\b|1e2\b)/i,
+    why: 'multiplies or divides by 100 (pesos ↔ centavos)',
+  },
+  { pattern: /\*\s*0?\.01\b/, why: 'multiplies by 0.01 (centavos → pesos)' },
   { pattern: /\.toFixed\(/, why: 'formats a number with toFixed' },
-  { pattern: /Math\.(round|floor|ceil|trunc)\([^)]*centavos/, why: 'rounds centavos by hand' },
+  { pattern: /Math\.(round|floor|ceil|trunc)\([^)]*centavos/i, why: 'rounds centavos by hand' },
 ];
 
 /** Not money: percentages and chart heights, reviewed one by one. */

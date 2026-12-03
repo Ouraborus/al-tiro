@@ -162,15 +162,24 @@ export default defineConfig([
       ],
     },
   },
+  // Everywhere else (other packages, apps, tests, e2e), decimal.js and its subpaths are off limits.
+  // Domain sources are covered by the dependency-free rule above, which bans every bare import.
   {
-    files: ['apps/**/*.ts', 'packages/contracts/**/*.ts', 'packages/testing/**/*.ts'],
+    files: [
+      'apps/**/*.ts',
+      'packages/contracts/**/*.ts',
+      'packages/testing/**/*.ts',
+      'packages/domain/src/**/*.test.ts',
+      'tests/**/*.ts',
+      'e2e/**/*.ts',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          paths: [
+          patterns: [
             {
-              name: 'decimal.js',
+              group: ['decimal.js', 'decimal.js/*'],
               message: 'Use Money (packages/domain), never decimal.js directly (ADR-0014).',
             },
           ],

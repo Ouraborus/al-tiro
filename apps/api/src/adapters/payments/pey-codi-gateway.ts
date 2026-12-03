@@ -411,21 +411,31 @@ export class PeyCodiGateway implements PaymentGateway {
         item['status'] === 'PAID' &&
         (item['payableId'] === undefined || item['payableId'] === id),
     );
-    if (!isRecord(paid)) {
-      return {
+    const pending: PaymentStatusSnapshot = {
+      paymentRequestId: id,
+      status: 'pending',
+      amount: known.amount,
+      reference: null,
+      paidAt: null,
+    };
+    if (!isRecord(paid)) return pending;
+
+    // Absent: pey did not say, so the requested amount stands. Present but malformed (`86.505`,
+    // `"86,50"`, `0`): never confirm a sale on it, and never substitute the expected amount, which
+    // would hide a mismatch (#151). Stay pending; the webhook or a later check settles it.
+    const reported = paid['amount'];
+    const amount = reported === undefined || reported === null ? known.amount : pesosFrom(reported);
+    if (amount === null) {
+      this.options.logger?.warn('pey reported a paid transaction with a malformed amount', {
         paymentRequestId: id,
-        status: 'pending',
-        amount: known.amount,
-        reference: null,
-        paidAt: null,
-      };
+      });
+      return pending;
     }
-    const amount = pesosFrom(paid['amount']);
     const paidAt = Number(paid['datePaid']);
     return {
       paymentRequestId: id,
       status: 'paid',
-      amount: amount ?? known.amount,
+      amount,
       reference: typeof paid['id'] === 'string' ? paid['id'] : null,
       paidAt: Number.isFinite(paidAt) && paidAt > 0 ? new Date(paidAt * 1_000) : null,
     };

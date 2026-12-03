@@ -60,8 +60,10 @@ describe('Money.parseDecimal', () => {
     expect(Money.parseDecimal(text)).toEqual({ ok: false, error: 'invalid-decimal' });
   });
 
-  it('rejects amounts above the ceiling with the range error', () => {
+  it('rejects amounts above the ceiling with the range error, however many digits', () => {
     expect(Money.parseDecimal('1000000000.01')).toEqual({ ok: false, error: 'amount-too-large' });
+    expect(Money.parseDecimal('9'.repeat(400))).toEqual({ ok: false, error: 'amount-too-large' });
+    expect(Money.parseDecimal(`1${'0'.repeat(10)}`)).toEqual({ ok: false, error: 'amount-too-large' });
   });
 });
 
@@ -128,7 +130,7 @@ describe('tax math keeps its exact results (#151)', () => {
   const RATES = [0, 80_000, 160_000, 265_000, 1_600_000, 3_000_000];
 
   it(
-    'taxOn equals the exact half-up reference for 0 to 2,000,000 centavos at every rate',
+    'taxOn equals the exact half-up reference: densely to 2,000,000 centavos at 16 %, sampled at other rates',
     { timeout: 30_000 },
     () => {
       // Every centavo up to MXN 2,000 (most sales), then a fine stride beyond the CoDi cap.
@@ -146,29 +148,38 @@ describe('tax math keeps its exact results (#151)', () => {
     },
   );
 
-  it('taxOn stays exact up to the Money ceiling', () => {
-    for (const centavos of sample(MAX_CENTAVOS / 30, 20_000)) {
+  it('taxOn stays exact up to the Money ceiling at every rate (sampled)', () => {
+    for (const centavos of sample(MAX_CENTAVOS, 20_000)) {
       for (const rate of RATES) {
-        expect(BigInt(taxOn(Money.of(centavos), rate).centavos)).toBe(
-          refScale(BigInt(centavos), BigInt(rate), 1_000_000n),
-        );
+        const expected = refScale(BigInt(centavos), BigInt(rate), 1_000_000n);
+        // Above the ceiling the tax itself is not a valid amount, and Money refuses it.
+        if (expected > BigInt(MAX_CENTAVOS)) {
+          expect(() => taxOn(Money.of(centavos), rate)).toThrow(/amount-too-large/);
+          continue;
+        }
+        expect(BigInt(taxOn(Money.of(centavos), rate).centavos)).toBe(expected);
       }
     }
   });
 
-  it('splitTaxIncluded at 16 % always adds back to the shelf price within one centavo', () => {
-    const profile = { productKey: '50202306', unitKey: 'H87', iva: 'rate-16' } as const;
-    for (const centavos of [
-      ...sample(MAX_CENTAVOS, 20_000),
-      ...Array.from({ length: 50_000 }, (_, i) => i),
-    ]) {
-      const split = splitTaxIncluded(Money.of(centavos), profile);
-      const tax = split.taxes[0]?.amount.centavos ?? 0;
-      expect(split.base.centavos + tax + split.roundingDifference).toBe(centavos);
-      expect(Math.abs(split.roundingDifference)).toBeLessThanOrEqual(1);
-      expect(tax).toBe(Number(refScale(BigInt(split.base.centavos), 160_000n, 1_000_000n)));
-    }
-  });
+  it.each(['rate-16', 'rate-0', 'exempt', 'none'] as const)(
+    'splitTaxIncluded (%s) always adds back to the shelf price within one centavo',
+    (iva) => {
+      const profile = { productKey: '50202306', unitKey: 'H87', iva } as const;
+      const ratePpm = iva === 'rate-16' ? 160_000n : 0n;
+      for (const centavos of [
+        ...sample(MAX_CENTAVOS, 20_000),
+        ...Array.from({ length: 50_000 }, (_, i) => i),
+      ]) {
+        const split = splitTaxIncluded(Money.of(centavos), profile);
+        const tax = split.taxes[0]?.amount.centavos ?? 0;
+        expect(split.base.centavos + tax + split.roundingDifference).toBe(centavos);
+        expect(Math.abs(split.roundingDifference)).toBeLessThanOrEqual(1);
+        expect(tax).toBe(Number(refScale(BigInt(split.base.centavos), ratePpm, 1_000_000n)));
+        if (ratePpm === 0n) expect(split.roundingDifference).toBe(0);
+      }
+    },
+  );
 });
 
 describe('Money.forGrams and gramsAt', () => {

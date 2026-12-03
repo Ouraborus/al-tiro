@@ -280,6 +280,41 @@ describe('PeyCodiGateway', () => {
     );
   });
 
+  describe('status: the paid amount pey reports is read exactly too (#151)', () => {
+    const paidStatus = async (reported: unknown) => {
+      const { logger, warnings } = recordingLogger();
+      const gateway = makeGateway({ logger });
+      const created = await gateway.createRequest(validRequest({ amount: Money.of(8_650) }));
+      if (!created.ok) throw new Error('setup');
+      server.settle(created.value.id);
+      server.reportPaidAmount(created.value.id, reported);
+      const status = await gateway.getStatus(created.value.id);
+      if (!status.ok) throw new Error(status.error);
+      return { snapshot: status.value, warnings };
+    };
+
+    it('reports what pey received, so a different amount reaches the mismatch check', async () => {
+      const { snapshot } = await paidStatus(86.49);
+      expect(snapshot).toMatchObject({ status: 'paid', amount: Money.of(8_649) });
+    });
+
+    it('keeps the requested amount when pey leaves the amount out', async () => {
+      const { snapshot, warnings } = await paidStatus(undefined);
+      expect(snapshot).toMatchObject({ status: 'paid', amount: Money.of(8_650) });
+      expect(warnings).toEqual([]);
+    });
+
+    it.each([86.505, '86,50', 0.1 + 0.2, 0, 'NaN'])(
+      'never confirms a sale on a malformed amount (%j): stays pending and warns',
+      async (reported) => {
+        const { snapshot, warnings } = await paidStatus(reported);
+        expect(snapshot).toMatchObject({ status: 'pending', reference: null, paidAt: null });
+        // The warning names the request only: never the amount.
+        expect(warnings).toEqual([{ paymentRequestId: expect.any(String) }]);
+      },
+    );
+  });
+
   it('sends the charge amount as exact pesos', async () => {
     const gateway = makeGateway();
     await gateway.createRequest(validRequest({ amount: Money.of(118_640) }));

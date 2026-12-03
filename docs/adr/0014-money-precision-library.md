@@ -53,9 +53,17 @@ Use **decimal.js** (pinned at 10.6.0, MIT, built-in types), **only inside
 - A test (`money/no-float-money.test.ts`) scans every source file for `* 100`, `/ 100`,
   `.toFixed(` and manual rounding of centavos outside `money/`. Percentages and chart heights are
   on an explicit allow-list.
-- `money-precision.test.ts` compares `scale`, `taxOn`, `splitTaxIncluded` and `forGrams` with exact
-  `bigint` references up to the `Money` ceiling. It also round-trips `parseDecimal` and `toDecimal`
-  over the whole range.
+- `money-precision.test.ts` compares results with exact `bigint` references:
+  - `taxOn`: densely at 16 % (every centavo to 200,000, then a stride of 11 to 2,000,000), and with
+    20,000 samples at each of six rates, both up to 2,000,000 and up to the `Money` ceiling;
+  - `splitTaxIncluded`: for every IVA treatment, on 70,000 amounts (always within one centavo);
+  - `scale`: above 2^53 intermediate products;
+  - `forGrams`: up to `MAX_CENTAVOS × MAX_GRAMS`.
+
+  It also round-trips `parseDecimal` and `toDecimal` on 20,000 samples across the whole range. The
+  existing suite passes with no expected amount changed.
+- **pey amounts** that are present but malformed are never replaced by the expected amount: the
+  webhook is rejected, and a status check stays `pending` and logs a warning without the amount.
 
 ## Options considered
 

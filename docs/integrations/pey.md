@@ -158,7 +158,7 @@ signature, so the endpoint does not reveal which keys are registered. See
 
 | pey | Al Tiro |
 |---|---|
-| `amount` (MXN, number) | `Money.of(round(amount × 100))`; reject non-integer centavos |
+| `amount` (MXN, number) | `Money.parseDecimal(String(amount))`: exact, at most two decimals. Anything else (`86.505`, `1e21`, `0`) is rejected, never rounded: the webhook answers `malformed-payload`, a status check stays `pending` and logs a warning (ADR-0014) |
 | `expiration` (s) | `Checkout.expiresAt`, computed with the injected `Clock` |
 | `numRef` (≤ 7 digits) | Short numeric reference per checkout, unique per store |
 | `metadata.externalMetadata.checkoutId` | The checkout correlation; the push webhook has nothing else |
