@@ -697,6 +697,48 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.globalInvoices.find(OTHER_STORE, 'daily:2026-12-02')).toBeNull();
       });
 
+      it('round-trips a reissue: the intent, the replacement link and the cancellation (#126)', async () => {
+        const cancelled = record({
+          status: 'cancelled',
+          uuid: 'uuid-1',
+          total: Money.of(5_299),
+          stampedAt: new Date('2026-12-03T08:00:00.000Z'),
+          lastError: null,
+          frozenReceiptIds: [],
+          cancelledAt: new Date('2026-12-05T10:00:00.000Z'),
+          reissue: {
+            excludedReceiptIds: [receiptId('r-2')],
+            replacementKey: 'daily:2026-12-02-r1',
+            step: 'done',
+            sent: true,
+            requestedAt: new Date('2026-12-05T09:00:00.000Z'),
+          },
+        });
+        const replacement = record({
+          periodKey: 'daily:2026-12-02-r1',
+          status: 'stamped',
+          uuid: 'uuid-2',
+          receiptIds: [receiptId('r-1')],
+          total: Money.of(1_160),
+          stampedAt: new Date('2026-12-05T09:30:00.000Z'),
+          lastError: null,
+          frozenReceiptIds: [],
+          replaces: 'daily:2026-12-02',
+        });
+        await repos.globalInvoices.save(cancelled);
+        await repos.globalInvoices.save(replacement);
+        const found = await repos.globalInvoices.find(DEMO_STORE, 'daily:2026-12-02');
+        expect(found).toEqual(cancelled);
+        expect(found?.cancelledAt).toBeInstanceOf(Date);
+        expect(found?.reissue?.requestedAt).toBeInstanceOf(Date);
+        expect(await repos.globalInvoices.find(DEMO_STORE, 'daily:2026-12-02-r1')).toEqual(replacement);
+        // Neither is unfinished work for the job.
+        expect(await repos.globalInvoices.listUnfinished()).toEqual([]);
+
+        await repos.globalInvoices.save({ ...replacement, reissue: null });
+        expect((await repos.globalInvoices.find(DEMO_STORE, 'daily:2026-12-02-r1'))?.reissue).toBeNull();
+      });
+
       it('tells whether a store has any record, of any status (#146)', async () => {
         expect(await repos.globalInvoices.hasAnyForStore(DEMO_STORE)).toBe(false);
         await repos.globalInvoices.save(record({ storeId: OTHER_STORE, status: 'empty' }));

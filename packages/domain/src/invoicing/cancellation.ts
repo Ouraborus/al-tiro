@@ -37,8 +37,10 @@ export type GlobalCancellationBlock = 'deadline-passed' | 'resico-month-closed';
  * Whether a stamped global invoice can be cancelled at `now`:
  *
  * - **Deadline** (art. 29-A CFF), as in `cfdiCancellationDeadline`.
- * - **RESICO** (art. 113-G V LISR): a RESICO issuer may cancel a global invoice only within the
- *   calendar month it was issued, in its time zone. Our reading, listed for the advisor in #128.
+ * - **RESICO**: a RESICO issuer may cancel a global invoice only within the calendar month it was
+ *   issued, in its time zone. The sources disagree: art. 113-G V LISR says the month of issue, RMF
+ *   2023 rule 3.13.35 allows until day 17 of the next month, and SAT's 2026 cancellation guide says
+ *   the general art. 29-A deadline. We apply the strictest until the advisor answers (#128).
  */
 export function globalCancellationBlock(input: {
   readonly stampedAt: Date;

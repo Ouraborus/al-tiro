@@ -319,16 +319,26 @@ is tracked in #153.
 ### Reissuing a global invoice without some sales (motive 04, #126)
 
 When a shopper invoices a sale that is already in a stamped global invoice, `ReissueGlobalInvoice`
-first stamps the global again without that sale (record `<periodKey>#r<n>`, `replaces` = the
+first stamps the global again without that sale (record `<periodKey>-r<n>`, `replaces` = the
 original), then cancels the original with motive 04. The original's record keeps
 `reissue.step` (`replacement` → `cancel` → `done`) and ends `cancelled`.
 
-- A failed or interrupted request is safe to repeat with the same receipts: it resumes at the saved
-  step and the PAC returns the same replacement. Never re-stamp the period by hand.
+- A failed or interrupted request can be repeated with the same receipts: it resumes at the saved
+  step, and the PAC should return the same replacement for the same key (`global:<periodKey>-r<n>`).
+  Confirm that with the provider once #132 picks it. Never re-stamp the period by hand.
+- A record stuck at `reissue.step = 'replacement'` with `reissue.sent = true`: the replacement may
+  exist at the PAC even though we have no record of it.
+  1. Repeat the request with the same receipts while the deadline allows it; that is the normal fix.
+  2. If the request answers `deadline-passed` or `resico-month-closed` (logged as `global reissue
+     cannot finish after its replacement was sent; needs an operator`) or `replacement-mismatch`,
+     look the key up in the PAC dashboard. If a replacement was stamped, the period has two active
+     CFDI for the same sales: the merchant's accountant decides which to cancel. If none was, clear
+     `reissue` on the original record.
+- `reissue.sent = false` means nothing reached the PAC; any refusal clears the intent on its own.
 - A record stuck at `reissue.step = 'cancel'` with `cancellation-pending` is waiting for the PAC.
   Global invoices to the public need no acceptance, so this should not last; check the provider.
-- Refusals that need a person: `deadline-passed` (art. 29-A), `resico-month-closed` (RESICO merchant,
-  month closed), `global-would-be-empty` (every sale of the global would leave it; ask the advisor,
+- Refusals that need a person: `deadline-passed` (art. 29-A, or less than an hour before it),
+  `resico-month-closed` (RESICO merchant, month closed), `global-would-be-empty` (every sale of the global would leave it; ask the advisor,
   #128).
 
 ### What to do when `global invoice at risk of missing its deadline` fires

@@ -7,12 +7,14 @@ import {
   ok,
   DEFAULT_TIME_ZONE,
   type Clock,
+  type GlobalCancellationBlock,
+  type GlobalInvoiceDraft,
   type ProductId,
   type ReceiptId,
   type Result,
   type StoreId,
 } from '@al-tiro/domain';
-import type { InvoicingGateway } from '../../ports/invoicing-gateway.js';
+import { cfdiTotals, type CfdiDraft, type InvoicingGateway } from '../../ports/invoicing-gateway.js';
 import type { JobLease } from '../../ports/job-lease.js';
 import type { Logger } from '../../ports/logger.js';
 import type { CatalogRepository } from '../../ports/repositories/catalog-repository.js';
@@ -75,6 +77,8 @@ export interface ReissueGlobalInvoiceResult {
  * - `busy`: the job or another request holds the period; retry shortly.
  * - `cancellation-pending`: the PAC accepted the request but has not cancelled yet; retry later.
  * - `provider-rejected`, `provider-unavailable`: from the PAC. The latter is safe to retry.
+ * - `replacement-mismatch`: the PAC returned a CFDI that does not match the replacement draft
+ *   (stamped earlier from other receipts). Never expected; an operator must look (logged).
  */
 export type ReissueGlobalInvoiceError =
   | 'store-not-found'
@@ -90,7 +94,8 @@ export type ReissueGlobalInvoiceError =
   | 'busy'
   | 'cancellation-pending'
   | 'provider-rejected'
-  | 'provider-unavailable';
+  | 'provider-unavailable'
+  | 'replacement-mismatch';
 
 /**
  * Motive-04 procedure (#126, #120 section 4): when a shopper asks for a nominative CFDI for a sale
@@ -101,7 +106,7 @@ export type ReissueGlobalInvoiceError =
  *
  * 1. Record the intent on the original (`reissue`, step `replacement`).
  * 2. Stamp the replacement: the original's receipts minus the excluded ones, related to the original
- *    with `TipoRelacion 04`, idempotent per `global:<periodKey>#r<n>`. Save it as its own record.
+ *    with `TipoRelacion 04`, idempotent per `global:<periodKey>-r<n>`. Save it as its own record.
  * 3. Cancel the original with motive 04, naming the replacement (step `cancel`, then `done`).
  *
  * **Resumable, never duplicated.** Each step is saved before the next starts. Repeating the same
@@ -164,8 +169,10 @@ export class ReissueGlobalInvoice {
     issuer: Parameters<typeof toCfdiDraft>[1],
   ): Promise<Result<ReissuedGlobal, ReissueGlobalInvoiceError>> {
     const leaseName = `global-invoice:${original.storeId}:${original.periodKey}`;
-    const now = this.deps.clock.now();
-    if (!(await this.deps.leases.acquire(leaseName, this.deps.instanceId, now, GLOBAL_INVOICE_LEASE_MS))) {
+    // One owner per call, never per instance: two requests in the same process must exclude each
+    // other too (leases are re-entrant for their owner).
+    const owner = `${this.deps.instanceId}:reissue:${(this.calls += 1)}`;
+    if (!(await this.deps.leases.acquire(leaseName, owner, this.deps.clock.now(), GLOBAL_INVOICE_LEASE_MS))) {
       return err('busy');
     }
     try {
@@ -175,25 +182,25 @@ export class ReissueGlobalInvoice {
 
       const requested = sorted(excluded);
       let record = current;
-      if (record.reissue) {
-        if (!sameIds(record.reissue.excludedReceiptIds, requested)) return err('reissue-in-progress');
-      } else {
-        const block = globalCancellationBlock({
-          stampedAt: record.stampedAt ?? now,
-          issuer,
-          timeZone: record.timeZone ?? DEFAULT_TIME_ZONE,
-          now,
-        });
-        if (block) return err(block);
+      if (record.reissue && !sameIds(record.reissue.excludedReceiptIds, requested)) {
+        return err('reissue-in-progress');
+      }
+      if (!record.reissue) {
+        // Validate everything before recording any intent, so a refusal leaves nothing behind.
         const remaining = record.receiptIds.filter((id) => !requested.includes(id));
         if (remaining.length === 0) return err('global-would-be-empty');
+        const block = this.cancellationBlock(record, issuer);
+        if (block) return err(block);
+        const draft = await this.replacementDraft(record, requested, nextKey(record.periodKey), issuer);
+        if (!draft.ok) return draft;
         record = {
           ...record,
           reissue: {
             excludedReceiptIds: requested,
             replacementKey: nextKey(record.periodKey),
             step: 'replacement',
-            requestedAt: now,
+            sent: false,
+            requestedAt: this.deps.clock.now(),
           },
         };
         await this.deps.globalInvoices.save(record);
@@ -204,10 +211,10 @@ export class ReissueGlobalInvoice {
       // Step 2: the replacement.
       let replacement = await this.deps.globalInvoices.find(record.storeId, reissue.replacementKey);
       if (!replacement || replacement.status !== 'stamped') {
-        const stamped = await this.stampReplacement(record, issuer, now);
+        const stamped = await this.stampReplacement(record);
         if (!stamped.ok) return stamped;
         replacement = stamped.value;
-        record = { ...record, reissue: { ...reissue, step: 'cancel' } };
+        record = { ...record, reissue: { ...reissue, step: 'cancel', sent: true } };
         await this.deps.globalInvoices.save(record);
       }
       const replacementUuid = replacement.uuid;
@@ -237,24 +244,43 @@ export class ReissueGlobalInvoice {
         replacementKey: reissue.replacementKey,
       });
     } finally {
-      await this.deps.leases.release(leaseName, this.deps.instanceId);
+      await this.deps.leases.release(leaseName, owner);
     }
   }
 
-  /** Stamps `original − excluded`, related to the original, and saves it as its own record. */
-  private async stampReplacement(
-    original: GlobalInvoiceRecord,
+  /** Per-call lease owners within this instance. */
+  private calls = 0;
+
+  /**
+   * The deadline and RESICO checks, with a margin: the replacement is stamped and the original
+   * cancelled a moment later, and the cancellation must still be allowed by then.
+   */
+  private cancellationBlock(
+    record: GlobalInvoiceRecord,
     issuer: Parameters<typeof toCfdiDraft>[1],
-    now: Date,
-  ): Promise<Result<GlobalInvoiceRecord, ReissueGlobalInvoiceError>> {
-    const reissue = original.reissue;
-    if (!reissue || original.uuid === null) throw new Error('unreachable: reissue of a stamped record');
+  ): GlobalCancellationBlock | null {
+    return globalCancellationBlock({
+      stampedAt: record.stampedAt ?? this.deps.clock.now(),
+      issuer,
+      timeZone: record.timeZone ?? DEFAULT_TIME_ZONE,
+      now: new Date(this.deps.clock.now().getTime() + REISSUE_SAFETY_MARGIN_MS),
+    });
+  }
+
+  /** The replacement CFDI: exactly the original's receipts minus the excluded ones. */
+  private async replacementDraft(
+    original: GlobalInvoiceRecord,
+    excluded: readonly ReceiptId[],
+    replacementKey: string,
+    issuer: Parameters<typeof toCfdiDraft>[1],
+  ): Promise<Result<{ draft: CfdiDraft; built: GlobalInvoiceDraft }, ReissueGlobalInvoiceError>> {
+    if (original.uuid === null) throw new Error('unreachable: reissue of a stamped record');
     const period = globalPeriodContaining(
       original.periodStart,
       original.periodicity,
       original.timeZone ?? DEFAULT_TIME_ZONE,
     );
-    const keep = new Set(original.receiptIds.filter((id) => !reissue.excludedReceiptIds.includes(id)));
+    const keep = new Set(original.receiptIds.filter((id) => !excluded.includes(id)));
     const receipts = (
       await this.deps.receipts.listIssuedBetween(original.storeId, original.periodStart, original.periodEnd)
     ).filter((receipt) => keep.has(receipt.id));
@@ -270,17 +296,76 @@ export class ReissueGlobalInvoice {
     });
     if (!built.ok)
       return err(built.error === 'missing-tax-data' ? 'missing-tax-data' : 'global-would-be-empty');
-
-    const revision = Number(reissue.replacementKey.slice(reissue.replacementKey.lastIndexOf('#r') + 2));
-    const draft = toCfdiDraft(built.value, issuer, now, {
-      key: reissue.replacementKey,
+    const revision = Number(
+      replacementKey.slice(replacementKey.lastIndexOf(REVISION_MARK) + REVISION_MARK.length),
+    );
+    const draft = toCfdiDraft(built.value, issuer, this.deps.clock.now(), {
+      key: replacementKey,
       revision,
       replacesUuid: original.uuid,
     });
+    return ok({ draft, built: built.value });
+  }
+
+  /**
+   * Stamps the replacement and saves it as its own record. `reissue.sent` is written before the PAC
+   * call: once a call may have reached the PAC, the intent is never dropped, because the PAC may
+   * hold a replacement we have not seen (it answers the same one on retry, "first wins").
+   */
+  private async stampReplacement(
+    original: GlobalInvoiceRecord,
+  ): Promise<Result<GlobalInvoiceRecord, ReissueGlobalInvoiceError>> {
+    const reissue = original.reissue;
+    const store = await this.deps.stores.findById(original.storeId);
+    const issuer = store?.invoicing?.issuer;
+    if (!reissue || !issuer) throw new Error('unreachable: reissue of a configured store');
+
+    // Re-check before every stamp: a retry may come after the deadline or the RESICO month.
+    const block = this.cancellationBlock(original, issuer);
+    const prepared = block
+      ? null
+      : await this.replacementDraft(original, reissue.excludedReceiptIds, reissue.replacementKey, issuer);
+    const refusal = block ?? (prepared && !prepared.ok ? prepared.error : null);
+    if (refusal) {
+      if (!reissue.sent) {
+        // Nothing reached the PAC: drop the intent so the global stays as it was.
+        await this.deps.globalInvoices.save({ ...original, reissue: null });
+        return err(refusal);
+      }
+      this.deps.logger?.error(
+        'global reissue cannot finish after its replacement was sent; needs an operator',
+        {
+          storeId: original.storeId,
+          periodKey: original.periodKey,
+          reason: refusal,
+        },
+      );
+      return err(refusal);
+    }
+    if (!prepared?.ok) throw new Error('unreachable: prepared above');
+    const { draft, built } = prepared.value;
+
+    if (!reissue.sent)
+      await this.deps.globalInvoices.save({ ...original, reissue: { ...reissue, sent: true } });
     const stamped = await this.deps.invoicing.issue(draft);
     if (!stamped.ok) {
-      const transient = stamped.error === 'provider-unavailable' || stamped.error === 'timeout';
-      return err(transient ? 'provider-unavailable' : 'provider-rejected');
+      if (stamped.error === 'provider-unavailable' || stamped.error === 'timeout')
+        return err('provider-unavailable');
+      // A definitive refusal: the PAC holds nothing for this key (a stamped one would be returned).
+      await this.deps.globalInvoices.save({ ...original, reissue: null });
+      return err('provider-rejected');
+    }
+    // "First wins": a CFDI that does not match this draft was stamped from another draft.
+    if (stamped.value.total.centavos !== cfdiTotals(draft).total.centavos) {
+      this.deps.logger?.error(
+        'global reissue: the PAC returned a CFDI for another draft; needs an operator',
+        {
+          storeId: original.storeId,
+          periodKey: original.periodKey,
+          replacementKey: reissue.replacementKey,
+        },
+      );
+      return err('replacement-mismatch');
     }
     const replacement: GlobalInvoiceRecord = {
       storeId: original.storeId,
@@ -292,15 +377,15 @@ export class ReissueGlobalInvoice {
       deadline: original.deadline,
       status: 'stamped',
       reason: null,
-      receiptIds: built.value.receiptIds,
-      gross: built.value.gross,
+      receiptIds: built.receiptIds,
+      gross: built.gross,
       total: stamped.value.total,
-      roundingDifference: built.value.roundingDifference,
+      roundingDifference: built.roundingDifference,
       uuid: stamped.value.uuid,
       stampedAt: stamped.value.stampedAt,
       attempts: 1,
       lastError: null,
-      lastAttemptAt: now,
+      lastAttemptAt: this.deps.clock.now(),
       replaces: original.periodKey,
     };
     await this.deps.globalInvoices.save(replacement);
@@ -352,12 +437,21 @@ function isActiveGlobal(record: GlobalInvoiceRecord): boolean {
   return record.status === 'stamped' && record.uuid !== null;
 }
 
-/** `daily:2026-12-02` → `daily:2026-12-02#r1`; `…#r1` → `…#r2`. */
+/**
+ * Replacement keys: `daily:2026-12-02` → `daily:2026-12-02-r1`; `…-r1` → `…-r2`. Only URL-safe
+ * characters, because the key is the PAC idempotency key (`global:<key>`) and a real adapter may put
+ * it in a URL or header (#132).
+ */
+const REVISION_MARK = '-r';
+
 function nextKey(periodKey: string): string {
-  const at = periodKey.lastIndexOf('#r');
-  if (at === -1) return `${periodKey}#r1`;
-  return `${periodKey.slice(0, at)}#r${Number(periodKey.slice(at + 2)) + 1}`;
+  const at = periodKey.lastIndexOf(REVISION_MARK);
+  if (at === -1) return `${periodKey}${REVISION_MARK}1`;
+  return `${periodKey.slice(0, at)}${REVISION_MARK}${Number(periodKey.slice(at + REVISION_MARK.length)) + 1}`;
 }
+
+/** Room left before a deadline or month end, for the replacement and the cancellation to both land. */
+const REISSUE_SAFETY_MARGIN_MS = 60 * 60 * 1_000;
 
 function sorted(ids: readonly ReceiptId[]): ReceiptId[] {
   return [...new Set(ids)].sort();

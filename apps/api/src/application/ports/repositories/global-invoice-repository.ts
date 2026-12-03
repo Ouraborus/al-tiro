@@ -10,7 +10,7 @@ import type { GlobalPeriodicity, MexicanTimeZone, Money, ReceiptId, StoreId } fr
  * - `empty`: there turned out to be nothing to invoice (for example, every sale got a nominative
  *   CFDI after an earlier attempt failed).
  * - `cancelled`: cancelled with motive 04 after a reissue without some receipts (#126). Its
- *   replacement is another record, keyed `<periodKey>#r<n>`, with `replaces` pointing back here.
+ *   replacement is another record, keyed `<periodKey>-r<n>`, with `replaces` pointing back here.
  */
 export type GlobalInvoiceStatus = 'pending' | 'blocked' | 'stamped' | 'empty' | 'cancelled';
 
@@ -21,9 +21,14 @@ export type GlobalInvoiceStatus = 'pending' | 'blocked' | 'stamped' | 'empty' | 
  */
 export interface GlobalInvoiceReissue {
   readonly excludedReceiptIds: readonly ReceiptId[];
-  /** `periodKey` of the replacement record, e.g. `daily:2026-12-02#r1`. */
+  /** `periodKey` of the replacement record, e.g. `daily:2026-12-02-r1`. */
   readonly replacementKey: string;
   readonly step: 'replacement' | 'cancel' | 'done';
+  /**
+   * Written before the replacement is sent to the PAC. Once true, the intent is never dropped: the PAC
+   * may hold the replacement even if we never saw its answer. While false, a refusal drops the intent.
+   */
+  readonly sent: boolean;
   readonly requestedAt: Date;
 }
 

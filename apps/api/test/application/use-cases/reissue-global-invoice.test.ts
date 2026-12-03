@@ -169,9 +169,9 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     expect(result.notInGlobal).toEqual([]);
     expect(result.reissued).toHaveLength(1);
     const [done] = result.reissued;
-    expect(done).toMatchObject({ cancelledUuid: original.uuid, replacementKey: `${DAY.key}#r1` });
+    expect(done).toMatchObject({ cancelledUuid: original.uuid, replacementKey: `${DAY.key}-r1` });
 
-    const replacement = await record(`${DAY.key}#r1`);
+    const replacement = await record(`${DAY.key}-r1`);
     expect(replacement).toMatchObject({
       status: 'stamped',
       receiptIds: ['r-1', 'r-3'],
@@ -182,7 +182,7 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     expect((replacement?.gross.centavos ?? 0) + 2_320).toBe(original.gross.centavos);
     expect(await record()).toMatchObject({
       status: 'cancelled',
-      reissue: { excludedReceiptIds: ['r-2'], step: 'done', replacementKey: `${DAY.key}#r1` },
+      reissue: { excludedReceiptIds: ['r-2'], step: 'done', sent: true, replacementKey: `${DAY.key}-r1` },
     });
     expect(await pac.status(STORE, original.uuid ?? '')).toMatchObject({
       ok: true,
@@ -256,13 +256,103 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
     expect(pac.stamped).toBe(2);
   });
 
+  it('recovers when the PAC stamped the replacement but the process died before saving it', async () => {
+    await stampedGlobal();
+    const save = repos.globalInvoices.save.bind(repos.globalInvoices);
+    let crashed = false;
+    repos.globalInvoices.save = async (r) => {
+      if (!crashed && r.periodKey === `${DAY.key}-r1`) {
+        crashed = true;
+        throw new Error('process killed');
+      }
+      return save(r);
+    };
+    await expect(reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] })).rejects.toThrow(
+      'process killed',
+    );
+    expect(await record()).toMatchObject({ reissue: { step: 'replacement', sent: true } });
+    // The PAC answers the same CFDI for the same key: no second stamp.
+    value(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] }));
+    expect(await record(`${DAY.key}-r1`)).toMatchObject({ status: 'stamped', receiptIds: ['r-1', 'r-3'] });
+    expect(await record()).toMatchObject({ status: 'cancelled', reissue: { step: 'done' } });
+    expect(pac.stamped).toBe(2);
+  });
+
+  it('lets only one of two concurrent requests on the same instance work the period', async () => {
+    await stampedGlobal();
+    const api = reissue('api-1');
+    const results = await Promise.all([
+      api.execute({ storeId: STORE, receiptIds: [receiptId('r-2')] }),
+      api.execute({ storeId: STORE, receiptIds: [receiptId('r-2')] }),
+    ]);
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: 'busy' }]);
+    expect(pac.stamped).toBe(2);
+    expect(await record(`${DAY.key}-r1`)).toMatchObject({ receiptIds: ['r-1', 'r-3'] });
+  });
+
+  it('records nothing when a receipt of the global cannot be read back', async () => {
+    await stampedGlobal();
+    const list = repos.receipts.listIssuedBetween.bind(repos.receipts);
+    repos.receipts.listIssuedBetween = async (...args) =>
+      (await list(...args)).filter((receipt) => receipt.id !== receiptId('r-3'));
+    expect(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] })).toEqual({
+      ok: false,
+      error: 'receipts-unavailable',
+    });
+    expect((await record())?.reissue ?? null).toBeNull();
+    expect(pac.stamped).toBe(1);
+  });
+
+  it('records nothing when a product lost its tax data', async () => {
+    await stampedGlobal();
+    const products = await repos.catalog.listByStore(STORE);
+    for (const product of products) {
+      const untaxed = { ...product };
+      delete untaxed.tax;
+      await repos.catalog.save(untaxed);
+    }
+    expect(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] })).toEqual({
+      ok: false,
+      error: 'missing-tax-data',
+    });
+    expect((await record())?.reissue ?? null).toBeNull();
+  });
+
+  it('refuses within an hour of the deadline, so the cancellation still lands in time', async () => {
+    await stampedGlobal();
+    // Persona moral (12-character RFC): deadline 31 March 2027, 23:59:59.999 Mexico City.
+    clock.advance(new Date('2027-04-01T05:30:00.000Z').getTime() - clock.now().getTime());
+    expect(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] })).toEqual({
+      ok: false,
+      error: 'deadline-passed',
+    });
+    expect((await record())?.reissue ?? null).toBeNull();
+  });
+
+  it('keeps the intent and asks for an operator when the deadline passes after the replacement was sent', async () => {
+    await stampedGlobal();
+    clock.advance(new Date('2027-03-31T12:00:00.000Z').getTime() - clock.now().getTime());
+    pac.failNext('issue', 'timeout');
+    expect(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] })).toEqual({
+      ok: false,
+      error: 'provider-unavailable',
+    });
+    clock.advance(24 * HOUR_MS);
+    expect(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] })).toEqual({
+      ok: false,
+      error: 'deadline-passed',
+    });
+    expect(await record()).toMatchObject({ status: 'stamped', reissue: { step: 'replacement', sent: true } });
+    expect(logger.entries.some((e) => e.level === 'error' && /needs an operator/.test(e.message))).toBe(true);
+  });
+
   it('reissues a replacement again as revision 2', async () => {
     await stampedGlobal();
     value(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-2')] }));
     const second = value(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-3')] }));
-    expect(second.reissued[0]?.replacementKey).toBe(`${DAY.key}#r2`);
-    expect(await record(`${DAY.key}#r2`)).toMatchObject({ receiptIds: ['r-1'], replaces: `${DAY.key}#r1` });
-    expect(await record(`${DAY.key}#r1`)).toMatchObject({ status: 'cancelled' });
+    expect(second.reissued[0]?.replacementKey).toBe(`${DAY.key}-r2`);
+    expect(await record(`${DAY.key}-r2`)).toMatchObject({ receiptIds: ['r-1'], replaces: `${DAY.key}-r1` });
+    expect(await record(`${DAY.key}-r1`)).toMatchObject({ status: 'cancelled' });
   });
 
   it('reports receipts no global covers yet, and refuses another store receipts', async () => {
@@ -370,11 +460,30 @@ describe('ReissueGlobalInvoice (motive 04, #126)', () => {
       });
     const request = { storeId: STORE, receiptIds: [receiptId('r-2')] };
 
-    it('maps a rejected replacement to provider-rejected and keeps the original in force', async () => {
+    it('maps a rejected replacement to provider-rejected, keeps the original and drops the intent', async () => {
       await stampedGlobal();
       const gateway = scripted({ issue: async () => ({ ok: false, error: 'provider-rejected' }) });
       expect(await reissueWith(gateway).execute(request)).toEqual({ ok: false, error: 'provider-rejected' });
-      expect(await record()).toMatchObject({ status: 'stamped', reissue: { step: 'replacement' } });
+      expect(await record()).toMatchObject({ status: 'stamped', reissue: null });
+      // Nothing is left in progress: another set of receipts can be reissued.
+      value(await reissue().execute({ storeId: STORE, receiptIds: [receiptId('r-3')] }));
+      expect(await record(`${DAY.key}-r1`)).toMatchObject({ receiptIds: ['r-1', 'r-2'] });
+    });
+
+    it('stops with replacement-mismatch when the PAC answers a CFDI for another draft', async () => {
+      await stampedGlobal();
+      const other = scripted({
+        issue: async (draft) => {
+          const stamped = await pac.issue(draft);
+          return stamped.ok ? { ok: true, value: { ...stamped.value, total: Money.of(1) } } : stamped;
+        },
+      });
+      expect(await reissueWith(other).execute(request)).toEqual({ ok: false, error: 'replacement-mismatch' });
+      expect(await record()).toMatchObject({
+        status: 'stamped',
+        reissue: { step: 'replacement', sent: true },
+      });
+      expect(await record(`${DAY.key}-r1`)).toBeNull();
     });
 
     it('waits when the cancellation needs acceptance, then finishes once the PAC confirms it', async () => {
