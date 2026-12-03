@@ -30,6 +30,7 @@ import type {
   GetMerchantMetricsError,
 } from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type { ListMerchantStores } from '../../application/use-cases/merchant/list-merchant-stores.js';
+import type { ReadInvoicingSetup } from '../../application/use-cases/merchant/read-invoicing-setup.js';
 import type { ReadPaymentAccount } from '../../application/use-cases/merchant/read-payment-account.js';
 import type {
   RefreshPaymentAccount,
@@ -172,6 +173,7 @@ export interface MerchantRoutesDependencies {
   readonly throttle: AuthThrottle;
   readonly listMerchantStores: ListMerchantStores;
   readonly readPaymentAccount: ReadPaymentAccount;
+  readonly readInvoicingSetup: ReadInvoicingSetup;
   readonly connectPaymentAccount: ConnectPaymentAccount;
   readonly refreshPaymentAccount: RefreshPaymentAccount;
   readonly rotatePaymentAccount: RotatePaymentAccount;
@@ -409,7 +411,7 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;
-    const result = await deps.readPaymentAccount.execute({ merchantId: merchant.id, storeId: storeIdValue });
+    const result = await deps.readInvoicingSetup.execute({ merchantId: merchant.id, storeId: storeIdValue });
     if (!result.ok) return sendError(res, 'store-not-found', 'Unknown store for this merchant');
     res
       .set('cache-control', 'no-store')

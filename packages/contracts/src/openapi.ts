@@ -37,6 +37,7 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'certificate-rfc-mismatch': 422,
   'certificate-expired': 422,
   'certificate-revoked': 422,
+  'payload-too-large': 413,
 };
 
 /** HTTP status for an error code (shared by the API and the OpenAPI document). */

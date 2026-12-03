@@ -338,6 +338,7 @@ export const ENDPOINTS = {
       'invoicing-unavailable',
       'invoicing-not-configured',
       'invoicing-issuer-rejected',
+      'payload-too-large',
       'certificate-invalid',
       'certificate-rfc-mismatch',
       'certificate-expired',
