@@ -151,3 +151,47 @@ describe('Cart', () => {
     });
   });
 });
+
+describe('tax data snapshot on lines (#141)', () => {
+  const sixteen = { productKey: '50202306', unitKey: 'H87', iva: 'rate-16' } as const;
+  const zero = { productKey: '50221200', unitKey: 'KGM', iva: 'rate-0' } as const;
+  const unwrapCart = (result: Result<Cart, string>): Cart => {
+    if (!result.ok) throw new Error(result.error);
+    return result.value;
+  };
+
+  it('copies the product tax data onto unit and weighed lines', () => {
+    const cart = unwrapCart(
+      unwrapCart(anOpenCart().addUnits({ ...milk, tax: sixteen }, 2)).addWeighed(
+        { ...tomato, tax: zero },
+        500,
+      ),
+    );
+    expect(cart.lines.map((line) => line.tax)).toEqual([sixteen, zero]);
+  });
+
+  it('leaves lines of products without tax data exactly as before', () => {
+    const cart = unwrapCart(unwrapCart(anOpenCart().addUnits(milk)).addWeighed(tomato, 250));
+    expect(cart.lines.every((line) => !('tax' in line))).toBe(true);
+  });
+
+  it('takes the current data when more units of the same product are added', () => {
+    const first = unwrapCart(anOpenCart().addUnits({ ...milk, tax: sixteen }));
+    const again = unwrapCart(first.addUnits({ ...milk, tax: { ...sixteen, iva: 'rate-0' } }));
+    expect(again.lines).toHaveLength(1);
+    expect(again.lines[0]?.tax?.iva).toBe('rate-0');
+  });
+
+  it('drops the snapshot on re-add when the catalog no longer has tax data', () => {
+    const first = unwrapCart(anOpenCart().addUnits({ ...milk, tax: sixteen }));
+    const again = unwrapCart(first.addUnits(milk));
+    expect(again.lines[0]).not.toHaveProperty('tax');
+  });
+
+  it('keeps the snapshot through quantity changes and the cart snapshot', () => {
+    const cart = unwrapCart(
+      unwrapCart(anOpenCart().addUnits({ ...milk, tax: sixteen })).setQuantity(milk.id, 3),
+    );
+    expect(Cart.restore(cart.toSnapshot()).lines[0]?.tax).toEqual(sixteen);
+  });
+});

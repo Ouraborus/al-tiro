@@ -22,8 +22,9 @@ import { isInGlobalPeriod, type GlobalPeriod } from './global-period.js';
  * concept's whole base. Each concept splits its tax-included amount once (`splitTaxIncluded`), so the
  * rounding difference is at most one centavo per concept (#134 absorbs it in the PAC adapter).
  *
- * Pure: the caller provides the receipts, which of them were invoiced, and the tax data of each
- * product. Tax data is the catalog's current data; receipt lines do not snapshot it yet (#141).
+ * Pure: the caller provides the receipts, which of them were invoiced, and the catalog's tax data.
+ * A line's own tax snapshot (taken when it was added to the cart, #141) wins over the catalog, so the
+ * invoice uses the rate in force at the sale; `taxFor` only covers lines stored before #141.
  */
 
 /** Global invoice concepts use these SAT keys (guía de llenado, factura global). */
@@ -77,7 +78,10 @@ export interface GlobalInvoiceInput {
   readonly receipts: readonly Receipt[];
   /** True for receipts already covered by a nominative CFDI. */
   readonly isNominativelyInvoiced: (receiptId: ReceiptId) => boolean;
-  /** Merchant-confirmed tax data of a product of this store, or `undefined` when not confirmed. */
+  /**
+   * Catalog fallback: merchant-confirmed tax data of a product of this store, or `undefined`. Used
+   * only for lines without their own snapshot.
+   */
   readonly taxFor: (productId: ProductId) => TaxProfile | undefined;
 }
 
@@ -100,14 +104,23 @@ export function globalInvoiceReceipts(input: Omit<GlobalInvoiceInput, 'taxFor'>)
     .sort((a, b) => a.issuedAt.getTime() - b.issuedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-/** Distinct products on the given receipts without confirmed tax data, in first-seen order. */
+/** The tax data an invoice uses for a line: its own snapshot, else the catalog's. */
+export function lineTaxProfile(
+  line: CartLine,
+  taxFor: (productId: ProductId) => TaxProfile | undefined,
+): TaxProfile | undefined {
+  return line.tax ?? taxFor(line.productId);
+}
+
+/** Distinct products on the given receipts without tax data, in first-seen order. */
 export function productsWithoutTaxData(
   receipts: readonly Receipt[],
   taxFor: (productId: ProductId) => TaxProfile | undefined,
 ): ProductId[] {
   const missing = new Set<ProductId>();
   for (const receipt of receipts)
-    for (const line of receipt.lines) if (taxFor(line.productId) === undefined) missing.add(line.productId);
+    for (const line of receipt.lines)
+      if (lineTaxProfile(line, taxFor) === undefined) missing.add(line.productId);
   return [...missing];
 }
 
@@ -122,7 +135,7 @@ export function buildGlobalInvoice(
   for (const receipt of receipts) {
     const grossByTreatment = new Map<IvaTreatment, Money>();
     for (const line of receipt.lines) {
-      const profile = input.taxFor(line.productId);
+      const profile = lineTaxProfile(line, input.taxFor);
       if (profile === undefined) throw new Error('unreachable: checked by productsWithoutTaxData');
       grossByTreatment.set(
         profile.iva,
