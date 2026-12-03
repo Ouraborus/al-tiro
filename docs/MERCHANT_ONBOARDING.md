@@ -322,7 +322,7 @@ merchant's RFC.
 | Step | Endpoint | Notes |
 |---|---|---|
 | Find what blocks invoicing | `GET /v1/merchant/stores/{storeId}/products?missingTax=true` | `missingTax` counts the store's products without tax data, whatever the filter |
-| Confirm a product | `PUT /v1/merchant/stores/{storeId}/products/{productId}/tax` | `productKey` (8-digit `c_ClaveProdServ`), `unitKey` (`H87`, `XUN`, `KGM`, `GRM`, `LTR`, `MLT`, `XBX`, `XPK`), `iva` (`rate-16`, `rate-0`, `exempt`, `none`). Records who confirmed and when. Sales already made keep the data they were sold with (#141) |
+| Confirm a product | `PUT /v1/merchant/stores/{storeId}/products/{productId}/tax` | `productKey` (8-digit `c_ClaveProdServ`), `unitKey` (`H87`, `XUN`, `KGM`, `GRM`, `LTR`, `MLT`, `XBX`, `XPK`), `iva` (`rate-16`, `rate-0`, `exempt`, `none`). Records who confirmed and when; repeating it moves the instant ("last confirmed"). Sales already made keep the data they were sold with (#141) |
 
 Errors: `validation-failed` (shape or key), `store-not-found` (not the merchant's store),
 `product-not-found` (unknown, or a product of another store). Whether a `productKey` exists in SAT's
