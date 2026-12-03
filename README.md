@@ -63,7 +63,8 @@ secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE
 5. pey's webhook confirms the payment → Al Tiro issues a **signed digital receipt**.
 6. Staff scan the receipt QR: Al Tiro proves it is genuine and paid, shows what was
    bought, and a risk-based policy decides random quick checks.
-7. A store owner registers at `/alta`, gets an entry QR and can be shopped immediately
+7. A store owner registers at `/alta` and gets an entry QR; if it copies the demo catalog, it can
+   be shopped right away
    (in `demo` mode: simulated payments until their own pey account is connected).
 8. The merchant dashboard (`/panel`) shows real sales, peak hours and exit-check numbers, and
    sign-in works with Google ([ADR-0012](docs/adr/0012-google-sign-in.md)). Next for merchants: the
@@ -86,7 +87,7 @@ secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring of the public demo |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Lighthouse results against the performance and accessibility budget |
 | [`docs/integrations/pey.md`](docs/integrations/pey.md) | How Al Tiro uses the pey API: CoDi requests, webhooks, per-merchant accounts |
-| [`docs/evidence/production-test.md`](docs/evidence/production-test.md) | Real-money CoDi charges in production, with the pey transaction as evidence |
+| [`docs/evidence/production-test.md`](docs/evidence/production-test.md) | Real-money CoDi tests in production: one settled charge, with the pey transaction as evidence, and one rejected attempt |
 | [`/privacidad`](https://al-tiro.onrender.com/privacidad) | Published privacy notice: what Al Tiro keeps today about shoppers and merchants (source: `privacy` in `apps/pwa/src/i18n/es-MX.ts`) |
 | [`docs/legal/aviso-de-privacidad.md`](docs/legal/aviso-de-privacidad.md) | Draft notice for the proposed shopper records of ADR-0005 (not in force) |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
