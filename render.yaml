@@ -26,6 +26,9 @@ services:
       mountPath: /var/data
       sizeGB: 1
     envVars:
+      # /health.build (#187): Render injects RENDER_GIT_COMMIT on every deploy and the API reports
+      # it as the running commit, so no manual variable is needed here. Set BUILD_SHA to override it
+      # when running the same image elsewhere.
       - key: NODE_VERSION
         value: '22'
       - key: ADAPTERS

@@ -1,5 +1,6 @@
 import { storeId } from '@al-tiro/domain';
 import { describe, expect, it, vi } from 'vitest';
+import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
 import type { RawWebhook } from '../../../src/application/ports/payment-gateway.js';
 import type { HandleBankAccountWebhook } from '../../../src/application/use-cases/payments/handle-bank-account-webhook.js';
 import type { HandlePaymentWebhook } from '../../../src/application/use-cases/payments/handle-payment-webhook.js';
@@ -27,9 +28,11 @@ describe('claimedWebhookType', () => {
 describe('HandleProviderWebhook', () => {
   const payments = { execute: vi.fn(() => Promise.resolve({ status: 'applied' as const })) };
   const bankAccounts = { execute: vi.fn(() => Promise.resolve({ status: 'applied' as const })) };
+  const counters = new InMemoryOperationCounters();
   const handler = new HandleProviderWebhook({
     payments: payments as unknown as HandlePaymentWebhook,
     bankAccounts: bankAccounts as unknown as HandleBankAccountWebhook,
+    counters,
   });
 
   it('sends a bank-account delivery to the account handler', async () => {
@@ -53,5 +56,28 @@ describe('HandleProviderWebhook', () => {
 
     expect(payments.execute).toHaveBeenCalledTimes(3);
     expect(bankAccounts.execute).not.toHaveBeenCalled();
+  });
+
+  it('counts one bucket per delivery and leaves needs-review to the settlement', async () => {
+    const fresh = new InMemoryOperationCounters();
+    for (const status of ['applied', 'duplicate', 'rejected', 'ignored', 'needs-review'] as const) {
+      const local = new HandleProviderWebhook({
+        payments: {
+          execute: vi.fn(() => Promise.resolve({ status })),
+        } as unknown as HandlePaymentWebhook,
+        bankAccounts: { execute: vi.fn() } as unknown as HandleBankAccountWebhook,
+        counters: fresh,
+      });
+      await local.execute(null, webhook({ type: 'codi.pn.payment_received' }));
+    }
+
+    expect(fresh.snapshot()).toMatchObject({
+      webhooksAccepted: 1,
+      webhooksDuplicate: 1,
+      webhooksRejected: 1,
+      webhooksIgnored: 1,
+      // Counted by PaymentSettlement when the checkout state rejects the outcome, not here.
+      settlementsNeedsReview: 0,
+    });
   });
 });

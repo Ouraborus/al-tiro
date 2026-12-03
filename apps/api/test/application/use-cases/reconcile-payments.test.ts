@@ -10,6 +10,7 @@ import {
 } from '@al-tiro/domain';
 import { DEMO_STORE, FixedClock, SequentialIds, aRequestedCheckout } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
 import { StaticPaymentGatewayResolver } from '../../../src/adapters/payments/static-payment-gateway-resolver.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
@@ -87,8 +88,11 @@ describe('ReconcilePayments', () => {
     },
   };
 
-  const build = (overrides: { logger?: Logger; maxCheckoutsPerRun?: number } = {}): ReconcilePayments =>
-    new ReconcilePayments({
+  const build = (
+    overrides: { logger?: Logger; maxCheckoutsPerRun?: number; counters?: InMemoryOperationCounters } = {},
+  ): ReconcilePayments => {
+    const counters = overrides.counters ?? new InMemoryOperationCounters();
+    return new ReconcilePayments({
       repos,
       gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]]),
       settlement: new PaymentSettlement({
@@ -97,11 +101,14 @@ describe('ReconcilePayments', () => {
         ids: new SequentialIds('receipt'),
         events: { publish: noop },
         logger: silent,
+        counters,
       }),
       clock,
       logger: overrides.logger ?? silent,
+      counters,
       ...(overrides.maxCheckoutsPerRun ? { maxCheckoutsPerRun: overrides.maxCheckoutsPerRun } : {}),
     });
+  };
 
   beforeEach(() => {
     repos = inMemoryRepositories();
@@ -174,6 +181,24 @@ describe('ReconcilePayments', () => {
 
     expect(result).toMatchObject({ checked: 1, applied: 0, needsReview: 0, failed: 0 });
     expect((await repos.checkouts.findById(checkoutId('co-late')))?.status).toBe('expired');
+  });
+
+  it('counts each sweep and a sweep that fails, without swallowing the error', async () => {
+    const counters = new InMemoryOperationCounters();
+    await build({ counters }).execute();
+    expect(counters.snapshot()).toMatchObject({ reconciliationsRun: 1, reconciliationsFailed: 0 });
+
+    // A repository that cannot list its pending checkouts: the sweep fails, the next one retries.
+    repos = {
+      ...repos,
+      checkouts: {
+        ...repos.checkouts,
+        listRequested: () => Promise.reject(new Error('database is locked')),
+      },
+    };
+
+    await expect(build({ counters }).execute()).rejects.toThrow('database is locked');
+    expect(counters.snapshot()).toMatchObject({ reconciliationsRun: 2, reconciliationsFailed: 1 });
   });
 
   it('skips waiting checkouts that were created a moment ago', async () => {

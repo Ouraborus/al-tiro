@@ -3,6 +3,7 @@ import { DEMO_STORE, FixedClock, SequentialIds, aUnitProduct, anOpenCart } from 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { RecordingEventPublisher } from '../../../src/adapters/events/recording-event-publisher.js';
 import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
+import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { StaticPaymentGatewayResolver } from '../../../src/adapters/payments/static-payment-gateway-resolver.js';
 import { RepositoryStoreDirectory } from '../../../src/adapters/stores/repository-store-directory.js';
@@ -83,6 +84,7 @@ describe('CreateCheckout and suspended payment accounts', () => {
       ids: new SequentialIds('t'),
       events: new RecordingEventPublisher(),
       logger,
+      counters: new InMemoryOperationCounters(),
     });
 
   beforeEach(() => {

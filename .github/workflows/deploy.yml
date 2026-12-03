@@ -21,6 +21,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      - name: Record the commit being deployed
+        run: |
+          # Render builds the commit the hook resolves to and injects RENDER_GIT_COMMIT; the API
+          # reports it as /health.build (#187). BUILD_SHA is only needed on another runner.
+          echo "CI-validated commit: ${{ github.event.workflow_run.head_sha || github.sha }}"
+          echo "After the deploy: curl -s https://<service>.onrender.com/health | jq .build"
       - name: Trigger the Render deploy hook
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}

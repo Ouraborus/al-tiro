@@ -2,6 +2,7 @@ import { ok, type DomainEvent } from '@al-tiro/domain';
 import { DEMO_STORE, FixedClock, SequentialIds, aRequestedCheckout } from '@al-tiro/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
+import { InMemoryOperationCounters } from '../../src/adapters/observability/in-memory-operation-counters.js';
 import { openSqliteDatabase } from '../../src/adapters/persistence/sqlite/sqlite-database.js';
 import { sqliteRepositories } from '../../src/adapters/persistence/sqlite/sqlite-repositories.js';
 import { StaticPaymentGatewayResolver } from '../../src/adapters/payments/static-payment-gateway-resolver.js';
@@ -19,6 +20,7 @@ const NOW = new Date('2026-12-01T12:00:00.000Z');
 /** The payment pipeline against SQLite, with a bus the test can inspect. */
 function pipeline(repos: Repositories, gateway: PaymentGateway, clock: FixedClock) {
   const logger = new MemoryLogger();
+  const counters = new InMemoryOperationCounters();
   const bus = new InMemoryEventBus();
   const published: DomainEvent[] = [];
   bus.subscribe((event) => published.push(event));
@@ -28,6 +30,7 @@ function pipeline(repos: Repositories, gateway: PaymentGateway, clock: FixedCloc
     ids: new SequentialIds('t'),
     events: bus,
     logger,
+    counters,
   });
   const gateways = new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]]);
   return {
@@ -40,7 +43,7 @@ function pipeline(repos: Repositories, gateway: PaymentGateway, clock: FixedCloc
       logger,
       accountHint: new FakeWebhookAccountHint(),
     }),
-    reconcile: new ReconcilePayments({ repos, gateways, settlement, clock, logger }),
+    reconcile: new ReconcilePayments({ repos, gateways, settlement, clock, logger, counters }),
   };
 }
 

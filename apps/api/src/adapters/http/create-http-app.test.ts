@@ -73,9 +73,10 @@ describe('createHttpApp', () => {
     expect(await res.json()).toEqual({
       error: { code: 'internal-error', message: 'Unexpected error', requestId },
     });
-    expect(entries.at(-1)).toMatchObject({
+    // The error line is followed by the request line: both are correlated by the request id.
+    expect(entries.findLast((entry) => entry.level === 'error')).toMatchObject({
       level: 'error',
-      context: { path: '/boom', error: 'kaboom', requestId },
+      context: { route: '/boom', error: 'kaboom', requestId },
     });
   });
 
@@ -90,8 +91,10 @@ describe('createHttpApp', () => {
     expect(line?.context).toMatchObject({
       requestId,
       method: 'GET',
-      path: '/v1/nothing-here',
+      route: '<unmatched>',
       status: 404,
+      durationMs: expect.any(Number),
+      adapters: 'fake',
     });
   });
 
@@ -125,11 +128,14 @@ describe('createHttpApp', () => {
     expect(small.status).toBe(200);
   });
 
-  it('does not log health checks or static files as API requests', async () => {
+  it('logs exactly one line for a health check too, with its route pattern', async () => {
     const before = entries.length;
-    await fetch(`${base}/health`);
+    const res = await fetch(`${base}/health`);
+    const requestId = res.headers.get('x-request-id');
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(entries.slice(before).filter((entry) => entry.message === 'request')).toHaveLength(0);
+    const lines = entries.slice(before).filter((entry) => entry.message === 'request');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.context).toMatchObject({ route: '/health', status: 200, requestId });
   });
 
   it('sets nosniff on every response', async () => {

@@ -43,11 +43,24 @@ describe('GET /health', () => {
     expect(await res.json()).toEqual({
       status: 'ok',
       service: 'al-tiro-api',
+      build: 'unknown',
       adapters: 'fake',
       webhook: null,
       database: 'memory',
       secrets: 'memory',
       payments: { needsReview: 0 },
+      startedAt: '2026-12-01T12:00:00.000Z',
+      counters: {
+        checkoutsCreated: 0,
+        chargesRequested: 0,
+        webhooksAccepted: 0,
+        webhooksDuplicate: 0,
+        webhooksRejected: 0,
+        webhooksIgnored: 0,
+        settlementsNeedsReview: 0,
+        reconciliationsRun: 0,
+        reconciliationsFailed: 0,
+      },
       time: '2026-12-01T12:00:00.000Z',
     });
   });

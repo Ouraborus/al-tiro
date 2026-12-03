@@ -3,6 +3,7 @@ import { Money } from '@al-tiro/domain';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
+import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
 import { InMemoryEventBus } from '../../../src/adapters/realtime/in-memory-event-bus.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import {
@@ -42,6 +43,7 @@ describe('PaymentSettlement needs-review (#180)', () => {
       ids: new SequentialIds('receipt'),
       events: new InMemoryEventBus(),
       logger,
+      counters: new InMemoryOperationCounters(),
     });
   });
 

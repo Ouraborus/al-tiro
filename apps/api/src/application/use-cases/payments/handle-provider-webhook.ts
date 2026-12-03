@@ -1,4 +1,5 @@
 import type { StoreId } from '@al-tiro/domain';
+import type { OperationCounters } from '../../ports/operation-counters.js';
 import type { RawWebhook } from '../../ports/payment-gateway.js';
 import type { BankAccountWebhookResult, HandleBankAccountWebhook } from './handle-bank-account-webhook.js';
 import type { HandlePaymentWebhook, WebhookResult } from './handle-payment-webhook.js';
@@ -9,6 +10,8 @@ export type ProviderWebhookResult = WebhookResult | BankAccountWebhookResult;
 export interface HandleProviderWebhookDependencies {
   readonly payments: HandlePaymentWebhook;
   readonly bankAccounts: HandleBankAccountWebhook;
+  /** Money-path counters (#187): webhook outcomes for `/health`. */
+  readonly counters: OperationCounters;
 }
 
 /**
@@ -23,10 +26,39 @@ export interface HandleProviderWebhookDependencies {
 export class HandleProviderWebhook {
   constructor(private readonly deps: HandleProviderWebhookDependencies) {}
 
-  execute(pathStoreId: StoreId | null, webhook: RawWebhook): Promise<ProviderWebhookResult> {
-    return claimedWebhookType(webhook.body) === 'bank.account.updated'
-      ? this.deps.bankAccounts.execute(pathStoreId, webhook)
-      : this.deps.payments.execute(pathStoreId, webhook);
+  async execute(pathStoreId: StoreId | null, webhook: RawWebhook): Promise<ProviderWebhookResult> {
+    const result =
+      claimedWebhookType(webhook.body) === 'bank.account.updated'
+        ? await this.deps.bankAccounts.execute(pathStoreId, webhook)
+        : await this.deps.payments.execute(pathStoreId, webhook);
+    this.count(result);
+    return result;
+  }
+
+  /**
+   * One bucket per delivery so the numbers explain an incident at a glance: a plateau of
+   * `accepted` with a rising `rejected` is a provider-side change; `duplicate` means idempotency
+   * is doing its job. `needs-review` is counted by `PaymentSettlement` itself, where the cause
+   * (an outcome the checkout state cannot accept) is known, so it is not counted again here.
+   */
+  private count(result: ProviderWebhookResult): void {
+    switch (result.status) {
+      case 'rejected':
+        this.deps.counters.increment('webhooksRejected');
+        break;
+      case 'ignored':
+        this.deps.counters.increment('webhooksIgnored');
+        break;
+      case 'duplicate':
+        this.deps.counters.increment('webhooksDuplicate');
+        break;
+      case 'applied':
+        this.deps.counters.increment('webhooksAccepted');
+        break;
+      case 'needs-review':
+        // Counted as `settlementsNeedsReview` by PaymentSettlement: one delivery, one cause.
+        break;
+    }
   }
 }
 

@@ -9,6 +9,7 @@ import {
 } from '@al-tiro/domain';
 import type { EventPublisher } from '../ports/event-publisher.js';
 import type { Logger } from '../ports/logger.js';
+import type { OperationCounters } from '../ports/operation-counters.js';
 import type { Repositories } from '../ports/repositories/index.js';
 
 /** A payment outcome reported by the provider (webhook) or found by reconciliation. */
@@ -41,6 +42,8 @@ export interface PaymentSettlementDependencies {
   readonly ids: IdGenerator;
   readonly events: EventPublisher;
   readonly logger: Logger;
+  /** Money-path counters (#187): settlements the checkout state cannot accept. */
+  readonly counters: OperationCounters;
 }
 
 /**
@@ -81,6 +84,7 @@ export class PaymentSettlement {
         outcome: outcome.type,
         recordedAt: now,
       });
+      this.deps.counters.increment('settlementsNeedsReview');
       this.deps.logger.error('payment needs review', {
         code: 'payment-needs-review',
         storeId: checkout.storeId,
