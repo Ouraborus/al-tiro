@@ -345,7 +345,11 @@ describe('IssueGlobalInvoices', () => {
     await sell('r-2', [line('soda', 1_000)], inDay(70));
     pac.failNext('issue', 'timeout');
     await job.execute();
-    expect(await record()).toMatchObject({ status: 'pending', receiptIds: ['r-1', 'r-2'] });
+    expect(await record()).toMatchObject({
+      status: 'pending',
+      receiptIds: ['r-1', 'r-2'],
+      frozenReceiptIds: ['r-1', 'r-2'],
+    });
 
     // A nominative CFDI for r-1 shows up meanwhile (#124 must prevent this); the retry still
     // sends both receipts, because the PAC may have stamped them already, and raises the alarm.
@@ -357,6 +361,44 @@ describe('IssueGlobalInvoices', () => {
       message: 'receipts in a pending global invoice also have a nominative CFDI',
       context: { storeId: STORE, periodKey: DAY.key, receipts: 1 },
     });
+  });
+
+  it('keeps the receipts frozen through a blocked step, so the period never turns empty', async () => {
+    await sell('r-1', [line('soda', 2_500)]);
+    pac.failNext('issue', 'timeout');
+    await job.execute();
+
+    // The product loses its tax data: the period goes blocked, still frozen.
+    const soda = await repos.catalog.findById(productId('soda'));
+    if (!soda) throw new Error('fixture');
+    const untaxed = { ...soda };
+    delete (untaxed as { tax?: unknown }).tax;
+    await repos.catalog.save(untaxed);
+    clock.advance(HOUR_MS);
+    await job.execute();
+    expect(await record()).toMatchObject({ status: 'blocked', frozenReceiptIds: ['r-1'] });
+
+    // Data fixed, and r-1 got a nominative CFDI meanwhile: the retry still sends r-1.
+    await repos.catalog.save(soda);
+    nominative.add(receiptId('r-1'));
+    clock.advance(HOUR_MS);
+    expect(await job.execute()).toMatchObject({ stamped: 1 });
+    expect(await record()).toMatchObject({ status: 'stamped', receiptIds: ['r-1'] });
+  });
+
+  it('does not freeze a period whose draft never reached the PAC', async () => {
+    await sell('r-1', [line('soda', 2_500)]);
+    const store = await repos.stores.findById(STORE);
+    if (!store) throw new Error('fixture');
+    // A new RFC drops the CSD: the period is blocked before any PAC call.
+    await repos.stores.save(
+      store.configureInvoicing({ ...ISSUER, rfc: 'NEW010101AB1' }, 'al-tiro', clock.now()),
+    );
+    await job.execute();
+    const blocked = await record();
+    expect(blocked).toMatchObject({ status: 'blocked', reason: 'certificate-missing' });
+    expect(blocked?.frozenReceiptIds ?? null).toBeNull();
+    expect(pac.stamped).toBe(0);
   });
 
   it('turns a period empty when it never reached the PAC and every sale got a nominative CFDI', async () => {

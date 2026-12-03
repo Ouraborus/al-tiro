@@ -3,9 +3,7 @@ import type { GlobalPeriodicity, Money, ReceiptId, StoreId } from '@al-tiro/doma
 /**
  * Where a store's global invoice for one period stands (#125).
  *
- * - `pending`: owed and not stamped yet; the next maintenance run retries. After an outage or a
- *   crash its `receiptIds` are frozen: retries send exactly those receipts (the PAC may already
- *   have stamped them).
+ * - `pending`: owed and not stamped yet; the next maintenance run retries.
  * - `blocked`: owed, but cannot be stamped until the merchant acts (`reason` says what: missing tax
  *   data, no valid CSD). Retried every run, so it clears on its own once fixed.
  * - `stamped`: the PAC stamped it (`uuid`).
@@ -41,6 +39,13 @@ export interface GlobalInvoiceRecord {
   readonly reason: GlobalInvoiceBlockReason | null;
   /** Receipts the last attempt covered. */
   readonly receiptIds: readonly ReceiptId[];
+  /**
+   * Set the first time a draft reached the PAC without a stamped answer (outage, timeout, a crash
+   * after sending, or a rejection): the PAC may hold a CFDI for exactly these receipts, so every
+   * later attempt sends them and nothing else, whatever the status in between. `null` (or absent in
+   * records written before it existed) when no draft reached the PAC.
+   */
+  readonly frozenReceiptIds?: readonly ReceiptId[] | null;
   /** What shoppers paid for those receipts. */
   readonly gross: Money;
   /** Stamped total; differs from `gross` by `roundingDifference` until #134. */

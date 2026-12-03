@@ -288,8 +288,8 @@ SIGINT/SIGTERM). One run does, in order:
    invoices", stamps the global CFDI to the general public for each of the last 7 closed daily
    periods (Mexico City time) that still owes one, and retries unfinished ones. Idempotent per
    `(store, period)`: a lease keeps two instances off the same period and the PAC call reuses
-   `invoiceId = global:<periodKey>`. After an outage or a crash the period's receipts are frozen:
-   retries send exactly what the first call sent. After 3 outage answers in one run it stops
+   `invoiceId = global:<periodKey>`. Once a draft reached the PAC without a stamp, its receipts
+   are frozen (`frozenReceiptIds`): every retry sends exactly what that call sent. After 3 outage answers in one run it stops
    calling the PAC (the rest are recorded as owed and retried next hour). The boot run starts after
    `listen`, so a PAC outage never delays startup, and runs never overlap on one instance.
 
@@ -326,7 +326,7 @@ it is MXN 22,300 to 127,530 per omission (#120), so act on it the same day.
      before). Fix the cause; the period stays on the retry list.
    - `invalid-draft`: our own draft failed the port's checks. A bug on our side: fix and deploy.
    - `missing-tax-data`: some products sold in the period have no confirmed tax data. The
-     `global invoice blocked until the merchant acts` warning says how many. The merchant confirms
+     `global invoice blocked until someone acts` warning says how many. The merchant confirms
      the data (#135); the next run stamps it.
    - `certificate-missing` / `certificate-not-yet-valid` / `certificate-expired` /
      `issuer-not-registered`: the store has no valid CSD with the PAC. The merchant uploads a valid `.cer`/`.key` in the invoicing setup (#122).

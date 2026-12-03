@@ -68,8 +68,8 @@ export interface IssueGlobalInvoicesDependencies {
   readonly instanceId: string;
   /**
    * Receipts already covered by a nominative CFDI. Nominative invoices arrive with #124; until then
-   * no receipt has one. #124 must refuse a nominative CFDI for a receipt frozen in a `pending`
-   * global attempt (see `IssueGlobalInvoices`).
+   * no receipt has one. #124 must refuse a nominative CFDI for a receipt in the `frozenReceiptIds`
+   * of an unfinished global invoice (see `IssueGlobalInvoices`).
    */
   readonly nominativelyInvoiced?: (
     storeId: StoreId,
@@ -110,10 +110,11 @@ type Built = GlobalInvoiceDraft | { readonly missingTaxData: number } | 'nothing
  * `(storeId, invoiceId)` with `invoiceId = global:<periodKey>`, so a retry after a crash returns the
  * same CFDI instead of stamping a second one.
  *
- * **Frozen receipts after an ambiguous failure.** Once the PAC was called and the outcome is
- * unknown (outage, timeout, crash), the period is `pending` with the receipts that call carried, and
- * every retry sends exactly those receipts: the PAC may already have stamped them, and "first wins"
- * would return that CFDI whatever we send. Such a period is never turned `empty`.
+ * **Frozen receipts after a call without a stamp.** Once a draft reached the PAC and no stamp came
+ * back (outage, timeout, crash, or a rejection), the record keeps `frozenReceiptIds`, and every
+ * later attempt sends exactly those receipts, even after the period went `blocked` in between: the
+ * PAC may already hold a CFDI for them, and "first wins" would return it whatever we send. Such a
+ * period is never turned `empty`.
  *
  * **Never silent.** A period owed and not stamped within 6 hours of its deadline logs one `error` per
  * run (stable fields, for log alerting), also after the deadline and also when the attempt crashed.
@@ -197,8 +198,7 @@ export class IssueGlobalInvoices {
     circuitOpen: boolean,
   ): Promise<{ outcome: Outcome; outage: boolean }> {
     const { store, period, existing, now } = attempt;
-    const frozen =
-      existing?.status === 'pending' && existing.receiptIds.length > 0 ? existing.receiptIds : null;
+    const frozen = existing?.frozenReceiptIds?.length ? existing.frozenReceiptIds : null;
     const built = await this.build(store, period, frozen);
 
     if (built === 'nothing-to-invoice') {
@@ -414,8 +414,12 @@ export class IssueGlobalInvoices {
       status: input.status,
       reason: input.reason,
       receiptIds: draft?.receiptIds ?? existing?.receiptIds ?? [],
+      // Once a draft reached the PAC without a stamp, its receipts stay frozen through every
+      // later status (blocked included) until the period is stamped.
+      frozenReceiptIds:
+        existing?.frozenReceiptIds ??
+        (attempt.sentDraft && input.status !== 'stamped' ? attempt.sentDraft.receiptIds : null),
       gross: draft?.gross ?? existing?.gross ?? Money.ZERO,
-      // `receiptIds` above stays empty unless a draft reached the PAC: only those are frozen.
       total: input.total ?? null,
       roundingDifference: draft?.roundingDifference ?? existing?.roundingDifference ?? 0,
       uuid: input.uuid ?? null,
