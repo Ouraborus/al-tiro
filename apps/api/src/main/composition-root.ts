@@ -93,6 +93,8 @@ import { ShopperCart } from '../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../application/use-cases/shopping/start-session.js';
 import { VerifyReceipt } from '../application/use-cases/verify-receipt/verify-receipt.js';
 import type { AppConfig, ReceiptSigningConfig } from './config.js';
+import { ConfigureInvoicing } from '../application/use-cases/merchant/configure-invoicing.js';
+import { RegisterInvoicingCertificate } from '../application/use-cases/merchant/register-invoicing-certificate.js';
 import { FakeInvoicingGateway } from '../adapters/invoicing/fake-invoicing-gateway.js';
 import type { InvoicingGateway } from '../application/ports/invoicing-gateway.js';
 import { KATIA_STORE, fixtureStores } from './demo-store.js';
@@ -313,6 +315,9 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   };
 
   const pwa = config.pwaDistPath !== null ? pwaDist(config.pwaDistPath, logger) : null;
+  const invoicing: InvoicingGateway | null =
+    config.invoicingProvider === 'fake' ? new FakeInvoicingGateway({ clock, ids }) : null;
+
   const app = createHttpApp({
     clock,
     adapters: config.adapters,
@@ -426,6 +431,14 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           stores: repos.stores,
           metrics: repos.metrics,
         }),
+        configureInvoicing: new ConfigureInvoicing({ stores: repos.stores, clock }),
+        registerInvoicingCertificate: new RegisterInvoicingCertificate({
+          stores: repos.stores,
+          invoicing,
+          clock,
+          logger,
+        }),
+        invoicingAvailable: invoicing !== null,
         webhookSecretOverlapMs: config.webhookSecretOverlapMs,
       }),
       storeRoutes({
@@ -440,9 +453,6 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
       }),
     ],
   });
-
-  const invoicing: InvoicingGateway | null =
-    config.invoicingProvider === 'fake' ? new FakeInvoicingGateway({ clock, ids }) : null;
 
   const ready = seedFixtureStores(repos, fixtures, fixtureAccount(config, clock.now())).then(async () => {
     if (!config.seedDemoCatalog) return;
