@@ -11,7 +11,7 @@ the same origin:
 
 ```
 https://<service>.onrender.com/            → PWA (SPA fallback)
-https://<service>.onrender.com/health      → liveness, JSON
+https://<service>.onrender.com/health      → liveness + build SHA + money-path counters, JSON
 https://<service>.onrender.com/v1/…        → API
 https://<service>.onrender.com/v1/webhooks/payments        → pey webhook (every merchant)
 ```
@@ -61,6 +61,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `WEBHOOK_SECRET_OVERLAP_MS` | optional; default `86400000` (24 h) | How long a retired webhook secret is accepted after a merchant rotation ([ADR-0010](adr/0010-webhook-secret-rotation.md)). `0` disables the overlap. The same value drives the deadline shown in `/alta/pagos` and the hourly cleanup |
 | `SUSPENDED_ALERT_AFTER_MS` | optional; default `86400000` (24 h) | How long a store may stay suspended before every maintenance run logs one `store suspended for too long` error for it (#115). `0` disables the alert. The line is meant to be wired to Render's log alerting, not parsed |
 | `DATABASE_PATH` | `/var/data/al-tiro.db` | SQLite file on the persistent disk ([ADR-0007](adr/0007-persistent-demo-database.md)). `:memory:` loses stores, secrets and receipts on restart; `/health` reports `database: "file"` when it is set |
+| `BUILD_SHA` | optional; defaults to Render's `RENDER_GIT_COMMIT` | Commit SHA that `/health` reports as `build` (#187). Render injects `RENDER_GIT_COMMIT` into every deploy, so on Render nothing has to be set; `BUILD_SHA` overrides it for a Docker/CI runner that knows the commit |
 | `SECRETS_MASTER_KEY` | **required with `ADAPTERS=production`**; `openssl rand -base64 32` | Encrypts per-store secrets at rest ([ADR-0006](adr/0006-secret-store-encryption.md)). Boot fails if it is missing in production (#177) or not 32 bytes of base64. Keep a copy outside Render: losing it makes stored secrets unreadable. Optional in `fake`/`sandbox`: the API logs a warning at boot and credentials live in memory (lost on restart), so only `katia` can charge |
 | `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with every encrypted value; change it when rotating |
 | `SECRETS_PREVIOUS_MASTER_KEYS` | optional, `kid=base64;kid=base64` | Retired master keys, still accepted for decryption after a rotation |
@@ -104,6 +105,10 @@ single-origin setup the browser does not need CORS headers.
   calls the Render deploy hook.
 - By hand: Actions → **Deploy** → *Run workflow*.
 - Render builds with `npm ci && npm run build` and starts `node apps/api/dist/main/server.js`.
+- **Which commit is deployed**: Render injects `RENDER_GIT_COMMIT` into every build and runtime and
+  `/health` reports it as `build`; nothing is set by hand. `BUILD_SHA` overrides it on a non-Render
+  runner. After a deploy, `curl -s https://<service>.onrender.com/health` and compare `build` with
+  the commit CI validated (the Deploy workflow prints it).
 
 ### What a restart does to open shoppers (#178)
 
@@ -354,6 +359,26 @@ Operational notes:
   deletes it as an orphan (#114).
 - `WEBHOOK_SECRET_OVERLAP_MS=0` disables the overlap (only the current secret is accepted); the
   screen then shows no deadline and in-flight deliveries settle only by reconciliation.
+
+## Money-path counters (#187)
+
+`/health` reports a `counters` object: process-local counts only (no amounts, ids, phone numbers or
+tokens), reset on restart. Read it when a report is about payments:
+
+| Counter | Incremented when | A rise usually means |
+|---|---|---|
+| `checkoutsCreated` | a checkout was saved after locking the cart | demand; compare with `chargesRequested` |
+| `chargesRequested` | the provider accepted the CoDi payment request | charges actually requested at pey |
+| `webhooksAccepted` | an authentic delivery changed a checkout | settlement is progressing |
+| `webhooksDuplicate` | an identical delivery/outcome arrived again | idempotency working; the provider is retrying |
+| `webhooksRejected` | signature/store check failed | wrong `PEY_WEBHOOK_SECRET`, a forged delivery, or a key without a store |
+| `webhooksIgnored` | authentic, but names no checkout of this deployment (or an unsupported event) | the webhook points at the wrong URL/store/deployment |
+| `settlementsNeedsReview` | the provider reported an outcome the checkout state rejects (e.g. a different amount) | a human must reconcile the payment (#180) |
+| `reconciliationsRun` / `reconciliationsFailed` | every reconciliation sweep started / one that threw | failed rising means the database or the provider is failing; the next sweep retries |
+
+`checkoutsCreated - chargesRequested` is the number of checkouts whose provider call failed (the
+cart was unlocked, the shopper can retry). Because the counters reset with the process, compare them
+with `startedAt` before calling a zero a data loss.
 
 ## Scheduled maintenance
 
@@ -678,10 +703,21 @@ not one warn line:
   it as `error.requestId`, and every log line written while the request runs carries it as
   `requestId`. The PWA error screen shows it as `Solicitud: <id>` (next to the client
   `ALT-XXXXX` reference) and "Copiar detalles" includes it. Take that id from the report and
-  search Render logs for it; the `request` line has method, path, status and duration, and the
-  relevant failure lines (`pey request failed`, `unhandled error`, …) share the same id. A client
-  may send its own `x-request-id` (8–64 chars of `A-Za-z0-9._-`); it is honoured, so a retry can be
-  joined to the original attempt. Ids are opaque and are never a credential.
+  search Render logs for it; the `request` line has `method`, `route`, `status`, `durationMs` and
+  `adapters`, and the relevant failure lines (`pey request failed`, `unhandled error`, …) share
+  the same id. A client may send its own `x-request-id` (8–64 chars of `A-Za-z0-9._-`); it is
+  honoured, so a retry can be joined to the original attempt. Ids are opaque and are never a
+  credential.
+- **One line per request, no PII (#187)**: every request — API, webhook, health check, PWA asset —
+  writes exactly one `request` info line. `route` is the Express pattern
+  (`/v1/sessions/:sessionId/cart`), never the raw path, so session ids and query strings never
+  reach the logs; `method`, `status`, `durationMs` and `adapters` are the only other fields. Bodies,
+  headers, tokens and phone numbers are never logged. An aborted request still gets its line with
+  `aborted: true`. Read the lines with the PWA's `X-Request-Id` or by `route` + `status` when there
+  is no id (e.g. a 5xx spike).
+- **Which build is running**: `/health` reports `build` (the commit SHA Render built) and
+  `startedAt` (when the process composed). Compare `build` with the commit of the deploy before
+  blaming code: a wrong SHA means the deploy did not pick up the expected commit.
 - If a secret leaks, rotate it in the provider, then in Render, then redeploy. Report a
   security incident within 24 hours, as the hackathon rules require.
 - `/health` returns the adapter mode; a wrong mode after a deploy is the first thing to check.

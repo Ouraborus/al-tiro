@@ -45,6 +45,11 @@ export interface SecretsConfig {
 export interface AppConfig {
   readonly port: number;
   readonly adapters: AdapterMode;
+  /**
+   * Commit SHA of the running build, reported by `/health` (#187). `BUILD_SHA` (set by a runner
+   * that knows the commit), else Render's own `RENDER_GIT_COMMIT`, else `unknown` locally.
+   */
+  readonly build: string;
   /** SQLite file path, or `:memory:` (data lost on restart). */
   readonly databasePath: string;
   /** Browser origins allowed to call the API (the PWA). */
@@ -154,6 +159,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     port,
     adapters,
+    build: env['BUILD_SHA']?.trim() || env['RENDER_GIT_COMMIT']?.trim() || 'unknown',
     databasePath: env['DATABASE_PATH']?.trim() || ':memory:',
     allowedOrigins: (env['ALLOWED_ORIGINS'] ?? 'http://localhost:5173')
       .split(',')

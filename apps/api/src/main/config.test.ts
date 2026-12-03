@@ -35,6 +35,14 @@ describe('loadConfig', () => {
     ).toBe(true);
   });
 
+  it("reports the deployed commit for /health, from BUILD_SHA or Render's own variable", () => {
+    expect(loadConfig({}).build).toBe('unknown');
+    expect(loadConfig({ BUILD_SHA: ' deadbeef1 ' }).build).toBe('deadbeef1');
+    // Render injects RENDER_GIT_COMMIT on every deploy; BUILD_SHA overrides it for other runners.
+    expect(loadConfig({ RENDER_GIT_COMMIT: 'feedface2' }).build).toBe('feedface2');
+    expect(loadConfig({ BUILD_SHA: 'explicit3', RENDER_GIT_COMMIT: 'render4' }).build).toBe('explicit3');
+  });
+
   it('reads PWA_DIST_PATH for single-origin deployments', () => {
     expect(loadConfig({}).pwaDistPath).toBeNull();
     expect(loadConfig({ PWA_DIST_PATH: 'apps/pwa/dist' }).pwaDistPath).toBe('apps/pwa/dist');

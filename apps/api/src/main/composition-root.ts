@@ -35,6 +35,7 @@ import { storeRoutes } from '../adapters/http/store-routes.js';
 import { webhookRoutes } from '../adapters/http/webhook-routes.js';
 import { SseClients } from '../adapters/http/sse-clients.js';
 import { JsonLogger } from '../adapters/logging/json-logger.js';
+import { InMemoryOperationCounters } from '../adapters/observability/in-memory-operation-counters.js';
 import { FakePaymentAccountVerifier } from '../adapters/payments/fake-payment-account-verifier.js';
 import { FakePaymentGateway } from '../adapters/payments/fake-payment-gateway.js';
 import { PeyPaymentAccountVerifier } from '../adapters/payments/pey-payment-account-verifier.js';
@@ -60,6 +61,7 @@ import { SecureIds } from '../adapters/system/secure-ids.js';
 import { SecureRandom } from '../adapters/system/secure-random.js';
 import { SystemClock } from '../adapters/system/system-clock.js';
 import type { Logger } from '../application/ports/logger.js';
+import type { OperationCounters } from '../application/ports/operation-counters.js';
 import { AuthThrottle } from '../application/services/auth-throttle.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
@@ -149,6 +151,8 @@ export interface ComposedApp {
   readonly sseClients: SseClients;
   /** The application logger, for process-level shutdown and fatal-error lines. */
   readonly logger: Logger;
+  /** Money-path counters served by `/health` (#187); counts only, no personal data. */
+  readonly counters: OperationCounters;
   /**
    * The PAC behind CFDI invoicing (#121, ADR-0013), or `null` when `INVOICING_PROVIDER=off`
    * (the default): no use case may issue a CFDI then.
@@ -174,6 +178,10 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const clock = overrides.clock ?? new SystemClock();
   const ids = overrides.ids ?? new SecureIds();
   const logger = overrides.logger ?? new JsonLogger();
+  /** When this process started composing; `/health` reports it so a restart is visible (#187). */
+  const startedAt = clock.now();
+  /** Process-local money-path counters, served by `/health` (#187). */
+  const counters = new InMemoryOperationCounters();
   const database = overrides.repositories ? null : openDatabase(config.databasePath);
   const repos = overrides.repositories ?? (database ? sqliteRepositories(database) : inMemoryRepositories());
   const bus = new InMemoryEventBus();
@@ -260,7 +268,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
       logger,
     });
 
-  const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger });
+  const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger, counters });
   const qr = new ReceiptQrService(receiptSigner(config.receiptSigning));
   const handlePaymentsWebhook = new HandlePaymentWebhook({
     repos,
@@ -293,8 +301,9 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const handleWebhook = new HandleProviderWebhook({
     payments: handlePaymentsWebhook,
     bankAccounts: handleAccountWebhook,
+    counters,
   });
-  const reconcile = new ReconcilePayments({ repos, gateways, settlement, clock, logger });
+  const reconcile = new ReconcilePayments({ repos, gateways, settlement, clock, logger, counters });
   const invoicing: InvoicingGateway | null =
     config.invoicingProvider === 'fake' ? new FakeInvoicingGateway({ clock, ids }) : null;
   // Global invoices ride on the hourly maintenance run (#125); nothing to stamp without a PAC.
@@ -357,6 +366,9 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const app = createHttpApp({
     clock,
     adapters: config.adapters,
+    build: config.build,
+    startedAt,
+    counters: () => counters.snapshot(),
     webhook,
     database: config.databasePath === ':memory:' ? 'memory' : 'file',
     secrets: config.secrets === null ? 'memory' : 'encrypted',
@@ -370,7 +382,16 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
         startSession: new StartSession({ repos, stores, clock, secureIds: ids }),
         throttle: authThrottle,
         cart: new ShopperCart({ repos, stores, clock }),
-        createCheckout: new CreateCheckout({ repos, stores, gateways, clock, ids, events: bus, logger }),
+        createCheckout: new CreateCheckout({
+          repos,
+          stores,
+          gateways,
+          clock,
+          ids,
+          events: bus,
+          logger,
+          counters,
+        }),
         receipts: new ShopperReceipt({ repos, qr, clock }),
         events: bus,
         demoStores: fixtures.map(({ name, entryCode, paymentMode }) => ({
@@ -530,6 +551,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     secrets,
     sseClients,
     logger,
+    counters,
     invoicing,
     ready,
     close,

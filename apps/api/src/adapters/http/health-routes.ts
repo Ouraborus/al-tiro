@@ -1,11 +1,21 @@
 import { Router } from 'express';
 import type { Clock } from '../../application/ports/clock.js';
+import { zeroOperationCounts, type OperationCounts } from '../../application/ports/operation-counters.js';
 import type { WebhookSecretStatus } from '../../application/services/webhook-secret.js';
 
 export interface HealthRoutesDependencies {
   readonly clock: Clock;
   /** Adapter family in use (fake | sandbox | production), reported for diagnostics. */
   readonly adapters: string;
+  /**
+   * Commit SHA the running build came from (`BUILD_SHA`, else Render's `RENDER_GIT_COMMIT`, else
+   * `unknown` locally). Lets a report or a deploy be tied to a behaviour change (#187).
+   */
+  readonly build?: string;
+  /** When this process composed its dependencies; the deploy started serving shortly after. */
+  readonly startedAt?: Date | null;
+  /** Money-path counters (#187): counts only, never row contents or personal data. */
+  readonly counters?: () => OperationCounts;
   /** Webhook secret state; `null` when no provider is wired (fake adapters). Never the secret. */
   readonly webhook?: WebhookSecretStatus | null;
   /**
@@ -34,6 +44,9 @@ export interface HealthRoutesDependencies {
 export function healthRoutes({
   clock,
   adapters,
+  build = 'unknown',
+  startedAt = null,
+  counters = zeroOperationCounts,
   webhook = null,
   database = 'memory',
   secrets = 'memory',
@@ -44,11 +57,14 @@ export function healthRoutes({
     res.set('cache-control', 'no-store').json({
       status: 'ok',
       service: 'al-tiro-api',
+      build,
       adapters,
       webhook,
       database,
       secrets,
       payments: { needsReview: needsReview === undefined ? 0 : await needsReview() },
+      startedAt: startedAt?.toISOString() ?? null,
+      counters: counters(),
       time: clock.now().toISOString(),
     });
   });

@@ -339,6 +339,16 @@ assets, the SPA fallback and error responses:
   windows. Google documents `same-origin-allow-popups` when its popup sign-in cannot run under
   FedCM; the Google button is the one place to revisit if that flow breaks.
 
+### Operations (#187)
+
+Operations (#187): the same middleware writes exactly one `request` line per request — `method`,
+Express `route` pattern (never the raw path, so ids and query strings stay out of logs),
+`status`, `durationMs` and the adapter mode — and `/health` reports `build` (the commit SHA from
+`RENDER_GIT_COMMIT`, or `BUILD_SHA` elsewhere), `startedAt` and in-process money-path counters
+(checkouts created, charges requested, webhooks accepted/duplicate/rejected/ignored, settlements
+`needs-review`, reconciliation sweeps run/failed). Counts only, never personal data; they reset
+on restart, which `startedAt` makes visible.
+
 ## Multi-tenancy and money flow
 
 - `Store` is the tenant root; every aggregate carries `storeId`. Tenant-facing use cases resolve

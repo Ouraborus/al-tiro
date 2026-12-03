@@ -11,6 +11,7 @@ import {
 import { DEMO_STORE, FixedClock, SequentialIds, aUnitProduct, anOpenCart } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { RecordingEventPublisher } from '../../../src/adapters/events/recording-event-publisher.js';
+import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
 import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { StaticPaymentGatewayResolver } from '../../../src/adapters/payments/static-payment-gateway-resolver.js';
@@ -150,6 +151,7 @@ describe('CreateCheckout under a concurrent request (#174)', () => {
       ids: new SequentialIds('t'),
       events: new RecordingEventPublisher(),
       logger,
+      counters: new InMemoryOperationCounters(),
     });
 
   it('answers checkout-in-progress, not 500, when another request inserted first', async () => {

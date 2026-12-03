@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import express, { type ErrorRequestHandler, type Express, type Request, type Router } from 'express';
+import express, { type ErrorRequestHandler, type Express, type Router } from 'express';
 import type { Logger } from '../../application/ports/logger.js';
 import { healthRoutes, type HealthRoutesDependencies } from './health-routes.js';
 import { sendError } from './http-support.js';
+import { requestObservability, requestRoute } from './observability.js';
 
 export interface HttpAppDependencies extends HealthRoutesDependencies {
   readonly logger: Logger;
@@ -15,19 +15,6 @@ export interface HttpAppDependencies extends HealthRoutesDependencies {
   readonly allowedOrigins?: readonly string[];
   /** Built PWA to serve from the same origin, so the demo is one URL and needs no CORS. */
   readonly pwa?: { readonly distPath: string };
-}
-
-/** Runs `fn` with the request id in the logger's context, when the logger supports it. */
-function withRequestId<T>(logger: Logger, requestId: string, fn: () => T): T {
-  return logger.withContext ? logger.withContext({ requestId }, fn) : fn();
-}
-
-/** A client-supplied id is honoured only in this shape, so nothing uncontrolled reaches logs. */
-const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
-
-function requestIdFor(req: Request): string {
-  const incoming = req.get('x-request-id')?.trim();
-  return incoming !== undefined && REQUEST_ID.test(incoming) ? incoming : randomUUID();
 }
 
 /**
@@ -84,26 +71,9 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  // One id per request, before anything can answer (#171). It reaches the client in
-  // `x-request-id`, the error body and every log line the request writes; support starts from it.
-  app.use((req, res, next) => {
-    const requestId = requestIdFor(req);
-    res.locals['requestId'] = requestId;
-    res.set('x-request-id', requestId);
-    if (!req.path.startsWith('/v1/')) return next();
-    const startedAt = Date.now();
-    res.on('finish', () => {
-      withRequestId(deps.logger, requestId, () => {
-        deps.logger.info('request', {
-          method: req.method,
-          path: req.path,
-          status: res.statusCode,
-          durationMs: Date.now() - startedAt,
-        });
-      });
-    });
-    withRequestId(deps.logger, requestId, next);
-  });
+  // One id and one structured line per request (#171, #187), before anything can answer. The
+  // line carries the route pattern, never the raw path: ids and query strings stay out of logs.
+  app.use(requestObservability({ logger: deps.logger, adapters: deps.adapters }));
 
   // Security headers for every response, before any router can answer (#179). Static files and
   // the SPA fallback inherit them because this middleware runs before the PWA is mounted.
@@ -155,7 +125,7 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
     deps.logger.error('unhandled error', {
       requestId: res.locals['requestId'],
       method: req.method,
-      path: req.path,
+      route: requestRoute(req),
       error: error instanceof Error ? error.message : String(error),
     });
     if (!res.headersSent) sendError(res, 'internal-error');

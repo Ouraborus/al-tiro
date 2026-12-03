@@ -1,5 +1,6 @@
 import type { Clock } from '@al-tiro/domain';
 import type { Logger } from '../../ports/logger.js';
+import type { OperationCounters } from '../../ports/operation-counters.js';
 import type { PaymentGatewayResolver } from '../../ports/payment-gateway-resolver.js';
 import type { Repositories } from '../../ports/repositories/index.js';
 import type { PaymentSettlement, PaymentOutcome } from '../../services/payment-settlement.js';
@@ -16,6 +17,8 @@ export interface ReconcilePaymentsDependencies {
    * Defaults to {@link DEFAULT_MAX_CHECKOUTS_PER_RUN}.
    */
   readonly maxCheckoutsPerRun?: number;
+  /** Money-path counters (#187): sweeps run and sweeps that failed. */
+  readonly counters: OperationCounters;
 }
 
 /** Only checkouts that have waited at least this long are polled (webhooks usually win). */
@@ -62,6 +65,17 @@ export class ReconcilePayments {
   constructor(private readonly deps: ReconcilePaymentsDependencies) {}
 
   async execute(): Promise<ReconciliationCounts> {
+    this.deps.counters.increment('reconciliationsRun');
+    try {
+      return await this.sweep();
+    } catch (error) {
+      // The scheduler logs and retries; the counter keeps an incident visible between retries.
+      this.deps.counters.increment('reconciliationsFailed');
+      throw error;
+    }
+  }
+
+  private async sweep(): Promise<ReconciliationCounts> {
     const startedAt = this.deps.clock.now().getTime();
     const now = startedAt;
     const waiting = (await this.deps.repos.checkouts.listRequested()).filter(

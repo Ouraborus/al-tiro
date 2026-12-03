@@ -11,6 +11,7 @@ import {
 import type { ErrorCode, PaymentChannelDto } from '@al-tiro/contracts';
 import type { EventPublisher } from '../../ports/event-publisher.js';
 import type { Logger } from '../../ports/logger.js';
+import type { OperationCounters } from '../../ports/operation-counters.js';
 import type { CreateRequestError, PaymentChannel } from '../../ports/payment-gateway.js';
 import type { PaymentGatewayResolver } from '../../ports/payment-gateway-resolver.js';
 import type { Repositories } from '../../ports/repositories/index.js';
@@ -41,6 +42,8 @@ export interface CreateCheckoutDependencies {
   readonly ids: IdGenerator;
   readonly events: EventPublisher;
   readonly logger: Logger;
+  /** Money-path counters (#187): checkouts created and charges requested. */
+  readonly counters: OperationCounters;
 }
 
 /**
@@ -88,6 +91,7 @@ export class CreateCheckout {
       });
       return err(openedSave.refusal === 'active-checkout-exists' ? 'checkout-in-progress' : 'internal-error');
     }
+    this.deps.counters.increment('checkoutsCreated');
 
     const request = await gateway.value.createRequest({
       storeId: store.id,
@@ -127,6 +131,7 @@ export class CreateCheckout {
     if (!requested.ok) return err('internal-error');
     await this.deps.repos.checkouts.save(requested.value.checkout);
     if (requested.value.event) this.deps.events.publish(requested.value.event);
+    this.deps.counters.increment('chargesRequested');
     return ok(requested.value.checkout);
   }
 
