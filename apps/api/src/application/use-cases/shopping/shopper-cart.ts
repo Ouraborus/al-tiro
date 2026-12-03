@@ -1,5 +1,6 @@
 import {
   Barcode,
+  Money,
   err,
   ok,
   parseVariableMeasure,
@@ -56,7 +57,7 @@ export class ShopperCart {
           label.value.kind === 'weight'
             ? label.value.value
             : // Price label: derive the weight the scale used, so the line total matches the label.
-              Math.round((label.value.value * 1000) / product.pricing.pricePerKg.centavos);
+              Money.of(label.value.value).gramsAt(product.pricing.pricePerKg);
         return mapCart(cart.addWeighed(product, grams));
       }
 

@@ -39,7 +39,10 @@ dependency can be swapped and tested in isolation. See `docs/ARCHITECTURE.md`.
    `apps/pwa/src/app/composition-root.ts`). No module creates its own
    dependencies.
 6. **Money is an integer number of centavos** (`Money` value object). No floats,
-   ever.
+   ever. Converting, scaling or rounding an amount happens only inside `Money`
+   (`parseDecimal`, `toDecimal`, `scale`, `allocate`, with a named rounding mode),
+   backed by decimal.js (ADR-0014). Never `* 100`, `/ 100` or `toFixed` on money:
+   a test scans the sources for them.
 7. **Payments are a state machine** (`created → requested → paid | expired |
    failed`). Transitions are explicit, tested and idempotent.
 8. **Webhooks are idempotent and verified.** The same event processed twice must

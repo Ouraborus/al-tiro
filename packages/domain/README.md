@@ -1,7 +1,8 @@
 # @al-tiro/domain
 
-Pure business core of Al Tiro. **No dependencies**: no third-party packages, no Node.js
-modules, no I/O (ESLint rejects them). Time, ids and randomness arrive through the ports in
+Pure business core of Al Tiro. **One dependency, in one file**: decimal.js inside
+`money/money.ts`, for exact decimal arithmetic (ADR-0014). Otherwise no third-party packages, no
+Node.js modules, no I/O (ESLint rejects them). Time, ids and randomness arrive through the ports in
 `shared/ports.ts`. Expected failures are returned as `Result` values; exceptions mean a bug.
 
 ## Public API
@@ -12,7 +13,7 @@ modules, no I/O (ESLint rejects them). Time, ids and randomness arrive through t
 | `shared/ids` | `StoreId`, `ProductId`, `CartId`, `CheckoutId`, `ReceiptId`, ... and factories | Branded strings: ids of different kinds cannot be mixed |
 | `shared/ports` | `Clock`, `IdGenerator`, `Random` | Implemented by adapters in the apps |
 | `shared/events` | `DomainEvent` | `CheckoutRequested`, `PaymentConfirmed`, `PaymentExpired`, `PaymentFailed`, `ReceiptIssued`, `ReceiptVerified` |
-| `money` | `Money`, `MAX_GRAMS` | Integer centavos (MXN). `times(units)`, `forGrams(g)` rounds half-up |
+| `money` | `Money`, `MAX_GRAMS`, `RoundingMode`, `centavosToDecimalText` | Integer centavos (MXN). `parseDecimal`, `toDecimal`, `times`, `scale`, `forGrams` (half-up), `gramsAt` and `allocate` use decimal.js with a named rounding mode (ADR-0014) |
 | `barcode` | `Barcode`, `gs1CheckDigit`, `parseVariableMeasure` | EAN-13, EAN-8, UPC-A (normalized to EAN-13); in-store scale labels `2X IIIII VVVVV C` |
 | `catalog` | `Product`, `createProduct` | Unit products (barcode + price) or weighed (item code + price per kg) |
 | `cart` | `Cart`, `CartLine`, `DEFAULT_CART_RULES` | Immutable aggregate; store isolation; no item limit (loss prevention is the exit check's job); lock during checkout |

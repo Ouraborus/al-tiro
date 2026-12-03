@@ -1,4 +1,4 @@
-import { WEBHOOK_SECRET_OVERLAP_MS } from '@al-tiro/domain';
+import { Money, WEBHOOK_SECRET_OVERLAP_MS } from '@al-tiro/domain';
 import { FixedClock, SequentialIds } from '@al-tiro/testing';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -250,6 +250,42 @@ describe('PeyCodiGateway', () => {
       ok: false,
       error: 'unsupported-event',
     });
+  });
+
+  describe('amounts are read exactly, never rounded into a plausible value (#151)', () => {
+    const paidWith = async (amount: unknown) => {
+      const gateway = makeGateway();
+      const created = await gateway.createRequest(validRequest());
+      if (!created.ok) throw new Error('setup');
+      const payload = JSON.parse(server.settle(created.value.id).body) as Record<string, unknown>;
+      return gateway.parseWebhook(server.signedWebhook(JSON.stringify({ ...payload, amount })));
+    };
+
+    it.each([
+      [53, 5_300],
+      [86.5, 8_650],
+      [0.01, 1],
+      ['86.50', 8_650],
+      ['1186.4', 118_640],
+    ])('accepts %j as %i centavos', async (amount, centavos) => {
+      const event = await paidWith(amount);
+      expect(event.ok && event.value.type === 'paid' && event.value.amount.centavos).toBe(centavos);
+    });
+
+    it.each([86.505, 1.005, 0, -5, 1e21, '86,50', '86.505', ' 86.50', 'NaN', '', null, 0.1 + 0.2])(
+      'rejects %j',
+      async (amount) => {
+        expect(await paidWith(amount)).toEqual({ ok: false, error: 'malformed-payload' });
+      },
+    );
+  });
+
+  it('sends the charge amount as exact pesos', async () => {
+    const gateway = makeGateway();
+    await gateway.createRequest(validRequest({ amount: Money.of(118_640) }));
+    expect(server.calls.at(-1)?.body).toMatchObject({ amount: 1186.4 });
+    await gateway.createRequest(validRequest({ amount: Money.of(1), idempotencyKey: 'one-centavo' }));
+    expect(server.calls.at(-1)?.body).toMatchObject({ amount: 0.01 });
   });
 
   it('rejects a paid event without an amount', async () => {

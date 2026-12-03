@@ -143,6 +143,42 @@ export default defineConfig([
     },
   },
 
+  // One exception (ADR-0014): `Money` does its decimal arithmetic with decimal.js, a pure math
+  // library with no I/O. Only `money.ts` may import it, and nothing else outside the domain.
+  {
+    files: ['packages/domain/src/money/money.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!\\.{1,2}/|decimal\\.js$)',
+              message:
+                'packages/domain may only depend on decimal.js, and only in money.ts (ADR-0014, AGENTS.md §2.1).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/**/*.ts', 'packages/contracts/**/*.ts', 'packages/testing/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'decimal.js',
+              message: 'Use Money (packages/domain), never decimal.js directly (ADR-0014).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Config files and scripts sit outside the architecture map.
   {
     files: ['*.config.ts', '*.config.js', 'apps/*/vite.config.ts', 'scripts/**'],

@@ -118,7 +118,7 @@ export function splitTaxIncluded(gross: Money, profile: TaxProfile): TaxSplit {
 }
 
 function splitAtRate(gross: Money, ratePpm: RatePpm): TaxSplit {
-  const estimate = Math.round((gross.centavos * 1_000_000) / (1_000_000 + ratePpm));
+  const estimate = gross.scale(1_000_000, 1_000_000 + ratePpm, 'half-up').centavos;
   let best: { base: Money; amount: Money; difference: number } | null = null;
   for (const candidate of [estimate, estimate - 1, estimate + 1]) {
     if (candidate < 0 || candidate > gross.centavos) continue;

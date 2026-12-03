@@ -1,4 +1,4 @@
-import { Money } from '../money/money.js';
+import type { Money } from '../money/money.js';
 
 /**
  * Fiscal identifiers used by CFDI 4.0 (#120, #121). Shape checks only: whether an RFC exists, and
@@ -59,5 +59,5 @@ export function isValidRatePpm(rate: number): boolean {
 
 /** `base × rate`, rounded half-up to the centavo. The one tax rounding rule of CFDI amounts. */
 export function taxOn(base: Money, ratePpm: RatePpm): Money {
-  return Money.of(Math.floor((base.centavos * ratePpm + 500_000) / 1_000_000));
+  return base.scale(ratePpm, 1_000_000, 'half-up');
 }
