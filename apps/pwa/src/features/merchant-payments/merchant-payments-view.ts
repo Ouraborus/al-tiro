@@ -329,6 +329,7 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
 
   /* ---------- Connected: follow the CoDi activation ---------- */
 
+  // eslint-disable-next-line complexity -- screen decomposition is tracked in #194
   private statusBody(copy: Copy, state: Extract<PaymentsState, { kind: 'status' }>): HTMLElement {
     const phase = accountPhase(state.account);
     const status = copy.states[phase === 'demo' ? 'pending' : phase];
@@ -712,6 +713,7 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     input.focus({ preventScroll: true });
   }
 
+  // eslint-disable-next-line complexity -- screen decomposition is tracked in #194
   private announce(before: PaymentsState, next: PaymentsState): void {
     if (next.kind === 'status') {
       const phase = accountPhase(next.account);

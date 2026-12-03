@@ -123,6 +123,31 @@ export default defineConfig([
     },
   },
 
+  // Readability ceiling for application code (#184): a function that grows past these limits is
+  // hard to review and usually hides two responsibilities. Tests are exempt: a table-driven test
+  // is allowed to be long. The documented exceptions list is intentionally tiny and inline
+  // (`eslint-disable-next-line` with the reason); it should shrink, never grow:
+  //   - `RotatePaymentAccount.execute` (apps/api/src/application/use-cases/merchant/
+  //     rotate-payment-account.ts): complexity 26, six provider/rollback branches kept together
+  //     until the account-lifecycle use cases get their own split.
+  //   - `MerchantPaymentsView.statusBody` / `.announce` (apps/pwa/src/features/merchant-payments/
+  //     merchant-payments-view.ts): the PWA screen decomposition is its own issue (#194).
+  //   - `composeApp` (apps/api/src/main/composition-root.ts): the composition root is still one
+  //     wiring function; extracting `main/wiring/` is tracked in #184.
+  //   - `loadConfig` (apps/api/src/main/config.ts): hand-written env parsing; the schema-driven
+  //     rewrite is tracked in #193.
+  {
+    files: ['apps/*/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      complexity: ['error', 25],
+      'max-lines-per-function': [
+        'error',
+        { max: 140, skipBlankLines: true, skipComments: true, IIFEs: true },
+      ],
+    },
+  },
+
   // The domain is pure: no third-party or Node.js imports, only relative ones.
   {
     files: ['packages/domain/src/**/*.ts'],

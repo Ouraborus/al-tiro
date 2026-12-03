@@ -118,6 +118,28 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 `architecture-test`, `pwa-i18n`, `pwa-dev`); `tests/architecture/import-boundaries.test.ts` proves a
 forbidden import is rejected.
 
+## HTTP layer and composition (#184)
+
+`apps/api/src/adapters/http/` is deliberately thin and split by resource so a change to one
+endpoint is a small diff: `merchant-routes.ts` is only a composer that mounts one router per area
+(`merchant/auth.ts`, `merchant/stores.ts`, `merchant/payment-accounts.ts`, `merchant/metrics.ts`,
+`merchant/catalog.ts`, `merchant/invoicing.ts`), each owning its paths, status codes and error
+mapping. `shopper-routes.ts`, `staff-routes.ts` and `store-routes.ts` follow the same shape.
+Contract paths come from `packages/contracts` (`route(ENDPOINTS.x)`), so the OpenAPI document and
+the mounted paths cannot drift; an integration smoke test (`route-mounting.test.ts`) asserts every
+documented path answers with something other than the unknown-endpoint fallback.
+
+The **single composition root** (`apps/api/src/main/composition-root.ts`) stays one file for now:
+splitting it into typed wiring modules per area is a separate refactor tracked in #184, because it
+has to land after the secrets boot guard (#177), the SSE shutdown registry (#178) and the
+observability counters (#187) are all in place. No adapter is instantiated outside that root
+(AGENTS.md §2.5).
+
+Readability is enforced, not aspirational: ESLint applies `complexity: 25` and
+`max-lines-per-function: 140` to `apps/*/src` (tests exempt) with a documented, intentionally
+small inline exception list (see `eslint.config.js`). Two methods of `merchant-payments-view.ts`
+are still listed there; decomposing that screen is tracked in #194.
+
 ## Ports
 
 | Port | Real adapter | Fake adapter |

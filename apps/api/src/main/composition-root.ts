@@ -169,6 +169,7 @@ export interface ComposedApp {
  * `fake`: everything runs locally; the demo store charges through the fake provider.
  * `sandbox` / `production`: the real pey adapter, with the merchant's own API key (#8).
  */
+// eslint-disable-next-line complexity, max-lines-per-function -- splitting the wiring is a separate refactor (#184)
 export function composeApp(config: AppConfig, overrides: CompositionOverrides = {}): ComposedApp {
   // Belt and braces for the config guard: no composition may run production on in-memory
   // merchant secrets, because the store record would outlive the credentials (#177).

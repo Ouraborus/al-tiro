@@ -131,7 +131,11 @@ export const MISSING_PRODUCTION_SECRETS_MESSAGE =
   '"connected". Generate one with `openssl rand -base64 32`, set it in the deploy environment ' +
   'before deploying, and see docs/OPERATIONS.md (Merchant secrets).';
 
-/** Reads and validates configuration from environment variables. Fails fast on invalid values. */
+/**
+ * Reads and validates configuration from environment variables. Fails fast on invalid values.
+ * `eslint-disable-next-line complexity` — the schema-driven rewrite is tracked in #193.
+ */
+// eslint-disable-next-line complexity -- config.ts becomes schema-driven in #193
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const port = Number(env['PORT'] ?? 3000);
   if (!Number.isInteger(port) || port < 0 || port > 65_535) {
