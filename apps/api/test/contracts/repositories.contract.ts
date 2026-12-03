@@ -197,6 +197,29 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         await repos.carts.save(aLockedCart());
         expect((await repos.carts.findById(aLockedCart().id))?.status).toBe('locked');
       });
+
+      it('round-trips the applied scan ids that make scan retries idempotent (#183)', async () => {
+        const withItem = anOpenCart().addUnits(aUnitProduct());
+        if (!withItem.ok) throw new Error(`setup: ${withItem.error}`);
+        const firstScan = '2f4b54c8-7d0a-4f0e-9a1b-1c2d3e4f5a6b';
+        const secondScan = '9e8d7c6b-5a49-4382-9170-6f5e4d3c2b1a';
+        const tracked = withItem.value.recordScan(firstScan).recordScan(secondScan);
+        await repos.carts.save(tracked);
+
+        const stored = await repos.carts.findById(tracked.id);
+        expect(stored?.toSnapshot()).toEqual(tracked.toSnapshot());
+        expect(stored?.hasAppliedScan(firstScan)).toBe(true);
+        expect(stored?.hasAppliedScan('7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d')).toBe(false);
+
+        // A later cart edit keeps the ids, so an old retry is still recognised.
+        if (!stored) throw new Error('setup: cart not stored');
+        const edited = stored.addUnits(aUnitProduct({ id: 'p-pan', barcode: BARCODES.ean8 }));
+        if (!edited.ok) throw new Error(`setup: ${edited.error}`);
+        await repos.carts.save(edited.value);
+        const reloaded = await repos.carts.findById(tracked.id);
+        expect(reloaded?.itemCount).toBe(2);
+        expect(reloaded?.hasAppliedScan(secondScan)).toBe(true);
+      });
     });
 
     describe('checkouts', () => {

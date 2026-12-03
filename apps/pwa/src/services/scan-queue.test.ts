@@ -7,6 +7,9 @@ import { ManualConnectivity } from './connectivity';
 import { ScanQueue } from './scan-queue';
 import { MemoryStore } from './storage/key-value-store';
 
+/** A deterministic UUID v4, the format the scan idempotency key must have (#183). */
+const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
 const setup = async (online = true) => {
   const api = new InMemoryShopperApi({
     id: 'store-demo',
@@ -19,7 +22,7 @@ const setup = async (online = true) => {
   const connectivity = new ManualConnectivity(online);
   const store = new MemoryStore();
   let n = 0;
-  const queue = new ScanQueue({ api, store, connectivity, newId: () => `scan-${++n}` });
+  const queue = new ScanQueue({ api, store, connectivity, newId: () => uuid(++n) });
   return { api, queue, connectivity, store, sessionId: session.value.sessionId };
 };
 
@@ -91,5 +94,116 @@ describe('ScanQueue', () => {
     queue.discard(sessionId);
     expect(queue.pending(sessionId)).toBe(0);
     expect(queue.pending()).toBe(1);
+  });
+
+  it('keeps the scan id across a lost response and a reload, so the retry applies once (#183)', async () => {
+    const { api, sessionId, store } = await setup();
+    const sent: (string | undefined)[] = [];
+    let loseResponse = true;
+    // The server applies the scan but the response never reaches the device.
+    const lossy: ShopperApi = Object.assign(Object.create(api) as ShopperApi, {
+      scanItem: vi.fn(async (id: string, barcode: string, scanId?: string) => {
+        sent.push(scanId);
+        const result = await api.scanItem(id, barcode, scanId);
+        if (loseResponse) {
+          loseResponse = false;
+          return failure<CartDto>('network-unavailable', 0);
+        }
+        return result;
+      }),
+    });
+    let after = 100;
+    const queue = new ScanQueue({
+      api: lossy,
+      store,
+      connectivity: new ManualConnectivity(true),
+      newId: () => uuid(++after),
+    });
+
+    expect(await queue.scan(sessionId, BARCODES.ean13)).toEqual({ status: 'queued', pending: 1 });
+    const queued = store.read('scan-queue') as { id: string }[];
+    expect(queued).toHaveLength(1);
+    // Generated when the shopper scanned, not when the request was sent.
+    expect(queued[0]?.id).toBe(sent[0]);
+    expect(queued[0]?.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+
+    // A reload builds a new queue over the same storage; the pending id comes back with it.
+    const reloaded = new ScanQueue({
+      api: lossy,
+      store,
+      connectivity: new ManualConnectivity(true),
+    });
+    expect(await reloaded.flush()).toMatchObject({ synced: 1, cart: { itemCount: 1 }, remaining: 0 });
+    expect(sent).toEqual([queued[0]?.id, queued[0]?.id]);
+    const cart = await api.getCart(sessionId);
+    expect(cart.ok && cart.value.itemCount).toBe(1);
+  });
+
+  it('persists the scan before the request leaves, so a reload during it retries it (#183)', async () => {
+    const { api, store, sessionId } = await setup();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let started!: () => void;
+    const inFlight = new Promise<void>((resolve) => (started = resolve));
+    const sent: (string | undefined)[] = [];
+    const gated: ShopperApi = Object.assign(Object.create(api) as ShopperApi, {
+      scanItem: vi.fn(async (id: string, barcode: string, scanId?: string) => {
+        sent.push(scanId);
+        started();
+        await gate;
+        return api.scanItem(id, barcode, scanId);
+      }),
+    });
+    const scanId = uuid(700);
+    const queue = new ScanQueue({
+      api: gated,
+      store,
+      connectivity: new ManualConnectivity(true),
+      newId: () => scanId,
+    });
+
+    const pending = queue.scan(sessionId, BARCODES.ean13);
+    await inFlight;
+    // A reload at this instant finds the pending scan with the id the request carried.
+    expect((store.read('scan-queue') as { id: string }[])[0]?.id).toBe(scanId);
+    expect(sent).toEqual([scanId]);
+
+    release();
+    expect(await pending).toMatchObject({ status: 'added', cart: { itemCount: 1 } });
+    expect(store.read('scan-queue')).toBeNull();
+  });
+
+  it('adds two units when two scans of the same barcode have different ids (#183)', async () => {
+    const { queue, sessionId } = await setup();
+    expect(await queue.scan(sessionId, BARCODES.ean13)).toMatchObject({
+      status: 'added',
+      cart: { itemCount: 1 },
+    });
+    expect(await queue.scan(sessionId, BARCODES.ean13)).toMatchObject({
+      status: 'added',
+      cart: { itemCount: 2 },
+    });
+  });
+
+  it('gives a scan queued before #183 a valid id before retrying it (#183)', async () => {
+    const { api, store, sessionId } = await setup();
+    store.write('scan-queue', [{ id: 'legacy-1', sessionId, barcode: BARCODES.ean13, queuedAt: '' }]);
+    const sent: (string | undefined)[] = [];
+    const recording: ShopperApi = Object.assign(Object.create(api) as ShopperApi, {
+      scanItem: (id: string, barcode: string, scanId?: string) => {
+        sent.push(scanId);
+        return api.scanItem(id, barcode, scanId);
+      },
+    });
+    const queue = new ScanQueue({
+      api: recording,
+      store,
+      connectivity: new ManualConnectivity(true),
+      newId: () => uuid(900),
+    });
+
+    expect(await queue.flush()).toMatchObject({ synced: 1, cart: { itemCount: 1 }, remaining: 0 });
+    expect(sent[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(store.read('scan-queue')).toBeNull();
   });
 });

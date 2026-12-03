@@ -37,6 +37,12 @@ describe('request schemas', () => {
   it('accepts valid requests', () => {
     expect(StartSessionRequest.safeParse({ storeCode: 'store-demo' }).success).toBe(true);
     expect(ScanItemRequest.safeParse({ barcode: '4006381333931' }).success).toBe(true);
+    expect(
+      ScanItemRequest.safeParse({
+        barcode: '4006381333931',
+        scanId: '2f4b54c8-7d0a-4f0e-9a1b-1c2d3e4f5a6b',
+      }).success,
+    ).toBe(true);
     expect(UpdateQuantityRequest.safeParse({ quantity: 0 }).success).toBe(true);
     expect(CreateCheckoutRequest.safeParse({ channel: { kind: 'push', phone: '5512345678' } }).success).toBe(
       true,
@@ -44,11 +50,17 @@ describe('request schemas', () => {
     expect(CreateCheckoutRequest.safeParse({ channel: { kind: 'link' } }).success).toBe(true);
   });
 
+  it('accepts a request without the idempotency key during rollout (#183)', () => {
+    expect(ScanItemRequest.safeParse({ barcode: '4006381333931' }).success).toBe(true);
+  });
+
   it.each([
     [StartSessionRequest, { storeCode: '../etc' }],
     [StartSessionRequest, {}],
     [ScanItemRequest, { barcode: 'abc' }],
     [ScanItemRequest, { barcode: '123' }],
+    [ScanItemRequest, { barcode: '4006381333931', scanId: 'not-a-uuid' }],
+    [ScanItemRequest, { barcode: '4006381333931', scanId: 'c232ab00-9414-11ec-b3c8-9f6bdeced846' }],
     [UpdateQuantityRequest, { quantity: -1 }],
     [UpdateQuantityRequest, { quantity: 1.5 }],
     [UpdateQuantityRequest, { quantity: 100 }],

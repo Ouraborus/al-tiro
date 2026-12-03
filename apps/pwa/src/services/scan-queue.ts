@@ -60,15 +60,26 @@ export class ScanQueue {
   }
 
   async scan(sessionId: string, barcode: string): Promise<ScanOutcome> {
+    // Generated when the shopper scans, not when the request is sent (#183): if the response is
+    // lost, the queued retry carries the same id and the API applies the scan only once.
+    const scanId = this.newId();
     // Keep the shopper's order: while older scans wait, new ones wait behind them.
     if (!this.deps.connectivity.online || this.pending(sessionId) > 0) {
-      const pending = this.enqueue(sessionId, barcode);
+      const pending = this.enqueue(sessionId, barcode, scanId);
       if (this.deps.connectivity.online) void this.flush();
       return { status: 'queued', pending };
     }
-    const result = await this.deps.api.scanItem(sessionId, barcode);
-    if (result.ok) return { status: 'added', cart: result.value };
-    if (isTransient(result.error)) return { status: 'queued', pending: this.enqueue(sessionId, barcode) };
+    // Write-ahead: the pending scan (with its id) is on the device before the request leaves, so
+    // closing or reloading the app during the request retries it later instead of losing it.
+    this.enqueue(sessionId, barcode, scanId);
+    const result = await this.deps.api.scanItem(sessionId, barcode, scanId);
+    if (result.ok) {
+      this.remove(scanId);
+      return { status: 'added', cart: result.value };
+    }
+    // A transient failure keeps the entry for the retry that will carry the same id.
+    if (isTransient(result.error)) return { status: 'queued', pending: this.pending(sessionId) };
+    this.remove(scanId);
     return {
       status: 'rejected',
       rejection: {
@@ -120,11 +131,13 @@ export class ScanQueue {
     const rejected: ({ barcode: string } & ScanRejection)[] = [];
 
     for (;;) {
-      const [next] = this.read();
+      const queue = this.read();
+      const next = queue[0];
       if (!next || !this.deps.connectivity.online) break;
-      const result = await this.deps.api.scanItem(next.sessionId, next.barcode);
+      const scanId = this.scanIdFor(next, queue);
+      const result = await this.deps.api.scanItem(next.sessionId, next.barcode, scanId);
       if (!result.ok && isTransient(result.error)) break;
-      this.write(this.read().filter((s) => s.id !== next.id));
+      this.write(this.read().filter((s) => s.id !== scanId));
       if (result.ok) {
         synced += 1;
         cart = result.value;
@@ -140,10 +153,27 @@ export class ScanQueue {
     return { synced, rejected, cart, remaining: this.pending() };
   }
 
-  private enqueue(sessionId: string, barcode: string): number {
-    const scan: QueuedScan = { id: this.newId(), sessionId, barcode, queuedAt: this.now().toISOString() };
+  /** Drops one queued scan once its outcome is definitive (accepted or rejected for good). */
+  private remove(id: string): void {
+    this.write(this.read().filter((s) => s.id !== id));
+  }
+
+  private enqueue(sessionId: string, barcode: string, id: string): number {
+    const scan: QueuedScan = { id, sessionId, barcode, queuedAt: this.now().toISOString() };
     this.write([...this.read(), scan]);
     return this.pending(sessionId);
+  }
+
+  /**
+   * The id a queued scan is sent with. Entries written by a client before #183 may carry an id
+   * that is not a UUID: give them one and persist it *before* the request, so a lost response
+   * can be retried with the same id.
+   */
+  private scanIdFor(next: QueuedScan, queue: readonly QueuedScan[]): string {
+    if (SCAN_ID.test(next.id)) return next.id;
+    const scanId = this.newId();
+    this.write([{ ...next, id: scanId }, ...queue.slice(1)]);
+    return scanId;
   }
 
   private read(): QueuedScan[] {
@@ -157,9 +187,23 @@ export class ScanQueue {
   }
 }
 
-/** `crypto.randomUUID` only exists in secure contexts (not on `http://192.168…` during dev). */
-const randomId = (): string =>
-  globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+/** The contract requires a UUID v4 for `scanId` (#183). */
+const SCAN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * A UUID v4 for a scan. `crypto.randomUUID` only exists in secure contexts (not on
+ * `http://192.168…` during dev), so fall back to building one from the available randomness:
+ * the API validates the format, and a non-UUID id would be rejected as `validation-failed`.
+ */
+const randomId = (): string => {
+  const crypto = globalThis.crypto;
+  if (crypto?.randomUUID) return crypto.randomUUID();
+  // Insecure dev origin: build a UUID v4 from Math.random so the contract still accepts it.
+  const hex = (length: number): string =>
+    Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+  const variant = ['8', '9', 'a', 'b'][Math.floor(Math.random() * 4)] ?? '8';
+  return `${hex(8)}-${hex(4)}-4${hex(3)}-${variant}${hex(3)}-${hex(12)}`;
+};
 
 const isQueuedScan = (value: unknown): value is QueuedScan => {
   if (typeof value !== 'object' || value === null) return false;

@@ -1,3 +1,4 @@
+import { ScanId } from '@al-tiro/contracts';
 import type {
   CartDto,
   CartLineDto,
@@ -66,6 +67,8 @@ export class InMemoryShopperApi implements ShopperApi {
   private readonly checkouts = new Map<string, CheckoutDto>();
   private readonly receipts = new Map<string, ReceiptDto>();
   private readonly watchers = new Map<string, Set<(checkout: CheckoutDto) => void>>();
+  /** Applied scan ids per session, for retry idempotency (#183). */
+  private readonly appliedScans = new Map<string, Set<string>>();
   private sequence = 0;
 
   constructor(
@@ -105,12 +108,30 @@ export class InMemoryShopperApi implements ShopperApi {
     return this.withCart(sessionId, false, (cart) => ({ ok: true, value: cart }));
   }
 
-  async scanItem(sessionId: string, raw: string): Promise<ApiResult<CartDto>> {
+  async scanItem(sessionId: string, raw: string, scanId?: string): Promise<ApiResult<CartDto>> {
+    // Mirror the API contract: an id sent must be a UUID v4 (#183).
+    if (scanId !== undefined && !ScanId.safeParse(scanId).success) {
+      return failure('validation-failed', 400);
+    }
     const barcode = Barcode.parse(raw);
     if (!barcode.ok) return failure('invalid-barcode', 422);
     const product = this.store.products.find((p) => p.barcode?.equals(barcode.value));
     if (!product) return failure('product-not-found', 404);
-    return this.withCart(sessionId, true, (cart) => cart.addUnits(product));
+
+    const cart = this.carts.get(sessionId);
+    const expiresAt = this.expiries.get(sessionId);
+    if (!cart || !expiresAt) return failure('session-not-found', 404);
+    if (expiresAt <= this.now()) return failure('session-expired', 410);
+    // The scan was already applied and the response was lost: answer with the current cart.
+    if (scanId !== undefined && this.appliedScans.get(sessionId)?.has(scanId)) return success(toDto(cart));
+
+    const result = this.withCart(sessionId, true, (current) => current.addUnits(product));
+    if (result.ok && scanId !== undefined) {
+      const applied = this.appliedScans.get(sessionId) ?? new Set<string>();
+      applied.add(scanId);
+      this.appliedScans.set(sessionId, applied);
+    }
+    return result;
   }
 
   async updateQuantity(sessionId: string, lineKey: string, quantity: number): Promise<ApiResult<CartDto>> {

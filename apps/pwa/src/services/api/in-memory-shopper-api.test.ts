@@ -44,6 +44,33 @@ describe('InMemoryShopperApi', () => {
     expect(await api.getCart('unknown')).toMatchObject({ ok: false, error: 'session-not-found' });
   });
 
+  it('treats a repeated scan id as the same scan (#183)', async () => {
+    const api = apiAt();
+    const session = await api.startSession('demo');
+    if (!session.ok) throw new Error(session.error);
+    const id = session.value.sessionId;
+    const scanId = '2f4b54c8-7d0a-4f0e-9a1b-1c2d3e4f5a6b';
+
+    expect(await api.scanItem(id, BARCODES.ean13, scanId)).toMatchObject({
+      ok: true,
+      value: { itemCount: 1 },
+    });
+    expect(await api.scanItem(id, BARCODES.ean13, scanId)).toMatchObject({
+      ok: true,
+      value: { itemCount: 1 },
+    });
+    // A different scan id is a genuinely new scan.
+    expect(await api.scanItem(id, BARCODES.ean13, '9e8d7c6b-5a49-4382-9170-6f5e4d3c2b1a')).toMatchObject({
+      ok: true,
+      value: { itemCount: 2 },
+    });
+    // A malformed id fails like the server's contract validation.
+    expect(await api.scanItem(id, BARCODES.ean13, 'not-a-uuid')).toMatchObject({
+      ok: false,
+      error: 'validation-failed',
+    });
+  });
+
   it('expires sessions after 90 minutes for changes, but still shows the cart', async () => {
     let now = start;
     const api = apiAt(() => now);

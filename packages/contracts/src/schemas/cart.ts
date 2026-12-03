@@ -32,9 +32,21 @@ export const CartDto = z.object({
 });
 export type CartDto = z.infer<typeof CartDto>;
 
+/**
+ * Idempotency key of a scan (#183): the PWA generates one UUID v4 when the shopper scans and
+ * reuses it for every retry of that scan, so a lost response can never add the product twice.
+ */
+export const ScanId = z.uuidv4();
+export type ScanId = z.infer<typeof ScanId>;
+
 /** Scanned barcode, digits only (EAN-13, EAN-8, UPC-A or an in-store scale label). */
 export const ScanItemRequest = z.object({
   barcode: z.string().check(z.regex(/^\s*\d{8,14}\s*$/)),
+  /**
+   * Optional only for clients written before #183: those retries stay non-idempotent. The PWA
+   * always sends it; the API deduplicates per session when it is present.
+   */
+  scanId: z.optional(ScanId),
 });
 export type ScanItemRequest = z.infer<typeof ScanItemRequest>;
 
