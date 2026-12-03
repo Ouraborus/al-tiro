@@ -25,6 +25,25 @@ this run.
 | `/staff` | **99** | **100** | **100** | 1.6 s | **1.8 s** | 20 ms | **0** | 1.6 s | 111 KiB |
 | `/staff/verificar` | **99** | **100** | **100** | 1.6 s | **1.8 s** | 10 ms | **0** | 1.6 s | 112 KiB |
 
+### Production re-measure (2026-12-03)
+
+Re-measured after the PWA redesign (#204), against the live demo rather than `vite preview`:
+`https://al-tiro.onrender.com` served the `main` build `8a048da` at measurement time. Same
+Lighthouse mobile profile as above (Moto G Power viewport, 4× CPU slowdown, simulated Slow 4G);
+the real CDN/Render hop is on top. Command and flags are in [Reproduce](#reproduce); the numbers
+are from one run per page, so treat small deltas as noise.
+
+| Page | Performance | Accessibility | Best practices | FCP | LCP | TBT | CLS | Speed Index | Weight |
+|---|---|---|---|---|---|---|---|---|---|
+| `/s/demo` | **99** | **100** | **100** | 1.4 s | **1.8 s** | 60 ms | **0** | 2.0 s | 134 KiB |
+| `/staff` | **100** | **100** | **100** | 1.4 s | **1.5 s** | 30 ms | **0** | 1.4 s | 133 KiB |
+| `/staff/verificar` | **100** | **100** | **100** | 1.2 s | **1.4 s** | 30 ms | **0** | 1.7 s | 132 KiB |
+
+All three are inside the AGENTS.md §4.6 targets (LCP < 2.0 s, CLS < 0.05, scores ≥ 95).
+The lab run against the API-served build with compression (#190) measured the same profile
+locally: `/s/demo` 98/100/100 (median of three runs; one cold run scored 81 with 320 ms TBT),
+`/staff` and `/staff/verificar` 99/100/100.
+
 ## Against the budget
 
 | Budget (`AGENTS.md` §4.6) | Target | Measured |
@@ -32,10 +51,26 @@ this run.
 | LCP | < 2.0 s | 1.8–1.9 s |
 | INP | < 200 ms | **not measurable in the lab**; TBT 10–20 ms is the closest proxy |
 | CLS | < 0.05 | 0 |
-| Initial JS | < 100 KB gzip | **24.2 KB gzip** entry chunk (`main-*.js`, 74.7 KB uncompressed); the scanner's decoder (15 KB gzip) and each screen load on demand |
+| Initial JS | < 100 KB gzip | **39.9 KB gzip** entry chunk (`main-*.js`, 130.5 KB uncompressed) measured 2026-12-03 after the redesign; the scanner's decoder (~15 KB gzip) and each screen load on demand. `npm run build` now fails above 100 KB (#190) |
 | Accessibility score | ≥ 95 | 100 |
 | Best practices score | ≥ 95 | 100 |
 | PWA score | ≥ 95 | **not scored**: Lighthouse 12 removed the PWA category. Installability is covered by the app-shell tests and the E2E suite (manifest, service worker, offline shell) |
+
+## Compression and the initial-JS budget gate (#190)
+
+- **Compression.** The API compresses the built PWA's static assets and JSON responses with
+  Express `compression` (negotiated gzip/brotli, 1 KB threshold). The entry bundle travels as
+  **130.5 KB raw → 39.9 KB gzip**; fonts are already woff2 and images are icons, so the win is on
+  JS/CSS/HTML and the JSON routes. Server-Sent Events are never compressed: zlib buffers, and the
+  live checkout updates would stall until the stream ended. The middleware filters
+  `text/event-stream` explicitly and the SSE route also sends `Cache-Control: no-transform`; both
+  are covered by tests in `apps/api/src/adapters/http/create-http-app.test.ts`.
+- **Budget gate.** `scripts/check-initial-js-budget.mjs` reads the built `index.html`, sums the
+  gzip size of the module entry and the chunks Vite preloads for it, and exits non-zero above
+  **100 KB gzip**. It runs inside `npm run build` (so a production deploy cannot ship an
+  oversized first screen) and its output is appended to the CI build summary. Lazy screen chunks
+  and the scanner's WebAssembly decoder are not part of the initial download and are not counted.
+  Run it alone with `node scripts/check-initial-js-budget.mjs`.
 
 ## What Lighthouse does not check, and where we cover it
 
@@ -73,12 +108,18 @@ test forces its interleaving instead of relying on timing.
 ## Reproduce
 
 ```bash
-npm run build
-PORT=3000 ADAPTERS=fake node apps/api/dist/main/server.js &
-npm run preview --workspace @al-tiro/pwa -- --port 4173 --strictPort &
-npx lighthouse@12 http://localhost:4173/s/demo \
+npm run build                                    # includes the initial-JS budget gate
+node scripts/check-initial-js-budget.mjs         # or run the gate alone
+
+# Same-origin, compressed layout like production (API serves the built PWA):
+PORT=3000 ADAPTERS=fake PWA_DIST_PATH=apps/pwa/dist node apps/api/dist/main/server.js &
+npx lighthouse@12 http://localhost:3000/s/demo \
   --chrome-path="<your Chrome>" \
   --chrome-flags="--headless=new" \
   --only-categories=performance,accessibility,best-practices \
   --output=json --output-path=/tmp/lh.json
+
+# Or the Vite preview used by the original 2026-12-01 run:
+npm run preview --workspace @al-tiro/pwa -- --port 4173 --strictPort &
+npx lighthouse@12 http://localhost:4173/s/demo ...
 ```

@@ -16,6 +16,11 @@ https://<service>.onrender.com/v1/…        → API
 https://<service>.onrender.com/v1/webhooks/payments        → pey webhook (every merchant)
 ```
 
+The API compresses its static responses (the built PWA) and JSON bodies with gzip/brotli when the
+client asks for it (`Accept-Encoding`), and never compresses the checkout event stream (#190). If a
+proxy or CDN is put in front, do not double-compress or strip `Content-Encoding`: the Node service
+is the origin that decides it.
+
 **Webhook routing (#96).** pey allows one webhook per API key, and every CoDi delivery carries
 the key's `apiKeyId`. The API finds the store that owns that key and verifies the signature with
 **that store's** secret, whatever URL the delivery reached; the verified event must carry the

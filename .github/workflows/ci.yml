@@ -65,6 +65,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Initial JS budget
+        run: |
+          set -o pipefail
+          {
+            echo '### Initial JS budget (AGENTS.md §4.6: < 100 KB gzip)'
+            echo '```'
+            node scripts/check-initial-js-budget.mjs
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: API boots with the demo store
         run: |
           PORT=3999 node apps/api/dist/main/server.js > api.log 2>&1 &
