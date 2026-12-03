@@ -48,6 +48,15 @@ this run.
 | Text at 200% zoom and OS text scale | Relative type scale in `tokens.css`; no fixed-height text containers |
 | Camera screens | Cannot run headless: covered by the camera E2E project with a fake video device |
 
+## Verification loop (tests and coverage)
+
+The full local gate and the commands are in the README's *Local verification loop*: `npm test`
+for the fast suite, `npm run test:coverage` for the per-layer floors (domain 90 %; API
+application, API adapters and contracts 85 % statements / 80 % branches, a documented ratchet),
+and Playwright in CI as the UI merge gate. Two-writer races are exercised with the shared helpers
+in `apps/api/test/support/concurrency.ts` (`together`, `gate`, `rendezvous`), so a concurrency
+test forces its interleaving instead of relying on timing.
+
 ## Not measured here
 
 - **Horizontal scale.** The API runs as a single instance by design (SQLite on one disk,

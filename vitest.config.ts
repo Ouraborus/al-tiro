@@ -27,6 +27,14 @@ export default defineConfig({
       thresholds: {
         // AGENTS.md §6: the business core is held to a high bar.
         'packages/domain/src/**': { lines: 90, branches: 90, functions: 90, statements: 90 },
+        // Per-layer floors (#186). The money path and the adapters that persist it can no
+        // longer regress silently: a drop below these numbers fails `npm run test:coverage`.
+        // These are a ratchet, not a target: current coverage is higher (API application
+        // ~94 % statements / ~87 % branches, API adapters ~94 % / ~88 %, contracts ~100 % /
+        // ~96 %), so raise a value when the suite rises instead of letting it stagnate.
+        'apps/api/src/application/**': { lines: 85, branches: 80, functions: 85, statements: 85 },
+        'apps/api/src/adapters/**': { lines: 85, branches: 80, functions: 85, statements: 85 },
+        'packages/contracts/src/**': { lines: 85, branches: 80, functions: 85, statements: 85 },
       },
     },
     projects: [

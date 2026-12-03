@@ -112,10 +112,36 @@ npm run dev            # API on :3000, PWA on :5173
 | `npm run build` | Builds packages, API and PWA |
 | `npm run typecheck` | Type-checks sources and tests |
 | `npm test` | All Vitest projects: unit, pwa, integration, architecture |
+| `npm run test:coverage` | Same suite with the per-layer coverage floors (#186) |
+| `npm run test:unit` | Domain, API unit/contract and PWA tests only |
 | `npm run test:integration` | API flows through the composition root with fake adapters |
 | `npm run test:e2e` | Playwright on the built app at 360×780 (run `npm run build` first; `npx playwright install chromium` once) |
 | `npm run test:architecture` | Proves the import boundaries are enforced |
 | `npm run lint` / `npm run format:check` | ESLint (with architecture rules) / Prettier |
+
+## Local verification loop
+
+Run the gates CI runs, fastest first. The fast loop takes from seconds to about a minute:
+
+```bash
+npx vitest run --changed        # only tests affected by the working-tree changes
+npm run typecheck
+npm run lint && npm run format:check
+npm test                        # all Vitest projects, as the final pre-push check
+```
+
+`npm run test:coverage` runs the same suite with the per-layer floors: 90 % for
+`packages/domain`, and 85 % statements / 80 % branches for `apps/api/src/application`,
+`apps/api/src/adapters` and `packages/contracts`. The floors are a ratchet: raise a value when
+coverage rises, never lower it to make a change pass. A few domain suites (money precision,
+Mexican time zones) are heavy and can time out when several agents share one machine; rerun one
+isolated (`npx vitest run packages/domain/src/money`) and trust CI for the full matrix.
+
+Concurrency is covered by `apps/api/test/contracts/concurrency.test.ts` and
+`apps/api/test/integration/concurrency.test.ts`; new two-writer tests should use the
+`together`/`gate`/`rendezvous` helpers in `apps/api/test/support/concurrency.ts` instead of
+relying on scheduling luck. Playwright is the UI merge gate and runs in CI; locally it needs a
+build first (`npm run build && npx playwright install chromium && npm run test:e2e`).
 
 ## Repository layout
 
