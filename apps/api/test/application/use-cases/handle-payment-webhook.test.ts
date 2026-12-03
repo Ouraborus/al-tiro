@@ -8,10 +8,9 @@ import {
   type CheckoutId,
   type PaymentRequestId,
 } from '@al-tiro/domain';
-import { DEMO_STORE, aRequestedCheckout } from '@al-tiro/testing';
+import { DEMO_STORE, StaticPaymentGatewayResolver, aRequestedCheckout } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
-import { StaticPaymentGatewayResolver } from '../../../src/adapters/payments/static-payment-gateway-resolver.js';
 import { FakeWebhookAccountHint } from '../../../src/adapters/payments/webhook-account-hints.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
 import type { PaymentGateway, PaymentWebhookEvent } from '../../../src/application/ports/payment-gateway.js';

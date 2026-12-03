@@ -1,9 +1,15 @@
 import { Checkout, Receipt, RiskBasedAuditPolicy, checkoutId, receiptId, sessionId } from '@al-tiro/domain';
 import { ScriptedRandom } from '@al-tiro/testing';
-import { DEMO_STORE, FixedClock, OTHER_STORE, aPaidCheckout, aRequestedCheckout } from '@al-tiro/testing';
+import {
+  DEMO_STORE,
+  FixedClock,
+  OTHER_STORE,
+  RecordingEventPublisher,
+  aPaidCheckout,
+  aRequestedCheckout,
+} from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HmacReceiptSigner } from '../../../src/adapters/crypto/hmac-receipt-signer.js';
-import { RecordingEventPublisher } from '../../../src/adapters/events/recording-event-publisher.js';
 import { InMemoryCatalogRepository } from '../../../src/adapters/persistence/in-memory/in-memory-catalog-repository.js';
 import { InMemoryAuditCheckRepository } from '../../../src/adapters/persistence/in-memory/in-memory-audit-check-repository.js';
 import { InMemoryCheckoutRepository } from '../../../src/adapters/persistence/in-memory/in-memory-checkout-repository.js';
