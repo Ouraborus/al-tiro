@@ -63,5 +63,7 @@ purpose. Last reviewed: 2026-12-01.
 - No partnership with Tiendas 3B, pey or Banco de México; 3B is a public case study.
 - No measured savings, conversion or lost-sales figure.
 - No MCP server yet.
+- No CFDI invoicing yet: the receipt is a proof of payment, not a fiscal document. Invoicing is
+  roadmap (#120), not a delivered feature.
 - No successful real-money CoDi charge yet; when it happens, the receipt and the
   reconciliation of that charge will be linked here.
