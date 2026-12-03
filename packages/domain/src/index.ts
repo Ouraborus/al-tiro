@@ -11,6 +11,7 @@ export * from './shared/events.js';
 export * from './money/money.js';
 export * from './barcode/barcode.js';
 export * from './catalog/product.js';
+export * from './catalog/tax-profile.js';
 export * from './cart/cart.js';
 export * from './session/shopping-session.js';
 export * from './checkout/checkout.js';

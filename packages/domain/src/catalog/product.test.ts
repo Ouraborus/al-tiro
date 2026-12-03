@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Barcode } from '../barcode/barcode.js';
 import { Money } from '../money/money.js';
 import { productId } from '../shared/ids.js';
-import { createProduct, type ProductProps } from './product.js';
+import { createProduct, isInvoiceable, type ProductProps } from './product.js';
 
 const barcode = (() => {
   const r = Barcode.parse(BARCODES.ean13);
@@ -20,6 +20,21 @@ const unit: ProductProps = {
 };
 
 describe('createProduct', () => {
+  it('keeps confirmed tax data, and a product without it cannot be invoiced', () => {
+    const tax = {
+      productKey: '50131700',
+      unitKey: 'H87' as const,
+      iva: 'rate-0' as const,
+    };
+    const withTax = createProduct({ ...unit, tax });
+    const without = createProduct(unit);
+    if (!withTax.ok || !without.ok) throw new Error('fixture');
+    expect(withTax.value.tax).toEqual(tax);
+    expect(isInvoiceable(withTax.value)).toBe(true);
+    expect('tax' in without.value).toBe(false);
+    expect(isInvoiceable(without.value)).toBe(false);
+  });
+
   it('creates a unit product and trims its name', () => {
     const result = createProduct(unit);
     expect(result.ok && result.value.name).toBe('Huevo blanco 12 pzas');
