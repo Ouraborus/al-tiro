@@ -27,7 +27,7 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 
 Both carry the printable test catalog in [`docs/demo/barcodes.html`](docs/demo/barcodes.html).
 The service stays awake (Render Starter) and keeps its data on a persistent disk, so stores and
-purchases survive deploys. First load is immediate.
+purchases survive deploys. There is no cold start.
 
 **Locally:**
 
@@ -39,7 +39,8 @@ npm run dev            # API on :3000, PWA on :5173
 
 Open `http://localhost:5173`: the landing page lists both stores. Without pey credentials the
 real store falls back to the simulated bank too, and `ADAPTERS=fake` loads the **test** inventory
-into both (real stores load their own). See [`docs/demo/`](docs/demo/README.md).
+into both (a store registered at `/alta` starts empty unless it copies it). See
+[`docs/demo/`](docs/demo/README.md).
 
 **Staff:** `/staff` with a store code and PIN: `demo` / `4821`, or `katia` / `4822` — published
 demo credentials; a real deployment sets `STAFF_PINS` and `STAFF_TOKENS`.
@@ -47,7 +48,7 @@ demo credentials; a real deployment sets `STAFF_PINS` and `STAFF_TOKENS`.
 **Merchants:** `/alta` (or the link on the landing page) creates a merchant account — with email
 and password, or with **Continuar con Google**, which gives a Google-verified email. The browser
 session is an HttpOnly cookie ([ADR-0011](docs/adr/0011-merchant-session-cookie.md)) and sign-in is
-rate limited. The merchant registers a store, copies the demo catalog and prints its entry QR.
+rate limited. The merchant registers a store, can copy the demo catalog, and prints its entry QR.
 Step 2 shows the exact webhook URL to paste in pey, takes the merchant's own API key and webhook
 secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE`
 ([merchant onboarding](docs/MERCHANT_ONBOARDING.md)).
@@ -56,17 +57,19 @@ secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE
 
 1. The shopper scans the store's entry QR → a shopping session starts.
 2. Scans products with the phone camera (PWA, nothing to install).
-3. Fruits and vegetables are weighed by staff at the packing area and added to
-   the cart.
+3. Fruits and vegetables are weighed by staff at the packing area, who stick on a price label
+   that the shopper scans like any product.
 4. Pays with a **CoDi Payment Request** generated through the pey API.
 5. pey's webhook confirms the payment → Al Tiro issues a **signed digital receipt**.
 6. Staff scan the receipt QR: Al Tiro proves it is genuine and paid, shows what was
    bought, and a risk-based policy decides random quick checks.
-7. A store owner registers at `/alta`, gets an entry QR and can be shopped immediately
+7. A store owner registers at `/alta` and gets an entry QR; if it copies the demo catalog, it can
+   be shopped right away
    (in `demo` mode: simulated payments until their own pey account is connected).
 8. The merchant dashboard (`/panel`) shows real sales, peak hours and exit-check numbers, and
    sign-in works with Google ([ADR-0012](docs/adr/0012-google-sign-in.md)). Next for merchants: the
-   **MCP server** to connect inventory and AI assistants (#34, not built yet).
+   **MCP server** to connect inventory and AI assistants (#34, not built yet), and CFDI invoicing:
+   its backend is tested against a fake PAC only, no PAC is connected (#132) and no CFDI is issued.
 
 ## Documentation
 
@@ -83,7 +86,8 @@ secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | How Al Tiro sustains itself without touching merchants' money |
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring of the public demo |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Lighthouse results against the performance and accessibility budget |
-| [`docs/evidence/production-test.md`](docs/evidence/production-test.md) | Real-money CoDi charges in production, with the pey transaction as evidence |
+| [`docs/integrations/pey.md`](docs/integrations/pey.md) | How Al Tiro uses the pey API: CoDi requests, webhooks, per-merchant accounts |
+| [`docs/evidence/production-test.md`](docs/evidence/production-test.md) | Real-money CoDi tests in production: one settled charge, with the pey transaction as evidence, and one rejected attempt |
 | [`/privacidad`](https://al-tiro.onrender.com/privacidad) | Published privacy notice: what Al Tiro keeps today about shoppers and merchants (source: `privacy` in `apps/pwa/src/i18n/es-MX.ts`) |
 | [`docs/legal/aviso-de-privacidad.md`](docs/legal/aviso-de-privacidad.md) | Draft notice for the proposed shopper records of ADR-0005 (not in force) |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
