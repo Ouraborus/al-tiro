@@ -76,6 +76,9 @@ export interface RotatePaymentAccountDependencies {
 export class RotatePaymentAccount {
   constructor(private readonly deps: RotatePaymentAccountDependencies) {}
 
+  // Documented exception to the complexity ceiling (#184): the provider/rollback branches must
+  // stay in one transaction sequence; splitting them is a separate account-lifecycle refactor.
+  // eslint-disable-next-line complexity -- see the exceptions list in eslint.config.js
   async execute(input: RotatePaymentAccountInput): Promise<Result<Store, RotatePaymentAccountError>> {
     const owned = await findOwnedStore(this.deps.stores, input.merchantId, input.storeId);
     if (!owned.ok) return err(owned.error);
