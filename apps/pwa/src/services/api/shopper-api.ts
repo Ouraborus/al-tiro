@@ -18,8 +18,24 @@ import type { Result } from '@al-tiro/domain';
  */
 export type ApiErrorCode = ErrorCode | 'network-unavailable' | 'invalid-response';
 
-/** A result plus the HTTP status (0 when there was no response). */
-export type ApiResult<T> = Result<T, ApiErrorCode> & { readonly status: number };
+/** What the API told us about a response, besides the body: the support handles (#171). */
+export interface ApiResponseMeta {
+  /** `x-request-id`: the id this request has in the API logs, or `null` when absent. */
+  readonly requestId: string | null;
+  /** `Retry-After` on a `429`, in whole seconds, or `null`. */
+  readonly retryAfterSeconds: number | null;
+}
+
+/**
+ * A result plus the HTTP status (0 when there was no response) and the response metadata.
+ * The metadata is captured on failures, which is when the user needs a reference; success
+ * payloads leave it out.
+ */
+export type ApiResult<T> = Result<T, ApiErrorCode> & {
+  readonly status: number;
+  readonly requestId?: string | null;
+  readonly retryAfterSeconds?: number | null;
+};
 
 /**
  * Port: the shopper side of the Al Tiro API. Every method resolves (never rejects) with a
@@ -66,8 +82,31 @@ export const isTransient = (code: ApiErrorCode): boolean =>
   code === 'network-unavailable' || code === 'internal-error' || code === 'payment-provider-unavailable';
 
 export const success = <T>(value: T, status = 200): ApiResult<T> => ({ ok: true, value, status });
-export const failure = <T>(error: ApiErrorCode, status: number): ApiResult<T> => ({
+
+export const failure = <T>(
+  error: ApiErrorCode,
+  status: number,
+  meta: Partial<ApiResponseMeta> = {},
+): ApiResult<T> => ({
   ok: false,
   error,
   status,
+  // Only when the response said something: failures without a response stay the same shape.
+  ...(meta.requestId === undefined || meta.requestId === null ? {} : { requestId: meta.requestId }),
+  ...(meta.retryAfterSeconds === undefined || meta.retryAfterSeconds === null
+    ? {}
+    : { retryAfterSeconds: meta.retryAfterSeconds }),
 });
+
+/**
+ * The support metadata of a response: the request id the API assigned and, on a rate limit, how
+ * long `Retry-After` asks the client to wait. Both are optional on the wire.
+ */
+export function responseMeta(response: Response): ApiResponseMeta {
+  const requestId = response.headers.get('x-request-id')?.trim() ?? '';
+  const retryAfter = Number.parseInt(response.headers.get('retry-after') ?? '', 10);
+  return {
+    requestId: requestId.length > 0 ? requestId : null,
+    retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
+  };
+}

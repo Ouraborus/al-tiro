@@ -1,8 +1,16 @@
 import { createMenuTrigger } from '../../app/app-menu';
+import {
+  presentError,
+  renderErrorState,
+  type AppError,
+  type ErrorAction,
+  type ErrorCopy,
+  type ErrorIcon,
+} from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { logoMarkSvg } from '../../ui';
-import type { EntryError, EntryState } from './store-entry-state';
+import type { EntryState } from './store-entry-state';
 import { StoreEntryService } from './store-entry.service';
 
 type Copy = ViewContext['strings']['storeEntry'];
@@ -26,12 +34,6 @@ function icon(name: string): HTMLElement {
   return node;
 }
 
-const ERROR_ICONS: Record<EntryError, string> = {
-  'not-found': 'store',
-  offline: 'offline',
-  unavailable: 'warning',
-};
-
 /**
  * Screen 1 — store entry (`/s/:storeCode`). The shopper arrives from the QR at the door and is
  * one tap away from scanning. Rendering and events only; decisions live in
@@ -50,7 +52,9 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     this.service = new StoreEntryService(context.services);
     // Offline at the door: enter by ourselves as soon as the connection returns.
     this.stopListening = context.services.bus.on('connectivity-changed', ({ online }) => {
-      if (online && this.state.kind === 'error' && this.state.error === 'offline') void this.load();
+      if (online && this.state.kind === 'error' && this.state.error.kind === 'offline') {
+        void this.load();
+      }
     });
     this.render();
     void this.load();
@@ -114,7 +118,7 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
       }
       case 'error':
         this.removeAttribute('aria-busy');
-        this.replaceChildren(this.band(null, null, null), this.errorBody(copy, state.error));
+        this.replaceChildren(this.band(null, null, null), this.errorPanel(copy, state.error));
         return;
     }
   }
@@ -249,31 +253,46 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     return list;
   }
 
-  private errorBody(copy: Copy, error: EntryError): HTMLElement {
-    const text =
-      error === 'not-found'
-        ? copy.errors.notFound
-        : error === 'offline'
-          ? copy.errors.offline
-          : copy.errors.unavailable;
-    const body = el('section', 'at-empty store-entry__error');
-    const badge = el('span', 'at-empty__icon');
-    badge.append(icon(ERROR_ICONS[error]));
-    const h1 = el('h1', '', text.title);
-    h1.tabIndex = -1;
-    body.append(badge, h1, el('p', 'at-empty__body', text.body));
-
-    if (error === 'not-found') {
-      const home = el('a', 'at-button at-button--secondary', text.action);
-      home.href = PATHS.home;
-      body.append(home);
-    } else {
-      const retry = el('button', 'at-button at-button--secondary', text.action);
-      retry.type = 'button';
-      retry.addEventListener('click', () => void this.load());
-      body.append(retry);
-    }
-    return body;
+  /**
+   * The store could not be opened: full-screen shared error state (ADR-0015) with the band on
+   * top, so the failure is announced and the next step is a real action.
+   */
+  private errorPanel(copy: Copy, error: AppError): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const notFound = error.kind === 'not-found';
+    const detail = notFound
+      ? copy.errors.notFound
+      : error.kind === 'offline'
+        ? copy.errors.offline
+        : copy.errors.unavailable;
+    const iconName: ErrorIcon = notFound ? 'store' : error.kind === 'offline' ? 'offline' : 'warning';
+    const action: ErrorAction = notFound
+      ? { label: detail.action ?? '', recovery: { kind: 'navigate', path: PATHS.home }, primary: true }
+      : { label: detail.action ?? '', recovery: { kind: 'retry' }, primary: true };
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.home : location.pathname,
+      at: new Date(),
+      online: this.context?.services.connectivity.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: detail as ErrorCopy,
+      icon: iconName,
+      actions: [action],
+    });
+    return renderErrorState(
+      presentation,
+      {
+        onRetry: () => void this.load(),
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      {
+        headingLevel: 1,
+        retryOnOnline: error.kind === 'offline',
+        // A QR that is not ours is not a reportable failure; a server/offline one is.
+        showSupport: !notFound,
+      },
+    );
   }
 
   private startButton(copy: Copy, askCamera: boolean): HTMLButtonElement {

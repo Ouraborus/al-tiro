@@ -77,6 +77,9 @@ const mount = (options: TestServicesOptions = {}, signedIn = true) => {
 
 const panelTitle = (view: HTMLElement): string | null | undefined =>
   view.querySelector('.staff-verify__panel-title')?.textContent;
+/** The heading of the shared error state used for camera and server failures. */
+const errorTitle = (view: HTMLElement): string | null | undefined =>
+  view.querySelector('at-error-state .at-error__heading')?.textContent;
 
 /** The scripted camera of the test services, which must be the default fake. */
 const camera = (fakeQr: unknown) => {
@@ -90,8 +93,8 @@ describe('staff verify screen', () => {
   it('sends staff to sign in when there is no session', () => {
     const { view } = mount({}, false);
 
-    expect(panelTitle(view)).toBe(copy.sessionLost.title);
-    expect(view.querySelector('a')?.getAttribute('href')).toBe('/staff');
+    expect(errorTitle(view)).toBe(copy.sessionLost.title);
+    expect(view.querySelector('at-error-state a')?.getAttribute('href')).toBe('/staff');
     expect(view.querySelector('video')).toBeNull();
   });
 
@@ -186,6 +189,58 @@ describe('staff verify screen', () => {
     };
     document.body.replaceChildren(view);
 
-    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.cameraErrors.denied.title));
+    await vi.waitFor(() => expect(errorTitle(view)).toBe(copy.cameraErrors.denied.title));
+    expect(view.querySelector('at-error-state')?.getAttribute('icon')).toBe('camera-off');
+  });
+
+  it('never blames the staff connection for a server failure', async () => {
+    const { view, fakeQr } = mount({
+      staffApi: new InMemoryStaffApi({ verifyFail: 'internal-error' }),
+    });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+
+    await vi.waitFor(() => expect(errorTitle(view)).toBe(copy.errors.unavailable.title));
+    // The old failure copy said "revisa tu conexión" for every refusal.
+    expect(view.textContent).not.toContain(copy.errors.offline.body);
+    expect(view.textContent).toContain('avisa a tu encargado');
+    // The staff member can hand the reference to their encargado.
+    expect(view.textContent).toContain('Código de referencia: ALT-');
+    expect(
+      [...view.querySelectorAll('at-error-state button')].some(
+        (button) => button.textContent === copy.errors.unavailable.action,
+      ),
+    ).toBe(true);
+
+    // Retrying restarts the scanner (the scanned code is gone).
+    [...view.querySelectorAll<HTMLButtonElement>('at-error-state button')]
+      .find((button) => button.textContent === copy.errors.unavailable.action)
+      ?.click();
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+  });
+
+  it('offers an offline verification that retries when the connection returns', async () => {
+    const { view, fakeQr } = mount({
+      staffApi: new InMemoryStaffApi({ verifyFail: 'network-unavailable' }),
+    });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+
+    await vi.waitFor(() => expect(errorTitle(view)).toBe(copy.errors.offline.title));
+    const state = view.querySelector('at-error-state');
+    expect(state?.getAttribute('retry-on-online')).not.toBeNull();
+  });
+
+  it('asks to scan again when the code cannot be read', async () => {
+    const { view, fakeQr } = mount({
+      staffApi: new InMemoryStaffApi({ verifyFail: 'validation-failed' }),
+    });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('not-a-token');
+
+    await vi.waitFor(() => expect(errorTitle(view)).toBe(copy.errors.invalidCode.title));
   });
 });

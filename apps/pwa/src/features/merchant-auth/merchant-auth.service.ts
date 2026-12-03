@@ -1,20 +1,20 @@
 import type { MerchantSessionDto } from '@al-tiro/contracts';
+import { apiError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
 import type { ApiResult } from '../../services/api/shopper-api';
 import type { MerchantSession } from '../../services/merchant-session';
 import {
-  authError,
   emailProblem,
   googleAuthError,
   nameProblem,
   passwordProblem,
-  type AuthError,
+  type AuthFailure,
   type GoogleAuthError,
 } from './merchant-auth-state';
 
 export type AuthResult =
   | { readonly ok: true; readonly session: MerchantSession }
-  | { readonly ok: false; readonly error: AuthError };
+  | { readonly ok: false; readonly failure: AuthFailure };
 
 export type GoogleAuthResult =
   | { readonly ok: true; readonly session: MerchantSession }
@@ -33,17 +33,17 @@ export class MerchantAuthService {
   }
 
   async signIn(email: string, password: string): Promise<AuthResult> {
-    if (emailProblem(email)) return { ok: false, error: 'email' };
-    if (password.length === 0) return { ok: false, error: 'password' };
+    if (emailProblem(email)) return { ok: false, failure: { kind: 'field', field: 'email' } };
+    if (password.length === 0) return { ok: false, failure: { kind: 'field', field: 'password' } };
 
     const result = await this.services.merchantApi.signIn({ email: email.trim(), password });
     return this.keep(result);
   }
 
   async signUp(name: string, email: string, password: string): Promise<AuthResult> {
-    if (nameProblem(name)) return { ok: false, error: 'name' };
-    if (emailProblem(email)) return { ok: false, error: 'email' };
-    if (passwordProblem(password)) return { ok: false, error: 'newPassword' };
+    if (nameProblem(name)) return { ok: false, failure: { kind: 'field', field: 'name' } };
+    if (emailProblem(email)) return { ok: false, failure: { kind: 'field', field: 'email' } };
+    if (passwordProblem(password)) return { ok: false, failure: { kind: 'field', field: 'newPassword' } };
 
     const result = await this.services.merchantApi.signUp({
       name: name.trim(),
@@ -82,7 +82,10 @@ export class MerchantAuthService {
   }
 
   private keep(result: ApiResult<MerchantSessionDto>): AuthResult {
-    if (!result.ok) return { ok: false, error: authError(result.error) };
+    if (!result.ok) {
+      // The stable code and status keep their meaning: the screen says what happened (ADR-0015).
+      return { ok: false, failure: { kind: 'api', error: apiError(result.error, result.status, result) } };
+    }
     return { ok: true, session: this.save(result.value) };
   }
 

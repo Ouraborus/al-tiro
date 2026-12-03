@@ -1,4 +1,5 @@
 import type { PaymentAccountDto } from '@al-tiro/contracts';
+import type { AppError } from '../../app/errors';
 import type { ApiErrorCode } from '../../services/api/shopper-api';
 
 /** What the connect step can tell the merchant, on the form or while following the activation. */
@@ -51,7 +52,7 @@ export type PaymentsState =
       readonly disconnecting: boolean;
     }
   /** The payment account could not be read at all. */
-  | { readonly kind: 'error'; readonly error: PaymentsError };
+  | { readonly kind: 'error'; readonly error: AppError };
 
 /** The four states `PaymentAccountDto` collapses into for the merchant. */
 export type AccountPhase = 'suspended' | 'pending' | 'processing' | 'error' | 'live' | 'demo';
@@ -102,16 +103,6 @@ const overlapDeadline = new Intl.DateTimeFormat('es-MX', {
 
 /** `2026-12-03T23:00:00.000Z` → `4 de diciembre de 2026 a las 5:00 p.m.` (Mexico City). */
 export const formatOverlapDeadline = (iso: string): string => overlapDeadline.format(new Date(iso));
-
-/** Maps a failed read to what the screen shows. */
-export const loadError = (code: ApiErrorCode): PaymentsError =>
-  code === 'network-unavailable'
-    ? 'offline'
-    : code === 'store-not-found'
-      ? 'storeNotFound'
-      : code === 'store-not-connected'
-        ? 'notConnected'
-        : 'unavailable';
 
 /** Maps a failed connect/refresh to the message (field or whole-form). */
 export const connectError = (code: ApiErrorCode): PaymentsError =>

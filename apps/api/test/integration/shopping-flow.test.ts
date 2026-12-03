@@ -157,6 +157,23 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     expect([malformed.status, errorCode(await malformed.json())]).toEqual([400, 'validation-failed']);
   });
 
+  it('returns the request id in the header and the error body, and honours a client one', async () => {
+    const res = await fetch(`${server.baseUrl}/v1/sessions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ storeCode: 'nowhere' }),
+    });
+    const requestId = res.headers.get('x-request-id');
+    expect(requestId).toMatch(/^[A-Za-z0-9._-]{8,64}$/);
+    expect(ErrorDto.parse(await res.json()).error.requestId).toBe(requestId);
+
+    const kept = await fetch(`${server.baseUrl}/v1/sessions/unknown-session/cart`, {
+      headers: { 'x-request-id': 'integration-req-1234' },
+    });
+    expect(kept.headers.get('x-request-id')).toBe('integration-req-1234');
+    expect(ErrorDto.parse(await kept.json()).error.requestId).toBe('integration-req-1234');
+  });
+
   it('accepts big baskets: there is no item limit', async () => {
     const { base } = await enter();
     for (let i = 0; i < 25; i++) {

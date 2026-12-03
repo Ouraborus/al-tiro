@@ -1,5 +1,6 @@
+import { apiError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
-import { entryErrorFor, type EntryState } from './store-entry-state';
+import type { EntryState } from './store-entry-state';
 
 /** The entry screen's use of the app services. No DOM. */
 export class StoreEntryService {
@@ -13,10 +14,10 @@ export class StoreEntryService {
     const { api, session, scans, connectivity, camera, preferences } = this.services;
     const current = session.load();
     if (!fresh && current && session.entryCode() === storeCode) return { kind: 'resume', session: current };
-    if (!connectivity.online) return { kind: 'error', error: 'offline' };
+    if (!connectivity.online) return { kind: 'error', error: apiError('network-unavailable') };
 
     const result = await api.startSession(storeCode);
-    if (!result.ok) return { kind: 'error', error: entryErrorFor(result.error) };
+    if (!result.ok) return { kind: 'error', error: apiError(result.error, result.status, result) };
 
     // A previous visit (another store, or "start over") ends here, with any scans it left.
     if (current) scans.discard(current.sessionId);

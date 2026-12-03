@@ -85,7 +85,14 @@ describe('authentication rate limiting over HTTP (#110)', () => {
       const known = await exhaust(EMAIL);
       const unknown = await exhaust('nadie@example.com');
       expect([known.status, unknown.status]).toEqual([429, 429]);
-      expect(known.body).toEqual(unknown.body);
+      // The answer is identical except for the per-request id that support needs (#171).
+      const withoutRequestId = (body: unknown) => {
+        const clone = structuredClone(body) as { error: { requestId?: string } };
+        delete clone.error.requestId;
+        return clone;
+      };
+      expect((known.body as { error: { requestId?: string } }).error.requestId).toEqual(expect.any(String));
+      expect(withoutRequestId(known.body)).toEqual(withoutRequestId(unknown.body));
       expect(known.headers.get('retry-after')).toBe(unknown.headers.get('retry-after'));
       expect(JSON.stringify(unknown.body)).not.toContain('nadie');
     }),

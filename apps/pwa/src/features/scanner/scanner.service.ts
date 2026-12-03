@@ -1,7 +1,8 @@
 import type { CartDto, SessionDto } from '@al-tiro/contracts';
 import { Barcode } from '@al-tiro/domain';
+import { apiError, appError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
-import { changedLine, problemFor, type ScanResult, type UndoToken } from './scanner-state';
+import { changedLine, type ScanResult, type UndoToken } from './scanner-state';
 
 /**
  * How long a code has to stay out of the camera before it counts again. Frames arrive every
@@ -68,11 +69,14 @@ export class ScannerService {
    */
   async add(raw: string, source: 'camera' | 'manual'): Promise<ScanResult> {
     const session = this.session();
-    if (!session) return { kind: 'problem', problem: 'expired' };
+    if (!session) return { kind: 'problem', error: apiError('session-expired') };
 
     const parsed = Barcode.parse(raw);
-    if (!parsed.ok)
-      return source === 'camera' ? { kind: 'ignored' } : { kind: 'problem', problem: 'invalid' };
+    if (!parsed.ok) {
+      return source === 'camera'
+        ? { kind: 'ignored' }
+        : { kind: 'problem', error: appError({ kind: 'invalid-input', code: 'invalid-barcode' }) };
+    }
     const code = parsed.value.value;
 
     if (source === 'camera') {
@@ -87,11 +91,13 @@ export class ScannerService {
       const before = session.cart;
       const outcome = await this.services.scans.scan(session.sessionId, code);
       if (outcome.status === 'queued') return { kind: 'queued', pending: outcome.pending };
-      if (outcome.status === 'rejected') return { kind: 'problem', problem: problemFor(outcome.code) };
+      if (outcome.status === 'rejected') {
+        return { kind: 'problem', error: apiError(outcome.rejection.code, 0, outcome.rejection) };
+      }
 
       this.keep(outcome.cart);
       const changed = changedLine(before, outcome.cart);
-      if (!changed) return { kind: 'problem', problem: 'unavailable' };
+      if (!changed) return { kind: 'problem', error: apiError('invalid-response') };
       const undo: UndoToken = {
         lineKey: changed.line.key,
         previousQuantity: changed.previousQuantity,

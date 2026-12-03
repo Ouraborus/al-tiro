@@ -10,7 +10,6 @@ import {
   connectError,
   fieldsProblem,
   formatOverlapDeadline,
-  loadError,
   rotateError,
 } from './merchant-payments-state';
 import { PaymentsService } from './merchant-payments.service';
@@ -181,8 +180,6 @@ describe('merchant payments state', () => {
   });
 
   it('maps API failures to the message on screen', () => {
-    expect(loadError('network-unavailable')).toBe('offline');
-    expect(loadError('store-not-found')).toBe('storeNotFound');
     expect(connectError('payment-rejected')).toBe('rejected');
     expect(connectError('payment-provider-unavailable')).toBe('provider');
     expect(rotateError('store-not-connected')).toBe('notConnected');
@@ -525,13 +522,15 @@ describe('merchant payments screen', () => {
     });
 
     await vi.waitFor(() =>
-      expect(view.querySelector('.merchant-payments__empty .at-empty__body')?.textContent).toBe(
+      expect(view.querySelector('.merchant-payments__empty .at-error__body')?.textContent).toBe(
         copy.errors.offline,
       ),
     );
 
     merchantApi.fail = null;
-    view.querySelector<HTMLButtonElement>('.merchant-payments__retry')?.click();
+    [...view.querySelectorAll<HTMLButtonElement>('at-error-state button')]
+      .find((button) => button.textContent === copy.refresh)
+      ?.click();
 
     await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
   });
@@ -540,12 +539,17 @@ describe('merchant payments screen', () => {
     const { view } = await mount({ storeId: 'store-404' });
 
     await vi.waitFor(() =>
-      expect(view.querySelector('.merchant-payments__empty .at-empty__body')?.textContent).toBe(
+      expect(view.querySelector('.merchant-payments__empty .at-error__body')?.textContent).toBe(
         copy.errors.storeNotFound,
       ),
     );
-    expect(view.querySelector('.merchant-payments__retry')).toBeNull();
-    expect(view.querySelector<HTMLAnchorElement>('a.at-button--ghost')?.getAttribute('href')).toBe(
+    // No retry for a store that is not in the account: only the way back.
+    expect(
+      [...view.querySelectorAll('at-error-state button')].some(
+        (button) => button.textContent === copy.refresh,
+      ),
+    ).toBe(false);
+    expect(view.querySelector<HTMLAnchorElement>('at-error-state a')?.getAttribute('href')).toBe(
       PATHS.merchantOnboarding,
     );
   });
@@ -556,7 +560,7 @@ describe('merchant payments screen', () => {
     });
 
     await vi.waitFor(() =>
-      expect(view.querySelector('.merchant-payments__empty .at-empty__body')?.textContent).toBe(
+      expect(view.querySelector('.merchant-payments__empty .at-error__body')?.textContent).toBe(
         copy.errors.webhook,
       ),
     );

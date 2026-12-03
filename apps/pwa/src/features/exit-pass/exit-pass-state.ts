@@ -1,4 +1,5 @@
 import type { ReceiptDto } from '@al-tiro/contracts';
+import { apiError, type ApiErrorMeta, type AppError } from '../../app/errors';
 import type { ApiErrorCode } from '../../services/api/shopper-api';
 
 /**
@@ -12,7 +13,8 @@ export type ExitPassState =
   | { readonly kind: 'ready'; readonly receipt: ReceiptDto }
   | { readonly kind: 'not-ready' }
   | { readonly kind: 'expired'; readonly receipt: ReceiptDto }
-  | { readonly kind: 'error' }
+  /** The receipt could not be read: classified by the shared error system (ADR-0015). */
+  | { readonly kind: 'failure'; readonly error: AppError }
   | { readonly kind: 'no-session' };
 
 export function stateForReceipt(receipt: ReceiptDto, now: Date): ExitPassState {
@@ -21,10 +23,12 @@ export function stateForReceipt(receipt: ReceiptDto, now: Date): ExitPassState {
     : { kind: 'ready', receipt };
 }
 
-export function stateForError(code: ApiErrorCode): ExitPassState {
+export function stateForError(code: ApiErrorCode, status = 0, meta: ApiErrorMeta = {}): ExitPassState {
   if (code === 'receipt-not-ready' || code === 'checkout-not-found') return { kind: 'not-ready' };
   if (code === 'session-not-found' || code === 'session-expired') return { kind: 'no-session' };
-  return { kind: 'error' };
+  // Every other refusal keeps its stable code so the screen says what happened (offline vs a
+  // server error) instead of always blaming the connection (#157).
+  return { kind: 'failure', error: apiError(code, status, meta) };
 }
 
 /** When to fetch the next QR: at its refresh time, never sooner than 1 s, never later than 15 s. */

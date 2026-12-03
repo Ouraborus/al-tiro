@@ -66,6 +66,12 @@ export const ErrorDto = z.object({
   error: z.object({
     code: z.enum(ERROR_CODES),
     message: z.string(),
+    /**
+     * The server's id for this request (`x-request-id`), when the deploy provides one. It is what
+     * support searches the logs with; the PWA shows it in the error state and copies it in the
+     * diagnosis (#171). Optional: older deploys and cached payloads have none.
+     */
+    requestId: z.optional(z.string()),
   }),
 });
 export type ErrorDto = z.infer<typeof ErrorDto>;

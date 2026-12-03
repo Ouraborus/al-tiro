@@ -11,6 +11,8 @@ export interface InMemoryStaffApiOptions {
   readonly verification?: VerificationDto | ((qrToken: string) => VerificationDto);
   /** When set, sign-in fails with this API code (429 for `rate-limited`, 400 otherwise). */
   readonly fail?: ApiErrorCode | null;
+  /** When set, receipt verification fails with this API code. */
+  readonly verifyFail?: ApiErrorCode | null;
 }
 
 const VALID_RECEIPT: VerificationDto = {
@@ -86,10 +88,28 @@ export class InMemoryStaffApi implements StaffApi {
   async verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>> {
     this.verifyRequests.push(qrToken);
     if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+    const verifyFail = this.options.verifyFail ?? null;
+    if (verifyFail !== null) return failure(verifyFail, statusFor(verifyFail));
     const scripted = this.options.verification ?? VALID_RECEIPT;
     return success(typeof scripted === 'function' ? scripted(qrToken) : scripted, 200);
   }
 }
+
+/** The HTTP status the real API answers for each failure, so tests see the same shape. */
+const statusFor = (code: ApiErrorCode): number => {
+  switch (code) {
+    case 'network-unavailable':
+      return 0;
+    case 'unauthorized':
+      return 401;
+    case 'rate-limited':
+      return 429;
+    case 'validation-failed':
+      return 422;
+    default:
+      return 500;
+  }
+};
 
 const session = (options: InMemoryStaffApiOptions) => ({
   token: options.token ?? 'staff-token',

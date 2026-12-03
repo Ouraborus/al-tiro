@@ -1,10 +1,26 @@
 import type { CheckoutDto, SessionDto } from '@al-tiro/contracts';
 import type { AppServices } from '../../app/composition-root';
-import type { PaymentOutcome } from '../../services/api/shopper-api';
-import { isValidPhone, payProblemFor, stateFor, type CheckoutState, type PayProblem } from './checkout-state';
+import type { ApiErrorCode, PaymentOutcome } from '../../services/api/shopper-api';
+import { isEndedVisit, isValidPhone, stateFor, type CheckoutState } from './checkout-state';
+
+/**
+ * Why the charge could not be sent. `api` carries the stable code and status of the refusal;
+ * the view classifies it with the shared error system (ADR-0015) instead of mapping it here.
+ */
+export type PayFailure =
+  | { readonly kind: 'invalid-phone' }
+  | { readonly kind: 'expired-visit' }
+  | { readonly kind: 'empty' }
+  | {
+      readonly kind: 'api';
+      readonly code: ApiErrorCode;
+      readonly status: number;
+      readonly requestId: string | null;
+      readonly retryAfterSeconds: number | null;
+    };
 
 export type PayResult =
-  { readonly ok: true; readonly state: CheckoutState } | { readonly ok: false; readonly problem: PayProblem };
+  { readonly ok: true; readonly state: CheckoutState } | { readonly ok: false; readonly failure: PayFailure };
 
 /** The payment screen's use of the app services. No DOM. */
 export class CheckoutService {
@@ -50,28 +66,49 @@ export class CheckoutService {
         this.services.session.saveCart(cart.value);
         return cart.value.lines.length === 0 ? { kind: 'empty' } : { kind: 'review', cart: cart.value };
       }
-      if (payProblemFor(cart.error) === 'expired-visit') return { kind: 'expired-visit' };
+      if (isEndedVisit(cart.error)) return { kind: 'expired-visit' };
     }
     const saved = session.cart;
     return saved.lines.length === 0 ? { kind: 'empty' } : { kind: 'review', cart: saved };
   }
 
   /** Sends the CoDi request to `phone`. The number is kept on this phone only if asked to. */
-  async pay(
-    phone: string,
-    remember: boolean,
-  ): Promise<PayResult | { readonly ok: false; readonly problem: 'expired-visit' | 'empty' }> {
-    if (!isValidPhone(phone)) return { ok: false, problem: 'invalid-phone' };
+  async pay(phone: string, remember: boolean): Promise<PayResult> {
+    if (!isValidPhone(phone)) return { ok: false, failure: { kind: 'invalid-phone' } };
     const session = this.session();
-    if (!session) return { ok: false, problem: 'expired-visit' };
-    if (!this.online) return { ok: false, problem: 'offline' };
+    if (!session) return { ok: false, failure: { kind: 'expired-visit' } };
+    if (!this.online) {
+      return {
+        ok: false,
+        failure: {
+          kind: 'api',
+          code: 'network-unavailable',
+          status: 0,
+          requestId: null,
+          retryAfterSeconds: null,
+        },
+      };
+    }
     this.services.preferences.rememberPaymentPhone(remember ? phone : null);
 
     const result = await this.services.api.createCheckout(session.sessionId, { kind: 'push', phone });
     if (result.ok) return { ok: true, state: stateFor(result.value) };
-    const problem = payProblemFor(result.error);
-    if (problem === 'in-progress') return { ok: true, state: await this.load() };
-    return { ok: false, problem };
+    // A request already in flight (or a cart frozen by one) resumes that state, not a new charge.
+    if (result.error === 'checkout-in-progress' || result.error === 'cart-locked') {
+      return { ok: true, state: await this.load() };
+    }
+    if (result.error === 'empty-cart') return { ok: false, failure: { kind: 'empty' } };
+    if (isEndedVisit(result.error)) return { ok: false, failure: { kind: 'expired-visit' } };
+    return {
+      ok: false,
+      failure: {
+        kind: 'api',
+        code: result.error,
+        status: result.status,
+        requestId: result.requestId ?? null,
+        retryAfterSeconds: result.retryAfterSeconds ?? null,
+      },
+    };
   }
 
   /** Live updates of the visit's checkout. Returns the stop function. */

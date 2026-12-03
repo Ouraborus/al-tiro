@@ -1,4 +1,5 @@
 import type { CartDto, CheckoutDto } from '@al-tiro/contracts';
+import { apiError } from '../../app/errors';
 import type { ApiErrorCode } from '../../services/api/shopper-api';
 
 /**
@@ -17,9 +18,6 @@ export type CheckoutState =
   | { readonly kind: 'empty' }
   | { readonly kind: 'expired-visit' };
 
-export type PayProblem =
-  'invalid-phone' | 'offline' | 'provider' | 'store-not-connected' | 'rejected' | 'unavailable';
-
 /** The screen state for a checkout the server reported. */
 export function stateFor(checkout: CheckoutDto): CheckoutState {
   switch (checkout.status) {
@@ -35,29 +33,11 @@ export function stateFor(checkout: CheckoutDto): CheckoutState {
   }
 }
 
-export function payProblemFor(code: ApiErrorCode): PayProblem | 'expired-visit' | 'empty' | 'in-progress' {
-  switch (code) {
-    case 'network-unavailable':
-      return 'offline';
-    case 'payment-provider-unavailable':
-      return 'provider';
-    case 'store-not-connected':
-      return 'store-not-connected';
-    case 'payment-rejected':
-    case 'validation-failed':
-      return 'rejected';
-    case 'session-expired':
-    case 'session-not-found':
-      return 'expired-visit';
-    case 'empty-cart':
-      return 'empty';
-    case 'checkout-in-progress':
-    case 'cart-locked':
-      return 'in-progress';
-    default:
-      return 'unavailable';
-  }
-}
+/**
+ * Whether an API failure means the visit can no longer be used. The classification lives in the
+ * shared error system (`app/errors`), not in a screen-specific switch.
+ */
+export const isEndedVisit = (code: ApiErrorCode): boolean => apiError(code).kind === 'expired-visit';
 
 export const isValidPhone = (value: string): boolean => /^\d{10}$/.test(value);
 

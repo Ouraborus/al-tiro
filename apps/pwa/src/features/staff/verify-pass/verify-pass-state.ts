@@ -1,4 +1,5 @@
 import type { VerificationDto } from '@al-tiro/contracts';
+import type { AppError } from '../../../app/errors';
 import type { ScannerFailure } from '../../../services/scanner/barcode-scanner';
 
 export type VerificationVerdict = VerificationDto['verdict'];
@@ -10,7 +11,8 @@ export type VerifyState =
   | { readonly kind: 'scanning' }
   | { readonly kind: 'camera-error'; readonly error: ScannerFailure }
   | { readonly kind: 'verifying' }
-  | { readonly kind: 'network' }
+  /** The server could not answer: classified by the shared error system (ADR-0015). */
+  | { readonly kind: 'failure'; readonly error: AppError }
   | { readonly kind: 'unauthorized' }
   | {
       readonly kind: 'result';

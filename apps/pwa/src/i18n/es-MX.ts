@@ -8,6 +8,103 @@ export const esMX = {
     tagline: 'Escanea, paga y sal.',
   },
 
+  /**
+   * Shared error UI (`src/app/errors/`). Screens keep the copy for their own failures; this is
+   * what every error shares: the fallback wording when a screen has none, the support reference
+   * and the last-resort screen for a bug. Rules: `docs/UX_WRITING.md`, ADR-0015.
+   */
+  errorSystem: {
+    /** A bug, not an expected failure: the screen that threw cannot continue. */
+    lastResort: {
+      title: 'Algo se rompió',
+      body: 'La pantalla dejó de responder. Tu compra sigue guardada en el teléfono. Vuelve a intentarlo.',
+      retry: 'Intentar de nuevo',
+      home: 'Ir al inicio',
+    },
+    /** Labels for the shared recovery rules in `present-error.ts`. */
+    recovery: {
+      retry: 'Intentar de nuevo',
+      home: 'Ir al inicio',
+      signIn: 'Entrar a mi cuenta',
+      continue: 'Continuar',
+    },
+    /**
+     * Wording per error kind, used when the screen has no copy for the failure. A kind is a
+     * promise: whatever happened, the shopper gets what happened + what to do now.
+     */
+    fallback: {
+      offline: {
+        title: 'Sin conexión',
+        body: 'Seguimos intentando. Tu carrito está guardado en el teléfono.',
+      },
+      unavailable: {
+        title: 'No pudimos completarlo',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
+      },
+      'rate-limited': {
+        title: 'Espera un momento',
+        body: 'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar.',
+      },
+      'expired-visit': {
+        title: 'Tu visita terminó',
+        body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
+        action: 'Volver a la entrada',
+      },
+      'not-found': {
+        title: 'No encontramos esto',
+        body: 'Puede que ya no exista. Escanea el QR de la entrada para empezar de nuevo.',
+        action: 'Ir al inicio',
+      },
+      conflict: {
+        title: 'Tu compra cambió',
+        body: 'Actualiza la pantalla para ver el estado más reciente.',
+      },
+      'invalid-input': {
+        title: 'Revisa los datos',
+        body: 'Algo de lo que escribiste no es válido. Corrígelo e inténtalo de nuevo.',
+      },
+      auth: {
+        title: 'Tu sesión terminó',
+        body: 'Entra de nuevo para seguir donde estabas.',
+        action: 'Entrar a mi cuenta',
+      },
+      permission: {
+        title: 'Nos falta un permiso',
+        body: 'Revisa los permisos de Al Tiro en los ajustes del teléfono e inténtalo de nuevo.',
+      },
+      bug: {
+        title: 'Algo se rompió',
+        body: 'Vuelve a intentarlo. Si sigue pasando, copia los detalles y muéstraselos a soporte.',
+      },
+    },
+    /** The reference code and the copyable diagnosis that make a report matchable. */
+    support: {
+      referenceLabel: 'Código de referencia',
+      /** The server's id for the request: the handle support searches its logs with (#171). */
+      requestLabel: 'Solicitud',
+      copy: 'Copiar detalles',
+      copied: 'Detalles copiados',
+      copyFailed: 'No pudimos copiar. Anota el código y compártelo.',
+    },
+    /** Shown under the message when the API asked the client to wait for a rate limit. */
+    retryAfter: (seconds: number) =>
+      seconds < 60
+        ? `Puedes intentar de nuevo en ${seconds} segundos.`
+        : `Puedes intentar de nuevo en ${Math.ceil(seconds / 60)} minutos.`,
+    /** Lines of the copied diagnosis. Technical values stay as-is, labels are ours. */
+    diagnostics: {
+      header: 'Al Tiro · diagnóstico de error',
+      reference: (code: string) => `Código: ${code}`,
+      when: (instant: string) => `Cuándo: ${instant}`,
+      screen: (path: string) => `Pantalla: ${path}`,
+      error: (code: string, kind: string) => `Error: ${code} · tipo ${kind}`,
+      request: (id: string) => `Solicitud: ${id}`,
+      status: (status: number) => `HTTP: ${status}`,
+      connectivity: (online: boolean) => `Conexión: ${online ? 'en línea' : 'sin conexión'}`,
+      browser: (agent: string) => `Navegador: ${agent}`,
+    },
+  },
+
   /** Landing page (`/`): scan the store's QR, or walk into one of the demonstration stores. */
   home: {
     title: 'Escanea el QR de la entrada',
@@ -209,14 +306,23 @@ export const esMX = {
       body: 'Escanea el código de barras de tu primer producto para empezar.',
       action: 'Escanear productos',
     },
+    /** A change that could not be saved. The shared error state adds the support reference. */
     errors: {
       expired: {
         title: 'Tu visita terminó',
         body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
         action: 'Volver a la entrada',
       },
-      unavailable: 'No pudimos guardar el cambio. Inténtalo de nuevo.',
-      offline: 'Sin conexión no podemos cambiar tu carrito. Inténtalo al volver la señal.',
+      offline: {
+        title: 'Sin conexión no guardamos el cambio',
+        body: 'Tu carrito sigue en el teléfono. Lo intentamos de nuevo en cuanto vuelva la señal.',
+        action: 'Intentar de nuevo',
+      },
+      unavailable: {
+        title: 'No pudimos guardar el cambio',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, muestra el código de referencia al personal de apoyo.',
+        action: 'Intentar de nuevo',
+      },
     },
     noSession: {
       title: 'Primero entra a la tienda',
@@ -279,12 +385,37 @@ export const esMX = {
       body: 'Tu banco no aceptó el cobro y no se te cobró nada. Revisa tu app del banco o inténtalo de nuevo.',
       retry: 'Intentar de nuevo',
     },
+    /**
+     * A charge that could not be sent. Each one is a section-level error state below the ticket:
+     * what happened, what to do now, and the reference code to show staff (ADR-0015). The field
+     * error in `phone.invalid` is only for the number itself.
+     */
     errors: {
-      unavailable: 'No pudimos enviar el cobro. Inténtalo de nuevo en un momento.',
-      provider: 'El servicio de cobros CoDi no responde. Inténtalo de nuevo en un momento.',
-      storeNotConnected: 'Esta tienda todavía no puede cobrar con CoDi. Pide ayuda al personal de apoyo.',
-      rejected: 'El cobro no se pudo crear. Revisa tu número e inténtalo de nuevo.',
-      offline: 'Sin conexión no podemos enviar el cobro. Inténtalo al volver la señal.',
+      offline: {
+        title: 'Sin conexión no salió el cobro',
+        body: 'Tu carrito está guardado en el teléfono. Lo intentamos de nuevo en cuanto vuelva la señal.',
+        action: 'Intentar de nuevo',
+      },
+      provider: {
+        title: 'El servicio de cobros no responde',
+        body: 'No se te cobró nada. Inténtalo de nuevo en un momento.',
+        action: 'Intentar de nuevo',
+      },
+      storeNotConnected: {
+        title: 'Esta tienda no puede cobrar todavía',
+        body: 'La tienda no ha conectado sus cobros con CoDi. Pide ayuda al personal de apoyo y muéstrales el código de referencia.',
+        action: 'Volver al carrito',
+      },
+      rejected: {
+        title: 'Revisa tu número y vuelve a intentar',
+        body: 'El cobro no se pudo enviar y no se te cobró nada. Corrige tu número celular si hace falta.',
+        action: 'Intentar de nuevo',
+      },
+      unavailable: {
+        title: 'No pudimos enviar el cobro',
+        body: 'Algo falló de nuestro lado y no se te cobró nada. Inténtalo de nuevo en un momento.',
+        action: 'Intentar de nuevo',
+      },
     },
     empty: {
       title: 'No hay nada que pagar',
@@ -335,10 +466,18 @@ export const esMX = {
       title: 'Tu comprobante venció',
       body: 'Tu compra sigue pagada. Pide ayuda al personal de apoyo para salir.',
     },
-    error: {
-      title: 'No pudimos mostrar tu comprobante',
-      body: 'Revisa tu conexión e inténtalo de nuevo.',
-      action: 'Intentar de nuevo',
+    /** A receipt that could not be read. The shared error state adds the support reference. */
+    errors: {
+      offline: {
+        title: 'Sin conexión no pudimos abrir tu comprobante',
+        body: 'Tu compra sigue pagada. En cuanto vuelva la señal mostramos tu comprobante.',
+        action: 'Intentar de nuevo',
+      },
+      unavailable: {
+        title: 'No pudimos mostrar tu comprobante',
+        body: 'Tu compra sigue pagada. Inténtalo de nuevo; si sigue, pide ayuda al personal de apoyo con el código de referencia.',
+        action: 'Intentar de nuevo',
+      },
     },
     noSession: {
       title: 'Primero entra a la tienda',
@@ -413,10 +552,31 @@ export const esMX = {
           action: 'Intentar de nuevo',
         },
       },
-      network: {
-        title: 'No pudimos revisar el comprobante',
-        body: 'Revisa tu conexión e inténtalo de nuevo.',
-        action: 'Intentar de nuevo',
+      /**
+       * A verification the server could not answer. Each one says what happened and what the
+       * staff member can do; the shared error state adds the reference to show their encargado.
+       */
+      errors: {
+        offline: {
+          title: 'No pudimos revisar el comprobante',
+          body: 'Revisa tu conexión e inténtalo de nuevo.',
+          action: 'Intentar de nuevo',
+        },
+        unavailable: {
+          title: 'El sistema no respondió',
+          body: 'No pudimos revisar el comprobante. Inténtalo de nuevo; si sigue, avisa a tu encargado con el código de referencia.',
+          action: 'Intentar de nuevo',
+        },
+        invalidCode: {
+          title: 'No pudimos leer este código',
+          body: 'Apunta la cámara al QR del comprobante. Si es una captura de pantalla, pide el código en pantalla.',
+          action: 'Escanear otro',
+        },
+        rateLimited: {
+          title: 'Espera un momento',
+          body: 'Hubo varios intentos seguidos. Espera un momento y vuelve a escanear.',
+          action: 'Escanear otro',
+        },
       },
       sessionLost: {
         title: 'Tu sesión terminó',
@@ -546,12 +706,27 @@ export const esMX = {
       email: 'Escribe un correo como nombre@dominio.com.',
       password: 'Escribe tu contraseña.',
       newPassword: 'Tu contraseña necesita al menos 10 caracteres.',
-      emailTaken: 'Ese correo ya tiene una cuenta. Entra con él o usa otro correo.',
-      invalidCredentials: 'Ese correo o esa contraseña no coinciden. Revísalos y vuelve a intentar.',
-      rateLimited:
-        'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar. Tu cuenta sigue ahí.',
-      offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
-      unavailable: 'No pudimos abrir tu cuenta en este momento. Inténtalo de nuevo.',
+      /** Account and transport failures: the shared error state renders these (ADR-0015). */
+      emailTaken: {
+        title: 'Ese correo ya tiene una cuenta',
+        body: 'Entra con él o usa otro correo para crear otra cuenta.',
+      },
+      invalidCredentials: {
+        title: 'Ese correo o esa contraseña no coinciden',
+        body: 'Revísalos y vuelve a intentar. Tu cuenta sigue ahí.',
+      },
+      rateLimited: {
+        title: 'Espera un momento',
+        body: 'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar.',
+      },
+      offline: {
+        title: 'Sin conexión',
+        body: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+      },
+      unavailable: {
+        title: 'No pudimos abrir tu cuenta',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+      },
     },
   },
 
@@ -585,8 +760,14 @@ export const esMX = {
       offline: 'Sin conexión. Esta es la última tienda que diste de alta en este teléfono.',
       retry: 'Intentar de nuevo',
       errors: {
-        offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
-        unavailable: 'No pudimos cargar tus tiendas en este momento. Inténtalo de nuevo.',
+        offline: {
+          title: 'Sin conexión',
+          body: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+        },
+        unavailable: {
+          title: 'No pudimos cargar tus tiendas',
+          body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+        },
       },
       status: {
         simulated: 'Pagos simulados',
@@ -598,9 +779,17 @@ export const esMX = {
       },
     },
     errors: {
+      /** Field error, shown on the input. */
       name: 'Escribe un nombre de al menos 2 caracteres.',
-      offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
-      unavailable: 'No pudimos crear tu tienda en este momento. Inténtalo de nuevo.',
+      /** Transport failures, rendered by the shared error state (ADR-0015). */
+      offline: {
+        title: 'Sin conexión',
+        body: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+      },
+      unavailable: {
+        title: 'No pudimos crear tu tienda',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+      },
     },
     done: {
       heading: 'Tu tienda está lista',
@@ -795,11 +984,20 @@ export const esMX = {
       body: 'Las métricas aparecen cuando tu tienda ya vende. Crear tu tienda toma menos de un minuto.',
       action: 'Dar de alta mi tienda',
     },
+    /** Load failures, rendered by the shared error state (ADR-0015). */
     errors: {
-      heading: 'No pudimos cargar tus métricas',
-      offline: 'No hay conexión. Revisa tu señal y vuelve a intentarlo.',
-      unavailable: 'Inténtalo de nuevo en un momento.',
-      storeNotFound: 'No encontramos esta tienda en tu cuenta.',
+      offline: {
+        title: 'Sin conexión',
+        body: 'Revisa tu señal y vuelve a intentarlo. No perdimos nada de lo que ya cargamos.',
+      },
+      unavailable: {
+        title: 'No pudimos cargar tus métricas',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+      },
+      storeNotFound: {
+        title: 'No encontramos esta tienda',
+        body: 'La tienda no está en tu cuenta. Elige otra o vuelve a dar de alta tu tienda.',
+      },
     },
     retry: 'Intentar de nuevo',
   },
@@ -972,6 +1170,11 @@ export const esMX = {
         count === 1
           ? 'Agregamos el producto que escaneaste sin conexión'
           : `Agregamos ${count} productos que escaneaste sin conexión`,
+      /** A scan kept offline that the server refused when the connection returned (#157). */
+      rejected: (count: number) =>
+        count === 1
+          ? 'Un producto que escaneaste sin conexión no se agregó. Escanéalo de nuevo.'
+          : `${count} productos que escaneaste sin conexión no se agregaron. Escanéalos de nuevo.`,
     },
     update: {
       ready: 'Hay una versión nueva. Se usará la próxima vez que abras Al Tiro.',

@@ -7,7 +7,7 @@ import {
   type AuditOutcomeDto,
 } from '@al-tiro/contracts';
 import { fillPath } from './fill-path';
-import { failure, success, type ApiResult } from './shopper-api';
+import { failure, responseMeta, success, type ApiResult } from './shopper-api';
 
 /**
  * Port: the staff side of the Al Tiro API. Separate from `ShopperApi` because it carries a
@@ -66,15 +66,16 @@ export class HttpStaffApi implements StaffApi {
       return failure('network-unavailable', 0);
     }
 
+    const meta = responseMeta(response);
     const json = await response.json().catch(() => undefined);
     if (response.ok) {
       const parsed = StaffSessionDto.safeParse(json);
       return parsed.success
         ? success(parsed.data, response.status)
-        : failure('invalid-response', response.status);
+        : failure('invalid-response', response.status, meta);
     }
     const error = ErrorDto.safeParse(json);
-    return failure(error.success ? error.data.error.code : 'invalid-response', response.status);
+    return failure(error.success ? error.data.error.code : 'invalid-response', response.status, meta);
   }
 
   async verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>> {
@@ -99,15 +100,16 @@ export class HttpStaffApi implements StaffApi {
       return failure('network-unavailable', 0);
     }
 
+    const meta = responseMeta(response);
     const json = await response.json().catch(() => undefined);
     if (response.ok) {
       const parsed = VerificationDto.safeParse(json);
       return parsed.success
         ? success(parsed.data, response.status)
-        : failure('invalid-response', response.status);
+        : failure('invalid-response', response.status, meta);
     }
     const error = ErrorDto.safeParse(json);
-    return failure(error.success ? error.data.error.code : 'invalid-response', response.status);
+    return failure(error.success ? error.data.error.code : 'invalid-response', response.status, meta);
   }
 
   async recordCheck(
@@ -146,14 +148,15 @@ export class HttpStaffApi implements StaffApi {
       return failure('network-unavailable', 0);
     }
 
+    const meta = responseMeta(response);
     const json = await response.json().catch(() => undefined);
     if (response.ok) {
       const parsed = schema.safeParse(json);
       return parsed.success
         ? success(parsed.data, response.status)
-        : failure('invalid-response', response.status);
+        : failure('invalid-response', response.status, meta);
     }
     const error = ErrorDto.safeParse(json);
-    return failure(error.success ? error.data.error.code : 'invalid-response', response.status);
+    return failure(error.success ? error.data.error.code : 'invalid-response', response.status, meta);
   }
 }

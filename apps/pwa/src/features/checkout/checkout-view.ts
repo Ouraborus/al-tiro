@@ -1,16 +1,20 @@
 import type { CheckoutDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
+import {
+  apiError,
+  appError,
+  presentError,
+  renderErrorState,
+  type AppError,
+  type ErrorAction,
+  type ErrorCopy,
+  type ErrorIcon,
+} from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { PaymentOutcome } from '../../services/api/shopper-api';
 import { formatMoney, type AtBottomSheet } from '../../ui';
-import {
-  formatCountdown,
-  isValidPhone,
-  stateFor,
-  type CheckoutState,
-  type PayProblem,
-} from './checkout-state';
+import { formatCountdown, isValidPhone, stateFor, type CheckoutState } from './checkout-state';
 import { CheckoutService } from './checkout.service';
 
 type Copy = ViewContext['strings']['checkout'];
@@ -49,6 +53,12 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
   private countdown: ReturnType<typeof setInterval> | undefined;
   private paidTimer: ReturnType<typeof setTimeout> | undefined;
   private cleanups: (() => void)[] = [];
+  /** A charge that could not be sent: shown as a section-level error, never under the phone. */
+  private payError: AppError | null = null;
+  private paying = false;
+  /** The number as typed, kept when the screen rebuilds after a failure. */
+  private draftPhone = '';
+  private draftRemember = true;
 
   connectedCallback(): void {
     const context = this.context;
@@ -151,15 +161,19 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
         this.renderSettledWithoutPayment(copy, state.kind);
         return;
       case 'empty':
-        this.renderMessage('basket', copy.empty.title, copy.empty.body, copy.empty.action, PATHS.scanner);
+        this.renderScreenError(
+          appError({ kind: 'conflict', code: 'empty-cart' }),
+          copy.empty,
+          'basket',
+          PATHS.scanner,
+        );
         return;
       case 'expired-visit': {
         const code = this.service?.entryCode();
-        this.renderMessage(
+        this.renderScreenError(
+          appError({ kind: 'expired-visit', code: 'session-expired' }),
+          copy.expiredVisit,
           'clock',
-          copy.expiredVisit.title,
-          copy.expiredVisit.body,
-          copy.expiredVisit.action,
           code ? PATHS.storeEntry(code) : PATHS.home,
         );
         return;
@@ -217,8 +231,9 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const ticket = el('article', 'at-ticket');
     ticket.setAttribute('aria-label', copy.totalLabel);
 
-    // The phone number the CoDi request goes to.
+    // The phone number the CoDi request goes to. Its inline error is only about the number.
     const form = el('form', 'at-ticket__part checkout__form');
+    form.id = 'checkout-form';
     form.noValidate = true;
     const field = el('div', 'checkout__field');
     const label = el('label', 'checkout__label', copy.phone.label);
@@ -233,7 +248,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
       enterKeyHint: 'go',
       maxLength: 10,
       required: true,
-      value: this.service?.rememberedPhone() ?? '',
+      value: this.draftPhone || this.service?.rememberedPhone() || '',
     });
     const help = el('p', 'checkout__help', copy.phone.help);
     help.id = 'checkout-phone-help';
@@ -250,12 +265,30 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const checkbox = el('input');
     checkbox.type = 'checkbox';
     checkbox.name = 'remember';
-    checkbox.checked = true;
+    checkbox.checked = this.draftRemember;
     remember.append(checkbox, el('span', '', copy.phone.remember));
     field.append(label, input, help, error, remember);
     form.append(field);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void this.submit(copy, input, error, checkbox, totalCentavos);
+    });
     ticket.append(this.ticketTop(copy, totalCentavos, copy.items(items)), form);
     content.append(ticket);
+
+    // A charge that failed gets a section of its own: the phone field keeps only its own errors,
+    // so a provider outage is never shown as if the number were wrong.
+    if (this.payError !== null) {
+      content.append(this.failurePanel(this.payError));
+      this.replaceChildren(this.band(copy.heading, copy.lede), content, this.announcer());
+      this.renderConnectivity();
+      // The failure is what matters now: scroll it fully into view instead of leaving it below
+      // the ticket, and let assistive technology land on it (the state is also an alert).
+      const panel = this.querySelector<HTMLElement>('.checkout__failure');
+      panel?.scrollIntoView?.({ block: 'end' });
+      panel?.querySelector<HTMLElement>('.at-error__heading')?.focus({ preventScroll: true });
+      return;
+    }
 
     const actions = el('div', 'checkout__actions');
     const note = el('p', 'checkout__note');
@@ -263,7 +296,6 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const pay = el('button', 'at-button at-button--primary at-button--block checkout__pay');
     pay.type = 'submit';
     pay.setAttribute('form', 'checkout-form');
-    form.id = 'checkout-form';
     const payLabel = el('span', '', copy.pay(formatMoney(totalCentavos)));
     const trail = el('span', 'at-button__trail');
     trail.append(icon('arrow-right'));
@@ -271,11 +303,6 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const back = el('a', 'at-button at-button--ghost at-button--block', copy.backToCart);
     back.href = PATHS.cart;
     actions.append(note, pay, back);
-
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      void this.submit(copy, input, error, checkbox, pay, payLabel, totalCentavos);
-    });
 
     this.replaceChildren(this.band(copy.heading, copy.lede), content, actions, this.announcer());
     this.renderConnectivity();
@@ -286,54 +313,164 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     input: HTMLInputElement,
     error: HTMLElement,
     remember: HTMLInputElement,
-    pay: HTMLButtonElement,
-    label: HTMLElement,
     totalCentavos: number,
   ): Promise<void> {
-    if (
-      !this.service ||
-      pay.getAttribute('aria-busy') === 'true' ||
-      pay.getAttribute('aria-disabled') === 'true'
-    )
-      return;
+    if (this.paying) return;
     if (!isValidPhone(input.value)) {
       input.setAttribute('aria-invalid', 'true');
       error.textContent = copy.phone.invalid;
       input.focus();
       return;
     }
-    pay.setAttribute('aria-busy', 'true');
-    label.textContent = copy.sending;
-    const result = await this.service.pay(input.value, remember.checked);
-    pay.removeAttribute('aria-busy');
-    label.textContent = copy.pay(formatMoney(totalCentavos));
-    if (result.ok) {
-      this.setState(result.state);
-      return;
-    }
-    if (result.problem === 'expired-visit') return this.setState({ kind: 'expired-visit' });
-    if (result.problem === 'empty') return this.setState({ kind: 'empty' });
-    const message = this.problemMessage(copy, result.problem);
-    error.textContent = message;
-    if (result.problem === 'invalid-phone' || result.problem === 'rejected')
-      input.setAttribute('aria-invalid', 'true');
+    input.removeAttribute('aria-invalid');
+    error.textContent = '';
+    this.draftPhone = input.value;
+    this.draftRemember = remember.checked;
+    const pay = this.querySelector<HTMLButtonElement>('.checkout__pay');
+    const payLabel = pay?.querySelector<HTMLElement>('span');
+    pay?.setAttribute('aria-busy', 'true');
+    if (payLabel) payLabel.textContent = copy.sending;
+    await this.attemptPay(input.value, remember.checked);
+    // A failed charge replaced the actions with the error state; touching the detached nodes is
+    // harmless.
+    pay?.removeAttribute('aria-busy');
+    if (payLabel) payLabel.textContent = copy.pay(formatMoney(totalCentavos));
   }
 
-  private problemMessage(copy: Copy, problem: PayProblem): string {
-    switch (problem) {
-      case 'invalid-phone':
-        return copy.phone.invalid;
-      case 'offline':
-        return copy.errors.offline;
-      case 'provider':
-        return copy.errors.provider;
-      case 'store-not-connected':
-        return copy.errors.storeNotConnected;
-      case 'rejected':
-        return copy.errors.rejected;
-      default:
-        return copy.errors.unavailable;
+  /** Sends the CoDi request and turns a refusal into the shared error state. */
+  private async attemptPay(phone: string, remember: boolean): Promise<void> {
+    if (!this.service || this.paying) return;
+    this.paying = true;
+    try {
+      const result = await this.service.pay(phone, remember);
+      if (!this.isConnected) return;
+      if (result.ok) {
+        this.payError = null;
+        this.setState(result.state);
+        return;
+      }
+      switch (result.failure.kind) {
+        case 'invalid-phone': {
+          const input = this.querySelector<HTMLInputElement>('#checkout-phone');
+          const fieldError = this.querySelector<HTMLElement>('#checkout-phone-error');
+          if (input && fieldError) {
+            input.setAttribute('aria-invalid', 'true');
+            fieldError.textContent = this.context?.strings.checkout.phone.invalid ?? '';
+            input.focus();
+          }
+          return;
+        }
+        case 'expired-visit':
+          this.setState({ kind: 'expired-visit' });
+          return;
+        case 'empty':
+          this.setState({ kind: 'empty' });
+          return;
+        case 'api':
+          this.payError = apiError(result.failure.code, result.failure.status, result.failure);
+          this.render();
+          return;
+      }
+    } finally {
+      this.paying = false;
     }
+  }
+
+  /** "Intentar de nuevo" on a failed charge: sends again with the number as it is now. */
+  private async retryPayment(): Promise<void> {
+    const input = this.querySelector<HTMLInputElement>('#checkout-phone');
+    const remember = this.querySelector<HTMLInputElement>('input[name="remember"]');
+    const fieldError = this.querySelector<HTMLElement>('#checkout-phone-error');
+    const phone = input?.value ?? this.draftPhone;
+    if (!isValidPhone(phone)) {
+      input?.setAttribute('aria-invalid', 'true');
+      if (fieldError) fieldError.textContent = this.context?.strings.checkout.phone.invalid ?? '';
+      input?.focus();
+      return;
+    }
+    input?.removeAttribute('aria-invalid');
+    if (fieldError) fieldError.textContent = '';
+    this.draftPhone = phone;
+    this.draftRemember = remember?.checked ?? true;
+    await this.attemptPay(phone, this.draftRemember);
+  }
+
+  /**
+   * The section-level error for a charge that was not sent. Wording and the way out are this
+   * screen's; tone, reference, support block and rendering come from `app/errors` (ADR-0015).
+   */
+  private failurePanel(error: AppError): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const copy = strings.checkout;
+    const retry = (label: string): ErrorAction => ({
+      label,
+      recovery: { kind: 'retry' },
+      primary: true,
+    });
+    const back: ErrorAction = {
+      label: copy.backToCart,
+      recovery: { kind: 'navigate', path: PATHS.cart },
+      primary: false,
+    };
+    const byCode: Partial<Record<string, { copy: ErrorCopy; icon: ErrorIcon; actions: ErrorAction[] }>> = {
+      'network-unavailable': {
+        copy: copy.errors.offline,
+        icon: 'offline',
+        actions: [retry(copy.errors.offline.action), back],
+      },
+      'payment-provider-unavailable': {
+        copy: copy.errors.provider,
+        icon: 'warning',
+        actions: [retry(copy.errors.provider.action), back],
+      },
+      'store-not-connected': {
+        copy: copy.errors.storeNotConnected,
+        icon: 'store',
+        // Only the merchant can connect payments, so retrying cannot help: just the way back.
+        actions: [{ ...back, label: copy.errors.storeNotConnected.action, primary: true }],
+      },
+      'payment-rejected': {
+        copy: copy.errors.rejected,
+        icon: 'warning',
+        actions: [retry(copy.errors.rejected.action), back],
+      },
+      'validation-failed': {
+        copy: copy.errors.rejected,
+        icon: 'warning',
+        actions: [retry(copy.errors.rejected.action), back],
+      },
+    };
+    const view = byCode[error.code] ?? {
+      copy: copy.errors.unavailable,
+      icon: 'warning' as ErrorIcon,
+      actions: [retry(copy.errors.unavailable.action), back],
+    };
+    const presentation = presentError(error, {
+      strings,
+      route: this.route(),
+      at: new Date(),
+      online: this.service?.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: view.copy,
+      icon: view.icon,
+      actions: view.actions,
+    });
+    const panel = renderErrorState(
+      presentation,
+      {
+        onRetry: () => void this.retryPayment(),
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      { headingLevel: 2, retryOnOnline: error.kind === 'offline' },
+    );
+    panel.classList.add('checkout__failure');
+    return panel;
+  }
+
+  /** The current path, without query values, for the support reference. */
+  private route(): string {
+    return typeof location === 'undefined' ? PATHS.checkout : location.pathname;
   }
 
   private renderWaiting(copy: Copy, checkout: CheckoutDto): void {
@@ -450,35 +587,65 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
 
   private renderSettledWithoutPayment(copy: Copy, kind: 'expired' | 'failed'): void {
     const text = kind === 'expired' ? copy.expired : copy.failed;
-    const body = el('section', 'at-empty checkout__result');
-    const badge = el('span', 'at-empty__icon');
-    badge.append(icon(kind === 'expired' ? 'clock' : 'warning'));
-    const h1 = el('h1', '', text.heading);
-    h1.tabIndex = -1;
-    const retry = el('button', 'at-button at-button--primary at-button--block', text.retry);
-    retry.type = 'button';
-    retry.addEventListener('click', () => {
-      retry.setAttribute('aria-busy', 'true');
-      void this.service?.load().then((state) => this.setState(state));
+    const error = appError({
+      kind: kind === 'expired' ? 'conflict' : 'unavailable',
+      code: kind === 'expired' ? 'payment-expired' : 'payment-failed',
+      retryable: true,
     });
-    const back = el('a', 'at-button at-button--ghost at-button--block', copy.backToCart);
-    back.href = PATHS.cart;
-    const actions = el('div', 'checkout__result-actions');
-    actions.append(retry, back);
-    body.append(badge, h1, el('p', 'at-empty__body', text.body), actions);
-    this.replaceChildren(this.band(null, null), body, this.announcer());
+    const panel = this.panelFor(
+      error,
+      { title: text.heading, body: text.body, action: text.retry },
+      [
+        { label: text.retry, recovery: { kind: 'retry' }, primary: true },
+        { label: copy.backToCart, recovery: { kind: 'navigate', path: PATHS.cart }, primary: false },
+      ],
+      1,
+    );
+    this.replaceChildren(this.band(null, null), panel, this.announcer());
   }
 
-  private renderMessage(iconName: string, title: string, text: string, action: string, href: string): void {
-    const body = el('section', 'at-empty checkout__result');
-    const badge = el('span', 'at-empty__icon');
-    badge.append(icon(iconName));
-    const h1 = el('h1', '', title);
-    h1.tabIndex = -1;
-    const link = el('a', 'at-button at-button--secondary', action);
-    link.href = href;
-    body.append(badge, h1, el('p', 'at-empty__body', text), link);
-    this.replaceChildren(body);
+  /** The screen could not start a new payment at all (empty cart, ended visit). */
+  private renderScreenError(error: AppError, copy: ErrorCopy, icon: ErrorIcon, href: string): void {
+    const panel = this.panelFor(
+      error,
+      copy,
+      [{ label: copy.action ?? '', recovery: { kind: 'navigate', path: href }, primary: true }],
+      1,
+    );
+    this.replaceChildren(panel, this.announcer());
+  }
+
+  /** Builds a full-screen error from the shared system; retry re-reads where the visit stands. */
+  private panelFor(
+    error: AppError,
+    copy: ErrorCopy,
+    actions: readonly ErrorAction[],
+    headingLevel: 1 | 2,
+  ): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const presentation = presentError(error, {
+      strings,
+      route: this.route(),
+      at: new Date(),
+      online: this.service?.online ?? true,
+      userAgent: navigator.userAgent,
+      copy,
+      actions,
+    });
+    return renderErrorState(
+      presentation,
+      {
+        onRetry: () => void this.reload(),
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      { headingLevel },
+    );
+  }
+
+  private async reload(): Promise<void> {
+    const state = await this.service?.load();
+    if (state && this.isConnected) this.setState(state);
   }
 
   /** Disables paying without a connection, and shows the offline note while waiting. */

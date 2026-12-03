@@ -927,3 +927,88 @@ at-toast-region {
     opacity: 1;
   }
 }
+
+/* ---------- Error state (<at-error-state>) ----------
+ * The one presentational primitive for failures: the heading says what happened, the body what
+ * to do next, and the caller appends the actions and support reference into `extra`. It owns no
+ * copy and no behaviour beyond the `retry` event. Centred like the empty state; the tone lives in
+ * the icon tile, never in a gradient or a second accent. role="alert" is set by the element.
+ */
+.at-error {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+}
+
+.at-error--danger .at-error__icon {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.at-error--warning .at-error__icon {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+.at-error--info .at-error__icon {
+  background: var(--color-sunken);
+  color: var(--color-ink-muted);
+}
+
+.at-error__heading {
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  letter-spacing: var(--tracking-title);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.at-error__body {
+  max-inline-size: 32ch;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+}
+
+.at-error__extra {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+}
+
+/* The app's action stack: full-width buttons with the primary action first (DOM order). */
+.at-error__actions {
+  display: grid;
+  gap: var(--space-2);
+  inline-size: min(100%, 22rem);
+}
+
+.at-error__actions .at-button {
+  inline-size: 100%;
+}
+
+/* The real wait of a rate limit, from the API's Retry-After (#171). */
+.at-error__wait {
+  margin: 0;
+  max-inline-size: 32ch;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+/* The app's support block: the reference code and "Copiar detalles". */
+.at-error__support {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+}
+
+.at-error__reference {
+  font-size: var(--text-caption);
+  color: var(--color-ink-subtle);
+  font-variant-numeric: tabular-nums;
+}
