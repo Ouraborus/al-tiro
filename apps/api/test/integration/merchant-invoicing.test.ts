@@ -105,6 +105,35 @@ describe('merchant invoicing setup over HTTP', () => {
     });
   });
 
+  it('sets the store time zone, keeps it when omitted, and rejects unknown zones (#146)', async () => {
+    await withServer({ INVOICING_PROVIDER: 'fake' }, async (http) => {
+      const merchant = await signUpMerchant(http);
+      const storeId = await createStore(http, merchant);
+      const path = `/v1/merchant/stores/${storeId}/invoicing`;
+
+      const initial = InvoicingSetupDto.parse((await http.get(path, authorization(merchant.token))).body);
+      expect(initial.timeZone).toBe('America/Mexico_City');
+
+      const cancun = await http.patch(
+        path,
+        { ...ISSUER, mode: 'al-tiro', timeZone: 'America/Cancun' },
+        authorization(merchant.token),
+      );
+      expect(InvoicingSetupDto.parse(cancun.body).timeZone).toBe('America/Cancun');
+      const kept = await http.patch(path, { ...ISSUER, mode: 'al-tiro' }, authorization(merchant.token));
+      expect(InvoicingSetupDto.parse(kept.body).timeZone).toBe('America/Cancun');
+
+      for (const timeZone of ['America/Monterrey', 'Europe/Madrid', 'UTC-5']) {
+        const bad = await http.patch(
+          path,
+          { ...ISSUER, mode: 'al-tiro', timeZone },
+          authorization(merchant.token),
+        );
+        expect([bad.status, errorCode(bad.body)]).toEqual([400, 'validation-failed']);
+      }
+    });
+  });
+
   it('maps CSD problems to specific codes', async () => {
     await withServer({ INVOICING_PROVIDER: 'fake' }, async (http, server) => {
       const merchant = await signUpMerchant(http);

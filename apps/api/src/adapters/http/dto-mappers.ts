@@ -14,6 +14,7 @@ import type {
 } from '@al-tiro/contracts';
 import {
   invoicingState,
+  invoicingTimeZone,
   previousWebhookSecretExpiresAt,
   type Cart,
   type CartLine,
@@ -202,6 +203,7 @@ export function invoicingSetupToDto(store: Store, available: boolean, now: Date)
     state: invoicingState(setup, now),
     mode: setup?.mode ?? null,
     issuer: setup?.issuer ?? null,
+    timeZone: invoicingTimeZone(setup),
     certificate:
       setup?.certificate == null
         ? null

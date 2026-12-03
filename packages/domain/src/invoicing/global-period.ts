@@ -1,13 +1,16 @@
+import {
+  DEFAULT_TIME_ZONE,
+  localDate,
+  localMidnight,
+  type MexicanTimeZone,
+} from '../shared/mexican-time-zone.js';
+
 /**
  * Periods of the global invoice to the general public (rule 2.7.1.21, #125). Sales that no shopper
  * invoiced are covered by one CFDI per store and period, stamped within 24 hours after the period
- * closes. Periods are computed in America/Mexico_City, which is UTC−6 all year since Mexico abolished
- * daylight saving time in 2022 (the same rule as the merchant metrics).
- *
- * **One time zone for every store.** Stores in Quintana Roo (UTC−5), Sonora (UTC−7) or Baja
- * California (UTC−8, with US daylight saving) would get day boundaries shifted by one or two hours.
- * For Quintana Roo the deadline computed here is one hour later than the local one; for the western
- * zones it is earlier (the safe side). A per-store time zone is #146.
+ * closes. Periods are computed in the store's own time zone (#146): `America/Mexico_City` unless the
+ * merchant chose another Mexican zone. Border zones follow US daylight saving time, so their
+ * daily periods can last 23 or 25 hours; the deadline is always 24 elapsed hours after the close.
  *
  * **No period crosses a month boundary.** A CFDI's `InformacionGlobal` names one month (`Meses`), so
  * a week that starts in one month and ends in the next is split into two periods, each in its own
@@ -30,8 +33,6 @@ export const GLOBAL_PERIODICITY_CODES = {
 /** Rule 2.7.1.21: the global CFDI must be stamped within 24 hours after the period closes. */
 export const GLOBAL_INVOICE_STAMPING_WINDOW_MS = 24 * 60 * 60 * 1_000;
 
-/** America/Mexico_City is UTC−6 all year. Local time = UTC + this offset. */
-const LOCAL_OFFSET_MS = -6 * 60 * 60 * 1_000;
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
 export interface GlobalPeriod {
@@ -43,6 +44,8 @@ export interface GlobalPeriod {
   /** Local calendar year and month (1–12) the whole period falls in. */
   readonly year: number;
   readonly month: number;
+  /** The zone whose calendar the period follows. */
+  readonly timeZone: MexicanTimeZone;
   /** Stable identifier, e.g. `daily:2026-12-03`: the period's kind and its local first day. */
   readonly key: string;
 }
@@ -51,12 +54,13 @@ export function isGlobalPeriodicity(value: string): value is GlobalPeriodicity {
   return (GLOBAL_PERIODICITIES as readonly string[]).includes(value);
 }
 
-/** The period of `periodicity` that contains `instant`. */
-export function globalPeriodContaining(instant: Date, periodicity: GlobalPeriodicity): GlobalPeriod {
-  const local = new Date(instant.getTime() + LOCAL_OFFSET_MS);
-  const year = local.getUTCFullYear();
-  const monthIndex = local.getUTCMonth();
-  const day = local.getUTCDate();
+/** The period of `periodicity` that contains `instant`, in `timeZone`'s calendar. */
+export function globalPeriodContaining(
+  instant: Date,
+  periodicity: GlobalPeriodicity,
+  timeZone: MexicanTimeZone = DEFAULT_TIME_ZONE,
+): GlobalPeriod {
+  const { year, monthIndex, day, weekday } = localDate(timeZone, instant);
   const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
 
   let firstDay: number;
@@ -68,7 +72,7 @@ export function globalPeriodContaining(instant: Date, periodicity: GlobalPeriodi
       break;
     case 'weekly': {
       // Weeks run Monday to Sunday, clipped to the month.
-      const daysSinceMonday = (local.getUTCDay() + 6) % 7;
+      const daysSinceMonday = (weekday + 6) % 7;
       firstDay = Math.max(1, day - daysSinceMonday);
       lastDayExclusive = Math.min(daysInMonth + 1, day - daysSinceMonday + 7);
       break;
@@ -87,22 +91,27 @@ export function globalPeriodContaining(instant: Date, periodicity: GlobalPeriodi
 
   return {
     periodicity,
-    start: localMidnight(year, monthIndex, firstDay),
-    end: localMidnight(year, monthIndex, lastDayExclusive),
+    start: localMidnight(timeZone, year, monthIndex, firstDay),
+    end: localMidnight(timeZone, year, monthIndex, lastDayExclusive),
     year,
     month: monthIndex + 1,
+    timeZone,
     key: `${periodicity}:${year}-${pad(monthIndex + 1)}-${pad(firstDay)}`,
   };
 }
 
 /** The period right before `period`, of the same periodicity. */
 export function previousGlobalPeriod(period: GlobalPeriod): GlobalPeriod {
-  return globalPeriodContaining(new Date(period.start.getTime() - 1), period.periodicity);
+  return globalPeriodContaining(new Date(period.start.getTime() - 1), period.periodicity, period.timeZone);
 }
 
 /** The most recent period that has fully closed at `now`. */
-export function lastClosedGlobalPeriod(now: Date, periodicity: GlobalPeriodicity): GlobalPeriod {
-  return previousGlobalPeriod(globalPeriodContaining(now, periodicity));
+export function lastClosedGlobalPeriod(
+  now: Date,
+  periodicity: GlobalPeriodicity,
+  timeZone: MexicanTimeZone = DEFAULT_TIME_ZONE,
+): GlobalPeriod {
+  return previousGlobalPeriod(globalPeriodContaining(now, periodicity, timeZone));
 }
 
 /** Latest instant at which the period's global CFDI may be stamped. */
@@ -121,13 +130,12 @@ export function globalPeriodMonthsKey(period: GlobalPeriod): string {
   return pad(period.month);
 }
 
-/** Days in the period: 1 for daily, up to 7 for weekly, up to 16 for biweekly, 28–31 for monthly. */
+/**
+ * Calendar days in the period: 1 for daily, up to 7 for weekly, up to 16 for biweekly, 28–31 for
+ * monthly (a 23- or 25-hour day still counts as one).
+ */
 export function globalPeriodDays(period: GlobalPeriod): number {
   return Math.round((period.end.getTime() - period.start.getTime()) / DAY_MS);
-}
-
-function localMidnight(year: number, monthIndex: number, day: number): Date {
-  return new Date(Date.UTC(year, monthIndex, day) - LOCAL_OFFSET_MS);
 }
 
 function pad(value: number): string {

@@ -1,3 +1,4 @@
+import type { MexicanTimeZone } from '../shared/mexican-time-zone.js';
 import { err, ok, type Result } from '../shared/result.js';
 import type { MerchantId, StoreId } from '../shared/ids.js';
 import type { EntryCode } from './entry-code.js';
@@ -227,14 +228,24 @@ export class Store {
   }
 
   /**
-   * Sets who issues the CFDI and the issuer profile. Changing the RFC drops the registered CSD (it
+   * Sets who issues the CFDI, the issuer profile and, when given, the time zone of the place of
+   * issue (#146; omitted keeps the current one). Changing the RFC drops the registered CSD (it
    * belongs to the old RFC); keeping it keeps the CSD. Validation of the issuer is the caller's
    * (`createInvoicingIssuer`).
    */
-  configureInvoicing(issuer: InvoicingIssuer, mode: InvoicingMode, now: Date): Store {
+  configureInvoicing(
+    issuer: InvoicingIssuer,
+    mode: InvoicingMode,
+    now: Date,
+    timeZone?: MexicanTimeZone,
+  ): Store {
     const current = this.state.invoicing ?? null;
     const certificate = current !== null && current.issuer.rfc === issuer.rfc ? current.certificate : null;
-    return new Store({ ...this.state, invoicing: { issuer, mode, certificate, updatedAt: now } });
+    const zone = timeZone ?? current?.timeZone;
+    return new Store({
+      ...this.state,
+      invoicing: { issuer, mode, certificate, ...(zone ? { timeZone: zone } : {}), updatedAt: now },
+    });
   }
 
   /**

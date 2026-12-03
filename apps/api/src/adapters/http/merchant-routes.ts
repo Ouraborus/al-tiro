@@ -155,6 +155,8 @@ const CONFIGURE_INVOICING_MESSAGES: Record<ConfigureInvoicingError, string> = {
   'invalid-name': 'name: required, up to 254 characters',
   'invalid-regime': 'regime: a 3-digit c_RegimenFiscal key',
   'invalid-postal-code': 'postalCode: 5 digits',
+  'time-zone-locked':
+    'timeZone: the store already has global invoice records (any status, even empty periods); its time zone can no longer change (contact support)',
 };
 
 const CERTIFICATE_ERRORS: Record<RegisterInvoicingCertificateError, ErrorCode> = {
@@ -498,7 +500,12 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
       ...input,
     });
     if (!result.ok) {
-      const code: ErrorCode = result.error === 'store-not-found' ? 'store-not-found' : 'validation-failed';
+      const code: ErrorCode =
+        result.error === 'store-not-found'
+          ? 'store-not-found'
+          : result.error === 'time-zone-locked'
+            ? 'invoicing-time-zone-locked'
+            : 'validation-failed';
       return sendError(res, code, CONFIGURE_INVOICING_MESSAGES[result.error]);
     }
     res

@@ -11,6 +11,7 @@ import {
   lastClosedGlobalPeriod,
   previousGlobalPeriod,
 } from './global-period.js';
+import { MEXICAN_TIME_ZONES } from '../shared/mexican-time-zone.js';
 
 // Mexico City is UTC−6: local midnight is 06:00Z.
 const at = (iso: string) => new Date(iso);
@@ -116,5 +117,75 @@ describe('period helpers', () => {
     expect(GLOBAL_PERIODICITY_CODES).toEqual({ daily: '01', weekly: '02', biweekly: '03', monthly: '04' });
     expect(isGlobalPeriodicity('weekly')).toBe(true);
     expect(isGlobalPeriodicity('bimonthly')).toBe(false);
+  });
+});
+
+describe('periods in the store time zone (#146)', () => {
+  it('a Cancun store gets days from 00:00 to 00:00 Cancun time, and its deadline 24 h later', () => {
+    // 23:30 on 2 December in Cancun (UTC−5) is 04:30Z on the 3rd (22:30 on the 2nd in Mexico City).
+    const instant = new Date('2026-12-03T04:30:00.000Z');
+    const cancun = globalPeriodContaining(instant, 'daily', 'America/Cancun');
+    expect(cancun.key).toBe('daily:2026-12-02');
+    expect(cancun.start.toISOString()).toBe('2026-12-02T05:00:00.000Z');
+    expect(cancun.end.toISOString()).toBe('2026-12-03T05:00:00.000Z');
+    expect(globalInvoiceDeadline(cancun).toISOString()).toBe('2026-12-04T05:00:00.000Z');
+    expect(cancun.timeZone).toBe('America/Cancun');
+
+    // 00:30 on the 3rd in Cancun is still the 2nd (23:30) in Mexico City.
+    const justAfter = new Date('2026-12-03T05:30:00.000Z');
+    expect(globalPeriodContaining(justAfter, 'daily', 'America/Cancun').key).toBe('daily:2026-12-03');
+    expect(globalPeriodContaining(justAfter, 'daily').key).toBe('daily:2026-12-02');
+  });
+
+  it('Baja California periods follow daylight saving: 23- and 25-hour days', () => {
+    const springForward = globalPeriodContaining(
+      new Date('2026-03-08T20:00:00.000Z'),
+      'daily',
+      'America/Tijuana',
+    );
+    expect(springForward.key).toBe('daily:2026-03-08');
+    expect((springForward.end.getTime() - springForward.start.getTime()) / 3_600_000).toBe(23);
+    expect(globalPeriodDays(springForward)).toBe(1);
+
+    const fallBack = globalPeriodContaining(new Date('2026-11-01T20:00:00.000Z'), 'daily', 'America/Tijuana');
+    expect((fallBack.end.getTime() - fallBack.start.getTime()) / 3_600_000).toBe(25);
+    // Still 24 elapsed hours to stamp it.
+    expect(globalInvoiceDeadline(fallBack).getTime() - fallBack.end.getTime()).toBe(24 * 3_600_000);
+
+    // A month across the change keeps its calendar days.
+    const march = globalPeriodContaining(new Date('2026-03-20T20:00:00.000Z'), 'monthly', 'America/Tijuana');
+    expect(globalPeriodDays(march)).toBe(31);
+    expect(march.start.toISOString()).toBe('2026-03-01T08:00:00.000Z');
+    expect(march.end.toISOString()).toBe('2026-04-01T07:00:00.000Z');
+  });
+
+  it('previous and last-closed periods stay in the same zone', () => {
+    const now = new Date('2026-12-03T05:30:00.000Z');
+    const closed = lastClosedGlobalPeriod(now, 'daily', 'America/Cancun');
+    expect(closed.key).toBe('daily:2026-12-02');
+    expect(previousGlobalPeriod(closed)).toMatchObject({
+      key: 'daily:2026-12-01',
+      timeZone: 'America/Cancun',
+    });
+  });
+
+  it('periods of every kind tile time without gaps in every zone across a DST year', () => {
+    for (const zone of MEXICAN_TIME_ZONES) {
+      for (const periodicity of GLOBAL_PERIODICITIES) {
+        let period = globalPeriodContaining(new Date('2026-12-31T20:00:00.000Z'), periodicity, zone);
+        while (period.start.getTime() > Date.UTC(2026, 0, 2)) {
+          const previous = previousGlobalPeriod(period);
+          expect(previous.end).toEqual(period.start);
+          period = previous;
+        }
+      }
+    }
+  });
+
+  it('defaults to Mexico City, as before #146', () => {
+    const instant = new Date('2026-12-02T18:00:00.000Z');
+    expect(globalPeriodContaining(instant, 'daily')).toEqual(
+      globalPeriodContaining(instant, 'daily', 'America/Mexico_City'),
+    );
   });
 });

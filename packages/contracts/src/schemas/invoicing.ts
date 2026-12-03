@@ -15,6 +15,22 @@ export const InvoicingStateDto = z.enum([
 ]);
 export type InvoicingStateDto = z.infer<typeof InvoicingStateDto>;
 
+/**
+ * Mexico's time zones (#146), mirroring the domain's `MEXICAN_TIME_ZONES` (a test keeps them equal).
+ * Global invoice periods and the CFDI's local time follow the store's zone.
+ */
+export const MexicanTimeZoneDto = z.enum([
+  'America/Mexico_City',
+  'America/Cancun',
+  'America/Mazatlan',
+  'America/Hermosillo',
+  'America/Tijuana',
+  'America/Ciudad_Juarez',
+  'America/Ojinaga',
+  'America/Matamoros',
+]);
+export type MexicanTimeZoneDto = z.infer<typeof MexicanTimeZoneDto>;
+
 /** The merchant as CFDI issuer for one store. `postalCode` is the store's place of issue. */
 export const InvoicingIssuerDto = z.object({
   rfc: z.string().check(z.minLength(12), z.maxLength(13)),
@@ -32,6 +48,8 @@ export const InvoicingSetupDto = z.object({
   state: InvoicingStateDto,
   mode: z.nullable(InvoicingModeDto),
   issuer: z.nullable(InvoicingIssuerDto),
+  /** `America/Mexico_City` until the merchant picks another zone. */
+  timeZone: MexicanTimeZoneDto,
   certificate: z.nullable(
     z.object({
       number: z.string(),
@@ -48,6 +66,8 @@ export const ConfigureInvoicingRequest = z.object({
   regime: z.string().check(z.maxLength(8)),
   postalCode: z.string().check(z.maxLength(10)),
   mode: InvoicingModeDto,
+  /** Omitted keeps the current zone (Mexico City for a store that never chose one). */
+  timeZone: z.optional(MexicanTimeZoneDto),
 });
 export type ConfigureInvoicingRequest = z.infer<typeof ConfigureInvoicingRequest>;
 

@@ -672,6 +672,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         attempts: 1,
         lastError: 'timeout',
         lastAttemptAt: new Date('2026-12-03T07:00:00.000Z'),
+        timeZone: 'America/Cancun',
         frozenReceiptIds: [receiptId('r-1')],
         ...overrides,
       });
@@ -694,6 +695,14 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(found?.gross).toBeInstanceOf(Money);
         expect(found?.periodStart).toBeInstanceOf(Date);
         expect(await repos.globalInvoices.find(OTHER_STORE, 'daily:2026-12-02')).toBeNull();
+      });
+
+      it('tells whether a store has any record, of any status (#146)', async () => {
+        expect(await repos.globalInvoices.hasAnyForStore(DEMO_STORE)).toBe(false);
+        await repos.globalInvoices.save(record({ storeId: OTHER_STORE, status: 'empty' }));
+        expect(await repos.globalInvoices.hasAnyForStore(DEMO_STORE)).toBe(false);
+        await repos.globalInvoices.save(record({ status: 'empty' }));
+        expect(await repos.globalInvoices.hasAnyForStore(DEMO_STORE)).toBe(true);
       });
 
       it('lists by store newest first, and unfinished records oldest first across stores', async () => {

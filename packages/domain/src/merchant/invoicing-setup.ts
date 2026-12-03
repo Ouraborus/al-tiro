@@ -1,4 +1,5 @@
 import { isGenericRfc, isValidPostalCode, isValidRfc, normalizeRfc } from '../invoicing/fiscal-identity.js';
+import { DEFAULT_TIME_ZONE, type MexicanTimeZone } from '../shared/mexican-time-zone.js';
 import { err, ok, type Result } from '../shared/result.js';
 
 /** The merchant as CFDI issuer for one store (#122). `postalCode` is the store's `LugarExpedicion`. */
@@ -30,7 +31,17 @@ export interface InvoicingSetup {
   readonly issuer: InvoicingIssuer;
   readonly mode: InvoicingMode;
   readonly certificate: InvoicingCertificate | null;
+  /**
+   * Time zone of the place of issue (#146): global invoice periods and the CFDI's local time follow
+   * it. Absent on setups saved before it existed, which means `DEFAULT_TIME_ZONE`.
+   */
+  readonly timeZone?: MexicanTimeZone;
   readonly updatedAt: Date;
+}
+
+/** The store's invoicing time zone, `America/Mexico_City` when none was chosen. */
+export function invoicingTimeZone(setup: InvoicingSetup | null): MexicanTimeZone {
+  return setup?.timeZone ?? DEFAULT_TIME_ZONE;
 }
 
 /**
