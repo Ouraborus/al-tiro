@@ -1,30 +1,11 @@
 import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { logoMarkSvg } from '../../ui';
+import { createBand, createEmptyState, el, icon } from '../../ui';
 import type { EntryError, EntryState } from './store-entry-state';
 import { StoreEntryService } from './store-entry.service';
 
 type Copy = ViewContext['strings']['storeEntry'];
-
-/** Builds an element with a class and, optionally, text (never HTML). */
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 const ERROR_ICONS: Record<EntryError, string> = {
   'not-found': 'store',
@@ -121,30 +102,21 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
 
   /** The store band. `heading` null: the h1 lives in the body (errors). */
   private band(storeName: string | null, heading: string | null, lede: string | null): HTMLElement {
-    const band = el('header', 'at-band store-entry__band');
-    const top = el('div', 'at-band__top');
-    const wordmark = el('span', 'at-wordmark');
-    wordmark.innerHTML = logoMarkSvg;
-    wordmark.append(this.context?.strings.app.name ?? '');
-    top.append(wordmark);
-    if (this.context) top.append(createMenuTrigger(this.context.strings, this.context.openMenu));
-    band.append(top);
-    if (heading === null) return band;
-
-    const body = el('div', 'at-band__body');
-    if (storeName !== null) {
-      const chip = el('span', 'at-chip');
-      chip.append(icon('store'), storeName);
-      body.append(chip);
-    } else {
-      body.append(el('span', 'at-skeleton store-entry__chip-skeleton'));
-    }
-    const h1 = el('h1', storeName === null ? 'store-entry__loading-title' : 'at-display', heading);
-    h1.tabIndex = -1;
-    body.append(h1);
-    if (lede !== null) body.append(el('p', 'at-band__lede', lede));
-    band.append(body);
-    return band;
+    const context = this.context;
+    const actions = context ? [createMenuTrigger(context.strings, context.openMenu)] : [];
+    return createBand({
+      appName: context?.strings.app.name ?? '',
+      className: 'store-entry__band',
+      actions,
+      ...(heading === null
+        ? {}
+        : {
+            store: storeName,
+            title: heading,
+            titleClassName: storeName === null ? 'store-entry__loading-title' : 'at-display',
+            ...(lede === null ? {} : { lede }),
+          }),
+    });
   }
 
   private loadingBody(): HTMLElement {
@@ -213,10 +185,12 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     return note;
   }
 
-  /** The open visit's cart: one row, like the cart screen will show it. */
+  /** The open visit's cart: one row inside the bezel, the way the cart screen will show it. */
   private resumeBody(copy: Copy, items: number, totalCentavos: number): HTMLElement {
     const content = el('div', 'store-entry__content');
-    const list = el('ul', 'at-list at-surface');
+    const tray = el('div', 'at-bezel');
+    const core = el('div', 'at-bezel__core store-entry__resume');
+    const list = el('ul', 'at-list');
     const row = el('li', 'at-row');
     const lead = el('span', 'at-row__lead');
     lead.append(icon('basket'));
@@ -231,7 +205,9 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     trail.append(price);
     row.append(lead, body, trail);
     list.append(row);
-    content.append(list);
+    core.append(list);
+    tray.append(core);
+    content.append(tray);
     return content;
   }
 
@@ -250,30 +226,36 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
   }
 
   private errorBody(copy: Copy, error: EntryError): HTMLElement {
-    const text =
-      error === 'not-found'
-        ? copy.errors.notFound
-        : error === 'offline'
-          ? copy.errors.offline
-          : copy.errors.unavailable;
-    const body = el('section', 'at-empty store-entry__error');
-    const badge = el('span', 'at-empty__icon');
-    badge.append(icon(ERROR_ICONS[error]));
-    const h1 = el('h1', '', text.title);
-    h1.tabIndex = -1;
-    body.append(badge, h1, el('p', 'at-empty__body', text.body));
+    const text = this.errorCopy(copy, error);
+    return createEmptyState({
+      icon: ERROR_ICONS[error],
+      title: text.title,
+      body: text.body,
+      className: 'store-entry__error',
+      action: error === 'not-found' ? this.homeLink(text.action) : this.retryButton(text.action),
+    });
+  }
 
-    if (error === 'not-found') {
-      const home = el('a', 'at-button at-button--secondary', text.action);
-      home.href = PATHS.home;
-      body.append(home);
-    } else {
-      const retry = el('button', 'at-button at-button--secondary', text.action);
-      retry.type = 'button';
-      retry.addEventListener('click', () => void this.load());
-      body.append(retry);
-    }
-    return body;
+  private errorCopy(
+    copy: Copy,
+    error: EntryError,
+  ): { readonly title: string; readonly body: string; readonly action: string } {
+    if (error === 'not-found') return copy.errors.notFound;
+    if (error === 'offline') return copy.errors.offline;
+    return copy.errors.unavailable;
+  }
+
+  private homeLink(label: string): HTMLAnchorElement {
+    const home = el('a', 'at-button at-button--secondary', label);
+    home.href = PATHS.home;
+    return home;
+  }
+
+  private retryButton(label: string): HTMLButtonElement {
+    const retry = el('button', 'at-button at-button--secondary', label);
+    retry.type = 'button';
+    retry.addEventListener('click', () => void this.load());
+    return retry;
   }
 
   private startButton(copy: Copy, askCamera: boolean): HTMLButtonElement {

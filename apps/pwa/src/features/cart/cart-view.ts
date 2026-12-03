@@ -2,7 +2,7 @@ import type { CartDto, CartLineDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { formatMoney, type AtBottomSheet, type AtQuantityStepper } from '../../ui';
+import { formatMoney, type AtBottomSheet, type AtQuantityStepper, el, icon } from '../../ui';
 import { formatWeight, payBlock, withoutLine, withQuantity, type PayBlock } from './cart-state';
 import { CartService, type CartProblem } from './cart.service';
 
@@ -12,24 +12,6 @@ type Copy = ViewContext['strings']['cart'];
 const QUANTITY_DEBOUNCE_MS = 400;
 /** A removed line can be brought back for this long; then the removal is saved. */
 const UNDO_MS = 5_000;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): HTMLElement {
-  const node = el('span', 'at-icon');
-  node.style.setProperty('--icon', `var(--icon-${name})`);
-  node.setAttribute('aria-hidden', 'true');
-  return node;
-}
 
 interface RowParts {
   readonly row: HTMLLIElement;
@@ -61,14 +43,15 @@ export class CartView extends HTMLElement implements FeatureView {
   private cleanups: (() => void)[] = [];
   private cardTimer: ReturnType<typeof setTimeout> | undefined;
 
-  private count!: HTMLElement;
   private notices!: HTMLElement;
   private list!: HTMLUListElement;
   private produce!: HTMLElement;
   private empty!: HTMLElement;
   private undoCard!: HTMLElement;
+  private dock!: HTMLElement;
+  private dockCount!: HTMLElement;
   private total!: HTMLElement;
-  private payNote!: HTMLElement;
+  private payNote: HTMLElement | null = null;
   private payButton!: HTMLButtonElement;
   private announcer!: HTMLElement;
   private expiredSheet!: AtBottomSheet;
@@ -260,8 +243,8 @@ export class CartView extends HTMLElement implements FeatureView {
     const block = payBlock(cart, this.service.online, pending);
     const locked = cart.status === 'locked';
 
-    this.count.textContent = copy.items(cart.itemCount);
-    this.renderNotices(copy, pending, locked);
+    this.dockCount.textContent = copy.items(cart.itemCount);
+    this.renderNotices(copy, pending, locked, block);
     this.renderLines(copy, cart.lines, locked);
 
     const isEmpty = cart.lines.length === 0;
@@ -274,42 +257,53 @@ export class CartView extends HTMLElement implements FeatureView {
   }
 
   private renderPay(copy: Copy, cart: CartDto, block: PayBlock): void {
-    const footer = this.payButton.closest('.cart__footer') as HTMLElement;
-    footer.hidden = block === 'empty';
+    this.dock.hidden = block === 'empty';
+    const total = formatMoney(cart.totalCentavos);
     const label = this.payButton.querySelector('.cart__pay-label');
-    if (label) label.textContent = copy.pay(formatMoney(cart.totalCentavos));
+    if (label) label.textContent = copy.payAction;
+    // The amount lives in the summary next to the button; the name still says what is paid.
+    this.payButton.setAttribute('aria-label', copy.pay(total));
 
-    const note =
-      block === 'offline'
-        ? copy.payNeedsConnection
-        : block === 'pending'
-          ? copy.payPending(this.service?.pendingScans() ?? 0)
-          : block === 'locked'
-            ? copy.locked.body
-            : '';
-    this.payNote.textContent = note;
-    this.payNote.hidden = note === '';
     if (block === null) {
       this.payButton.removeAttribute('aria-disabled');
       this.payButton.removeAttribute('aria-describedby');
     } else {
-      // aria-disabled, not disabled: the button keeps focus and explains itself.
+      // aria-disabled, not disabled: the button keeps focus and explains itself from the
+      // notices band, where the reason is also visible.
       this.payButton.setAttribute('aria-disabled', 'true');
-      this.payButton.setAttribute('aria-describedby', this.payNote.id);
+      this.payButton.setAttribute('aria-describedby', 'cart-pay-note');
     }
   }
 
-  private renderNotices(copy: Copy, pending: number, locked: boolean): void {
+  private renderNotices(copy: Copy, pending: number, locked: boolean, block: PayBlock): void {
     const notices: HTMLElement[] = [];
     if (this.stale) notices.push(this.notice('offline', copy.savedCopy));
-    if (pending > 0) notices.push(this.notice('cloud', copy.payPending(pending)));
+    // The pay note already carries the same sentence when it is the pending scans that block.
+    if (pending > 0 && block !== 'pending') notices.push(this.notice('cloud', copy.payPending(pending)));
     if (locked) {
       const link = el('a', 'cart__notice-action', copy.locked.action);
       link.href = PATHS.checkout;
       notices.push(this.notice('clock', copy.locked.title, link));
     }
+    this.payNote = block === null || block === 'empty' ? null : this.payNoteFor(copy, block);
+    if (this.payNote) notices.push(this.payNote);
     this.notices.replaceChildren(...notices);
     this.notices.hidden = notices.length === 0;
+  }
+
+  /** Why the dock cannot pay yet, in the same voice and shape as the other notices. */
+  private payNoteFor(copy: Copy, block: Exclude<PayBlock, null | 'empty'>): HTMLElement {
+    const text =
+      block === 'offline'
+        ? copy.payNeedsConnection
+        : block === 'pending'
+          ? copy.payPending(this.service?.pendingScans() ?? 0)
+          : copy.locked.body;
+    const iconName = block === 'offline' ? 'offline' : block === 'pending' ? 'cloud' : 'clock';
+    const note = this.notice(iconName, text);
+    note.classList.add('cart__pay-note');
+    note.id = 'cart-pay-note';
+    return note;
   }
 
   private notice(iconName: string, text: string, action?: HTMLElement): HTMLElement {
@@ -424,8 +418,7 @@ export class CartView extends HTMLElement implements FeatureView {
     const body = el('div', 'at-band__body');
     const h1 = el('h1', 'at-display', copy.heading);
     h1.tabIndex = -1;
-    this.count = el('p', 'at-band__lede');
-    body.append(h1, this.count);
+    body.append(h1);
     band.append(top, body);
 
     const content = el('div', 'cart__content');
@@ -457,22 +450,28 @@ export class CartView extends HTMLElement implements FeatureView {
     );
     content.append(this.notices, this.list, this.produce, this.empty);
 
-    const footer = el('footer', 'cart__footer');
     this.undoCard = el('div', 'at-surface cart__undo');
     this.undoCard.hidden = true;
-    const totalRow = el('div', 'cart__total');
+
+    // The dock: scan again, see the running total, pay. Fixed in the thumb zone (DESIGN.md).
+    this.dock = el('nav', 'at-dock cart__dock');
+    this.dock.setAttribute('aria-label', copy.heading);
+    const scanAgain = el('a', 'at-scan-button cart__scan');
+    scanAgain.href = PATHS.scanner;
+    scanAgain.setAttribute('aria-label', copy.keepScanning);
+    scanAgain.append(icon('scan'));
+    const summary = el('span', 'at-dock__summary cart__total');
+    this.dockCount = el('span', 'at-dock__count');
     this.total = el('at-price');
-    this.total.setAttribute('size', 'lg');
-    totalRow.append(el('span', 'cart__total-label', copy.total), this.total);
-    this.payNote = el('p', 'cart__pay-note');
-    this.payNote.id = 'cart-pay-note';
-    this.payButton = el('button', 'at-button at-button--primary at-button--block cart__pay');
+    summary.append(this.dockCount, this.total);
+    // Ink, not brand: "Pagar" must not compete with the green scan button next to it.
+    this.payButton = el('button', 'at-button at-button--ink cart__pay');
     this.payButton.type = 'button';
     const trail = el('span', 'at-button__trail');
     trail.append(icon('arrow-right'));
-    this.payButton.append(el('span', 'cart__pay-label'), trail);
+    this.payButton.append(el('span', 'cart__pay-label', copy.payAction), trail);
     this.payButton.addEventListener('click', () => void this.pay());
-    footer.append(this.undoCard, totalRow, this.payNote, this.payButton);
+    this.dock.append(scanAgain, summary, this.payButton);
 
     this.announcer = el('p', 'at-visually-hidden');
     this.announcer.setAttribute('role', 'status');
@@ -488,7 +487,7 @@ export class CartView extends HTMLElement implements FeatureView {
     dialog.append(title, el('p', 'at-muted cart__sheet-text', copy.errors.expired.body), entry);
     this.expiredSheet.append(dialog);
 
-    this.replaceChildren(band, content, footer, this.announcer, this.expiredSheet);
+    this.replaceChildren(band, content, this.undoCard, this.dock, this.announcer, this.expiredSheet);
   }
 
   private renderNoSession(copy: Copy): void {

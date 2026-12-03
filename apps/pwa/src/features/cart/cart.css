@@ -24,7 +24,7 @@
   display: grid;
   align-content: start;
   gap: var(--space-4);
-  padding: var(--space-5) var(--page-gutter) var(--space-6);
+  padding: var(--space-5) var(--page-gutter) calc(var(--safe-bottom) + 6.5rem);
 }
 
 /* ---------- Notices (offline copy, scans waiting, payment in progress) ---------- */
@@ -153,59 +153,26 @@
   font-size: var(--text-title-2);
 }
 
-/* ---------- Footer: total and pay (thumb zone) ---------- */
-.cart__footer {
-  position: sticky;
-  inset-block-end: 0;
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--page-gutter) calc(var(--safe-bottom) + var(--space-4));
-  border-start-start-radius: var(--radius-xl);
-  border-start-end-radius: var(--radius-xl);
-  background: var(--color-surface);
-  box-shadow:
-    0 -1px 0 var(--color-line),
-    0 -12px 32px -16px hsl(var(--shadow-tint) / 0.25);
-}
-
-.cart__footer[hidden] {
+/* ---------- Dock: scan again, running total, pay (thumb zone) ----------
+ * Fixed island, the only blurred element in the app (DESIGN.md). The cart reserves its height
+ * in the scrolling content so the last row is never covered.
+ */
+.cart__dock[hidden] {
   display: none;
 }
 
-.cart__total {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3);
+.cart__scan {
+  text-decoration: none;
 }
 
-.cart__total-label {
-  padding-block-end: 0.4rem;
-  font-weight: var(--weight-semibold);
-  color: var(--color-ink-muted);
-}
-
-.cart__total at-price[size='lg'] {
-  font-size: var(--text-title-1);
-}
-
-.cart__pay-note {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-ink-muted);
-}
-
-.cart__pay-note[hidden] {
-  display: none;
-}
-
-.cart__pay[aria-disabled='true'] {
-  opacity: 0.5;
-  box-shadow: none;
-  cursor: not-allowed;
-}
-
+/* The undo card floats right above the dock while the removal can still be reverted. */
 .cart__undo {
+  position: fixed;
+  z-index: var(--layer-dock);
+  inset-inline: var(--space-3);
+  inset-block-end: calc(var(--safe-bottom) + var(--space-3) + 5rem);
+  max-inline-size: 30rem;
+  margin-inline: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -238,6 +205,12 @@
   flex: none;
   color: var(--color-inverse-success);
   --icon-size: 1.1em;
+}
+
+.cart__pay[aria-disabled='true'] {
+  opacity: 0.5;
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
 .cart__sheet-text {

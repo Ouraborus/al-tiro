@@ -144,11 +144,12 @@ describe('cart screen', () => {
     const setup = await withVisit(2);
     const { view, navigate } = mount(setup.services);
     expect(text(view, 'h1')).toBe(copy.heading);
-    expect(text(view, '.at-band__lede')).toBe(copy.items(2));
+    expect(text(view, '.at-dock__count')).toBe(copy.items(2));
     expect(text(view, '.cart-line .at-row__title')).toBe('Leche entera 1 L');
     expect(text(view, '.cart-line .at-row__meta')).toBe(copy.unitPrice('$26.50'));
     expect(view.querySelector('.cart__total at-price')?.getAttribute('centavos')).toBe('5300');
-    expect(text(view, '.cart__pay-label')).toBe(copy.pay('$53.00'));
+    expect(text(view, '.cart__pay-label')).toBe(copy.payAction);
+    expect(pay(view)?.getAttribute('aria-label')).toBe(copy.pay('$53.00'));
     expect(view.querySelector('.cart__produce')?.hasAttribute('hidden')).toBe(false);
 
     pay(view)?.click();
@@ -163,7 +164,7 @@ describe('cart screen', () => {
     const plus = stepper?.querySelectorAll('button')[1];
     plus?.click();
     plus?.click();
-    expect(text(view, '.at-band__lede')).toBe(copy.items(4));
+    expect(text(view, '.at-dock__count')).toBe(copy.items(4));
     expect(view.querySelector('.cart__total at-price')?.getAttribute('centavos')).toBe('10600');
     await vi.waitFor(() =>
       expect(text(view, '[role="status"]')).toBe(copy.quantityChanged('Leche entera 1 L', 4, '$106.00')),
@@ -192,7 +193,7 @@ describe('cart screen', () => {
     expect(remove).toHaveBeenCalledWith(setup.sessionId, 'p-leche');
     vi.useRealTimers();
     await vi.waitFor(() => expect(view.querySelector<HTMLElement>('.cart__empty')?.hidden).toBe(false));
-    expect(view.querySelector<HTMLElement>('.cart__footer')?.hidden).toBe(true);
+    expect(view.querySelector<HTMLElement>('.cart__dock')?.hidden).toBe(true);
   });
 
   it('marks weighed produce and hides the produce reminder', async () => {
@@ -234,7 +235,7 @@ describe('cart screen', () => {
     const { view } = mount(setup.services);
     expect(view.querySelector<HTMLElement>('.cart__empty')?.hidden).toBe(false);
     expect(view.querySelector('.cart__empty a')?.getAttribute('href')).toBe(PATHS.scanner);
-    expect(view.querySelector<HTMLElement>('.cart__footer')?.hidden).toBe(true);
+    expect(view.querySelector<HTMLElement>('.cart__dock')?.hidden).toBe(true);
   });
 
   it('asks to enter the store first when there is no visit', () => {
