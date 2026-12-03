@@ -90,15 +90,17 @@ describe('cart service', () => {
   it('refreshes from the server, or shows the saved copy without signal', async () => {
     const online = await withVisit(2);
     expect(await new CartService(online.services).refresh()).toMatchObject({
+      kind: 'ok',
       stale: false,
       cart: { itemCount: 2 },
     });
     const offline = await withVisit(1, false);
     expect(await new CartService(offline.services).refresh()).toMatchObject({
+      kind: 'ok',
       stale: true,
       cart: { itemCount: 1 },
     });
-    expect(await new CartService(testServices().services).refresh()).toEqual({ problem: 'expired' });
+    expect(await new CartService(testServices().services).refresh()).toEqual({ kind: 'expired' });
   });
 
   it('sends scans made without signal before reading the cart', async () => {
@@ -113,10 +115,16 @@ describe('cart service', () => {
     const service = new CartService(setup.services);
     expect(await service.setQuantity('p-leche', 5)).toMatchObject({ ok: true, cart: { itemCount: 5 } });
     expect(setup.services.session.load()?.cart.itemCount).toBe(5);
-    expect(await service.remove('nope')).toEqual({ ok: false, problem: 'unavailable' });
+    expect(await service.remove('nope')).toEqual({
+      ok: false,
+      error: expect.objectContaining({ kind: 'conflict', code: 'line-not-found' }),
+    });
     expect(await service.remove('p-leche')).toMatchObject({ ok: true, cart: { itemCount: 0 } });
     setup.connectivity.set(false);
-    expect(await service.setQuantity('p-leche', 1)).toEqual({ ok: false, problem: 'offline' });
+    expect(await service.setQuantity('p-leche', 1)).toEqual({
+      ok: false,
+      error: expect.objectContaining({ kind: 'offline', code: 'network-unavailable' }),
+    });
   });
 });
 
@@ -221,12 +229,61 @@ describe('cart screen', () => {
 
     view.querySelector<HTMLButtonElement>('.cart-line__remove')?.click();
     expect(view.querySelectorAll('.cart-line')).toHaveLength(1);
-    expect(text(view, '.cart__undo-text')).toBe(copy.errors.offline);
+    expect(text(view, 'at-error-state .at-error__heading')).toBe(copy.errors.offline.title);
 
     setup.connectivity.set(true);
     setup.services.bus.emit('connectivity-changed', { online: true });
     await vi.waitFor(() => expect(pay(view)?.hasAttribute('aria-disabled')).toBe(false));
     expect(view.querySelector('.cart__notice')).toBeNull();
+  });
+
+  it('keeps a failed change on screen with retry, instead of a card that disappears', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const setup = await withVisit(1);
+    const { view } = mount(setup.services);
+    // Let the screen's first read settle before going offline, so it cannot overwrite the state.
+    await vi.waitFor(() => expect(view.querySelector('.cart-line')).not.toBeNull());
+    await vi.advanceTimersByTimeAsync(50);
+    setup.connectivity.set(false);
+    setup.services.bus.emit('connectivity-changed', { online: false });
+    view.querySelector<HTMLButtonElement>('.cart-line__remove')?.click();
+
+    await vi.waitFor(() =>
+      expect(text(view, 'at-error-state .at-error__heading')).toBe(copy.errors.offline.title),
+    );
+    // It used to vanish after 5 s; now it is a persistent state.
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(view.querySelector('at-error-state .at-error__heading')).not.toBeNull();
+    expect(view.querySelector('at-error-state')?.getAttribute('retry-on-online')).not.toBeNull();
+    expect(view.textContent).toContain('Código de referencia: ALT-');
+  });
+
+  it('retries the change and clears the error when the server answers', async () => {
+    const setup = await withVisit(1);
+    const { view } = mount(setup.services);
+    setup.connectivity.set(false);
+    setup.services.bus.emit('connectivity-changed', { online: false });
+    view.querySelector<HTMLButtonElement>('.cart-line__remove')?.click();
+    await vi.waitFor(() => expect(view.querySelector('at-error-state')).not.toBeNull());
+
+    setup.connectivity.set(true);
+    // The retry re-reads the cart; the state disappears with the server copy.
+    view.querySelector<HTMLButtonElement>('at-error-state button')?.click();
+    await vi.waitFor(() => expect(view.querySelector('at-error-state')).toBeNull());
+  });
+
+  it('shows the visit-ended state at full screen when the server says so', async () => {
+    const setup = await withVisit(1);
+    vi.spyOn(setup.api, 'getCart').mockResolvedValue({
+      ok: false,
+      error: 'session-expired',
+      status: 410,
+    });
+    const { view } = mount(setup.services);
+    await vi.waitFor(() =>
+      expect(text(view, 'at-error-state .at-error__heading')).toBe(copy.errors.expired.title),
+    );
+    expect(view.querySelector('at-error-state a')?.getAttribute('href')).toBe(PATHS.storeEntry('demo'));
   });
 
   it('shows an empty cart with the way back to scanning', async () => {
