@@ -38,10 +38,17 @@ export interface InvoicingSetup {
  * - `external`: another system invoices these sales; Al Tiro never calls the PAC for this store.
  * - `needs-certificate`: profile set, no CSD registered yet.
  * - `active`: Al Tiro can invoice.
+ * - `certificate-not-yet-valid`: the CSD's validity starts later (rare: clock skew, or a CSD
+ *   generated with a future start); invoicing starts on its own once it is valid.
  * - `certificate-expired`: the CSD expired; sales keep working, invoicing pauses.
  */
 export type InvoicingState =
-  'not-configured' | 'external' | 'needs-certificate' | 'active' | 'certificate-expired';
+  | 'not-configured'
+  | 'external'
+  | 'needs-certificate'
+  | 'active'
+  | 'certificate-not-yet-valid'
+  | 'certificate-expired';
 
 export type InvoicingIssuerError =
   'invalid-rfc' | 'generic-rfc' | 'invalid-name' | 'invalid-regime' | 'invalid-postal-code';
@@ -66,5 +73,7 @@ export function invoicingState(setup: InvoicingSetup | null, now: Date): Invoici
   if (setup === null) return 'not-configured';
   if (setup.mode === 'external') return 'external';
   if (setup.certificate === null) return 'needs-certificate';
-  return setup.certificate.validUntil.getTime() <= now.getTime() ? 'certificate-expired' : 'active';
+  if (setup.certificate.validUntil.getTime() <= now.getTime()) return 'certificate-expired';
+  if (setup.certificate.validFrom.getTime() > now.getTime()) return 'certificate-not-yet-valid';
+  return 'active';
 }

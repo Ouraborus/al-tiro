@@ -14,9 +14,13 @@ describe('createHttpApp', () => {
     warn: (_m, context = {}) => entries.push({ level: 'warn', context }),
     error: (_m, context = {}) => entries.push({ level: 'error', context }),
   };
-  const failing = Router().get('/boom', () => {
-    throw new Error('kaboom');
-  });
+  const failing = Router()
+    .get('/boom', () => {
+      throw new Error('kaboom');
+    })
+    .post('/echo', (_req, res) => {
+      res.json({ ok: true });
+    });
   const app = createHttpApp({
     clock: { now: () => new Date(0) },
     adapters: 'fake',
@@ -55,6 +59,27 @@ describe('createHttpApp', () => {
       level: 'error',
       context: { path: '/boom', error: 'kaboom' },
     });
+  });
+
+  it('answers 413 payload-too-large to a body over the 32 KB limit, without logging an error', async () => {
+    const before = entries.length;
+    const res = await fetch(`${base}/echo`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ blob: 'x'.repeat(33 * 1024) }),
+    });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({
+      error: { code: 'payload-too-large', message: 'Request body is larger than 32 KB' },
+    });
+    expect(entries.slice(before).filter((e) => e.level === 'error')).toHaveLength(0);
+
+    const small = await fetch(`${base}/echo`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ blob: 'x' }),
+    });
+    expect(small.status).toBe(200);
   });
 
   it('sets nosniff on every response', async () => {

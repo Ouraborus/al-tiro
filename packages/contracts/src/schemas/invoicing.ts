@@ -10,6 +10,7 @@ export const InvoicingStateDto = z.enum([
   'external',
   'needs-certificate',
   'active',
+  'certificate-not-yet-valid',
   'certificate-expired',
 ]);
 export type InvoicingStateDto = z.infer<typeof InvoicingStateDto>;

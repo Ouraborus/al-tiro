@@ -55,6 +55,9 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
     ) {
       return sendError(res, 'validation-failed', 'Malformed JSON body');
     }
+    if (typeof error === 'object' && error !== null && 'type' in error && error.type === 'entity.too.large') {
+      return sendError(res, 'payload-too-large', 'Request body is larger than 32 KB');
+    }
     deps.logger.error('unhandled error', {
       method: req.method,
       path: req.path,

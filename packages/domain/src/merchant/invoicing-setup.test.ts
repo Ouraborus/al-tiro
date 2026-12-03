@@ -82,6 +82,9 @@ describe('store invoicing setup', () => {
     const active = configured.withInvoicingCertificate(cert(), now);
     expect(invoicingState(active.invoicing, now)).toBe('active');
     expect(invoicingState(active.invoicing, new Date('2030-01-01T00:00:00Z'))).toBe('certificate-expired');
+    const early = new Date((active.invoicing?.certificate?.validFrom.getTime() ?? 0) - 1);
+    expect(invoicingState(active.invoicing, early)).toBe('certificate-not-yet-valid');
+    expect(invoicingState(active.invoicing, active.invoicing?.certificate?.validFrom ?? now)).toBe('active');
     expect(invoicingState(active.configureInvoicing(issuer, 'external', now).invoicing, now)).toBe(
       'external',
     );

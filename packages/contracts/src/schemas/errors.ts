@@ -50,6 +50,8 @@ export const ERROR_CODES = [
   'certificate-rfc-mismatch',
   'certificate-expired',
   'certificate-revoked',
+  /** The request body is larger than the API accepts (32 KB). */
+  'payload-too-large',
   'internal-error',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
