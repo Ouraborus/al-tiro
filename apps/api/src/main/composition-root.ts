@@ -197,7 +197,12 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   });
   // One throttle for the three anonymous credential routes. The policy lives in the service; the
   // counters live in `auth_throttle`, so a second API instance sees the same windows (#110).
-  const authThrottle = new AuthThrottle({ attempts: repos.authAttempts, clock, logger });
+  const authThrottle = new AuthThrottle({
+    attempts: repos.authAttempts,
+    clock,
+    logger,
+    limits: config.authThrottle,
+  });
   // Fake mode gets the scriptable stand-in; sandbox/production ask pey with the merchant's key.
   const fakePaymentAccountVerifier =
     config.adapters === 'fake' ? new FakePaymentAccountVerifier({ defaultCodiStatus: 'PENDING' }) : null;

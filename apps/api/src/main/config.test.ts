@@ -74,6 +74,30 @@ describe('loadConfig', () => {
     }
   });
 
+  it('uses the rate-limit policy by default and lets the environment raise one limit', () => {
+    const defaults = loadConfig({}).authThrottle;
+    expect(defaults.merchantSignInEmail.limit).toBe(5);
+    expect(defaults.merchantSignUpIp.limit).toBe(5);
+    // The window is policy and is never taken from the environment.
+    expect(defaults.merchantSignUpIp.windowMs).toBe(60 * 60_000);
+
+    const raised = loadConfig({
+      AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX: '9',
+      AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: '1000',
+    }).authThrottle;
+    expect(raised.merchantSignInEmail.limit).toBe(9);
+    expect(raised.merchantSignUpIp.limit).toBe(1000);
+    expect(raised.merchantSignUpIp.windowMs).toBe(60 * 60_000);
+    // Untouched buckets keep the default.
+    expect(raised.staffSignInStore.limit).toBe(10);
+
+    for (const invalid of ['0', '-1', 'abc', '3.5']) {
+      expect(() => loadConfig({ AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: invalid })).toThrow(
+        /AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX/,
+      );
+    }
+  });
+
   it('rejects unknown adapter modes', () => {
     expect(() => loadConfig({ ADAPTERS: 'mock' })).toThrow(/Invalid ADAPTERS/);
   });

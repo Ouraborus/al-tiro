@@ -1,4 +1,5 @@
 import { WEBHOOK_SECRET_OVERLAP_MS, isValidPaymentAccountId } from '@al-tiro/domain';
+import { AUTH_THROTTLE_LIMITS, type AuthThrottleLimits } from '../application/services/auth-throttle.js';
 
 /** Which adapter family the composition root wires. See docs/ARCHITECTURE.md. */
 export const ADAPTER_MODES = ['fake', 'sandbox', 'production'] as const;
@@ -70,6 +71,12 @@ export interface AppConfig {
    * disables the alert.
    */
   readonly suspendedAlertAfterMs: number;
+  /**
+   * Authentication rate limits (#110). Production uses the policy defaults; the `AUTH_THROTTLE_*`
+   * environment variables override the per-bucket limit (never the window) for load tests and for
+   * the E2E suite, whose workers share one client IP and create many accounts.
+   */
+  readonly authThrottle: AuthThrottleLimits;
   /** Directory of the built PWA to serve from the same origin; `null` when it runs apart. */
   readonly pwaDistPath: string | null;
   /** Master keys of the encrypted `SecretStore`; `null` when `SECRETS_MASTER_KEY` is unset. */
@@ -124,6 +131,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
     webhookSecretOverlapMs: webhookSecretOverlapMs(env['WEBHOOK_SECRET_OVERLAP_MS']),
     suspendedAlertAfterMs: suspendedAlertAfterMs(env['SUSPENDED_ALERT_AFTER_MS']),
+    authThrottle: authThrottle(env),
     seedDemoCatalog: seedDemoCatalog(env, dev),
     pwaDistPath: env['PWA_DIST_PATH']?.trim() || null,
     pey: dev
@@ -215,6 +223,47 @@ function webhookSecretOverlapMs(raw: string | undefined): number {
  * `SUSPENDED_ALERT_AFTER_MS`: how long a store may stay suspended before the maintenance run
  * logs an alert (#115). Defaults to 24 h; `0` disables the alert.
  */
+/**
+ * `AUTH_THROTTLE_*_MAX` override the limit of one bucket each, keeping the window. Values are
+ * positive integers; an invalid one fails boot instead of silently disabling the limiter.
+ */
+function authThrottle(env: NodeJS.ProcessEnv): AuthThrottleLimits {
+  const limit = (variable: string, fallback: number): number => {
+    const raw = env[variable]?.trim();
+    if (!raw) return fallback;
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      throw new Error(`${variable} must be a positive integer (attempts)`);
+    }
+    return parsed;
+  };
+  return {
+    merchantSignInEmail: {
+      ...AUTH_THROTTLE_LIMITS.merchantSignInEmail,
+      limit: limit(
+        'AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX',
+        AUTH_THROTTLE_LIMITS.merchantSignInEmail.limit,
+      ),
+    },
+    merchantSignInIp: {
+      ...AUTH_THROTTLE_LIMITS.merchantSignInIp,
+      limit: limit('AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.merchantSignInIp.limit),
+    },
+    merchantSignUpIp: {
+      ...AUTH_THROTTLE_LIMITS.merchantSignUpIp,
+      limit: limit('AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX', AUTH_THROTTLE_LIMITS.merchantSignUpIp.limit),
+    },
+    staffSignInIp: {
+      ...AUTH_THROTTLE_LIMITS.staffSignInIp,
+      limit: limit('AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.staffSignInIp.limit),
+    },
+    staffSignInStore: {
+      ...AUTH_THROTTLE_LIMITS.staffSignInStore,
+      limit: limit('AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX', AUTH_THROTTLE_LIMITS.staffSignInStore.limit),
+    },
+  };
+}
+
 function suspendedAlertAfterMs(raw: string | undefined): number {
   const value = raw?.trim();
   if (!value) return DEFAULT_SUSPENDED_ALERT_AFTER_MS;

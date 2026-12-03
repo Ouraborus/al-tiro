@@ -9,7 +9,20 @@ import type { Logger } from '../ports/logger.js';
  * store on every call, so adapters only persist counters. Every window is fixed: the first
  * failure opens it, later failures count inside it, and it does not extend.
  */
-export const AUTH_THROTTLE_LIMITS = {
+export interface AuthThrottleLimits {
+  readonly merchantSignInEmail: AuthAttemptLimit;
+  readonly merchantSignInIp: AuthAttemptLimit;
+  readonly merchantSignUpIp: AuthAttemptLimit;
+  readonly staffSignInIp: AuthAttemptLimit;
+  readonly staffSignInStore: AuthAttemptLimit;
+}
+
+/**
+ * The production policy, also the default when the deployment does not override it. The
+ * `AUTH_THROTTLE_*_MAX` environment variables only change the `limit`, never the window, and the
+ * E2E suite raises them because its workers share one client IP and create many accounts.
+ */
+export const AUTH_THROTTLE_LIMITS: AuthThrottleLimits = {
   /** Merchant sign-in, per email identity: 5 failures / 15 min. */
   merchantSignInEmail: { limit: 5, windowMs: 15 * 60_000 },
   /** Merchant sign-in, per client IP: 20 failures / 15 min. */
@@ -20,7 +33,7 @@ export const AUTH_THROTTLE_LIMITS = {
   staffSignInIp: { limit: 20, windowMs: 15 * 60_000 },
   /** Staff sign-in, per store code identity: 10 failures / 15 min. */
   staffSignInStore: { limit: 10, windowMs: 15 * 60_000 },
-} as const satisfies Record<string, AuthAttemptLimit>;
+};
 
 export type AuthThrottleKind = 'merchant-sign-in' | 'merchant-sign-up' | 'staff-sign-in';
 
@@ -31,6 +44,8 @@ export interface AuthThrottleDependencies {
   readonly attempts: AuthAttemptStore;
   readonly clock: Clock;
   readonly logger: Logger;
+  /** Overrides the limit of each bucket; the window stays the policy's. Defaults to the policy. */
+  readonly limits?: AuthThrottleLimits;
 }
 
 /** One key and the limit that applies to it. */
@@ -52,29 +67,29 @@ const clientIp = (ip: string | null): string => {
   return value === '' || value === '0.0.0.0' ? UNKNOWN_IP : value;
 };
 
-const merchantSignInEmailBucket = (email: string): Bucket => ({
+const merchantSignInEmailBucket = (email: string, limits: AuthThrottleLimits): Bucket => ({
   key: `merchant-sign-in:email:${digest(normalizeMerchantEmail(email))}`,
-  limit: AUTH_THROTTLE_LIMITS.merchantSignInEmail,
+  limit: limits.merchantSignInEmail,
 });
 
-const merchantSignInIpBucket = (ip: string | null): Bucket => ({
+const merchantSignInIpBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
   key: `merchant-sign-in:ip:${clientIp(ip)}`,
-  limit: AUTH_THROTTLE_LIMITS.merchantSignInIp,
+  limit: limits.merchantSignInIp,
 });
 
-const merchantSignUpIpBucket = (ip: string | null): Bucket => ({
+const merchantSignUpIpBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
   key: `merchant-sign-up:ip:${clientIp(ip)}`,
-  limit: AUTH_THROTTLE_LIMITS.merchantSignUpIp,
+  limit: limits.merchantSignUpIp,
 });
 
-const staffSignInStoreBucket = (storeCode: string): Bucket => ({
+const staffSignInStoreBucket = (storeCode: string, limits: AuthThrottleLimits): Bucket => ({
   key: `staff-sign-in:store:${digest(storeCode.trim().toLowerCase())}`,
-  limit: AUTH_THROTTLE_LIMITS.staffSignInStore,
+  limit: limits.staffSignInStore,
 });
 
-const staffSignInIpBucket = (ip: string | null): Bucket => ({
+const staffSignInIpBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
   key: `staff-sign-in:ip:${clientIp(ip)}`,
-  limit: AUTH_THROTTLE_LIMITS.staffSignInIp,
+  limit: limits.staffSignInIp,
 });
 
 /**
@@ -84,26 +99,36 @@ const staffSignInIpBucket = (ip: string | null): Bucket => ({
  * only ask and report.
  */
 export class AuthThrottle {
-  constructor(private readonly deps: AuthThrottleDependencies) {}
+  private readonly limits: AuthThrottleLimits;
+
+  constructor(private readonly deps: AuthThrottleDependencies) {
+    this.limits = deps.limits ?? AUTH_THROTTLE_LIMITS;
+  }
 
   /** Whether a merchant sign-in may run: the email and the client IP must both be under their limits. */
   async checkMerchantSignIn(email: string, ip: string | null): Promise<AuthAttemptDecision> {
-    return this.check('merchant-sign-in', [merchantSignInEmailBucket(email), merchantSignInIpBucket(ip)]);
+    return this.check('merchant-sign-in', [
+      merchantSignInEmailBucket(email, this.limits),
+      merchantSignInIpBucket(ip, this.limits),
+    ]);
   }
 
   /** One rejected credential: counts against the email identity and the client IP. */
   async registerMerchantSignInFailure(email: string, ip: string | null): Promise<void> {
-    await this.register([merchantSignInEmailBucket(email), merchantSignInIpBucket(ip)]);
+    await this.register([
+      merchantSignInEmailBucket(email, this.limits),
+      merchantSignInIpBucket(ip, this.limits),
+    ]);
   }
 
   /** A successful sign-in proves the email's password: forget that identity's failures, keep the IP ones. */
   async clearMerchantSignIn(email: string): Promise<void> {
-    await this.deps.attempts.clear(merchantSignInEmailBucket(email).key);
+    await this.deps.attempts.clear(merchantSignInEmailBucket(email, this.limits).key);
   }
 
   /** Whether a merchant sign-up may run for this client IP. */
   async checkMerchantSignUp(ip: string | null): Promise<AuthAttemptDecision> {
-    return this.check('merchant-sign-up', [merchantSignUpIpBucket(ip)]);
+    return this.check('merchant-sign-up', [merchantSignUpIpBucket(ip, this.limits)]);
   }
 
   /**
@@ -112,22 +137,28 @@ export class AuthThrottle {
    * account-existence oracle and a scrypt CPU burn otherwise.
    */
   async countMerchantSignUpAttempt(ip: string | null): Promise<void> {
-    await this.register([merchantSignUpIpBucket(ip)]);
+    await this.register([merchantSignUpIpBucket(ip, this.limits)]);
   }
 
   /** Whether a staff sign-in may run: the store code and the client IP must both be under their limits. */
   async checkStaffSignIn(storeCode: string, ip: string | null): Promise<AuthAttemptDecision> {
-    return this.check('staff-sign-in', [staffSignInStoreBucket(storeCode), staffSignInIpBucket(ip)]);
+    return this.check('staff-sign-in', [
+      staffSignInStoreBucket(storeCode, this.limits),
+      staffSignInIpBucket(ip, this.limits),
+    ]);
   }
 
   /** One rejected store code or PIN: counts against the store code identity and the client IP. */
   async registerStaffSignInFailure(storeCode: string, ip: string | null): Promise<void> {
-    await this.register([staffSignInStoreBucket(storeCode), staffSignInIpBucket(ip)]);
+    await this.register([
+      staffSignInStoreBucket(storeCode, this.limits),
+      staffSignInIpBucket(ip, this.limits),
+    ]);
   }
 
   /** A successful sign-in proves the store's PIN: forget that store's failures, keep the IP ones. */
   async clearStaffSignIn(storeCode: string): Promise<void> {
-    await this.deps.attempts.clear(staffSignInStoreBucket(storeCode).key);
+    await this.deps.attempts.clear(staffSignInStoreBucket(storeCode, this.limits).key);
   }
 
   private async check(kind: AuthThrottleKind, buckets: readonly Bucket[]): Promise<AuthAttemptDecision> {

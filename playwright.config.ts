@@ -53,7 +53,18 @@ export default defineConfig({
   webServer: [
     {
       command: 'node apps/api/dist/main/server.js',
-      env: { PORT: String(API_PORT), ADAPTERS: 'fake' },
+      env: {
+        PORT: String(API_PORT),
+        ADAPTERS: 'fake',
+        // The suite's workers share one client IP and create many accounts, so the production
+        // rate limits (#110) would block the sixth sign-up. The limiter itself is proven by the
+        // integration tests; here the bucket limits are raised instead of disabled.
+        AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX: '1000',
+        AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX: '1000',
+        AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: '1000',
+        AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX: '1000',
+        AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX: '1000',
+      },
       url: `http://localhost:${API_PORT}/health`,
       reuseExistingServer: !process.env['CI'],
     },

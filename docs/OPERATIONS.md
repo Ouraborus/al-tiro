@@ -322,6 +322,10 @@ header in whole seconds; the body is identical for a known and an unknown accoun
 merchant sign-in clears that email's bucket; a successful staff sign-in clears that store code's
 bucket. IP buckets keep counting failures on purpose.
 
+The defaults are the policy; `AUTH_THROTTLE_*_MAX` environment variables override one bucket's
+limit (never the window) for load tests, and the E2E suite raises them because its workers share
+one client IP. Keep them unset in production.
+
 Storage and privacy: `auth_throttle` (migration 10) keeps a row per bucket with the failure count
 and the window end. Email and store-code keys are **SHA-256 digests**, never plaintext; IP keys
 contain the client address (required to bucket per client). No identifier or IP is logged: the
