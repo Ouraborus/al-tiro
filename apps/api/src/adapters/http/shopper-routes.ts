@@ -16,6 +16,7 @@ import type { StartSession } from '../../application/use-cases/shopping/start-se
 import type { ShopperReceipt } from '../../application/use-cases/receipts/shopper-receipt.js';
 import { cartToDto, checkoutToDto, receiptToDto, sessionToDto } from './dto-mappers.js';
 import { body, route, sendError, sendRateLimited, sessionParam } from './http-support.js';
+import type { SseClients } from './sse-clients.js';
 
 export interface ShopperRoutesDependencies {
   readonly startSession: StartSession;
@@ -32,6 +33,11 @@ export interface ShopperRoutesDependencies {
   readonly demoStores: readonly DemoStoreDto[];
   /** Heartbeat interval for Server-Sent Events, in milliseconds. */
   readonly sseHeartbeatMs?: number;
+  /**
+   * Every open checkout stream registers its close here, so a shutdown can end the streams and
+   * let `server.close` finish (#178).
+   */
+  readonly sseClients: SseClients;
 }
 
 export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
@@ -166,7 +172,11 @@ export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
       unsubscribe();
       clearInterval(heartbeat);
       res.end();
+      unregister();
     }
+    // The registry ends this stream on shutdown; the request's own close event covers the client
+    // leaving first. Both paths run `close` once.
+    const unregister = deps.sseClients.add(close);
     req.on('close', close);
 
     send(first.value);

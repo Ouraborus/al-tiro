@@ -33,6 +33,7 @@ import { shopperRoutes } from '../adapters/http/shopper-routes.js';
 import { staffRoutes } from '../adapters/http/staff-routes.js';
 import { storeRoutes } from '../adapters/http/store-routes.js';
 import { webhookRoutes } from '../adapters/http/webhook-routes.js';
+import { SseClients } from '../adapters/http/sse-clients.js';
 import { JsonLogger } from '../adapters/logging/json-logger.js';
 import { FakePaymentAccountVerifier } from '../adapters/payments/fake-payment-account-verifier.js';
 import { FakePaymentGateway } from '../adapters/payments/fake-payment-gateway.js';
@@ -144,6 +145,10 @@ export interface ComposedApp {
   readonly fakeGoogleIdentityVerifier: FakeGoogleIdentityVerifier | null;
   /** Per-store credentials, encrypted at rest when `SECRETS_MASTER_KEY` is set. */
   readonly secrets: SecretStore;
+  /** Open SSE streams, so `server.ts` can drain them before closing the HTTP server (#178). */
+  readonly sseClients: SseClients;
+  /** The application logger, for process-level shutdown and fatal-error lines. */
+  readonly logger: Logger;
   /**
    * The PAC behind CFDI invoicing (#121, ADR-0013), or `null` when `INVOICING_PROVIDER=off`
    * (the default): no use case may issue a CFDI then.
@@ -151,6 +156,7 @@ export interface ComposedApp {
   readonly invoicing: InvoicingGateway | null;
   /** Resolves when startup work (demo catalog seed) is done. Await before serving traffic. */
   readonly ready: Promise<void>;
+  /** Closes the database once; safe to call more than once (repeated shutdown signals, #178). */
   close(): void;
 }
 
@@ -340,6 +346,9 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   };
 
   const pwa = config.pwaDistPath !== null ? pwaDist(config.pwaDistPath, logger) : null;
+  // One registry of open checkout streams for the whole process: shutdown ends them before
+  // waiting for `server.close` (#178).
+  const sseClients = new SseClients();
   const app = createHttpApp({
     clock,
     adapters: config.adapters,
@@ -365,6 +374,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           paymentMode,
         })),
         ...(overrides.sseHeartbeatMs ? { sseHeartbeatMs: overrides.sseHeartbeatMs } : {}),
+        sseClients,
       }),
       staffRoutes({
         auth: new StaticStaffAuthenticator(
@@ -494,6 +504,13 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     }
   });
 
+  let databaseClosed = false;
+  const close = (): void => {
+    if (databaseClosed) return;
+    databaseClosed = true;
+    database?.close();
+  };
+
   return {
     app,
     repositories: repos,
@@ -503,9 +520,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     fakePaymentAccountVerifier,
     fakeGoogleIdentityVerifier,
     secrets,
+    sseClients,
+    logger,
     invoicing,
     ready,
-    close: () => database?.close(),
+    close,
   };
 }
 

@@ -105,6 +105,23 @@ single-origin setup the browser does not need CORS headers.
 - By hand: Actions → **Deploy** → *Run workflow*.
 - Render builds with `npm ci && npm run build` and starts `node apps/api/dist/main/server.js`.
 
+### What a restart does to open shoppers (#178)
+
+Render stops the instance with `SIGTERM`, then kills it after a grace period. The API handles it
+in this order:
+
+1. Stops the reconciliation and maintenance timers.
+2. Ends every open checkout SSE stream (`GET /v1/sessions/:id/checkout/events`). Without this,
+   `server.close()` would keep waiting for the shopper's stream, the database close would never
+   run and the platform would kill the process mid-write. A shopper whose stream ends mid-visit
+   reloads the payment screen; the checkout still settles by webhook or reconciliation.
+3. Calls `server.close()` (stop accepting new connections).
+4. After 5 s, force-closes whatever connection is still open (`closeAllConnections`), closes
+   SQLite once and exits `0`.
+5. A second `SIGINT`/`SIGTERM` closes everything immediately and exits `1` instead of waiting
+   again. An `unhandledRejection` or an `uncaughtException` is logged with its stack and exits `1`
+   so Render restarts the instance: a background failure is never swallowed.
+
 ## Rolling back
 
 1. Render → service → **Deploys** → the last known-good deploy → **Redeploy**.
