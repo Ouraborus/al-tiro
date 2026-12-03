@@ -1,4 +1,13 @@
-import { Checkout, Money, checkoutId, ok, paymentRequestId, type PaymentRequestId } from '@al-tiro/domain';
+import {
+  Checkout,
+  Money,
+  checkoutId,
+  sessionId,
+  err,
+  ok,
+  paymentRequestId,
+  type PaymentRequestId,
+} from '@al-tiro/domain';
 import { DEMO_STORE, FixedClock, SequentialIds, aRequestedCheckout } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { StaticPaymentGatewayResolver } from '../../../src/adapters/payments/static-payment-gateway-resolver.js';
@@ -22,11 +31,12 @@ const silent: Logger = { info: noop, warn: noop, error: noop };
 const NOW = new Date('2026-12-01T12:10:00.000Z');
 
 /** A checkout whose payment request expired 2 minutes before NOW. */
-function anExpiredCheckout(overrides: { id: string; requestId: string }): Checkout {
-  const base = aRequestedCheckout().toSnapshot();
+function anExpiredCheckout(overrides: { id: string; requestId: string; createdAt?: Date }): Checkout {
+  const base = aRequestedCheckout(overrides.createdAt).toSnapshot();
   return Checkout.restore({
     ...base,
     id: checkoutId(overrides.id),
+    sessionId: sessionId(`session-${overrides.id}`),
     status: 'expired',
     paymentRequest: base.paymentRequest && {
       ...base.paymentRequest,
@@ -36,10 +46,22 @@ function anExpiredCheckout(overrides: { id: string; requestId: string }): Checko
   });
 }
 
+/** Records the structured lines a sweep writes. */
+function recordingLogger(): Logger & { lines: { message: string; context?: Record<string, unknown> }[] } {
+  const lines: { message: string; context?: Record<string, unknown> }[] = [];
+  return {
+    lines,
+    info: (message, context) => lines.push({ message, ...(context ? { context } : {}) }),
+    warn: noop,
+    error: noop,
+  };
+}
+
 describe('ReconcilePayments', () => {
   let repos: Repositories;
   let clock: FixedClock;
-  let statuses: Map<PaymentRequestId, PaymentStatusSnapshot>;
+  /** Scripted provider answers; `'unavailable'` makes the poll fail instead of answering. */
+  let statuses: Map<PaymentRequestId, PaymentStatusSnapshot | 'unavailable'>;
   let polled: PaymentRequestId[];
 
   const gateway: PaymentGateway = {
@@ -49,6 +71,7 @@ describe('ReconcilePayments', () => {
     getStatus: async (id: PaymentRequestId) => {
       polled.push(id);
       const snapshot = statuses.get(id);
+      if (snapshot === 'unavailable') return err('provider-unavailable');
       return ok(
         snapshot ?? {
           paymentRequestId: id,
@@ -64,7 +87,7 @@ describe('ReconcilePayments', () => {
     },
   };
 
-  const build = (): ReconcilePayments =>
+  const build = (overrides: { logger?: Logger; maxCheckoutsPerRun?: number } = {}): ReconcilePayments =>
     new ReconcilePayments({
       repos,
       gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]]),
@@ -76,7 +99,8 @@ describe('ReconcilePayments', () => {
         logger: silent,
       }),
       clock,
-      logger: silent,
+      logger: overrides.logger ?? silent,
+      ...(overrides.maxCheckoutsPerRun ? { maxCheckoutsPerRun: overrides.maxCheckoutsPerRun } : {}),
     });
 
   beforeEach(() => {
@@ -99,7 +123,7 @@ describe('ReconcilePayments', () => {
 
     const result = await build().execute();
 
-    expect(result).toEqual({ checked: 1, applied: 1 });
+    expect(result).toMatchObject({ checked: 1, applied: 1, needsReview: 0, failed: 0 });
     const settled = await repos.checkouts.findById(checkoutId('co-late'));
     expect(settled?.status).toBe('paid');
     expect(settled?.payment?.reference).toBe('SPEI-LATE-1');
@@ -119,7 +143,7 @@ describe('ReconcilePayments', () => {
     await build().execute();
     const second = await build().execute();
 
-    expect(second).toEqual({ checked: 0, applied: 0 });
+    expect(second).toMatchObject({ checked: 0, applied: 0, needsReview: 0, failed: 0 });
     const receipts = await repos.receipts.findByCheckoutId(checkoutId('co-late'));
     expect(receipts).not.toBeNull();
   });
@@ -139,7 +163,7 @@ describe('ReconcilePayments', () => {
 
     const result = await build().execute();
 
-    expect(result).toEqual({ checked: 0, applied: 0 });
+    expect(result).toMatchObject({ checked: 0, applied: 0, needsReview: 0, failed: 0 });
     expect(polled).toEqual([]);
   });
 
@@ -148,7 +172,7 @@ describe('ReconcilePayments', () => {
 
     const result = await build().execute();
 
-    expect(result).toEqual({ checked: 1, applied: 0 });
+    expect(result).toMatchObject({ checked: 1, applied: 0, needsReview: 0, failed: 0 });
     expect((await repos.checkouts.findById(checkoutId('co-late')))?.status).toBe('expired');
   });
 
@@ -162,5 +186,94 @@ describe('ReconcilePayments', () => {
     // The requested checkout still has ~20 s to go; the expired one is polled.
     expect(result.checked).toBe(1);
     expect(polled).toEqual([paymentRequestId('pr-late')]);
+  });
+
+  it('polls at most the per-run limit, oldest first, and the next run continues the backlog', async () => {
+    clock.advance(-1_000);
+    // Three checkouts waiting for a late payment, created one minute apart.
+    await repos.checkouts.save(
+      anExpiredCheckout({
+        id: 'co-newest',
+        requestId: 'pr-newest',
+        createdAt: new Date(NOW.getTime() - 180_000),
+      }),
+    );
+    await repos.checkouts.save(
+      anExpiredCheckout({
+        id: 'co-oldest',
+        requestId: 'pr-oldest',
+        createdAt: new Date(NOW.getTime() - 300_000),
+      }),
+    );
+    await repos.checkouts.save(
+      anExpiredCheckout({
+        id: 'co-middle',
+        requestId: 'pr-middle',
+        createdAt: new Date(NOW.getTime() - 240_000),
+      }),
+    );
+    // The two oldest are already paid at the provider: the first sweep settles them.
+    for (const id of ['pr-oldest', 'pr-middle']) {
+      statuses.set(paymentRequestId(id), {
+        paymentRequestId: paymentRequestId(id),
+        status: 'paid',
+        amount: Money.of(5_300),
+        reference: `SPEI-${id}`,
+        paidAt: NOW,
+      });
+    }
+
+    const first = await build({ maxCheckoutsPerRun: 2 }).execute();
+
+    expect(first.checked).toBe(2);
+    expect(polled).toEqual([paymentRequestId('pr-oldest'), paymentRequestId('pr-middle')]);
+    expect(first.applied).toBe(2);
+
+    // The settled ones left the queue, so the next run reaches the one that was not polled yet.
+    const second = await build({ maxCheckoutsPerRun: 2 }).execute();
+
+    expect(second.checked).toBe(1);
+    expect(polled).toEqual([
+      paymentRequestId('pr-oldest'),
+      paymentRequestId('pr-middle'),
+      paymentRequestId('pr-newest'),
+    ]);
+  });
+
+  it('logs one structured line per sweep with its counts and duration', async () => {
+    clock.advance(-1_000);
+    const logger = recordingLogger();
+    await repos.checkouts.save(anExpiredCheckout({ id: 'co-paid', requestId: 'pr-paid' }));
+    await repos.checkouts.save(anExpiredCheckout({ id: 'co-review', requestId: 'pr-review' }));
+    await repos.checkouts.save(anExpiredCheckout({ id: 'co-failed', requestId: 'pr-failed' }));
+    statuses.set(paymentRequestId('pr-paid'), {
+      paymentRequestId: paymentRequestId('pr-paid'),
+      status: 'paid',
+      amount: Money.of(5_300),
+      reference: 'SPEI-OK',
+      paidAt: NOW,
+    });
+    // A different amount than the checkout: the settlement rejects it for a human to review.
+    statuses.set(paymentRequestId('pr-review'), {
+      paymentRequestId: paymentRequestId('pr-review'),
+      status: 'paid',
+      amount: Money.of(1),
+      reference: 'SPEI-WRONG',
+      paidAt: NOW,
+    });
+    statuses.set(paymentRequestId('pr-failed'), 'unavailable');
+
+    const result = await build({ logger }).execute();
+
+    expect(result).toMatchObject({ checked: 3, applied: 1, needsReview: 1, failed: 1 });
+    expect(result.durationMs).toBeGreaterThanOrEqual(0);
+    const line = logger.lines.find((entry) => entry.message === 'reconciliation run finished');
+    expect(line?.context).toEqual({
+      checked: 3,
+      applied: 1,
+      needsReview: 1,
+      failed: 1,
+      durationMs: result.durationMs,
+    });
   });
 });

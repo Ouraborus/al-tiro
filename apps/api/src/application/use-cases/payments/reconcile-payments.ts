@@ -10,6 +10,12 @@ export interface ReconcilePaymentsDependencies {
   readonly settlement: PaymentSettlement;
   readonly clock: Clock;
   readonly logger: Logger;
+  /**
+   * Upper bound for one sweep (#176). Provider calls are sequential, so an unbounded sweep can take
+   * minutes on a backlog; a bounded one keeps each run short and lets a new sweep start clean.
+   * Defaults to {@link DEFAULT_MAX_CHECKOUTS_PER_RUN}.
+   */
+  readonly maxCheckoutsPerRun?: number;
 }
 
 /** Only checkouts that have waited at least this long are polled (webhooks usually win). */
@@ -23,28 +29,62 @@ export const RECONCILE_AFTER_MS = 20_000;
 export const LATE_PAYMENT_GRACE_MS = 30 * 60_000;
 
 /**
+ * How many checkouts one sweep may poll. At 15 s between sweeps this keeps a healthy instance
+ * close to the interval even when the provider is slow; the scheduler's overlap guard (#176)
+ * covers the rest, and the oldest pending checkouts are always covered first.
+ */
+export const DEFAULT_MAX_CHECKOUTS_PER_RUN = 50;
+
+/** What one sweep did; also the structured line it logs, one per sweep. */
+export interface ReconciliationCounts {
+  /** Checkouts considered in this sweep (before any per-checkout skip). Bounded by the limit. */
+  readonly checked: number;
+  /** Checkouts whose state changed (settlement `applied`). */
+  readonly applied: number;
+  /** Provider answers the checkout state cannot accept; a human must look (never applied). */
+  readonly needsReview: number;
+  /** Provider status calls that errored; retried by the next sweep. */
+  readonly failed: number;
+  readonly durationMs: number;
+}
+
+/**
  * Safety net for late or lost webhooks: asks the provider for the status of checkouts still
  * waiting, and applies the same settlement as the webhook would. Expired checkouts are polled
  * for a grace window too, so a late confirmation becomes a `paid` checkout instead of a lost sale.
+ *
+ * One sweep is bounded (#176) and oldest-first: the checkouts that have waited longest are the
+ * ones a late payment is most likely to move, and settling them rids the queue the next sweep
+ * has to walk. Sweeps never overlap on one instance: `server.ts` schedules this through
+ * `startRecurring`.
  */
 export class ReconcilePayments {
   constructor(private readonly deps: ReconcilePaymentsDependencies) {}
 
-  async execute(): Promise<{ checked: number; applied: number }> {
-    const now = this.deps.clock.now().getTime();
+  async execute(): Promise<ReconciliationCounts> {
+    const startedAt = this.deps.clock.now().getTime();
+    const now = startedAt;
     const waiting = (await this.deps.repos.checkouts.listRequested()).filter(
       (c) => now - c.createdAt.getTime() >= RECONCILE_AFTER_MS,
     );
     const late = await this.deps.repos.checkouts.listExpiredSince(new Date(now - LATE_PAYMENT_GRACE_MS));
+    // The two repositories already answer oldest-first; merging them keeps that order across both
+    // queues before the per-run cap is applied.
+    const checkouts = [...waiting, ...late]
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .slice(0, this.deps.maxCheckoutsPerRun ?? DEFAULT_MAX_CHECKOUTS_PER_RUN);
 
     let applied = 0;
-    for (const checkout of [...waiting, ...late]) {
+    let needsReview = 0;
+    let failed = 0;
+    for (const checkout of checkouts) {
       const request = checkout.paymentRequest;
       const gateway = await this.deps.gateways.forStore(checkout.storeId);
       if (!request || !gateway.ok) continue;
 
       const status = await gateway.value.getStatus(request.id);
       if (!status.ok) {
+        failed += 1;
         this.deps.logger.warn('reconciliation status failed', {
           checkoutId: checkout.id,
           error: status.error,
@@ -79,8 +119,20 @@ export class ReconcilePayments {
           expiresAt: request.expiresAt.toISOString(),
         });
       }
-      if ((await this.deps.settlement.apply(checkout, outcome)) === 'applied') applied += 1;
+      const settled = await this.deps.settlement.apply(checkout, outcome);
+      if (settled === 'applied') applied += 1;
+      else if (settled === 'needs-review') needsReview += 1;
     }
-    return { checked: waiting.length + late.length, applied };
+
+    const counts: ReconciliationCounts = {
+      checked: checkouts.length,
+      applied,
+      needsReview,
+      failed,
+      durationMs: this.deps.clock.now().getTime() - startedAt,
+    };
+    // One structured line per sweep, ids only (#176). Operators read the trend, not the rows.
+    this.deps.logger.info('reconciliation run finished', { ...counts });
+    return counts;
   }
 }

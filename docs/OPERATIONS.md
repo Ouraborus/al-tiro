@@ -318,6 +318,24 @@ Counts are aggregated in one `maintenance run finished` info line (only when som
 logs `… will retry` and the rest of the run continues. Every step is idempotent and safe with more
 than one instance; a missed run is repaired by the next one.
 
+## Payment reconciliation
+
+`ReconcilePayments` is the safety net for late or lost payment webhooks: every 15 s it asks the
+provider about the checkouts that have been waiting more than 20 s (and about expired checkouts
+inside the 30 min late-payment grace window), applying the same settlement a webhook would. Two
+properties keep it from becoming the outage (#176):
+
+- **No overlap.** `server.ts` schedules it with `startRecurring`: a tick that starts while the
+  previous sweep is still running is ignored, so a slow provider never doubles the number of
+  provider calls. The same guard protects the hourly maintenance run.
+- **Bounded sweeps.** One sweep polls at most 50 checkouts, oldest first. A backlog drains over
+  several runs; a permanently pending checkout is re-polled, but each run stays short.
+
+One `reconciliation run finished` info line per sweep carries `checked`, `applied`,
+`needsReview`, `failed` and `durationMs` (counts and timing only, never checkout contents). A
+sustained `failed` count means the provider is unreachable; a non-zero `needsReview` means the
+provider reported an outcome a checkout state cannot accept and a human must look.
+
 ### What to do when `store suspended for too long` fires
 
 1. Read `suspensionReason`: `key-rejected` means pey refused the key; `account-error` means the

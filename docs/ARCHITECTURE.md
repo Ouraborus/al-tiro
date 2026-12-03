@@ -245,7 +245,12 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
 Fallback: `ReconcilePayments` runs every 15 s and asks the provider for the status of checkouts
 that have waited more than 20 s, applying the same `PaymentSettlement`. A rejected settlement
 leaves a queryable mark (`CheckoutRepository.findNeedsReview(storeId)` +
-`countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`.
+`countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`. that have waited more than 20 s, applying the same `PaymentSettlement`. One sweep is bounded
+(#176): it polls at most 50 checkouts, oldest first, so a backlog drains over several runs
+instead of one unbounded sweep. `server.ts` schedules both this job and `RunMaintenance` through
+`startRecurring`, so a run that outlasts its interval never starts a second one on top of itself.
+Each sweep writes one structured `reconciliation run finished` line with `checked`, `applied`,
+`needsReview`, `failed` and `durationMs` — counts only, never checkout contents.
 
 Development: `POST /v1/dev/payments/{paymentRequestId}/settle`
 (`{"outcome": "paid" | "expired" | "failed"}`) plays the shopper's bank by delivering a signed
