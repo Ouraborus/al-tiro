@@ -21,7 +21,7 @@ export class ExitPassService {
     const session = this.session();
     if (!session) return { kind: 'no-session' };
     const result = await this.services.api.getReceipt(session.sessionId);
-    return result.ok ? stateForReceipt(result.value, this.now()) : stateForError(result.error);
+    return result.ok ? stateForReceipt(result.value, this.now()) : stateForError(result.error, result.status);
   }
 
   async qr(): Promise<ReceiptQrDto | null> {

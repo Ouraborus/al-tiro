@@ -449,10 +449,18 @@ export const esMX = {
       title: 'Tu comprobante venció',
       body: 'Tu compra sigue pagada. Pide ayuda al personal de apoyo para salir.',
     },
-    error: {
-      title: 'No pudimos mostrar tu comprobante',
-      body: 'Revisa tu conexión e inténtalo de nuevo.',
-      action: 'Intentar de nuevo',
+    /** A receipt that could not be read. The shared error state adds the support reference. */
+    errors: {
+      offline: {
+        title: 'Sin conexión no pudimos abrir tu comprobante',
+        body: 'Tu compra sigue pagada. En cuanto vuelva la señal mostramos tu comprobante.',
+        action: 'Intentar de nuevo',
+      },
+      unavailable: {
+        title: 'No pudimos mostrar tu comprobante',
+        body: 'Tu compra sigue pagada. Inténtalo de nuevo; si sigue, pide ayuda al personal de apoyo con el código de referencia.',
+        action: 'Intentar de nuevo',
+      },
     },
     noSession: {
       title: 'Primero entra a la tienda',
