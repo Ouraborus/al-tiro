@@ -1,7 +1,9 @@
 # ADR-0016 — CFDI invoicing through an authorized PAC, merchant as issuer
 
 Status: **proposed** (2026-12-02). Issue: #121. Research and sources: #120. Provider choice and real
-adapter: #132. Open fiscal questions: #128.
+adapter: #132. Open fiscal questions: #128. The motive-04 reissue below is designed but **not
+implemented** in the current build: it needs nominative invoicing (#124) first, and the unwired
+`ReissueGlobalInvoice` use case was removed in #189. The design stays here for #124/#126.
 
 ## Context
 
@@ -85,7 +87,8 @@ H5). Research in #120 established that:
   profile and is locked once any global invoice record exists, because moving period boundaries would leave sales uninvoiced or
   invoiced twice at the switch.
 - A sale already in a stamped global invoice that a shopper wants invoiced nominatively follows the
-  motive-04 procedure (`ReissueGlobalInvoice`, #126):
+  motive-04 procedure (`ReissueGlobalInvoice`; designed for #126, removed as unreachable code in
+  #189 until #124 can trigger it):
   1. reissue the global without the sale, related to the original with `TipoRelacion 04` and keyed
      `<periodKey>-r<n>-<digest>`;
   2. cancel the original with motive 04.

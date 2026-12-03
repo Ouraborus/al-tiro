@@ -1,11 +1,16 @@
 import { ok, type DomainEvent } from '@al-tiro/domain';
-import { DEMO_STORE, FixedClock, SequentialIds, aRequestedCheckout } from '@al-tiro/testing';
+import {
+  DEMO_STORE,
+  FixedClock,
+  SequentialIds,
+  StaticPaymentGatewayResolver,
+  aRequestedCheckout,
+} from '@al-tiro/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { InMemoryOperationCounters } from '../../src/adapters/observability/in-memory-operation-counters.js';
 import { openSqliteDatabase } from '../../src/adapters/persistence/sqlite/sqlite-database.js';
 import { sqliteRepositories } from '../../src/adapters/persistence/sqlite/sqlite-repositories.js';
-import { StaticPaymentGatewayResolver } from '../../src/adapters/payments/static-payment-gateway-resolver.js';
 import { FakeWebhookAccountHint } from '../../src/adapters/payments/webhook-account-hints.js';
 import { InMemoryEventBus } from '../../src/adapters/realtime/in-memory-event-bus.js';
 import type { PaymentGateway, PaymentStatusSnapshot } from '../../src/application/ports/payment-gateway.js';

@@ -8,10 +8,15 @@ import {
   paymentRequestId,
   type PaymentRequestId,
 } from '@al-tiro/domain';
-import { DEMO_STORE, FixedClock, SequentialIds, aRequestedCheckout } from '@al-tiro/testing';
+import {
+  DEMO_STORE,
+  FixedClock,
+  SequentialIds,
+  StaticPaymentGatewayResolver,
+  aRequestedCheckout,
+} from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
-import { StaticPaymentGatewayResolver } from '../../../src/adapters/payments/static-payment-gateway-resolver.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
 import type {

@@ -445,38 +445,13 @@ A store's time zone (#146) is locked once it has a global invoice: the API answe
 outside a clean period boundary leaves sales uninvoiced or invoiced twice. The supported procedure
 is tracked in #153.
 
-### Reissuing a global invoice without some sales (motive 04, #126)
+### Individual CFDI reissue is not available
 
-> **Status: not wired yet.** `ReissueGlobalInvoice` exists and is tested, but no route or
-> maintenance step calls it: nominative invoicing (#124) is not implemented and `IssueGlobalInvoices`
-> is composed without the `nominativelyInvoiced` dependency. The procedure below applies once #124
-> exposes the trigger; it is not an operation available in the current build.
-
-When a shopper invoices a sale that is already in a stamped global invoice, `ReissueGlobalInvoice`
-first stamps the global again without that sale (record `<periodKey>-r<n>-<digest>`, `replaces` = the
-original), then cancels the original with motive 04. The original's record keeps
-`reissue.step` (`replacement` → `cancel` → `done`) and ends `cancelled`.
-
-- A failed or interrupted request can be repeated with the same receipts: it resumes at the saved
-  step, and the PAC should return the same replacement for the same key (`global:<periodKey>-r<n>-<digest>`).
-  Confirm that with the provider once #132 picks it. Never re-stamp the period by hand.
-- A record stuck at `reissue.step = 'replacement'` with `reissue.sent = true`: the replacement may
-  exist at the PAC even though we have no record of it.
-  1. Repeat the request with the same receipts while the deadline allows it; that is the normal fix.
-  2. If the request answers `deadline-passed`, `resico-month-closed`, `provider-rejected` or
-     `replacement-mismatch` with an error log ending in `needs an operator`,
-     look the key up in the PAC dashboard. If a replacement was stamped, the period has two active
-     CFDI for the same sales: the merchant's accountant decides which to cancel. If none was, clear
-     `reissue` on the original record.
-- `reissue.sent = false` means nothing reached the PAC; any refusal clears the intent on its own.
-- `deadline-passed` at `reissue.step = 'cancel'` (logged `…refused to cancel the original after the
-  replacement; needs an operator`): the replacement is stamped and the original is still active, so
-  the period has two active CFDI for the same sales. The merchant's accountant decides what to cancel.
-- A record stuck at `reissue.step = 'cancel'` with `cancellation-pending` is waiting for the PAC.
-  Global invoices to the public need no acceptance, so this should not last; check the provider.
-- Refusals that need a person: `deadline-passed` (art. 29-A, or less than an hour before it),
-  `resico-month-closed` (RESICO merchant, month closed), `global-would-be-empty` (every sale of the global would leave it; ask the advisor,
-  #128).
+A sale that is already in a stamped global invoice cannot be invoiced individually in this build:
+nominative invoicing (#124) is not implemented, and a global invoice must not be reissued without a
+nominative CFDI to replace it. There is no route, job or support procedure for it; the design is
+recorded in [ADR-0016](adr/0016-cfdi-invoicing-through-a-pac.md) for when #124 lands. Never cancel
+or re-stamp a global invoice by hand.
 
 ### What to do when `global invoice at risk of missing its deadline` fires
 

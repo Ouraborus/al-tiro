@@ -167,7 +167,7 @@ are still listed there; decomposing that screen is tracked in #194.
 | `AuthAttemptStore` (fixed-window authentication failures by hashed identity and client IP) | SQLite `auth_throttle` (migration 10), window expiry index for the maintenance job | in-memory |
 | `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window) | `SqliteMetricsRepository`: aggregate SQL over `receipts` (sales and hourly series) and `audit_checks` (checks), using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
 | `PasswordHasher`, `MerchantTokens`, `MerchantAuthenticator` | `ScryptPasswordHasher` (N=16384, per-account salt), `HashedMerchantTokens` (SHA-256 digest, 12 h TTL), `SessionMerchantAuthenticator` | scripted in tests |
-| `EventPublisher` (domain events) | `InMemoryEventBus` + Server-Sent Events to the PWA | in-memory recorder |
+| `EventPublisher` (domain events) | `InMemoryEventBus` + Server-Sent Events to the PWA | `RecordingEventPublisher` (test double in `@al-tiro/testing`, not app wiring) |
 | PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
 | PWA `StaffApi`, `MerchantApi` | HTTP, validated against the shared contracts | in-memory scripted |
 | PWA `QrScanner` | rear camera with a QR-only detector | scripted reads |

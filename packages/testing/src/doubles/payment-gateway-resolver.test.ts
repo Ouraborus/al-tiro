@@ -1,14 +1,11 @@
-import { DEMO_STORE, FixedClock, OTHER_STORE, SequentialIds } from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
-import { FakePaymentGateway } from './fake-payment-gateway.js';
-import { StaticPaymentGatewayResolver } from './static-payment-gateway-resolver.js';
+import { DEMO_STORE, OTHER_STORE } from '../builders/domain-builders.js';
+import { StaticPaymentGatewayResolver } from './payment-gateway-resolver.js';
+
+/** Structurally a PaymentGateway: the double does not depend on the API's port type. */
+const gateway = { name: 'scripted gateway' };
 
 describe('StaticPaymentGatewayResolver', () => {
-  const gateway = new FakePaymentGateway({
-    clock: new FixedClock(),
-    ids: new SequentialIds(),
-    webhookSecret: 's',
-  });
   const resolver = new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]]);
 
   it('returns the gateway connected to the store', async () => {

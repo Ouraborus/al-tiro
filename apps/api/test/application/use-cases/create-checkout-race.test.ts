@@ -8,13 +8,19 @@ import {
   sessionId,
   type Cart,
 } from '@al-tiro/domain';
-import { DEMO_STORE, FixedClock, SequentialIds, aUnitProduct, anOpenCart } from '@al-tiro/testing';
+import {
+  DEMO_STORE,
+  FixedClock,
+  RecordingEventPublisher,
+  SequentialIds,
+  StaticPaymentGatewayResolver,
+  aUnitProduct,
+  anOpenCart,
+} from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { RecordingEventPublisher } from '../../../src/adapters/events/recording-event-publisher.js';
 import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
 import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
-import { StaticPaymentGatewayResolver } from '../../../src/adapters/payments/static-payment-gateway-resolver.js';
 import { RepositoryStoreDirectory } from '../../../src/adapters/stores/repository-store-directory.js';
 import type { PaymentGateway } from '../../../src/application/ports/payment-gateway.js';
 import type {
