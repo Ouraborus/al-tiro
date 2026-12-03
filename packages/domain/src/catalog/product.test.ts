@@ -1,9 +1,9 @@
-import { BARCODES, DEMO_STORE } from '@al-tiro/testing';
+import { BARCODES, DEMO_STORE, aUnitProduct } from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
 import { Barcode } from '../barcode/barcode.js';
 import { Money } from '../money/money.js';
-import { productId } from '../shared/ids.js';
-import { createProduct, isInvoiceable, type ProductProps } from './product.js';
+import { merchantId, productId } from '../shared/ids.js';
+import { confirmProductTax, createProduct, isInvoiceable, type ProductProps } from './product.js';
 
 const barcode = (() => {
   const r = Barcode.parse(BARCODES.ean13);
@@ -65,5 +65,16 @@ describe('createProduct', () => {
     ],
   ])('rejects %s', (_label, overrides, error) => {
     expect(createProduct({ ...unit, ...overrides })).toEqual({ ok: false, error });
+  });
+});
+
+describe('confirmProductTax (#135)', () => {
+  it('sets the tax data and records who confirmed it and when, leaving the rest as it was', () => {
+    const product = aUnitProduct();
+    const tax = { productKey: '50202306', unitKey: 'H87', iva: 'rate-16' } as const;
+    const at = new Date('2026-12-03T12:00:00.000Z');
+    const confirmed = confirmProductTax(product, tax, merchantId('m-1'), at);
+    expect(confirmed).toEqual({ ...product, tax, taxConfirmation: { by: 'm-1', at } });
+    expect(product.tax).toBeUndefined();
   });
 });

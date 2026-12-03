@@ -1,8 +1,10 @@
 import {
   ConfigureInvoicingRequest,
+  ConfirmProductTaxRequest,
   ConnectPaymentAccountRequest,
   ENDPOINTS,
   GoogleSignInRequest,
+  ListMerchantProductsQuery,
   MerchantMetricsQuery,
   MerchantSignInRequest,
   MerchantSignUpRequest,
@@ -11,7 +13,7 @@ import {
   type ErrorCode,
   type MerchantSignedOutResponse,
 } from '@al-tiro/contracts';
-import { storeId as toStoreId } from '@al-tiro/domain';
+import { productId as toProductId, storeId as toStoreId } from '@al-tiro/domain';
 import { Router, type Request, type Response } from 'express';
 import type { Clock } from '../../application/ports/clock.js';
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
@@ -58,11 +60,17 @@ import type {
   ConfigureInvoicingError,
 } from '../../application/use-cases/merchant/configure-invoicing.js';
 import type {
+  ConfirmProductTax,
+  ConfirmProductTaxError,
+  ListMerchantProducts,
+} from '../../application/use-cases/catalog/merchant-products.js';
+import type {
   RegisterInvoicingCertificate,
   RegisterInvoicingCertificateError,
 } from '../../application/use-cases/merchant/register-invoicing-certificate.js';
 import {
   invoicingSetupToDto,
+  merchantProductToDto,
   merchantStoreToDto,
   merchantToDto,
   metricsToDto,
@@ -160,6 +168,17 @@ const CERTIFICATE_ERRORS: Record<RegisterInvoicingCertificateError, ErrorCode> =
   'certificate-revoked': 'certificate-revoked',
 };
 
+const PRODUCT_TAX_ERRORS: Record<ConfirmProductTaxError, { code: ErrorCode; message: string }> = {
+  'store-not-found': { code: 'store-not-found', message: 'Unknown store for this merchant' },
+  'product-not-found': { code: 'product-not-found', message: 'Unknown product for this store' },
+  'invalid-product-key': { code: 'validation-failed', message: 'productKey: an 8-digit c_ClaveProdServ key' },
+  'invalid-unit-key': {
+    code: 'validation-failed',
+    message: 'unitKey: one of the supported c_ClaveUnidad keys',
+  },
+  'invalid-iva': { code: 'validation-failed', message: 'iva: rate-16, rate-0, exempt or none' },
+};
+
 export interface MerchantRoutesDependencies {
   readonly auth: MerchantAuthenticator;
   readonly signUp: SignUpMerchant;
@@ -174,6 +193,9 @@ export interface MerchantRoutesDependencies {
   readonly listMerchantStores: ListMerchantStores;
   readonly readPaymentAccount: ReadPaymentAccount;
   readonly readInvoicingSetup: ReadInvoicingSetup;
+  /** The store's products with their tax data, and the merchant's confirmation of it (#135). */
+  readonly listMerchantProducts: ListMerchantProducts;
+  readonly confirmProductTax: ConfirmProductTax;
   readonly connectPaymentAccount: ConnectPaymentAccount;
   readonly refreshPaymentAccount: RefreshPaymentAccount;
   readonly rotatePaymentAccount: RotatePaymentAccount;
@@ -404,6 +426,51 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
       );
     }
     res.set('cache-control', 'no-store').json(metricsToDto(result.value));
+  });
+
+  router.get(route(ENDPOINTS.listMerchantProducts), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const input = query(ListMerchantProductsQuery, req, res);
+    if (!input) return;
+    const result = await deps.listMerchantProducts.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+      missingTaxOnly: input.missingTax === 'true',
+    });
+    if (!result.ok) return sendError(res, 'store-not-found', 'Unknown store for this merchant');
+    res.set('cache-control', 'no-store').json({
+      products: result.value.products.map(merchantProductToDto),
+      missingTax: result.value.missingTax,
+    });
+  });
+
+  router.put(route(ENDPOINTS.confirmProductTax), async (req, res) => {
+    const merchant = await merchantIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    let productIdValue;
+    try {
+      productIdValue = toProductId(String(req.params['productId']));
+    } catch {
+      return sendError(res, 'product-not-found', 'Unknown product for this store');
+    }
+    const input = body(ConfirmProductTaxRequest, req, res);
+    if (!input) return;
+    const result = await deps.confirmProductTax.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+      productId: productIdValue,
+      ...input,
+    });
+    if (!result.ok) {
+      const { code, message } = PRODUCT_TAX_ERRORS[result.error];
+      return sendError(res, code, message);
+    }
+    res.set('cache-control', 'no-store').json(merchantProductToDto(result.value));
   });
 
   router.get(route(ENDPOINTS.getInvoicingSetup), async (req, res) => {

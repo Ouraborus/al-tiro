@@ -312,3 +312,18 @@ Errors: `invoicing-unavailable` (no PAC or unreachable), `invoicing-not-configur
 `external`), `invoicing-issuer-rejected` (the PAC refused the issuer profile, e.g. the name does not
 match SAT's registry: fix the profile), `certificate-invalid`, `certificate-rfc-mismatch`,
 `certificate-expired`, `certificate-revoked`.
+
+### Product tax data (#135)
+
+A product can be sold without tax data, but it cannot appear on a CFDI until the merchant confirms
+its tax data. Al Tiro never fills it in silently: a wrong rate becomes a wrong CFDI under the
+merchant's RFC.
+
+| Step | Endpoint | Notes |
+|---|---|---|
+| Find what blocks invoicing | `GET /v1/merchant/stores/{storeId}/products?missingTax=true` | `missingTax` counts the store's products without tax data, whatever the filter |
+| Confirm a product | `PUT /v1/merchant/stores/{storeId}/products/{productId}/tax` | `productKey` (8-digit `c_ClaveProdServ`), `unitKey` (`H87`, `XUN`, `KGM`, `GRM`, `LTR`, `MLT`, `XBX`, `XPK`), `iva` (`rate-16`, `rate-0`, `exempt`, `none`). Records who confirmed and when. Sales already made keep the data they were sold with (#141) |
+
+Errors: `validation-failed` (shape or key), `store-not-found` (not the merchant's store),
+`product-not-found` (unknown, or a product of another store). Whether a `productKey` exists in SAT's
+catalog is checked by the PAC at stamp time; full catalog validation is still open in #135.
