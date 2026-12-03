@@ -63,6 +63,22 @@ at-toast-region {
   text-decoration: none;
   cursor: pointer;
   transition: background-color var(--duration-base) var(--ease-out);
+  container-type: inline-size;
+}
+
+/* With enlarged OS text the row's three columns crowd the label. Drop the decorative caret and
+   shrink the decorative lead so the destination and its hint keep a readable measure; the row
+   itself is still the full 56 px target. 12em is the container's own font size, so this only
+   applies when text is large, not on a narrow phone at default size. */
+@container (max-width: 12em) {
+  .app-menu__link .at-row__lead {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+  }
+
+  .app-menu__link .at-row__trail {
+    display: none;
+  }
 }
 
 .app-menu__link:active {

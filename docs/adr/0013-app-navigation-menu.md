@@ -65,6 +65,10 @@ other band actions (`DESIGN.md`).
 - Menu copy lives in `shell.menu` in `es-MX.ts`; no destination labels are hard-coded.
 - The sheet is not routed: there is no `/menu` address, so a reload or a shared link never opens
   over a screen.
+- With enlarged OS text the band top row wraps to a second line instead of pushing the trigger
+  off-screen, and the menu rows drop the decorative caret and shrink the decorative lead (a
+  container query on the row's own font size) so labels and hints keep a readable measure at 200%.
+  Touch targets stay ≥ 44 px: the row, not the lead, is the target.
 - Merchant sign-out moved conceptually to navigation but the existing "Cerrar sesión" buttons
   stay on `/alta` and `/staff`: removing them is a separate UX decision.
 - Staff sessions still live in `sessionStorage`; the menu does not show "Cerrar sesión" for staff

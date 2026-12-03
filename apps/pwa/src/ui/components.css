@@ -437,6 +437,7 @@ at-price[size='lg'] .at-price__fraction {
 
 .at-band__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -447,6 +448,7 @@ at-price[size='lg'] .at-price__fraction {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin-inline-start: auto;
   min-inline-size: 0;
 }
 
