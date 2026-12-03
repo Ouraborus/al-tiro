@@ -48,7 +48,14 @@ describe('exit pass state', () => {
     expect(stateForReceipt(receipt, new Date('2026-12-01T20:00:00Z')).kind).toBe('expired');
     expect(stateForError('receipt-not-ready')).toEqual({ kind: 'not-ready' });
     expect(stateForError('session-not-found')).toEqual({ kind: 'no-session' });
-    expect(stateForError('network-unavailable')).toEqual({ kind: 'error' });
+    expect(stateForError('network-unavailable')).toEqual({
+      kind: 'failure',
+      error: expect.objectContaining({ kind: 'offline', code: 'network-unavailable' }),
+    });
+    expect(stateForError('internal-error', 500)).toEqual({
+      kind: 'failure',
+      error: expect.objectContaining({ kind: 'bug', code: 'internal-error', status: 500 }),
+    });
   });
 
   it('fetches the next code at its refresh time, within sane bounds', () => {
@@ -173,20 +180,32 @@ describe('exit pass screen', () => {
     await vi.waitFor(() => expect(qr.mock.calls.length).toBeGreaterThan(calls));
   });
 
-  it('offers to retry when the receipt cannot be read, and handles a missing visit', async () => {
+  it('says when the receipt could not be read and retries, without blaming the connection', async () => {
     const paid = await paidVisit();
-    vi.spyOn(paid.api, 'getReceipt').mockResolvedValueOnce({
+    const getReceipt = vi.spyOn(paid.api, 'getReceipt').mockResolvedValueOnce({
       ok: false,
       error: 'network-unavailable',
       status: 0,
     });
     const view = mount(paid.services);
-    await vi.waitFor(() => expect(h1(view)).toBe(copy.error.title));
-    view.querySelector<HTMLButtonElement>('.exit-pass__message button')?.click();
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.errors.offline.title));
+    // Offline is not a dead end: the state retries when the signal returns.
+    expect(view.querySelector('at-error-state')?.getAttribute('retry-on-online')).not.toBeNull();
+    view.querySelector<HTMLButtonElement>('at-error-state button')?.click();
     await vi.waitFor(() => expect(h1(view)).toBe(copy.celebrate));
 
+    // A server failure is not a connection problem: it says so and offers the reference.
+    getReceipt.mockResolvedValueOnce({ ok: false, error: 'internal-error', status: 500 });
+    const failed = mount(paid.services);
+    await vi.waitFor(() => expect(h1(failed)).toBe(copy.errors.unavailable.title));
+    expect(failed.textContent).not.toContain(copy.errors.offline.body);
+    expect(failed.textContent).toContain('Código de referencia: ALT-');
+  });
+
+  it('sends the shopper to the entry when the visit is gone', async () => {
     const none = mount(testServices().services);
     await vi.waitFor(() => expect(h1(none)).toBe(copy.noSession.title));
+    expect(none.querySelector('at-error-state a')?.getAttribute('href')).toBe(PATHS.home);
   });
 
   it('is registered at the address the payment screen opens', async () => {

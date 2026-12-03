@@ -1,5 +1,15 @@
 import type { ReceiptDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
+import {
+  appError,
+  presentError,
+  renderErrorState,
+  unexpectedError,
+  type AppError,
+  type ErrorAction,
+  type ErrorCopy,
+  type ErrorIcon,
+} from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { formatMoney, logoMarkSvg, renderQrSvg } from '../../ui';
@@ -82,7 +92,10 @@ export class ExitPassView extends HTMLElement implements FeatureView {
   }
 
   private async load(): Promise<void> {
-    const state = (await this.service?.load()) ?? { kind: 'error' as const };
+    const state = (await this.service?.load()) ?? {
+      kind: 'failure' as const,
+      error: unexpectedError(),
+    };
     if (!this.isConnected) return;
     this.render(state);
     this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
@@ -154,22 +167,12 @@ export class ExitPassView extends HTMLElement implements FeatureView {
         this.replaceChildren(this.band(null, null), body);
         return;
       }
-      case 'error': {
-        const body = this.message('offline', copy.error.title, copy.error.body);
-        const retry = el('button', 'at-button at-button--secondary', copy.error.action);
-        retry.type = 'button';
-        retry.addEventListener('click', () => {
-          this.render({ kind: 'loading' });
-          void this.load();
-        });
-        body.append(retry);
-        this.replaceChildren(this.band(null, null), body);
+      case 'failure': {
+        this.replaceChildren(this.band(null, null), this.failurePanel(copy, state.error));
         return;
       }
       case 'no-session': {
-        const body = this.message('qr-code', copy.noSession.title, copy.noSession.body);
-        body.append(this.link(copy.noSession.action, PATHS.home, 'at-button--secondary'));
-        this.replaceChildren(body);
+        this.replaceChildren(this.noSessionPanel(copy));
         return;
       }
     }
@@ -294,6 +297,65 @@ export class ExitPassView extends HTMLElement implements FeatureView {
       band.append(body);
     }
     return band;
+  }
+
+  /**
+   * The receipt could not be read: a full-screen error from the shared system (ADR-0015), with
+   * what happened, retry (and auto-retry when offline) and the reference to show staff.
+   */
+  private failurePanel(copy: Copy, error: AppError): HTMLElement {
+    const offline = error.kind === 'offline';
+    const detail = offline ? copy.errors.offline : copy.errors.unavailable;
+    return this.panel(
+      error,
+      detail,
+      offline ? 'offline' : 'warning',
+      [{ label: detail.action, recovery: { kind: 'retry' }, primary: true }],
+      true,
+    );
+  }
+
+  private noSessionPanel(copy: Copy): HTMLElement {
+    return this.panel(
+      appError({ kind: 'expired-visit', code: 'session-expired' }),
+      copy.noSession,
+      'qr-code',
+      [{ label: copy.noSession.action, recovery: { kind: 'navigate', path: PATHS.home }, primary: true }],
+      false,
+    );
+  }
+
+  /** Renders one error through the shared primitive; retry re-reads the receipt. */
+  private panel(
+    error: AppError,
+    errorCopy: ErrorCopy,
+    iconName: ErrorIcon,
+    actions: readonly ErrorAction[],
+    support: boolean,
+  ): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.receipt : location.pathname,
+      at: new Date(),
+      online: this.service?.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: errorCopy,
+      icon: iconName,
+      actions,
+    });
+    return renderErrorState(
+      presentation,
+      {
+        onRetry: () => {
+          this.render({ kind: 'loading' });
+          void this.load();
+        },
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      { headingLevel: 1, retryOnOnline: error.kind === 'offline', showSupport: support },
+    );
   }
 
   private message(iconName: string, title: string, body: string): HTMLElement {
