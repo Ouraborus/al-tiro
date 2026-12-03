@@ -218,6 +218,29 @@ describe('buildGlobalInvoice', () => {
     expect(value(result).receiptIds).toEqual(['r-dec']);
   });
 
+  it('uses the tax data snapshotted on the line over the catalog (#141)', () => {
+    // At the sale the soda was 0 %; the catalog says 16 % today. The invoice follows the sale.
+    const snapshotted: CartLine = {
+      ...line('soda', 1_000),
+      tax: { productKey: '50202306', unitKey: 'H87', iva: 'rate-0' },
+    };
+    const draft = value(build([receipt('r-1', [snapshotted, line('soda', 1_160, 1)])]));
+    expect(draft.concepts.map((c) => [c.iva, c.gross.centavos])).toEqual([
+      ['rate-16', 1_160],
+      ['rate-0', 1_000],
+    ]);
+  });
+
+  it('invoices a snapshotted line even when the catalog lost the product', () => {
+    const gone: CartLine = {
+      ...line('discontinued', 500),
+      tax: { productKey: '50202306', unitKey: 'H87', iva: 'rate-16' },
+    };
+    const receipts = [receipt('r-1', [gone])];
+    expect(productsWithoutTaxData(receipts, taxFor)).toEqual([]);
+    expect(value(build(receipts)).concepts[0]?.split.base.centavos).toBe(431);
+  });
+
   it('fails loudly if a receipt total disagrees with its lines', () => {
     const broken = Receipt.restore({
       ...receipt('r-1', [line('soda', 100)]).toSnapshot(),
