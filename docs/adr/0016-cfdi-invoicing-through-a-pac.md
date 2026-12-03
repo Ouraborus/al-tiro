@@ -1,4 +1,4 @@
-# ADR-0013 — CFDI invoicing through an authorized PAC, merchant as issuer
+# ADR-0016 — CFDI invoicing through an authorized PAC, merchant as issuer
 
 Status: **proposed** (2026-12-02). Issue: #121. Research and sources: #120. Provider choice and real
 adapter: #132. Open fiscal questions: #128.

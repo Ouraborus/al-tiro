@@ -80,6 +80,7 @@ secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE
 | [`docs/HACKATHON_CONSTRAINTS.md`](docs/HACKATHON_CONSTRAINTS.md) | Official rules, deliverables and compliance checklist |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Hexagonal architecture, ports and adapters, flows |
 | [`docs/EXECUTION_PLAN.md`](docs/EXECUTION_PLAN.md) | Milestones, issue order, screen workflow |
+| [`docs/diagrams/`](docs/diagrams/) | Source-backed architecture diagrams (standalone HTML) |
 | [`docs/UX_WRITING.md`](docs/UX_WRITING.md) | Voice, rules and glossary for PWA copy (es-MX) |
 | [`docs/EVALUATION_MAP.md`](docs/EVALUATION_MAP.md) | Evidence for each evaluation criterion |
 | [`docs/IMPACT.md`](docs/IMPACT.md) | The sourced problem, the modelled merchant value and what we have not measured |
@@ -123,7 +124,7 @@ apps/api            HTTP API — hexagonal (application · adapters · main)
 apps/pwa            Mobile-first PWA — one folder per screen
 packages/domain     Pure business core (only decimal.js, inside Money)
 packages/contracts  Shared API schemas
-packages/testing    Builders and port contract suites
+packages/testing    Deterministic doubles and domain builders
 tests/architecture  Executable architecture rules
 docs/               Architecture, ADRs, plan, constraints
 ```

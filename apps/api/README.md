@@ -1,6 +1,7 @@
 # @al-tiro/api
 
-HTTP API for shopping sessions, checkout and CoDi payments through pey. Hexagonal layout:
+HTTP API for shopping sessions, CoDi payments through pey, merchant accounts, exit checks
+and CFDI invoicing (simulated PAC). Hexagonal layout:
 
 ```
 src/
@@ -17,8 +18,8 @@ test/integration/ HTTP-level tests through the composition root
 | Port | Adapters | Contract suite |
 |---|---|---|
 | `PaymentGateway` — create CoDi Payment Requests, authenticate webhooks, query status | `FakePaymentGateway` (in-memory, signed webhooks, scriptable); `PeyCodiGateway` (#8) | `test/contracts/payment-gateway.contract.ts` |
-| `PaymentGatewayResolver` — the gateway for a store's own pey account | `StaticPaymentGatewayResolver` | unit tests |
-| `ReceiptSigner` — sign/verify receipt QR tokens with key ids | `Ed25519ReceiptSigner` (production); `HmacReceiptSigner` (dev/tests) | `test/contracts/receipt-signer.contract.ts` |
+| `PaymentGatewayResolver` — the gateway for a store's own pey account | `StoreAwarePaymentGatewayResolver`: `demo` → simulated provider, `live` → `PeyGatewayFactory` building a `PeyCodiGateway` for that store | unit tests |
+| `ReceiptSigner` — sign/verify receipt QR tokens with key ids | `Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is set; `HmacReceiptSigner` otherwise (the public Render blueprint uses HMAC) | `test/contracts/receipt-signer.contract.ts` |
 | Repositories — `CatalogRepository`, `SessionRepository`, `CartRepository`, `CheckoutRepository`, `ReceiptRepository` | In-memory; SQLite (`node:sqlite`, JSON snapshots, versioned migrations — ADR-0003) | `test/contracts/repositories.contract.ts` |
 | `SecretStore` / `SecretReader` — merchant secrets by opaque ref (`src/application/ports/secret-store.ts`) | `EncryptedSecretStore` (AES-256-GCM over `SecretRecords`: in-memory or SQLite); `EnvSecretStore` (read-only); `InMemorySecretStore` | `test/contracts/secret-store.contract.ts` |
 | `MerchantAuthenticator` — merchant bearer session → merchant (`src/application/ports/merchant-authenticator.ts`) | `SessionMerchantAuthenticator` (SHA-256 digest lookup, 12 h expiry); deterministic double in unit tests | unit tests |
@@ -26,8 +27,10 @@ test/integration/ HTTP-level tests through the composition root
 | `MerchantTokens` — issue opaque sessions, digest presented tokens (`src/application/ports/merchant-tokens.ts`) | `HashedMerchantTokens` (32 random bytes, SHA-256 at rest) | unit tests |
 | `PaymentAccountVerifier` — check the merchant's pey key and CoDi status (`src/application/ports/payment-account-verifier.ts`) | `PeyPaymentAccountVerifier` (`GET /transaction/api-key`, `GET /bank-account/{id}`); `FakePaymentAccountVerifier` (ADAPTERS=fake, PENDING by default, scriptable) | `test/contracts/payment-account-verifier.test.ts` |
 | Repositories — `MerchantRepository`, `MerchantSessionRepository` | In-memory; SQLite (migration 7) | `test/contracts/repositories.contract.ts` |
-| `EventPublisher` | `RecordingEventPublisher` (SSE in #10) | — |
+| `EventPublisher` / `EventSubscriber` | `InMemoryEventBus`, fanned out to open Server-Sent Events streams | in-memory recorder |
 | `Clock` | `SystemClock`; `FixedClock` in tests | — |
+
+The complete port list (repositories, invoicing, auth, clock) is in `docs/ARCHITECTURE.md`.
 
 The `PaymentGateway` contract (see the doc comment in
 `src/application/ports/payment-gateway.ts`): adapters validate input (amount > 0, concept 1–40
@@ -53,7 +56,7 @@ curl localhost:3000/health
 | `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` | — | `kid=PEM;kid=PEM` still accepted after rotating |
 | `RECEIPT_KEY_ID` | `k1` | Key id embedded in receipt QRs |
 | `RECEIPT_HMAC_SECRET` | dev secret | Used when no Ed25519 key is set (≥ 32 chars; required outside fake mode) |
-| `STAFF_TOKENS` | `store-demo:demo-staff-token` | `store:token` pairs for staff endpoints until staff sign-in (#19) |
+| `STAFF_TOKENS` | `store-demo:demo-staff-token,store-katia:demo-staff-token-katia` | Bootstrap `store:token` pairs; the PWA signs staff in with the store code + PIN and then sends the token |
 | `FAKE_WEBHOOK_SECRET` | dev secret | Secret of the simulated provider |
 | `SECRETS_MASTER_KEY` | — | 32 bytes, base64. Encrypts stored secrets; boot fails if malformed |
 | `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with each encrypted value |
@@ -78,8 +81,8 @@ Merchants authenticate with email + password and an opaque bearer session
 - `GET|PATCH /v1/merchant/stores/{storeId}/payment-account` and
   `POST .../refresh` read and connect the merchant's own pey account. `PATCH` verifies the key
   against pey, writes the API key and `whsec_…` secret to the `SecretStore` (never to the store
-  record, logs or responses) and returns identifiers plus the `webhookUrl` to paste into pey (one
-  URL per store: `/v1/webhooks/payments/{storeId}`). The store stays `demo` until the CoDi account
+  record, logs or responses) and returns identifiers plus the `webhookUrl` to paste into pey (one URL for every merchant:
+  `/v1/webhooks/payments`; `/v1/webhooks/payments/{storeId}` remains as a legacy fallback). The store stays `demo` until the CoDi account
   is `ACTIVE`; `/refresh` re-reads the status and flips it `live`, or degrades it to `demo` when
   the key was revoked.
 - `POST .../payment-account/rotate` replaces the key and webhook secret and keeps the retired

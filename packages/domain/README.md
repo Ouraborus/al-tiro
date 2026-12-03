@@ -16,7 +16,7 @@ Node.js modules, no I/O (ESLint rejects them). Time, ids and randomness arrive t
 | `money` | `Money`, `MAX_GRAMS`, `RoundingMode`, `centavosToDecimalText` | Integer centavos (MXN). `parseDecimal`, `toDecimal`, `times`, `scale`, `forGrams` (half-up), `gramsAt` and `allocate` use decimal.js with a named rounding mode (ADR-0014) |
 | `barcode` | `Barcode`, `gs1CheckDigit`, `parseVariableMeasure` | EAN-13, EAN-8, UPC-A (normalized to EAN-13); in-store scale labels `2X IIIII VVVVV C` |
 | `catalog` | `Product`, `createProduct` | Unit products (barcode + price) or weighed (item code + price per kg) |
-| `cart` | `Cart`, `CartLine`, `DEFAULT_CART_RULES` | Immutable aggregate; store isolation; no item limit (loss prevention is the exit check's job); lock during checkout |
+| `cart` | `Cart`, `CartLine` | Immutable aggregate; store isolation; no item limit (loss prevention is the exit check's job); lock during checkout |
 | `session` | `ShoppingSession` | Started from a store's entry QR; expires after 2 h by default |
 | `checkout` | `Checkout`, `Transition` | Payment state machine, see below |
 | `receipt` | `Receipt`, `ReceiptVerdict` | Digital receipt issued only from a paid checkout; first scan `valid`, later scans `already-verified` |

@@ -14,6 +14,9 @@ features/<feature>/
 └─ <feature>.test.ts
 ```
 
+The state and service modules are optional: `home/` is view + service and `privacy/` is a single
+view, because they have no transitions to model.
+
 Registration: add the definition to `src/app/features.ts` (one line). The contract is
 `FeatureDefinition` in `src/app/feature.ts` (example in `apps/pwa/README.md`, "Add a screen").
 

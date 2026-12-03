@@ -6,3 +6,5 @@ package-lock.json
 docs/api/openapi.json
 docs/demo/barcodes.html
 apps/api/src/main/seed/demo-catalog.json
+.archify/
+docs/diagrams/*.html

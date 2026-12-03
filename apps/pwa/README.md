@@ -20,7 +20,7 @@ npm run dev       # API + PWA together
 ```
 
 Test on a real phone first (360×780 is the reference viewport). The component gallery is at
-`/dev/ui/`.
+`/dev/ui/` under `npm run dev:pwa` only; it is not part of the production build.
 
 ## Add a screen
 
