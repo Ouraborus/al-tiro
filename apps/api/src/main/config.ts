@@ -87,7 +87,16 @@ export interface AppConfig {
   readonly pwaDistPath: string | null;
   /** Master keys of the encrypted `SecretStore`; `null` when `SECRETS_MASTER_KEY` is unset. */
   readonly secrets: SecretsConfig | null;
+  /**
+   * CFDI provider behind `InvoicingGateway` (#121, ADR-0013). `off` (default) wires none: nothing
+   * can be invoiced. `fake` is the in-memory PAC and is refused outside `ADAPTERS=fake`, so a
+   * deployment can never hand shoppers a CFDI without fiscal validity. Real PACs arrive with #132.
+   */
+  readonly invoicingProvider: InvoicingProvider;
 }
+
+export const INVOICING_PROVIDERS = ['off', 'fake'] as const;
+export type InvoicingProvider = (typeof INVOICING_PROVIDERS)[number];
 
 /** Default `SUSPENDED_ALERT_AFTER_MS`: a store suspended for a day needs a human to act (#115). */
 export const DEFAULT_SUSPENDED_ALERT_AFTER_MS = 24 * 60 * 60 * 1_000;
@@ -150,7 +159,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           apiKeyId: peyApiKeyId(env['PEY_API_KEY_ID']),
         },
     secrets: secretsConfig(env),
+    invoicingProvider: invoicingProvider(env['INVOICING_PROVIDER'], adapters),
   };
+}
+
+function invoicingProvider(raw: string | undefined, adapters: AdapterMode): InvoicingProvider {
+  const value = (raw?.trim() || 'off') as InvoicingProvider;
+  if (!INVOICING_PROVIDERS.includes(value)) {
+    throw new Error(
+      `Invalid INVOICING_PROVIDER: "${raw}". Expected one of: ${INVOICING_PROVIDERS.join(', ')}`,
+    );
+  }
+  if (value === 'fake' && adapters !== 'fake') {
+    throw new Error('INVOICING_PROVIDER=fake is only allowed with ADAPTERS=fake');
+  }
+  return value;
 }
 
 const MASTER_KEY_ID = /^[A-Za-z0-9._-]{1,32}$/;

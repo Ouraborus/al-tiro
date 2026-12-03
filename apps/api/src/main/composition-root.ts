@@ -93,6 +93,8 @@ import { ShopperCart } from '../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../application/use-cases/shopping/start-session.js';
 import { VerifyReceipt } from '../application/use-cases/verify-receipt/verify-receipt.js';
 import type { AppConfig, ReceiptSigningConfig } from './config.js';
+import { FakeInvoicingGateway } from '../adapters/invoicing/fake-invoicing-gateway.js';
+import type { InvoicingGateway } from '../application/ports/invoicing-gateway.js';
 import { KATIA_STORE, fixtureStores } from './demo-store.js';
 import { seedDemoCatalog } from './seed/demo-catalog.js';
 
@@ -133,6 +135,11 @@ export interface ComposedApp {
   readonly fakeGoogleIdentityVerifier: FakeGoogleIdentityVerifier | null;
   /** Per-store credentials, encrypted at rest when `SECRETS_MASTER_KEY` is set. */
   readonly secrets: SecretStore;
+  /**
+   * The PAC behind CFDI invoicing (#121, ADR-0013), or `null` when `INVOICING_PROVIDER=off`
+   * (the default): no use case may issue a CFDI then.
+   */
+  readonly invoicing: InvoicingGateway | null;
   /** Resolves when startup work (demo catalog seed) is done. Await before serving traffic. */
   readonly ready: Promise<void>;
   close(): void;
@@ -434,6 +441,9 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     ],
   });
 
+  const invoicing: InvoicingGateway | null =
+    config.invoicingProvider === 'fake' ? new FakeInvoicingGateway({ clock, ids }) : null;
+
   const ready = seedFixtureStores(repos, fixtures, fixtureAccount(config, clock.now())).then(async () => {
     if (!config.seedDemoCatalog) return;
     for (const store of fixtures) {
@@ -451,6 +461,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     fakePaymentAccountVerifier,
     fakeGoogleIdentityVerifier,
     secrets,
+    invoicing,
     ready,
     close: () => database?.close(),
   };
