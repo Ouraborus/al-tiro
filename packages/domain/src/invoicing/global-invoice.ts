@@ -1,0 +1,169 @@
+import type { CartLine } from '../cart/cart.js';
+import {
+  splitTaxIncluded,
+  type IvaTreatment,
+  type TaxProfile,
+  type TaxSplit,
+} from '../catalog/tax-profile.js';
+import { Money } from '../money/money.js';
+import type { Receipt } from '../receipt/receipt.js';
+import type { ProductId, ReceiptId, StoreId } from '../shared/ids.js';
+import { err, ok, type Result } from '../shared/result.js';
+import { isInGlobalPeriod, type GlobalPeriod } from './global-period.js';
+
+/**
+ * Global invoice to the general public for one store and period (rule 2.7.1.21, #125): every paid
+ * receipt of the period that no shopper invoiced with their own data.
+ *
+ * Following SAT's filling guide for the global CFDI, each receipt becomes a concept identified by the
+ * receipt's id (`NoIdentificacion`), with `ClaveProdServ 01010101`, `ClaveUnidad ACT`, quantity 1 and
+ * description "Venta". A receipt whose lines have different IVA treatments becomes one concept per
+ * treatment, both carrying the receipt's id, because every tax of a CFDI concept applies to the
+ * concept's whole base. Each concept splits its tax-included amount once (`splitTaxIncluded`), so the
+ * rounding difference is at most one centavo per concept (#134 absorbs it in the PAC adapter).
+ *
+ * Pure: the caller provides the receipts, which of them were invoiced, and the tax data of each
+ * product. Tax data is the catalog's current data; receipt lines do not snapshot it yet (#141).
+ */
+
+/** Global invoice concepts use these SAT keys (guía de llenado, factura global). */
+export const GLOBAL_CONCEPT_PRODUCT_KEY = '01010101';
+export const GLOBAL_CONCEPT_UNIT_KEY = 'ACT';
+export const GLOBAL_CONCEPT_DESCRIPTION = 'Venta';
+
+/** Fixed order of concepts within a receipt, so the same input always builds the same invoice. */
+const TREATMENT_ORDER: readonly IvaTreatment[] = ['rate-16', 'rate-0', 'exempt', 'none'];
+
+export interface GlobalInvoiceConcept {
+  /** The receipt this concept covers; its `NoIdentificacion`. */
+  readonly receiptId: ReceiptId;
+  readonly iva: IvaTreatment;
+  /** What the shopper paid for this receipt's lines with this treatment (taxes included). */
+  readonly gross: Money;
+  readonly split: TaxSplit;
+}
+
+export interface GlobalInvoiceDraft {
+  readonly storeId: StoreId;
+  readonly period: GlobalPeriod;
+  /** Receipts covered, sorted by issue time then id. */
+  readonly receiptIds: readonly ReceiptId[];
+  readonly concepts: readonly GlobalInvoiceConcept[];
+  /** Sum of what shoppers paid for the covered receipts. */
+  readonly gross: Money;
+  /** Sum of concept bases (`SubTotal`). */
+  readonly subtotal: Money;
+  /** Sum of IVA amounts. */
+  readonly taxTotal: Money;
+  /**
+   * `gross − (subtotal + taxTotal)`, in centavos. Bounded by the number of concepts; the PAC adapter
+   * carries it with extra decimals so the stamped total equals `gross` (#134).
+   */
+  readonly roundingDifference: number;
+}
+
+/**
+ * - `nothing-to-invoice`: no receipt of the store in the period lacks a nominative CFDI. No global
+ *   invoice is issued (a CFDI with no concepts is not valid).
+ * - `missing-tax-data`: some line's product has no merchant-confirmed tax data (`productsWithoutTaxData`
+ *   lists them). The global invoice is still owed; the merchant must confirm the data first (#135).
+ */
+export type GlobalInvoiceError = 'nothing-to-invoice' | 'missing-tax-data';
+
+export interface GlobalInvoiceInput {
+  readonly storeId: StoreId;
+  readonly period: GlobalPeriod;
+  /** Candidate receipts. Other stores' receipts and receipts outside the period are ignored. */
+  readonly receipts: readonly Receipt[];
+  /** True for receipts already covered by a nominative CFDI. */
+  readonly isNominativelyInvoiced: (receiptId: ReceiptId) => boolean;
+  /** Merchant-confirmed tax data of a product of this store, or `undefined` when not confirmed. */
+  readonly taxFor: (productId: ProductId) => TaxProfile | undefined;
+}
+
+/** The receipts the store's global invoice for the period must cover. */
+export function globalInvoiceReceipts(input: Omit<GlobalInvoiceInput, 'taxFor'>): Receipt[] {
+  return input.receipts
+    .filter(
+      (receipt) =>
+        receipt.storeId === input.storeId &&
+        isInGlobalPeriod(receipt.issuedAt, input.period) &&
+        !input.isNominativelyInvoiced(receipt.id),
+    )
+    .sort((a, b) => a.issuedAt.getTime() - b.issuedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Distinct products on the given receipts without confirmed tax data, in first-seen order. */
+export function productsWithoutTaxData(
+  receipts: readonly Receipt[],
+  taxFor: (productId: ProductId) => TaxProfile | undefined,
+): ProductId[] {
+  const missing = new Set<ProductId>();
+  for (const receipt of receipts)
+    for (const line of receipt.lines) if (taxFor(line.productId) === undefined) missing.add(line.productId);
+  return [...missing];
+}
+
+export function buildGlobalInvoice(
+  input: GlobalInvoiceInput,
+): Result<GlobalInvoiceDraft, GlobalInvoiceError> {
+  const receipts = globalInvoiceReceipts(input);
+  if (receipts.length === 0) return err('nothing-to-invoice');
+  if (productsWithoutTaxData(receipts, input.taxFor).length > 0) return err('missing-tax-data');
+
+  const concepts: GlobalInvoiceConcept[] = [];
+  for (const receipt of receipts) {
+    const grossByTreatment = new Map<IvaTreatment, Money>();
+    for (const line of receipt.lines) {
+      const profile = input.taxFor(line.productId);
+      if (profile === undefined) throw new Error('unreachable: checked by productsWithoutTaxData');
+      grossByTreatment.set(
+        profile.iva,
+        (grossByTreatment.get(profile.iva) ?? Money.ZERO).add(lineTotal(line)),
+      );
+    }
+    for (const iva of TREATMENT_ORDER) {
+      const gross = grossByTreatment.get(iva);
+      if (gross === undefined || gross.isZero()) continue;
+      concepts.push({
+        receiptId: receipt.id,
+        iva,
+        gross,
+        split: splitTaxIncluded(gross, treatmentProfile(iva)),
+      });
+    }
+  }
+
+  const gross = Money.sum(receipts.map((receipt) => receipt.total));
+  const subtotal = Money.sum(concepts.map((concept) => concept.split.base));
+  const taxTotal = Money.sum(concepts.flatMap((concept) => concept.split.taxes.map((tax) => tax.amount)));
+  const roundingDifference = concepts.reduce((sum, concept) => sum + concept.split.roundingDifference, 0);
+
+  // Receipt totals are the sum of their lines (Checkout invariant); if that ever breaks, the invoice
+  // would not match what shoppers paid, so fail loudly instead of stamping a wrong CFDI.
+  if (gross.centavos !== subtotal.centavos + taxTotal.centavos + roundingDifference)
+    throw new Error('Global invoice concepts do not add up to the receipts paid');
+
+  return ok({
+    storeId: input.storeId,
+    period: input.period,
+    receiptIds: receipts.map((receipt) => receipt.id),
+    concepts,
+    gross,
+    subtotal,
+    taxTotal,
+    roundingDifference,
+  });
+}
+
+function lineTotal(line: CartLine): Money {
+  return line.total;
+}
+
+/**
+ * Only the IVA treatment matters to the split; the global concept uses its own SAT keys, not the
+ * product's.
+ */
+function treatmentProfile(iva: IvaTreatment): TaxProfile {
+  return { productKey: GLOBAL_CONCEPT_PRODUCT_KEY, unitKey: 'H87', iva };
+}

@@ -24,3 +24,5 @@ export * from './merchant/merchant.js';
 export * from './merchant/merchant-identity.js';
 export * from './merchant/merchant-session.js';
 export * from './invoicing/fiscal-identity.js';
+export * from './invoicing/global-period.js';
+export * from './invoicing/global-invoice.js';
