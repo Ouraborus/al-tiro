@@ -218,11 +218,15 @@ for (const file of markdownFiles()) {
           .trim()
           .split('\n')
           .filter(Boolean).length;
-        warn(
-          `diagrams were generated at ${provenance.slice(0, 7)}, ${behind} commits behind HEAD ` +
-            `(${changed} source files changed): review whether the topology/flow/ERD changed; ` +
-            'regenerate with the archify skill and update the provenance line.',
-        );
+        // Docs-only commits after the provenance commit are harmless: only source changes can
+        // make a diagram's facts stale.
+        if (changed > 0) {
+          warn(
+            `diagrams were generated at ${provenance.slice(0, 7)}, ${behind} commits behind HEAD ` +
+              `(${changed} source files changed): review whether the topology/flow/ERD changed; ` +
+              'regenerate with the archify skill and update the provenance line.',
+          );
+        }
       }
     } catch {
       if (!isShallow()) {
