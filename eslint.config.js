@@ -158,8 +158,7 @@ export default defineConfig([
   //   - `RotatePaymentAccount.execute` (apps/api/src/application/use-cases/merchant/
   //     rotate-payment-account.ts): complexity 26, six provider/rollback branches kept together
   //     until the account-lifecycle use cases get their own split.
-  //   - `composeApp` (apps/api/src/main/composition-root.ts): the composition root is still one
-  //     wiring function; extracting `main/wiring/` is tracked in #184.
+  // `composeApp` left this list when it became a thin table of contents over `main/wiring/` (#184).
   {
     files: ['apps/*/src/**/*.ts'],
     ignores: ['**/*.test.ts'],

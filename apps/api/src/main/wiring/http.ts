@@ -1,0 +1,111 @@
+import { existsSync } from 'node:fs';
+import type { Express } from 'express';
+import { createHttpApp } from '../../adapters/http/create-http-app.js';
+import {
+  devRoutes,
+  type SimulatePayment,
+  type SimulateSessionPayment,
+} from '../../adapters/http/dev-routes.js';
+import { webhookRoutes } from '../../adapters/http/webhook-routes.js';
+import type { Logger } from '../../application/ports/logger.js';
+import type { StoreProfile } from '../../application/ports/store-directory.js';
+import type { AppConfig } from '../config.js';
+import type { Auth } from './auth.js';
+import type { Invoicing } from './invoicing.js';
+import { merchantRouter, storeRouter } from './merchant.js';
+import type { Payments } from './payments.js';
+import type { Persistence } from './persistence.js';
+import type { Runtime } from './runtime.js';
+import { shopperRouter, staffRouter } from './shopper.js';
+import type { CompositionOverrides } from './types.js';
+
+export interface HttpDeps {
+  readonly config: AppConfig;
+  readonly overrides: CompositionOverrides;
+  readonly runtime: Runtime;
+  readonly persistence: Persistence;
+  readonly payments: Payments;
+  readonly auth: Auth;
+  readonly invoicing: Invoicing;
+  readonly fixtures: readonly StoreProfile[];
+}
+
+/**
+ * Mounts every router and the process-level HTTP concerns onto one Express app: the webhook needs
+ * the raw body, so it goes in before the JSON parser; everything else is a JSON API router.
+ */
+export function wireHttp({
+  config,
+  overrides,
+  runtime,
+  persistence,
+  payments,
+  auth,
+  invoicing,
+  fixtures,
+}: HttpDeps): Express {
+  const { clock, logger, counters } = runtime;
+  const simulation = paymentSimulation(persistence, payments);
+  const pwa = config.pwaDistPath !== null ? pwaDist(config.pwaDistPath, logger) : null;
+  const app = createHttpApp({
+    clock,
+    adapters: config.adapters,
+    build: config.build,
+    startedAt: runtime.startedAt,
+    counters: () => counters.snapshot(),
+    webhook: payments.webhookStatus,
+    database: config.databasePath === ':memory:' ? 'memory' : 'file',
+    secrets: config.secrets === null ? 'memory' : 'encrypted',
+    needsReview: () => persistence.repositories.checkouts.countNeedsReview(),
+    logger,
+    allowedOrigins: config.allowedOrigins,
+    ...(pwa ? { pwa } : {}),
+    rawRouters: [webhookRoutes({ handleWebhook: payments.handleWebhook })],
+    routers: [
+      shopperRouter({ config, overrides, runtime, persistence, payments, auth, fixtures }),
+      staffRouter({ config, runtime, persistence, payments, auth }),
+      devRoutes(simulation.simulatePayment, simulation.simulateSessionPayment),
+      merchantRouter({ config, runtime, persistence, payments, auth, invoicing }),
+      storeRouter({ runtime, persistence, payments, auth }),
+    ],
+  });
+  return app;
+}
+
+function pwaDist(path: string, logger: Logger): { distPath: string } | null {
+  if (existsSync(path)) return { distPath: path };
+  logger.warn('PWA_DIST_PATH does not exist; the API will not serve the PWA', { path });
+  return null;
+}
+
+/**
+ * The scriptable stand-in for the shopper's bank: only a demo store may be told to settle, so
+ * the dev routes cannot drive a real payment.
+ */
+function paymentSimulation(
+  persistence: Persistence,
+  payments: Payments,
+): {
+  readonly simulatePayment: SimulatePayment;
+  readonly simulateSessionPayment: SimulateSessionPayment;
+} {
+  const { checkouts } = persistence.repositories;
+  /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
+  const isDemoStore = async (id: Parameters<typeof payments.gateways.forStore>[0]): Promise<boolean> => {
+    const gateway = await payments.gateways.forStore(id);
+    return gateway.ok && gateway.value === payments.fakeGateway;
+  };
+  const simulatePayment: SimulatePayment = async (paymentRequestId, outcome) => {
+    const checkout = await checkouts.findByPaymentRequestId(paymentRequestId);
+    if (!checkout || !(await isDemoStore(checkout.storeId))) return null;
+    const webhook = payments.fakeGateway.settle(paymentRequestId, { type: outcome });
+    return payments.handleWebhook.execute(checkout.storeId, webhook);
+  };
+  return {
+    simulatePayment,
+    simulateSessionPayment: async (sessionId, outcome) => {
+      const checkout = await checkouts.findLatestBySessionId(sessionId);
+      return checkout?.paymentRequest ? simulatePayment(checkout.paymentRequest.id, outcome) : null;
+    },
+  };
+}
