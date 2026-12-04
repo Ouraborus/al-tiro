@@ -1,0 +1,43 @@
+{
+  "screen": "staff-verify",
+  "name": "Personal · verificar con cámara (sesión de personal)",
+  "path": "/staff/verificar",
+  "measuredAt": "2026-12-04T19:16:11.561Z",
+  "reachedExpected": true,
+  "url": "http://localhost:3000/staff/verificar",
+  "title": "Verificar comprobante · Al Tiro",
+  "axe": {
+    "engine": "4.14.1",
+    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "tags": [
+          "cat.color",
+          "wcag2aa",
+          "wcag143",
+          "TTv5",
+          "TT13.c",
+          "EN-301-549",
+          "EN-9.1.4.3",
+          "ACT",
+          "RGAAv4",
+          "RGAA-3.2.1"
+        ],
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
+        "nodes": [
+          {
+            "target": [".staff-verify__status"],
+            "html": "<p class=\"staff-verify__status\">Buscando el QR</p>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          }
+        ],
+        "nodeCount": 1
+      }
+    ],
+    "passCount": 33
+  }
+}

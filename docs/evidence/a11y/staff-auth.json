@@ -1,0 +1,120 @@
+{
+  "screen": "staff-auth",
+  "name": "Personal · entrar (sin sesión)",
+  "path": "/staff",
+  "measuredAt": "2026-12-04T19:15:29.570Z",
+  "url": "http://localhost:3000/staff",
+  "title": "Entrar como personal · Al Tiro",
+  "lang": "es-MX",
+  "feature": "staff-shell",
+  "h1": ["Entra como personal"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Entra como personal"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 0,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "p.staff-shell__error",
+      "role": "status",
+      "live": null,
+      "text": ""
+    },
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "h1",
+    "text": "Entra como personal"
+  },
+  "targets": [
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "input#staff-storeCode.staff-shell__input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 22
+    },
+    {
+      "selector": "input#staff-pin.staff-shell__input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 22
+    },
+    {
+      "selector": "button.at-button.at-button--primary.at-button--block",
+      "role": "button",
+      "name": "Entrar",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 17
+    }
+  ],
+  "targetSummary": {
+    "total": 4,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 2
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false,
+      "overflowingElements": ["header.at-band staff-shell__band"]
+    }
+  },
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"Entra como personal\" [level=1]\n  - paragraph: Pide el código de tienda y el PIN a quien abrió la caja.\n  - text: Código de tienda\n  - textbox \"Código de tienda\": demo\n  - paragraph: \"Está en el QR de la entrada. Por ejemplo: demo\"\n  - text: PIN\n  - textbox \"PIN\"\n  - paragraph: De 4 a 8 dígitos\n  - button \"Entrar\"\n- status"
+}

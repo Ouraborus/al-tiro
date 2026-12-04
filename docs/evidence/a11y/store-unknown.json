@@ -1,0 +1,102 @@
+{
+  "screen": "store-unknown",
+  "name": "Entrada · tienda desconocida",
+  "path": "/s/no-existe",
+  "measuredAt": "2026-12-04T19:15:15.647Z",
+  "url": "http://localhost:3000/s/no-existe",
+  "title": "Entrada · Al Tiro",
+  "lang": "es-MX",
+  "feature": "store-entry",
+  "h1": ["No encontramos esta tienda"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "No encontramos esta tienda"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 0,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "at-error-state",
+      "role": "alert",
+      "live": null,
+      "text": "No encontramos esta tiendaEste QR no corresponde a una tienda de Al Tiro. Pide ayuda al personal de apoyo.Ir al inicio"
+    },
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "h1",
+    "text": "No encontramos esta tienda"
+  },
+  "targets": [
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "a.at-button.at-button--primary",
+      "role": "link",
+      "name": "Ir al inicio",
+      "width": 312,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 17
+    }
+  ],
+  "targetSummary": {
+    "total": 2,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 0
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false,
+      "overflowingElements": []
+    }
+  },
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - alert:\n    - heading \"No encontramos esta tienda\" [level=1]\n    - paragraph: Este QR no corresponde a una tienda de Al Tiro. Pide ayuda al personal de apoyo.\n    - link \"Ir al inicio\":\n      - /url: /\n- status"
+}

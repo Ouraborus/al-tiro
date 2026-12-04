@@ -1,0 +1,147 @@
+{
+  "screen": "merchant-auth",
+  "name": "Alta · entrar a tu cuenta",
+  "path": "/alta/acceso",
+  "measuredAt": "2026-12-04T19:15:20.560Z",
+  "url": "http://localhost:3000/alta/acceso",
+  "title": "Entra a tu cuenta · Al Tiro",
+  "lang": "es-MX",
+  "feature": "merchant-auth",
+  "h1": ["Entra a tu cuenta"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Entra a tu cuenta"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 0,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "p#merchant-auth-error.merchant-auth__error",
+      "role": "status",
+      "live": null,
+      "text": ""
+    },
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "h1",
+    "text": "Entra a tu cuenta"
+  },
+  "targets": [
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "input#merchant-auth-email.at-input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 18
+    },
+    {
+      "selector": "input#merchant-auth-password.at-input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 18
+    },
+    {
+      "selector": "button.at-button.at-button--ghost.at-button--small.merchant-auth__reveal",
+      "role": "button",
+      "name": "Mostrar la contraseña",
+      "width": 159.2,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 14
+    },
+    {
+      "selector": "button.at-button.at-button--primary.at-button--block",
+      "role": "button",
+      "name": "Entrar",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 17
+    },
+    {
+      "selector": "button.at-button.at-button--ghost.at-button--block.merchant-auth__switch",
+      "role": "button",
+      "name": "Todavía no tengo cuenta",
+      "width": 320,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "a.merchant-auth__privacy",
+      "role": "link",
+      "name": "Lee el aviso de privacidad",
+      "width": 161.6,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 14
+    }
+  ],
+  "targetSummary": {
+    "total": 7,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 2
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false,
+      "overflowingElements": []
+    }
+  },
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"Entra a tu cuenta\" [level=1]\n  - paragraph: Administra tus tiendas y conecta tus cobros con CoDi.\n  - text: Correo electrónico\n  - paragraph: Con este correo entras a tu cuenta\n  - textbox \"Correo electrónico\"\n  - text: Contraseña\n  - textbox \"Contraseña\"\n  - button \"Mostrar la contraseña\"\n  - button \"Entrar\"\n  - button \"Todavía no tengo cuenta\"\n  - link \"Lee el aviso de privacidad\":\n    - /url: /privacidad\n- status"
+}

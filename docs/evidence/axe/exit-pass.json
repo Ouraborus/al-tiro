@@ -1,0 +1,80 @@
+{
+  "screen": "exit-pass",
+  "name": "Comprobante pagado (QR en vivo)",
+  "path": "/comprobante",
+  "measuredAt": "2026-12-04T19:16:07.963Z",
+  "reachedExpected": true,
+  "url": "http://localhost:3000/comprobante",
+  "title": "Comprobante de compra · Al Tiro",
+  "axe": {
+    "engine": "4.14.1",
+    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "tags": [
+          "cat.color",
+          "wcag2aa",
+          "wcag143",
+          "TTv5",
+          "TT13.c",
+          "EN-301-549",
+          "EN-9.1.4.3",
+          "ACT",
+          "RGAAv4",
+          "RGAA-3.2.1"
+        ],
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
+        "nodes": [
+          {
+            "target": [".at-wordmark"],
+            "html": "<span class=\"at-wordmark\">",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": ["h1"],
+            "html": "<h1 class=\"at-display\" tabindex=\"-1\">¡Listo, al tiro!</h1>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": [".at-band__lede"],
+            "html": "<p class=\"at-band__lede\">Muéstralo al personal de apoyo en la salida. Lo escanean y listo.</p>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": [".at-badge"],
+            "html": "<span class=\"at-badge at-badge--brand at-badge--live\">En vivo</span>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+          },
+          {
+            "target": ["time"],
+            "html": "<time class=\"exit-pass__clock\" aria-hidden=\"true\" datetime=\"2026-12-04T19:16:06.641Z\">13:16:06</time>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+          },
+          {
+            "target": ["at-price[size=\"lg\"] > .at-price__visual[aria-hidden=\"true\"] > .at-price__whole"],
+            "html": "<span class=\"at-price__whole\">$59</span>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+          },
+          {
+            "target": [
+              "at-price[size=\"lg\"] > .at-price__visual[aria-hidden=\"true\"] > .at-price__cents > .at-price__fraction"
+            ],
+            "html": "<span class=\"at-price__fraction\">50</span>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+          },
+          {
+            "target": [".exit-pass__store"],
+            "html": "<p class=\"exit-pass__store\">Súper Al Tiro Demo</p>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+          }
+        ],
+        "nodeCount": 8
+      }
+    ],
+    "passCount": 39
+  }
+}

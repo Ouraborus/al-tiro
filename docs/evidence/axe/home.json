@@ -1,0 +1,48 @@
+{
+  "screen": "home",
+  "name": "Inicio (landing)",
+  "path": "/",
+  "measuredAt": "2026-12-04T19:15:12.463Z",
+  "reachedExpected": true,
+  "url": "http://localhost:3000/",
+  "title": "Escanea el QR de la entrada · Al Tiro",
+  "axe": {
+    "engine": "4.14.1",
+    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "tags": [
+          "cat.color",
+          "wcag2aa",
+          "wcag143",
+          "TTv5",
+          "TT13.c",
+          "EN-301-549",
+          "EN-9.1.4.3",
+          "ACT",
+          "RGAAv4",
+          "RGAA-3.2.1"
+        ],
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
+        "nodes": [
+          {
+            "target": [".at-wordmark"],
+            "html": "<span class=\"at-wordmark\">",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": [".at-display"],
+            "html": "<p class=\"at-display\">Escanea, paga y sal.</p>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          }
+        ],
+        "nodeCount": 2
+      }
+    ],
+    "passCount": 35
+  }
+}

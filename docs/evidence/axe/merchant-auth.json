@@ -1,0 +1,53 @@
+{
+  "screen": "merchant-auth",
+  "name": "Alta · entrar a tu cuenta",
+  "path": "/alta/acceso",
+  "measuredAt": "2026-12-04T19:15:20.560Z",
+  "reachedExpected": true,
+  "url": "http://localhost:3000/alta/acceso",
+  "title": "Entra a tu cuenta · Al Tiro",
+  "axe": {
+    "engine": "4.14.1",
+    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "tags": [
+          "cat.color",
+          "wcag2aa",
+          "wcag143",
+          "TTv5",
+          "TT13.c",
+          "EN-301-549",
+          "EN-9.1.4.3",
+          "ACT",
+          "RGAAv4",
+          "RGAA-3.2.1"
+        ],
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
+        "nodes": [
+          {
+            "target": [".at-wordmark"],
+            "html": "<span class=\"at-wordmark\">",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": ["h1"],
+            "html": "<h1 class=\"at-display\" tabindex=\"-1\">Entra a tu cuenta</h1>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": [".at-band__lede"],
+            "html": "<p class=\"at-band__lede\">Administra tus tiendas y conecta tus cobros con CoDi.</p>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          }
+        ],
+        "nodeCount": 3
+      }
+    ],
+    "passCount": 37
+  }
+}

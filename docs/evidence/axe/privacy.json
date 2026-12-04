@@ -1,0 +1,53 @@
+{
+  "screen": "privacy",
+  "name": "Aviso de privacidad",
+  "path": "/privacidad",
+  "measuredAt": "2026-12-04T19:15:17.283Z",
+  "reachedExpected": true,
+  "url": "http://localhost:3000/privacidad",
+  "title": "Aviso de privacidad · Al Tiro",
+  "axe": {
+    "engine": "4.14.1",
+    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "tags": [
+          "cat.color",
+          "wcag2aa",
+          "wcag143",
+          "TTv5",
+          "TT13.c",
+          "EN-301-549",
+          "EN-9.1.4.3",
+          "ACT",
+          "RGAAv4",
+          "RGAA-3.2.1"
+        ],
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
+        "nodes": [
+          {
+            "target": [".at-wordmark"],
+            "html": "<a class=\"at-wordmark privacy__wordmark\" href=\"/\">",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": ["h1"],
+            "html": "<h1 class=\"privacy__title\" tabindex=\"-1\">Aviso de privacidad</h1>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": [".at-band__lede"],
+            "html": "<p class=\"at-band__lede privacy__lede\">Qué datos usa Al Tiro, para qué, con quién los compartimos y cómo pedir que los borremos.</p>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          }
+        ],
+        "nodeCount": 3
+      }
+    ],
+    "passCount": 34
+  }
+}

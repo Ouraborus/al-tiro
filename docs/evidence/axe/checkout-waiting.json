@@ -1,0 +1,63 @@
+{
+  "screen": "checkout-waiting",
+  "name": "Pagar con CoDi (esperando al banco)",
+  "path": "/pagar",
+  "measuredAt": "2026-12-04T19:15:55.854Z",
+  "reachedExpected": true,
+  "url": "http://localhost:3000/pagar",
+  "title": "Pagar · Al Tiro",
+  "axe": {
+    "engine": "4.14.1",
+    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "tags": [
+          "cat.color",
+          "wcag2aa",
+          "wcag143",
+          "TTv5",
+          "TT13.c",
+          "EN-301-549",
+          "EN-9.1.4.3",
+          "ACT",
+          "RGAAv4",
+          "RGAA-3.2.1"
+        ],
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
+        "nodes": [
+          {
+            "target": [".at-chip"],
+            "html": "<span class=\"at-chip\"><span class=\"at-icon\" aria-hidden=\"true\" style=\"--icon: var(--icon-store);\"></span>Súper Al Tiro Demo</span>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": ["h1"],
+            "html": "<h1 class=\"at-display\" tabindex=\"-1\">Acepta el cobro en tu banco</h1>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": [".checkout__demo-title"],
+            "html": "<h2 class=\"checkout__demo-title\">Banco simulado</h2>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+          },
+          {
+            "target": [".checkout__demo-body"],
+            "html": "<p class=\"checkout__demo-body\">Responde tú por el banco de esta tienda de demostración.</p>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+          },
+          {
+            "target": [".at-button--block.at-button--ghost.at-button"],
+            "html": "<button class=\"at-button at-button--ghost at-button--block\" type=\"button\">¿No te llegó el cobro?</button>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a background gradient"
+          }
+        ],
+        "nodeCount": 5
+      }
+    ],
+    "passCount": 33
+  }
+}
