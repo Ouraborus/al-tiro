@@ -8,17 +8,48 @@ export interface AuditCheckRecord {
   readonly storeId: StoreId;
   readonly receiptId: string;
   readonly outcome: AuditOutcome;
+  /** The checkout total when the check was recorded, as integer centavos (#85). */
+  readonly totalCentavos: number;
   readonly checkedAt: Date;
   /** Which staff credential performed the check (#191); `null` for the env bootstrap token. */
   readonly staffTokenId?: StaffTokenId | null;
 }
 
 /**
+ * One check as the staff panel's evidence list shows it (#85): the receipt, the amount and the
+ * time. No shopper identifier exists in this model, on purpose.
+ */
+export interface AuditCheckEvidence {
+  readonly receiptId: string;
+  readonly totalCentavos: number;
+  readonly outcome: AuditOutcome;
+  readonly checkedAt: Date;
+}
+
+/** What `recent` filters on. `outcome` is optional so the query stays useful for other callers. */
+export interface RecentChecksQuery {
+  /** Oldest instant included; rows checked before it are outside the retention window. */
+  readonly since: Date;
+  /** Maximum rows returned, newest first. */
+  readonly limit: number;
+  readonly outcome?: AuditOutcome;
+}
+
+/**
  * Port: the checks the exit actually performed. It exists so the audit policy can learn from the
- * store's own evidence (how often a count finds a difference) instead of a rate someone guessed.
+ * store's own evidence (how often a count finds a difference) instead of a rate someone guessed,
+ * and so the staff panel can show the differences with the amount behind them (#85).
  */
 export interface AuditCheckRepository {
   record(check: AuditCheckRecord): Promise<void>;
   /** Checks and mismatches at this store since `since`. */
   summary(storeId: StoreId, since: Date): Promise<AuditSample>;
+  /** The store's checks in the window, newest first, optionally filtered to one outcome (#85). */
+  recent(storeId: StoreId, query: RecentChecksQuery): Promise<readonly AuditCheckEvidence[]>;
+  /**
+   * Deletes every store's checks recorded before `cutoff` and returns how many rows went. The
+   * retention window is the operator's (#85); rows without an amount (pre-migration) are bounded
+   * by the same instant.
+   */
+  deleteOlderThan(cutoff: Date): Promise<number>;
 }

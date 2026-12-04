@@ -107,7 +107,7 @@ describe('staff verify screen', () => {
     qr.read('AT1.signed-token');
 
     await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.check.title));
-    expect(view.querySelectorAll('.staff-verify__item')).toHaveLength(2);
+    expect(view.querySelectorAll('.at-receipt-lines__item')).toHaveLength(2);
     expect(view.querySelector('.staff-verify__paid')?.textContent).toBe(copy.check.paid('$68.50'));
     expect(qr.running).toBe(false);
   });
@@ -169,7 +169,7 @@ describe('staff verify screen', () => {
     qr.read('not-a-real-token');
 
     await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.verdicts.forged.title));
-    expect(view.querySelector('.staff-verify__items')).toBeNull();
+    expect(view.querySelector('.at-receipt-lines__items')).toBeNull();
     expect(view.textContent).toContain(copy.verdicts.forged.body);
   });
 

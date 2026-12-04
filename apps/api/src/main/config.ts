@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { WEBHOOK_SECRET_OVERLAP_MS, isValidPaymentAccountId, storeId, type StoreId } from '@al-tiro/domain';
 import * as z from 'zod/mini';
+import { AUDIT_EVIDENCE_RETENTION_DAYS } from '../application/services/audit-window.js';
 import { AUTH_THROTTLE_LIMITS, type AuthThrottleLimits } from '../application/services/auth-throttle.js';
 
 /** Which adapter family the composition root wires. See docs/ARCHITECTURE.md. */
@@ -235,6 +236,11 @@ const RawConfigSchema = z.object({
     min: 0,
     expected: 'a non-negative integer (milliseconds)',
   }),
+  AUDIT_EVIDENCE_RETENTION_DAYS: integer('AUDIT_EVIDENCE_RETENTION_DAYS', AUDIT_EVIDENCE_RETENTION_DAYS, {
+    min: 1,
+    max: 3650,
+    expected: 'a positive integer of days between 1 and 3650',
+  }),
   AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX: integer(
     'AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX',
     AUTH_THROTTLE_LIMITS.merchantSignInEmail.limit,
@@ -309,6 +315,7 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'GOOGLE_CLIENT_ID',
   'WEBHOOK_SECRET_OVERLAP_MS',
   'SUSPENDED_ALERT_AFTER_MS',
+  'AUDIT_EVIDENCE_RETENTION_DAYS',
   'AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX',
   'AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX',
   'AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX',
@@ -348,6 +355,8 @@ interface Config {
   readonly pey: PeyConfig | null;
   readonly webhookSecretOverlapMs: number;
   readonly suspendedAlertAfterMs: number;
+  /** Days the exit-check evidence (receipt, amount, time) is kept and listed (#85). */
+  readonly auditEvidenceRetentionDays: number;
   readonly authThrottle: AuthThrottleLimits;
   readonly pwaDistPath: string | null;
   readonly secrets: SecretsConfig | null;
@@ -397,6 +406,7 @@ function buildConfig(env: RawConfig): Config {
     googleClientId: env.GOOGLE_CLIENT_ID,
     webhookSecretOverlapMs: env.WEBHOOK_SECRET_OVERLAP_MS,
     suspendedAlertAfterMs: env.SUSPENDED_ALERT_AFTER_MS,
+    auditEvidenceRetentionDays: env.AUDIT_EVIDENCE_RETENTION_DAYS,
     authThrottle: {
       merchantSignInEmail: authLimit(
         AUTH_THROTTLE_LIMITS.merchantSignInEmail,
@@ -643,6 +653,13 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     group: 'Operations',
     description:
       'How long a store may stay suspended before maintenance logs a `store suspended for too long` error. Default 86400000 (24 h); 0 disables.',
+    example: '',
+  },
+  {
+    name: 'AUDIT_EVIDENCE_RETENTION_DAYS',
+    group: 'Operations',
+    description:
+      'Days the exit-check evidence is kept (#85): the staff panel lists the store’s differences (receipt, amount, time) inside this window and the hourly maintenance deletes checks older than it. Default 90; between 1 and 3650. No shopper identifier is stored with a check.',
     example: '',
   },
   {

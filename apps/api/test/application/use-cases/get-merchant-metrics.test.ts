@@ -103,6 +103,7 @@ describe('GetMerchantMetrics', () => {
       storeId: OWNED_STORE,
       receiptId: 're-a',
       outcome: 'matched',
+      totalCentavos: 5_300,
       checkedAt: new Date('2026-12-02T19:00:00.000Z'),
     });
 
@@ -124,6 +125,7 @@ describe('GetMerchantMetrics', () => {
         storeId: OWNED_STORE,
         receiptId: 're-a',
         outcome: 'matched',
+        totalCentavos: 5_300,
         checkedAt: new Date('2026-12-02T19:00:00.000Z'),
       });
     }

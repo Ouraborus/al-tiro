@@ -20,6 +20,7 @@ import { gate } from '../../support/concurrency.js';
 import type { InMemoryAuthAttemptStore } from '../../../src/adapters/persistence/in-memory/in-memory-auth-attempt-store.js';
 import { InMemorySecretStore } from '../../../src/adapters/secrets/in-memory-secret-store.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
+import type { AuditCheckRepository } from '../../../src/application/ports/repositories/audit-check-repository.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import type { MerchantSessionRepository } from '../../../src/application/ports/repositories/merchant-session-repository.js';
 import type {
@@ -27,6 +28,7 @@ import type {
   SecretStore,
   SecretWriteError,
 } from '../../../src/application/ports/secret-store.js';
+import { AUDIT_EVIDENCE_RETENTION_DAYS } from '../../../src/application/services/audit-window.js';
 import { CleanupRetiredWebhookSecrets } from '../../../src/application/use-cases/merchant/cleanup-retired-webhook-secrets.js';
 import type { EnforceLivePaymentsPolicy } from '../../../src/application/use-cases/payments/enforce-live-payments-policy.js';
 import type { IssueGlobalInvoices } from '../../../src/application/use-cases/invoicing/issue-global-invoices.js';
@@ -92,9 +94,11 @@ describe('RunMaintenance', () => {
       secrets,
       merchantSessions: repos.merchantSessions,
       authAttempts: repos.authAttempts,
+      auditChecks: repos.auditChecks,
       clock,
       logger,
       suspendedAlertAfterMs: DAY,
+      auditEvidenceRetentionDays: AUDIT_EVIDENCE_RETENTION_DAYS,
       ...overrides,
     });
 
@@ -183,6 +187,7 @@ describe('RunMaintenance', () => {
           orphanSecretsDeleted: 0,
           sessionsDeleted: 1,
           throttleRowsDeleted: 1,
+          auditChecksDeleted: 0,
           longSuspendedStores: 0,
           globalInvoicesStamped: 0,
           globalInvoicesAtRisk: 0,
@@ -441,6 +446,49 @@ describe('RunMaintenance', () => {
     const failure = storeLogs('could not purge expired rows; will retry');
     expect(failure).toHaveLength(1);
     expect(failure[0]?.context).toEqual({ table: 'merchant_sessions', reason: 'database is locked' });
+  });
+
+  it('deletes exit-check evidence older than the retention window (#85)', async () => {
+    const check = (id: string, checkedAt: Date) =>
+      repos.auditChecks.record({
+        id,
+        storeId: storeId('store-a'),
+        receiptId: `r-${id}`,
+        outcome: 'mismatch',
+        totalCentavos: 2_650,
+        checkedAt,
+      });
+    const old = new Date(BASE.getTime() - (AUDIT_EVIDENCE_RETENTION_DAYS + 1) * DAY);
+    const inside = new Date(BASE.getTime() - (AUDIT_EVIDENCE_RETENTION_DAYS - 1) * DAY);
+    await check('check-old', old);
+    await check('check-inside', inside);
+
+    const counts = await maintenance.execute();
+
+    expect(counts.auditChecksDeleted).toBe(1);
+    expect(
+      (await repos.auditChecks.recent(storeId('store-a'), { since: new Date(0), limit: 10 })).map(
+        (entry) => entry.receiptId,
+      ),
+    ).toEqual(['r-check-inside']);
+  });
+
+  it('keeps the other steps going when the evidence sweep fails (#85)', async () => {
+    await repos.merchantSessions.save(session('a', BASE));
+    clock.advance(2 * HOUR);
+    const failingChecks: AuditCheckRepository = {
+      record: (check) => repos.auditChecks.record(check),
+      summary: (id, since) => repos.auditChecks.summary(id, since),
+      recent: (id, query) => repos.auditChecks.recent(id, query),
+      deleteOlderThan: () => Promise.reject(new Error('database is locked')),
+    };
+    const counts = await maintenanceWith({ auditChecks: failingChecks }).execute();
+
+    expect(counts.auditChecksDeleted).toBe(0);
+    expect(counts.sessionsDeleted).toBe(1);
+    expect(
+      logs.find((l) => l.message === 'could not purge old exit-check evidence; will retry')?.context,
+    ).toEqual({ reason: 'database is locked' });
   });
 
   describe('global invoices (#125)', () => {

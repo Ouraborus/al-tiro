@@ -64,6 +64,7 @@ describe('RecordAuditCheck', () => {
         storeId: DEMO_STORE,
         receiptId: receipt,
         outcome: 'matched',
+        totalCentavos: 5_300,
         staffTokenId: 'staff-token-katia',
       },
     ]);

@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import {
   Checkout,
   EntryCode,
+  Receipt,
   Store,
   checkoutId,
+  receiptId,
   paymentAccount,
   paymentRequestId,
   sessionId,
@@ -263,6 +265,7 @@ describe('audit check attribution (#191)', () => {
       storeId: DEMO_STORE,
       receiptId: 'r-1',
       outcome: 'matched',
+      totalCentavos: 5_300,
       checkedAt,
       staffTokenId: staffTokenId('staff-token-1'),
     });
@@ -271,6 +274,7 @@ describe('audit check attribution (#191)', () => {
       storeId: DEMO_STORE,
       receiptId: 'r-2',
       outcome: 'mismatch',
+      totalCentavos: 2_650,
       checkedAt,
     });
 
@@ -279,5 +283,62 @@ describe('audit check attribution (#191)', () => {
       { staff_token_id: null },
     ]);
     db.close();
+  });
+});
+
+describe('audit evidence amounts (#85)', () => {
+  it('migration 17 backfills the amount from the receipt snapshot and keeps it indexed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-tiro-audit-'));
+    const file = join(dir, 'audit.db');
+    const before = openSqliteDatabase(
+      file,
+      MIGRATIONS.filter((migration) => migration.version < 17),
+    );
+    const storage = sqliteRepositories(before);
+    const issued = Receipt.issue({
+      id: receiptId('r-evidence'),
+      checkout: aPaidCheckout(),
+      now: new Date('2026-12-01T12:00:00.000Z'),
+    });
+    if (!issued.ok) throw new Error(issued.error);
+    await storage.receipts.save(issued.value.receipt);
+    // A check written by the pre-#85 code: no amount column existed yet.
+    const insertLegacy = before.prepare(
+      `INSERT INTO audit_checks (id, store_id, receipt_id, outcome, checked_at)
+       VALUES (?, ?, ?, 'mismatch', ?)`,
+    );
+    insertLegacy.run('check-with-receipt', DEMO_STORE, 'r-evidence', '2026-12-01T12:05:00.000Z');
+    insertLegacy.run('check-without-receipt', DEMO_STORE, 'r-gone', '2026-12-01T12:06:00.000Z');
+    before.close();
+
+    const upgraded = openSqliteDatabase(file);
+    expect(upgraded.prepare('SELECT id, total_centavos FROM audit_checks ORDER BY id').all()).toEqual([
+      { id: 'check-with-receipt', total_centavos: 5_300 },
+      // Its receipt is gone: no amount to show, so it is not evidence the panel can list.
+      { id: 'check-without-receipt', total_centavos: null },
+    ]);
+    expect(
+      upgraded
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'audit_checks_store_outcome_time'",
+        )
+        .get(),
+    ).toEqual({ name: 'audit_checks_store_outcome_time' });
+
+    const evidence = await sqliteRepositories(upgraded).auditChecks.recent(DEMO_STORE, {
+      since: new Date('2026-01-01T00:00:00.000Z'),
+      limit: 10,
+      outcome: 'mismatch',
+    });
+    expect(evidence).toEqual([
+      {
+        receiptId: 'r-evidence',
+        totalCentavos: 5_300,
+        outcome: 'mismatch',
+        checkedAt: new Date('2026-12-01T12:05:00.000Z'),
+      },
+    ]);
+    upgraded.close();
+    rmSync(dir, { recursive: true, force: true });
   });
 });

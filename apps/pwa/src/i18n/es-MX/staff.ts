@@ -42,6 +42,41 @@ export const staff = {
           ? `1 revisión · ${mismatches === 1 ? '1 diferencia' : 'sin diferencias'}`
           : `${checks} revisiones · ${mismatches === 1 ? '1 diferencia' : `${mismatches} diferencias`}`,
     },
+    /**
+     * Evidence for each difference (#85): amount, time and the receipt behind it. The empty
+     * state is neutral on purpose: a store with no differences is a good week, not a failure,
+     * and nobody is blamed.
+     */
+    differences: {
+      title: 'Diferencias recientes',
+      body: 'Las revisiones que no coincidieron con el comprobante.',
+      loading: 'Cargando diferencias recientes',
+      emptyTitle: 'Aún no hay diferencias registradas',
+      emptyBody: 'Cuando una revisión no coincida con el comprobante, aparecerá aquí con su monto y su hora.',
+      unavailable: 'No pudimos cargar las diferencias.',
+      retry: 'Reintentar',
+      openReceipt: 'Ver comprobante',
+      announce: (count: number) =>
+        count === 0
+          ? 'No hay diferencias recientes'
+          : count === 1
+            ? '1 diferencia reciente'
+            : `${count} diferencias recientes`,
+      receipt: {
+        title: 'Comprobante',
+        close: 'Cerrar',
+        loading: 'Cargando el comprobante',
+        unavailable: 'No pudimos abrir el comprobante. Inténtalo de nuevo.',
+        retry: 'Reintentar',
+        total: 'Total',
+        items: (count: number) => (count === 1 ? '1 producto' : `${count} productos`),
+      },
+    },
+  },
+  /** The basket lines of a receipt, shared by the verify screen and the staff panel (#85). */
+  receiptLines: {
+    unitLine: (quantity: number, price: string) => `${quantity} × ${price}`,
+    weighed: (grams: number) => `${grams} g`,
   },
   verify: {
     title: 'Verificar comprobante',
@@ -144,7 +179,6 @@ export const staff = {
       },
       body: 'Cuenta los productos de la bolsa contra esta lista.',
       items: (count: number) => (count === 1 ? '1 producto' : `${count} productos`),
-      unitLine: (quantity: number, price: string) => `${quantity} × ${price}`,
       paid: (total: string) => `Pagado: ${total}`,
       allGood: 'Todo coincide',
       mismatch: 'No coincide',

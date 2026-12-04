@@ -2,9 +2,12 @@ import {
   AuditSummaryDto,
   ENDPOINTS,
   ErrorDto,
+  RecentDifferencesDto,
+  StaffReceiptDto,
   StaffSessionDto,
   VerificationDto,
   type AuditOutcomeDto,
+  type Endpoint,
 } from '@al-tiro/contracts';
 import { fillPath } from './fill-path';
 import { failure, responseMeta, success, type ApiResult } from './shopper-api';
@@ -27,6 +30,13 @@ export interface StaffApi {
   ): Promise<ApiResult<AuditSummaryDto>>;
   /** Checks performed recently at the store, for the staff panel. */
   getAuditSummary(token: string): Promise<ApiResult<AuditSummaryDto>>;
+  /**
+   * The store's last differences, newest first (#85): receipt id, amount and time only, no
+   * shopper data. `limit` defaults to the contract's 20 on the server.
+   */
+  getRecentDifferences(token: string, limit?: number): Promise<ApiResult<RecentDifferencesDto>>;
+  /** The basket lines behind one difference, so the panel opens the same receipt the check saw. */
+  getReceipt(token: string, receiptId: string): Promise<ApiResult<StaffReceiptDto>>;
 }
 
 export interface HttpStaffApiOptions {
@@ -37,6 +47,16 @@ export interface HttpStaffApiOptions {
 }
 
 const TIMEOUT_MS = 15_000;
+
+/**
+ * The part of a zod schema this client needs. It is structural on purpose: the PWA depends on
+ * `@al-tiro/contracts`, not on zod, so the client never imports the validator library directly.
+ */
+interface ContractSchema<T> {
+  readonly safeParse: (
+    input: unknown,
+  ) => { readonly success: true; readonly data: T } | { readonly success: false };
+}
 
 /** Adapter: the real API over HTTPS, validated against the shared contract. */
 export class HttpStaffApi implements StaffApi {
@@ -117,20 +137,34 @@ export class HttpStaffApi implements StaffApi {
     receiptId: string,
     outcome: AuditOutcomeDto,
   ): Promise<ApiResult<AuditSummaryDto>> {
-    return this.send(ENDPOINTS.recordAuditCheck, token, { receiptId, outcome }, AuditSummaryDto);
+    return this.send(ENDPOINTS.recordAuditCheck, token, AuditSummaryDto, { receiptId, outcome });
   }
 
   async getAuditSummary(token: string): Promise<ApiResult<AuditSummaryDto>> {
-    return this.send(ENDPOINTS.getAuditSummary, token, undefined, AuditSummaryDto);
+    return this.send(ENDPOINTS.getAuditSummary, token, AuditSummaryDto);
   }
 
-  /** A staff call with the bearer token; `body` is omitted for GETs. */
-  private async send(
-    endpoint: (typeof ENDPOINTS)['getAuditSummary'] | (typeof ENDPOINTS)['recordAuditCheck'],
+  async getRecentDifferences(token: string, limit?: number): Promise<ApiResult<RecentDifferencesDto>> {
+    const search = limit === undefined ? '' : `?limit=${encodeURIComponent(String(limit))}`;
+    return this.send(ENDPOINTS.getRecentDifferences, token, RecentDifferencesDto, undefined, search);
+  }
+
+  async getReceipt(token: string, receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
+    return this.send(ENDPOINTS.getStaffReceipt, token, StaffReceiptDto, undefined, '', { receiptId });
+  }
+
+  /**
+   * A staff call with the bearer token. `body` is omitted for GETs, `search` carries the query
+   * string (already encoded) and `pathParams` fills the path template.
+   */
+  private async send<T>(
+    endpoint: Endpoint,
     token: string,
-    body: unknown,
-    schema: typeof AuditSummaryDto,
-  ): Promise<ApiResult<AuditSummaryDto>> {
+    schema: ContractSchema<T>,
+    body?: unknown,
+    search = '',
+    pathParams: Readonly<Record<string, string>> = {},
+  ): Promise<ApiResult<T>> {
     const init: RequestInit = {
       method: endpoint.method,
       headers: { accept: 'application/json', authorization: `Bearer ${token}` },
@@ -143,7 +177,10 @@ export class HttpStaffApi implements StaffApi {
 
     let response: Response;
     try {
-      response = await this.fetchFn(`${this.options.baseUrl}${fillPath(endpoint.path, {})}`, init);
+      response = await this.fetchFn(
+        `${this.options.baseUrl}${fillPath(endpoint.path, pathParams)}${search}`,
+        init,
+      );
     } catch {
       return failure('network-unavailable', 0);
     }

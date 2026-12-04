@@ -4,9 +4,9 @@ import type { ViewContext } from '../../../app/feature';
 import { testServices } from '../../../app/test-support';
 import { esMX } from '../../../i18n/es-MX';
 import { InMemoryStaffApi } from '../../../services/api/in-memory-staff-api';
-import { defineElements } from '../../../ui';
+import { defineElements, formatMoney } from '../../../ui';
 import { StaffShellView } from './staff-shell-view';
-import { fieldProblem, signInFailure, SIGNED_OUT } from './staff-shell-state';
+import { fieldProblem, formatCheckedAt, signInFailure, SIGNED_OUT } from './staff-shell-state';
 import { StaffShellService } from './staff-shell.service';
 
 defineElements();
@@ -128,6 +128,128 @@ describe('staff shell screen', () => {
     const action = view.querySelector<HTMLAnchorElement>('.staff-shell__action');
     expect(action?.textContent).toContain(copy.home.verify);
     expect(action?.getAttribute('href')).toBe('/staff/verificar');
+  });
+});
+
+describe('recent differences panel (#85)', () => {
+  const differences = [
+    {
+      receiptId: 'r-2',
+      totalCentavos: 4_200,
+      checkedAt: '2026-12-01T12:03:00.000Z',
+      outcome: 'mismatch' as const,
+    },
+    {
+      receiptId: 'r-1',
+      totalCentavos: 2_650,
+      checkedAt: '2026-12-01T11:59:00.000Z',
+      outcome: 'mismatch' as const,
+    },
+  ];
+  const receipts = {
+    'r-2': {
+      receiptId: 'r-2',
+      totalCentavos: 4_200,
+      lines: [
+        {
+          kind: 'unit' as const,
+          key: 'p-pan',
+          productId: 'p-pan',
+          name: 'Pan de caja',
+          unitPriceCentavos: 4_200,
+          quantity: 1,
+          totalCentavos: 4_200,
+        },
+      ],
+    },
+  };
+  const staffApi = () => new InMemoryStaffApi({ differences, receipts });
+
+  it('lists amount and time, newest first, and announces the count', async () => {
+    const { view } = shell(testServices(true, 'granted', null, { staffApi: staffApi() }));
+    submit(view, 'demo', '4821');
+
+    await vi.waitFor(() => expect(view.querySelectorAll('.staff-shell__difference')).toHaveLength(2));
+    const rows = [...view.querySelectorAll<HTMLElement>('.staff-shell__difference')];
+    expect(rows[0]?.querySelector('.at-row__title')?.textContent).toBe(formatMoney(4_200));
+    expect(rows[0]?.querySelector('.at-row__meta')?.textContent).toBe(
+      formatCheckedAt(differences[0]?.checkedAt ?? ''),
+    );
+    expect(rows[1]?.querySelector('.at-row__title')?.textContent).toBe(formatMoney(2_650));
+    // The section heading is what the issue asks for.
+    expect(view.querySelector('.staff-shell__differences-title')?.textContent).toBe(
+      copy.home.differences.title,
+    );
+    // The read is announced politely, so a screen reader hears the list arrive.
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-shell__differences-status')?.textContent).toBe(
+        copy.home.differences.announce(2),
+      ),
+    );
+  });
+
+  it('opens the receipt behind a row with the same lines the verify screen shows', async () => {
+    const { view } = shell(testServices(true, 'granted', null, { staffApi: staffApi() }));
+    submit(view, 'demo', '4821');
+    await vi.waitFor(() => expect(view.querySelectorAll('.staff-shell__difference')).toHaveLength(2));
+
+    view.querySelector<HTMLButtonElement>('.staff-shell__difference')?.click();
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-shell__receipt-title')?.textContent).toBe(
+        copy.home.differences.receipt.title,
+      ),
+    );
+    expect(view.querySelector('at-bottom-sheet dialog')?.hasAttribute('open')).toBe(true);
+    await vi.waitFor(() => expect(view.querySelectorAll('.at-receipt-lines__item')).toHaveLength(1));
+    expect(view.querySelector('.at-receipt-lines__name')?.textContent).toBe('Pan de caja');
+    expect(view.querySelector('.at-receipt-lines__detail')?.textContent).toBe(
+      copy.receiptLines.unitLine(1, formatMoney(4_200)),
+    );
+    expect(view.querySelector('.staff-shell__receipt-total-value')?.textContent).toBe('$42.00');
+
+    view.querySelector<HTMLButtonElement>('.staff-shell__receipt-head .at-button')?.click();
+    expect(view.querySelector('at-bottom-sheet dialog')?.hasAttribute('open')).toBe(false);
+  });
+
+  it('shows a neutral empty state when the store has no differences', async () => {
+    const { view } = shell();
+    submit(view, 'demo', '4821');
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-shell__differences-empty h3')?.textContent).toBe(
+        copy.home.differences.emptyTitle,
+      ),
+    );
+    expect(view.querySelector('.staff-shell__differences-empty')?.textContent).toContain(
+      copy.home.differences.emptyBody,
+    );
+    // Nobody is blamed and no row pretends to exist.
+    expect(view.querySelectorAll('.staff-shell__difference')).toHaveLength(0);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-shell__differences-status')?.textContent).toBe(
+        copy.home.differences.announce(0),
+      ),
+    );
+  });
+
+  it('says the list could not load and offers a retry, instead of pretending it is empty', async () => {
+    const { view } = shell(
+      testServices(true, 'granted', null, {
+        staffApi: new InMemoryStaffApi({ differencesFail: 'internal-error' }),
+      }),
+    );
+    submit(view, 'demo', '4821');
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-shell__differences-note')?.textContent).toBe(
+        copy.home.differences.unavailable,
+      ),
+    );
+    expect(view.querySelector('.staff-shell__differences-empty')).toBeNull();
+    expect(view.querySelector('.staff-shell__differences-content .at-button')?.textContent).toBe(
+      copy.home.differences.retry,
+    );
   });
 });
 

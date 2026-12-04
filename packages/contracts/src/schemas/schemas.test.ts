@@ -3,7 +3,14 @@ import { CartDto, ScanItemRequest, UpdateQuantityRequest } from './cart.js';
 import { CheckoutDto, CreateCheckoutRequest } from './checkout.js';
 import { ErrorDto } from './errors.js';
 import { MERCHANT_METRICS_TIMEZONE, MerchantMetricsQuery, StoreMetricsDto } from './metrics.js';
-import { ReceiptQrDto, VerificationDto } from './receipt.js';
+import {
+  RECENT_DIFFERENCES_MAX_LIMIT,
+  RecentDifferencesDto,
+  RecentDifferencesQuery,
+  ReceiptQrDto,
+  StaffReceiptDto,
+  VerificationDto,
+} from './receipt.js';
 import { SessionDto, StartSessionRequest } from './session.js';
 
 const cart = {
@@ -160,5 +167,61 @@ describe('merchant metrics schemas', () => {
     expect(StoreMetricsDto.safeParse({ ...metrics, checkRate: 101 }).success).toBe(false);
     // The zone is part of the contract until stores can choose one.
     expect(StoreMetricsDto.safeParse({ ...metrics, timezone: 'UTC' }).success).toBe(false);
+  });
+});
+
+describe('recent differences contract (#85)', () => {
+  it('accepts the documented evidence shape and nothing personal', () => {
+    const difference = {
+      receiptId: 'r-1',
+      totalCentavos: 2_650,
+      checkedAt: '2026-12-01T12:03:00.000Z',
+      outcome: 'mismatch',
+    };
+    expect(RecentDifferencesDto.safeParse({ storeId: 'store-demo', differences: [difference] }).success).toBe(
+      true,
+    );
+    // An amount is integer centavos, never a float, and the receipt id is the only reference.
+    expect(
+      RecentDifferencesDto.safeParse({
+        storeId: 'store-demo',
+        differences: [{ ...difference, totalCentavos: 26.5 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      RecentDifferencesDto.safeParse({
+        storeId: 'store-demo',
+        differences: [{ ...difference, shopperId: 'sh-1' }],
+      }).success,
+    ).toBe(true);
+    expect(
+      StaffReceiptDto.safeParse({
+        receiptId: 'r-1',
+        totalCentavos: 2_650,
+        lines: [
+          {
+            kind: 'unit',
+            key: 'p-leche',
+            productId: 'p-leche',
+            name: 'Leche entera 1 L',
+            unitPriceCentavos: 2_650,
+            quantity: 1,
+            totalCentavos: 2_650,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('coerces the limit from the query string and bounds it', () => {
+    expect(RecentDifferencesQuery.safeParse({}).success).toBe(true);
+    expect(RecentDifferencesQuery.safeParse({ limit: '20' }).data).toEqual({ limit: 20 });
+    expect(RecentDifferencesQuery.safeParse({ limit: '1' }).success).toBe(true);
+    expect(RecentDifferencesQuery.safeParse({ limit: String(RECENT_DIFFERENCES_MAX_LIMIT) }).success).toBe(
+      true,
+    );
+    for (const limit of ['0', '51', 'abc', '2.5']) {
+      expect(RecentDifferencesQuery.safeParse({ limit }).success).toBe(false);
+    }
   });
 });

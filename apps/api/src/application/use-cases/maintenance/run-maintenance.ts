@@ -1,6 +1,7 @@
 import { paymentAccountSecretRefs, type Clock, type Store } from '@al-tiro/domain';
 import type { AuthAttemptStore } from '../../ports/auth-attempt-store.js';
 import type { Logger } from '../../ports/logger.js';
+import type { AuditCheckRepository } from '../../ports/repositories/audit-check-repository.js';
 import type { MerchantSessionRepository } from '../../ports/repositories/merchant-session-repository.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
 import type { SecretStore } from '../../ports/secret-store.js';
@@ -15,6 +16,8 @@ export interface RunMaintenanceDependencies {
   readonly secrets: SecretStore;
   readonly merchantSessions: MerchantSessionRepository;
   readonly authAttempts: AuthAttemptStore;
+  /** Exit-check evidence (#85): the retention sweep deletes the checks older than the window. */
+  readonly auditChecks: AuditCheckRepository;
   readonly clock: Clock;
   readonly logger?: Logger;
   /**
@@ -22,6 +25,12 @@ export interface RunMaintenanceDependencies {
    * (#115). `0` disables the alert.
    */
   readonly suspendedAlertAfterMs: number;
+  /**
+   * Days the exit-check evidence is kept (#85). The staff panel only lists checks inside this
+   * window and this sweep deletes the older ones; the value comes from
+   * `AUDIT_EVIDENCE_RETENTION_DAYS`.
+   */
+  readonly auditEvidenceRetentionDays: number;
   /** Stamps owed global invoices (#125); `null` or absent when no PAC is configured. */
   readonly issueGlobalInvoices?: IssueGlobalInvoices | null;
   /**
@@ -41,6 +50,8 @@ export interface MaintenanceCounts {
   readonly sessionsDeleted: number;
   /** Expired `auth_throttle` rows deleted (#113). */
   readonly throttleRowsDeleted: number;
+  /** Exit checks deleted because they fell outside the evidence retention window (#85). */
+  readonly auditChecksDeleted: number;
   /** Stores suspended for at least `suspendedAlertAfterMs` that were alerted on (#115). */
   readonly longSuspendedStores: number;
   /** Global invoices stamped in this run (#125). */
@@ -68,6 +79,9 @@ export interface MaintenanceCounts {
  * - **Expired sessions and throttle rows** (#113): `merchant_sessions` and `auth_throttle` rows
  *   whose expiry passed are deleted. Expiry is still enforced on authentication, so this is data
  *   hygiene, not a security boundary.
+ * - **Exit-check evidence retention** (#85): checks older than `AUDIT_EVIDENCE_RETENTION_DAYS`
+ *   (90 by default) are deleted. The receipt id and amount of a difference stay available for the
+ *   staff panel inside the window and stop existing outside it; no shopper data is involved.
  * - **Global invoices** (#125): stamps each store's global CFDI for the last closed period and
  *   retries unfinished ones (`IssueGlobalInvoices`, idempotent and leased per period).
  * - **Long-suspended stores** (#115): logs one stable `error` line per store and run so Render's
@@ -96,6 +110,7 @@ export class RunMaintenance {
     const throttleRowsDeleted = await this.purgeExpiredRows('auth_throttle', () =>
       this.deps.authAttempts.deleteExpired(now),
     );
+    const auditChecksDeleted = await this.purgeAuditEvidence(now);
 
     const globalInvoices = await this.issueGlobalInvoices();
 
@@ -104,6 +119,7 @@ export class RunMaintenance {
       orphanSecretsDeleted,
       sessionsDeleted,
       throttleRowsDeleted,
+      auditChecksDeleted,
       longSuspendedStores,
       globalInvoicesStamped: globalInvoices.stamped,
       globalInvoicesAtRisk: globalInvoices.atRisk,
@@ -126,6 +142,19 @@ export class RunMaintenance {
         reason: describeError(error),
       });
       return { demoted: 0, purged: 0 };
+    }
+  }
+
+  /** The evidence window is one boundary for every store; a missing sweep is repaired next run. */
+  private async purgeAuditEvidence(now: Date): Promise<number> {
+    try {
+      const cutoff = new Date(now.getTime() - this.deps.auditEvidenceRetentionDays * 24 * 60 * 60 * 1_000);
+      return await this.deps.auditChecks.deleteOlderThan(cutoff);
+    } catch (error) {
+      this.deps.logger?.error('could not purge old exit-check evidence; will retry', {
+        reason: describeError(error),
+      });
+      return 0;
     }
   }
 

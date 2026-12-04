@@ -54,8 +54,10 @@ import {
   type StoreRepository,
 } from '../../../application/ports/repositories/store-repository.js';
 import type {
+  AuditCheckEvidence,
   AuditCheckRecord,
   AuditCheckRepository,
+  RecentChecksQuery,
 } from '../../../application/ports/repositories/audit-check-repository.js';
 import type {
   CartRepository,
@@ -715,14 +717,16 @@ export class SqliteAuditCheckRepository implements AuditCheckRepository {
   async record(check: AuditCheckRecord): Promise<void> {
     this.db
       .prepare(
-        `INSERT INTO audit_checks (id, store_id, receipt_id, outcome, checked_at, staff_token_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO audit_checks
+           (id, store_id, receipt_id, outcome, total_centavos, checked_at, staff_token_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         check.id,
         check.storeId,
         check.receiptId,
         check.outcome,
+        check.totalCentavos,
         check.checkedAt.toISOString(),
         check.staffTokenId ?? null,
       );
@@ -736,5 +740,42 @@ export class SqliteAuditCheckRepository implements AuditCheckRepository {
       )
       .get(storeId, since.toISOString()) as { checks: number; mismatches: number };
     return { checks: Number(row.checks), mismatches: Number(row.mismatches) };
+  }
+
+  /**
+   * Newest first, scoped to one store. Rows whose amount could not be backfilled (a check whose
+   * receipt is already gone) are skipped: without an amount they are not actionable evidence.
+   * The `id` tiebreak keeps the order deterministic, matching the in-memory adapter.
+   */
+  async recent(
+    storeId: StoreId,
+    { since, limit, outcome }: RecentChecksQuery,
+  ): Promise<readonly AuditCheckEvidence[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT receipt_id, total_centavos, outcome, checked_at
+         FROM audit_checks
+         WHERE store_id = ? AND checked_at >= ? AND total_centavos IS NOT NULL
+           AND (? IS NULL OR outcome = ?)
+         ORDER BY checked_at DESC, id DESC
+         LIMIT ?`,
+      )
+      .all(storeId, since.toISOString(), outcome ?? null, outcome ?? null, limit) as {
+      receipt_id: string;
+      total_centavos: number;
+      outcome: 'matched' | 'mismatch';
+      checked_at: string;
+    }[];
+    return rows.map((row) => ({
+      receiptId: row.receipt_id,
+      totalCentavos: Number(row.total_centavos),
+      outcome: row.outcome,
+      checkedAt: new Date(row.checked_at),
+    }));
+  }
+
+  async deleteOlderThan(cutoff: Date): Promise<number> {
+    const result = this.db.prepare('DELETE FROM audit_checks WHERE checked_at < ?').run(cutoff.toISOString());
+    return Number(result.changes);
   }
 }

@@ -67,6 +67,8 @@ import type { OperationCounters } from '../application/ports/operation-counters.
 import { AuthThrottle } from '../application/services/auth-throttle.js';
 import { webhookSecretStatus } from '../application/services/webhook-secret.js';
 import { ReadAuditSummary } from '../application/use-cases/audit/read-audit-summary.js';
+import { ReadRecentDifferences } from '../application/use-cases/audit/read-recent-differences.js';
+import { ReadStaffReceipt } from '../application/use-cases/audit/read-staff-receipt.js';
 import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-check.js';
 import { IssueGlobalInvoices } from '../application/use-cases/invoicing/issue-global-invoices.js';
 import { RunMaintenance } from '../application/use-cases/maintenance/run-maintenance.js';
@@ -360,9 +362,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     secrets,
     merchantSessions: repos.merchantSessions,
     authAttempts: repos.authAttempts,
+    auditChecks: repos.auditChecks,
     clock,
     logger,
     suspendedAlertAfterMs: config.suspendedAlertAfterMs,
+    auditEvidenceRetentionDays: config.auditEvidenceRetentionDays,
     issueGlobalInvoices,
     enforceLivePayments,
   });
@@ -457,6 +461,12 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           ids,
         }),
         readAuditSummary: new ReadAuditSummary({ checks: repos.auditChecks, clock }),
+        readRecentDifferences: new ReadRecentDifferences({
+          checks: repos.auditChecks,
+          clock,
+          retentionDays: config.auditEvidenceRetentionDays,
+        }),
+        readStaffReceipt: new ReadStaffReceipt({ receipts: repos.receipts }),
         listNeedsReviewPayments: new ListNeedsReviewPayments({ checkouts: repos.checkouts, clock }),
       }),
       devRoutes(simulatePayment, simulateSessionPayment),

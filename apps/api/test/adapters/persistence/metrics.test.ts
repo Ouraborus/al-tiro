@@ -184,6 +184,7 @@ describe('metrics queries over SQLite', () => {
       storeId: STORE,
       receiptId: 're-deploy',
       outcome: 'matched',
+      totalCentavos: 5_300,
       checkedAt: at,
     });
     const before = await repos.metrics.read(STORE, WINDOW);

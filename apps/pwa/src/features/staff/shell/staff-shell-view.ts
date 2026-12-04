@@ -1,10 +1,17 @@
+import type { RecentDifferenceDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../../app/feature';
 import { PATHS } from '../../../app/paths';
 import type { SignedOutState, StaffShellState } from './staff-shell-state';
-import { fieldProblem, SIGNED_OUT } from './staff-shell-state';
+import { fieldProblem, formatCheckedAt, RECENT_DIFFERENCES_LOADING, SIGNED_OUT } from './staff-shell-state';
 import { StaffShellService } from './staff-shell.service';
-import { createBand, el, icon } from '../../../ui';
+import { renderReceiptLines } from '../receipt-lines';
+import { announce, announcer, createBand, el, formatMoney, icon, type AtBottomSheet } from '../../../ui';
+
+/** The panel copy for one difference row, derived from the imported strings. */
+type DifferencesCopy = ViewContext['strings']['staff']['home']['differences'];
+/** The sheet copy for the receipt behind a difference. */
+type ReceiptSheetCopy = DifferencesCopy['receipt'];
 
 type Copy = ViewContext['strings']['staff'];
 
@@ -20,6 +27,10 @@ export class StaffShellView extends HTMLElement implements FeatureView {
   private storeCodeInput: HTMLInputElement | null = null;
   /** What was typed, kept across the re-render a failed sign-in triggers (store code is prefilled). */
   private values = { storeCode: 'demo', pin: '' };
+  /** The differences section of the staff home, so its list can be repainted without a re-render. */
+  private differencesSection: HTMLElement | null = null;
+  /** The bottom sheet that shows the receipt behind a difference; created on first open. */
+  private receiptSheetElement: AtBottomSheet | null = null;
 
   connectedCallback(): void {
     const context = this.context;
@@ -27,8 +38,12 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     this.classList.add('staff-shell', 'at-screen');
     this.service = new StaffShellService(context.services);
     const session = this.service.session();
-    this.state = session ? { kind: 'signed-in', storeName: session.store.name } : SIGNED_OUT;
+    this.state = session
+      ? { kind: 'signed-in', storeName: session.store.name, recent: RECENT_DIFFERENCES_LOADING }
+      : SIGNED_OUT;
     this.render();
+    // The evidence is a second read: the staff home opens immediately and the list fills in.
+    if (session) void this.loadRecent();
   }
 
   private setState(next: StaffShellState): void {
@@ -41,6 +56,8 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     const context = this.context;
     if (!context) return;
     const copy = context.strings.staff;
+    this.differencesSection = null;
+    this.receiptSheetElement = null;
     this.replaceChildren(
       this.band(copy),
       this.state.kind === 'signed-in' ? this.home(copy) : this.form(copy),
@@ -163,8 +180,13 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       this.announceError();
       return;
     }
-    this.setState({ kind: 'signed-in', storeName: result.session.store.name });
+    this.setState({
+      kind: 'signed-in',
+      storeName: result.session.store.name,
+      recent: RECENT_DIFFERENCES_LOADING,
+    });
     this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+    void this.loadRecent();
   }
 
   /** Move focus to the error so a screen reader reads it, and a sighted user sees what to fix. */
@@ -193,7 +215,6 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     text.append(el('span', 'staff-shell__action-title', copy.home.verify));
     text.append(el('span', 'staff-shell__action-hint', copy.home.verifyHint));
     action.append(icon('qr-code'), text);
-    content.append(action);
 
     const checks = el('section', 'staff-shell__checks');
     checks.append(
@@ -201,9 +222,189 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       el('p', 'staff-shell__checks-body', copy.home.checks.body),
       el('p', 'staff-shell__checks-line', copy.home.checks.none),
     );
-    content.append(checks);
+
+    // Evidence under the numbers (#85): the last differences, amount and time, newest first.
+    const differences = el('section', 'staff-shell__differences');
+    differences.setAttribute('aria-labelledby', 'staff-differences-title');
+    const differencesTitle = el('h2', 'staff-shell__differences-title', copy.home.differences.title);
+    differencesTitle.id = 'staff-differences-title';
+    differences.append(
+      differencesTitle,
+      el('p', 'staff-shell__differences-body', copy.home.differences.body),
+    );
+
+    content.append(action, checks, differences);
+    this.differencesSection = differences;
     void this.loadSummary(checks);
+    this.paintRecent();
     return content;
+  }
+
+  /** The evidence list, repainted in place when the read finishes (no focus is moved). */
+  private paintRecent(): void {
+    const section = this.differencesSection;
+    const context = this.context;
+    if (!section || !context || this.state.kind !== 'signed-in') return;
+    const copy = context.strings.staff.home.differences;
+    section.querySelector('.staff-shell__differences-content')?.remove();
+
+    const content = el('div', 'staff-shell__differences-content');
+    const status = announcer('staff-shell__differences-status');
+    content.append(status);
+
+    const recent = this.state.recent;
+    if (recent.kind === 'loading') {
+      const skeletons = el('div', 'staff-shell__differences-skeletons');
+      skeletons.setAttribute('aria-hidden', 'true');
+      for (let index = 0; index < 2; index += 1) {
+        skeletons.append(el('div', 'at-skeleton staff-shell__skeleton-row'));
+      }
+      content.append(skeletons);
+      announce(status, copy.loading);
+    } else if (recent.kind === 'unavailable') {
+      content.append(
+        el('p', 'staff-shell__differences-note', copy.unavailable),
+        this.retryButton(copy.retry, () => this.retryRecent()),
+      );
+      announce(status, copy.unavailable);
+    } else if (recent.differences.length === 0) {
+      content.append(this.differencesEmpty(copy));
+      announce(status, copy.announce(0));
+    } else {
+      content.append(this.differencesList(recent.differences, copy));
+      announce(status, copy.announce(recent.differences.length));
+    }
+    section.append(content);
+  }
+
+  /** A neutral empty state: a store without differences is not a failure and blames no one. */
+  private differencesEmpty(copy: DifferencesCopy): HTMLElement {
+    const empty = el('div', 'at-empty staff-shell__differences-empty');
+    const badge = el('span', 'at-empty__icon');
+    badge.append(icon('check'));
+    empty.append(badge, el('h3', '', copy.emptyTitle), el('p', 'at-empty__body', copy.emptyBody));
+    return empty;
+  }
+
+  private differencesList(differences: readonly RecentDifferenceDto[], copy: DifferencesCopy): HTMLElement {
+    const list = el('ul', 'at-list staff-shell__differences-list');
+    for (const difference of differences) {
+      const item = el('li');
+      item.append(this.differenceRow(difference, copy));
+      list.append(item);
+    }
+    return list;
+  }
+
+  /** The whole 56 px row is the target; its accessible name says the amount, time and action. */
+  private differenceRow(difference: RecentDifferenceDto, copy: DifferencesCopy): HTMLElement {
+    const row = el('button', 'at-row staff-shell__difference');
+    row.type = 'button';
+    // A receipt tile is the row's lead (DESIGN.md "Lists"): the row is evidence, not an error.
+    const lead = el('span', 'at-row__lead');
+    lead.append(icon('receipt'));
+    const body = el('span', 'at-row__body');
+    body.append(
+      el('span', 'at-row__title', formatMoney(difference.totalCentavos)),
+      el('span', 'at-row__meta', formatCheckedAt(difference.checkedAt)),
+      el('span', 'at-visually-hidden', copy.openReceipt),
+    );
+    const trail = el('span', 'at-row__trail');
+    trail.append(icon('caret-right'));
+    row.append(lead, body, trail);
+    row.addEventListener('click', () => void this.openReceipt(difference.receiptId));
+    return row;
+  }
+
+  /** One control for any retry in this panel: it is a read, so a new attempt is always safe. */
+  private retryButton(label: string, onRetry: () => void): HTMLElement {
+    const retry = el('button', 'at-button at-button--secondary at-button--block', label);
+    retry.type = 'button';
+    retry.addEventListener('click', onRetry);
+    return retry;
+  }
+
+  private async loadRecent(): Promise<void> {
+    if (!this.service || this.state.kind !== 'signed-in') return;
+    const recent = await this.service.differences();
+    if (!this.isConnected || this.state.kind !== 'signed-in') return;
+    this.state = { ...this.state, recent };
+    this.paintRecent();
+  }
+
+  private retryRecent(): void {
+    if (this.state.kind !== 'signed-in') return;
+    this.state = { ...this.state, recent: RECENT_DIFFERENCES_LOADING };
+    this.paintRecent();
+    void this.loadRecent();
+  }
+
+  /**
+   * The receipt behind a difference, in a bottom sheet, using the same line renderer as the
+   * verify screen. The sheet opens immediately with a loading state and fills in when the read
+   * answers; a failure keeps the sheet open with its own retry, never a silent empty sheet.
+   */
+  private async openReceipt(receiptId: string): Promise<void> {
+    const context = this.context;
+    if (!context) return;
+    const copy = context.strings.staff.home.differences.receipt;
+    const sheet = this.receiptSheet(copy);
+    const body = sheet.querySelector<HTMLElement>('.staff-shell__receipt-body');
+    if (!body) return;
+
+    const status = announcer('staff-shell__receipt-status');
+    body.replaceChildren(el('p', 'staff-shell__receipt-note', copy.loading), status);
+    sheet.show();
+    announce(status, copy.loading);
+
+    const receipt = await this.service?.receipt(receiptId);
+    if (!sheet.open || !this.isConnected) return;
+    if (!receipt) {
+      body.replaceChildren(
+        el('p', 'staff-shell__receipt-note', copy.unavailable),
+        this.retryButton(copy.retry, () => void this.openReceipt(receiptId)),
+      );
+      announce(status, copy.unavailable);
+      return;
+    }
+
+    const content = el('div', 'staff-shell__receipt-content');
+    content.append(
+      el('p', 'staff-shell__receipt-meta', copy.items(receipt.lines.length)),
+      renderReceiptLines(receipt.lines, context.strings.staff.receiptLines),
+    );
+    const total = el('p', 'staff-shell__receipt-total');
+    total.append(
+      el('span', 'staff-shell__receipt-total-label', copy.total),
+      el('span', 'staff-shell__receipt-total-value', formatMoney(receipt.totalCentavos)),
+    );
+    content.append(total);
+    body.replaceChildren(content, status);
+    announce(status, copy.items(receipt.lines.length));
+  }
+
+  /** Builds the receipt sheet once per screen; later opens reuse the same dialog. */
+  private receiptSheet(copy: ReceiptSheetCopy): AtBottomSheet {
+    if (this.receiptSheetElement) return this.receiptSheetElement;
+
+    const sheet = document.createElement('at-bottom-sheet') as AtBottomSheet;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'staff-shell__receipt';
+    dialog.setAttribute('aria-labelledby', 'staff-receipt-title');
+
+    const head = el('div', 'staff-shell__receipt-head');
+    const title = el('h2', 'staff-shell__receipt-title', copy.title);
+    title.id = 'staff-receipt-title';
+    const close = el('button', 'at-button at-button--ghost at-button--small', copy.close);
+    close.type = 'button';
+    close.addEventListener('click', () => sheet.close());
+    head.append(title, close);
+
+    dialog.append(head, el('div', 'staff-shell__receipt-body'));
+    sheet.append(dialog);
+    this.append(sheet);
+    this.receiptSheetElement = sheet;
+    return sheet;
   }
 
   /** The store's recent numbers: the panel that turns "trust me" into "here is what we found". */

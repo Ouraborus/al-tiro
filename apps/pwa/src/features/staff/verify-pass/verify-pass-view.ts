@@ -16,6 +16,7 @@ import type { ScannerSession } from '../../../services/scanner/barcode-scanner';
 import { VerifyPassService } from './verify-pass.service';
 import type { VerifyState } from './verify-pass-state';
 import { el, formatMoney, icon } from '../../../ui';
+import { renderReceiptLines } from '../receipt-lines';
 
 type Copy = ViewContext['strings']['staff']['verify'];
 
@@ -314,20 +315,9 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     panel.append(h2, el('p', 'staff-verify__panel-body', copy.check.reasons[reason]));
     panel.append(el('p', 'staff-verify__hint', copy.check.body));
 
-    const list = el('ul', 'staff-verify__items');
-    for (const line of receipt.lines) {
-      const item = el('li', 'staff-verify__item');
-      const detail =
-        line.kind === 'unit'
-          ? copy.check.unitLine(line.quantity, formatMoney(line.unitPriceCentavos))
-          : `${line.grams} g`;
-      item.append(
-        el('span', 'staff-verify__item-name', line.name),
-        el('span', 'staff-verify__item-qty', detail),
-      );
-      list.append(item);
-    }
-    panel.append(list);
+    // The same renderer the staff panel uses to open the receipt behind a difference (#85).
+    const lineCopy = this.context?.strings.staff.receiptLines;
+    if (lineCopy) panel.append(renderReceiptLines(receipt.lines, lineCopy));
     panel.append(el('p', 'staff-verify__paid', copy.check.paid(formatMoney(receipt.totalCentavos))));
 
     const good = el('button', 'at-button at-button--primary at-button--block', copy.check.allGood);
