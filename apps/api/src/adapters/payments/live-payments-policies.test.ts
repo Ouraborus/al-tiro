@@ -1,0 +1,18 @@
+import { storeId } from '@al-tiro/domain';
+import { describe, expect, it } from 'vitest';
+import type { LivePaymentsPolicy } from '../../application/ports/live-payments-policy.js';
+import { AllowAllLivePayments, AllowlistLivePayments } from './live-payments-policies.js';
+
+describe('LivePaymentsPolicy adapters', () => {
+  it('lets only the listed stores charge real money', () => {
+    const policy: LivePaymentsPolicy = new AllowlistLivePayments([storeId('store-katia')]);
+    expect(policy.allowsLive(storeId('store-katia'))).toBe(true);
+    expect(policy.allowsLive(storeId('store-ajena'))).toBe(false);
+    expect(new AllowlistLivePayments([]).allowsLive(storeId('store-katia'))).toBe(false);
+  });
+
+  it('lets every store charge when the restriction is lifted', () => {
+    const policy: LivePaymentsPolicy = new AllowAllLivePayments();
+    expect(policy.allowsLive(storeId('store-ajena'))).toBe(true);
+  });
+});

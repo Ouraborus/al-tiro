@@ -123,6 +123,12 @@ export const MerchantStoreDto = z.object({
   codiStatus: z.nullable(CodiStatusDto),
   suspendedAt: z.nullable(Instant),
   suspensionReason: z.nullable(SuspensionReasonDto),
+  /**
+   * Whether this store may use its merchant's own pey account. `false` during the hackathon for
+   * every store but the team's (#31): it runs in demo mode, and the screens say so.
+   * HACKATHON(#31): remove after Hackatón México 2026
+   */
+  livePaymentsAllowed: z.boolean(),
 });
 export type MerchantStoreDto = z.infer<typeof MerchantStoreDto>;
 
@@ -147,6 +153,13 @@ export const PaymentAccountDto = z.object({
    */
   webhookUrl: z.nullable(z.string()),
   paymentMode: PaymentModeDto,
+  /**
+   * Whether this store may use its merchant's own pey account on this deployment. During the
+   * hackathon only the team's store may (#31): any other store runs in demo mode (its keys are
+   * neither sent to pey nor kept), and the screen says so before the merchant pastes anything.
+   * HACKATHON(#31): remove after Hackatón México 2026
+   */
+  livePaymentsAllowed: z.boolean(),
   /**
    * When the account stopped being able to charge and why. `null`/`null` while it can. A
    * suspension keeps the account (and its `paymentMode`): reconnecting or refreshing re-enables

@@ -20,8 +20,12 @@ describe('merchant payment account over HTTP', () => {
   let server: TestServer;
   const api = () => client(server.baseUrl);
 
-  const withServer = async (run: (http: ReturnType<typeof client>) => Promise<void>): Promise<void> => {
-    server = await startTestServer();
+  /** Every store may go live here; the hackathon default is tested on its own below (#31). */
+  const withServer = async (
+    run: (http: ReturnType<typeof client>) => Promise<void>,
+    env: NodeJS.ProcessEnv = { LIVE_PAYMENT_STORES: '*' },
+  ): Promise<void> => {
+    server = await startTestServer(env);
     try {
       await run(api());
     } finally {
@@ -88,6 +92,7 @@ describe('merchant payment account over HTTP', () => {
         bankAccountId: null,
         webhookUrl: expect.stringMatching(new RegExp(`^http://[^/]+/v1/webhooks/payments/${storeId}$`)),
         paymentMode: 'demo',
+        livePaymentsAllowed: true,
         suspendedAt: null,
         suspensionReason: null,
         webhookSecretRotatedAt: null,
@@ -153,6 +158,36 @@ describe('merchant payment account over HTTP', () => {
         paymentMode: 'live',
       });
     }));
+
+  // HACKATHON(#31): remove after Hackatón México 2026
+  it('connects a merchant store in hackathon demo mode under the default: no verification, no secret', () =>
+    withServer(async (http) => {
+      const merchant = await signUpMerchant(http);
+      const storeId = await createStore(http, merchant);
+
+      const response = await connect(http, merchant, storeId, { bankAccountId: '01JBANKACTIVE' });
+      expect(PaymentAccountDto.parse(response.body)).toMatchObject({
+        codiStatus: 'ACTIVE',
+        paymentMode: 'demo',
+        livePaymentsAllowed: false,
+        apiKeyId: null,
+        bankAccountId: null,
+      });
+      // The deployment's verifier (pey in production) is never asked; nothing is stored.
+      expect(server.fakePaymentAccountVerifier?.calls).toBe(0);
+      expect(await server.secrets.get(`store/${storeId}/pey/api-key`)).toEqual({
+        ok: false,
+        error: 'not-found',
+      });
+      const refreshed = await http.post(
+        `/v1/merchant/stores/${storeId}/payment-account/refresh`,
+        {},
+        authorization(merchant.token),
+      );
+      expect(PaymentAccountDto.parse(refreshed.body)).toMatchObject({ paymentMode: 'demo' });
+      const stored = await server.repositories.stores.findById(toStoreId(storeId));
+      expect(stored?.paymentMode).toBe('demo');
+    }, {}));
 
   it('refresh flips the store live once pey activates the account, and keeps it simulated while PENDING', () =>
     withServer(async (http) => {

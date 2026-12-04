@@ -42,11 +42,6 @@ export const storeEntry = {
   ],
   /** Shown right above the start button, before the browser asks for the camera. */
   cameraNote: 'Te pediremos permiso para usar la cámara. Solo la usamos para leer códigos de barras.',
-  /** Only for stores that collect with the simulated provider: nobody is charged here. */
-  demoNote: {
-    badge: 'Pago simulado',
-    body: 'No se te cobra nada.',
-  },
   start: 'Empezar a escanear',
   starting: 'Abriendo la cámara',
   resume: {
@@ -332,8 +327,8 @@ export const checkout = {
     action: 'Volver a la entrada',
   },
   demo: {
-    title: 'Modo demostración',
-    body: 'No hay un banco conectado: responde tú por él.',
+    title: 'Banco simulado',
+    body: 'Responde tú por el banco de esta tienda de demostración.',
     approve: 'Aprobar pago',
     reject: 'Rechazar',
     expire: 'Dejar vencer',

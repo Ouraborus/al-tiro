@@ -5,6 +5,7 @@ export const cartFeature: FeatureDefinition = {
   id: 'cart',
   path: '/carrito',
   order: 30,
+  audience: 'shopper',
   title: (strings) => strings.cart.title,
   load: async () => {
     const [{ CartView }] = await Promise.all([import('./cart-view'), import('./cart.css')]);

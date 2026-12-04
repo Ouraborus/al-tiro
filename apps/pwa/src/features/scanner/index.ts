@@ -5,6 +5,7 @@ export const scannerFeature: FeatureDefinition = {
   id: 'scanner',
   path: '/escanear',
   order: 20,
+  audience: 'shopper',
   title: (strings) => strings.scanner.title,
   load: async () => {
     const [{ ScannerView }] = await Promise.all([import('./scanner-view'), import('./scanner.css')]);

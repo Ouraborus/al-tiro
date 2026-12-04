@@ -16,6 +16,7 @@ const store = {
   paymentMode: 'demo' as const,
   entryPath: '/s/abarrotes-la-esquina',
   copiedProducts: 3,
+  livePaymentsAllowed: false,
 };
 const merchantStore = {
   id: 'store-1',
@@ -27,6 +28,7 @@ const merchantStore = {
   codiStatus: null,
   suspendedAt: null,
   suspensionReason: null,
+  livePaymentsAllowed: false,
 };
 const paymentAccount = {
   storeId: 'store-1',

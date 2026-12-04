@@ -9,6 +9,10 @@ import type { Repositories } from '../../../src/application/ports/repositories/i
 import { ConnectPaymentAccount } from '../../../src/application/use-cases/merchant/connect-payment-account.js';
 import { ReadPaymentAccount } from '../../../src/application/use-cases/merchant/read-payment-account.js';
 import { RefreshPaymentAccount } from '../../../src/application/use-cases/merchant/refresh-payment-account.js';
+import {
+  AllowAllLivePayments,
+  AllowlistLivePayments,
+} from '../../../src/adapters/payments/live-payments-policies.js';
 
 const OWNER = merchantId('merchant-katia');
 const OTHER_MERCHANT = merchantId('merchant-other');
@@ -24,9 +28,11 @@ const unwrapCode = (raw: string) => {
 };
 
 describe('merchant payment account', () => {
+  const livePayments = new AllowAllLivePayments();
   let repos: Repositories;
   let secrets: InMemorySecretStore;
   let verifier: FakePaymentAccountVerifier;
+  let simulatedVerifier: FakePaymentAccountVerifier;
   let clock: FixedClock;
   let read: ReadPaymentAccount;
   let connect: ConnectPaymentAccount;
@@ -63,10 +69,18 @@ describe('merchant payment account', () => {
     secrets = new InMemorySecretStore();
     verifier = new FakePaymentAccountVerifier({ defaultCodiStatus: 'PENDING' });
     verifier.setCodiStatus('01JBANK', 'PENDING');
+    simulatedVerifier = new FakePaymentAccountVerifier({ defaultCodiStatus: 'ACTIVE' });
     clock = new FixedClock('2026-12-02T12:00:00.000Z');
     read = new ReadPaymentAccount({ stores: repos.stores });
-    connect = new ConnectPaymentAccount({ stores: repos.stores, secrets, verifier, clock });
-    refresh = new RefreshPaymentAccount({ stores: repos.stores, secrets, verifier, clock });
+    connect = new ConnectPaymentAccount({
+      stores: repos.stores,
+      secrets,
+      verifier,
+      simulatedVerifier,
+      clock,
+      livePayments,
+    });
+    refresh = new RefreshPaymentAccount({ stores: repos.stores, secrets, verifier, clock, livePayments });
   });
 
   it('stores the key and secret in the secret store and keeps only refs on the store', async () => {
@@ -119,7 +133,9 @@ describe('merchant payment account', () => {
       stores: repos.stores,
       secrets,
       verifier,
+      simulatedVerifier,
       clock,
+      livePayments,
       logger,
       requireDurableSecrets: true,
     });
@@ -135,6 +151,118 @@ describe('merchant payment account', () => {
     expect(line?.context['code']).toBe('secrets-not-durable');
     expect(JSON.stringify(logger.entries)).not.toContain(API_KEY);
     expect(JSON.stringify(logger.entries)).not.toContain(WEBHOOK_SECRET);
+  });
+
+  // HACKATHON(#31): remove after Hackatón México 2026
+  describe('outside the live-payments allowlist (hackathon demo mode, #31)', () => {
+    const outside = new AllowlistLivePayments([]);
+    const guarded = () => ({
+      connect: new ConnectPaymentAccount({
+        stores: repos.stores,
+        secrets,
+        verifier,
+        simulatedVerifier,
+        clock,
+        livePayments: outside,
+      }),
+      refresh: new RefreshPaymentAccount({
+        stores: repos.stores,
+        secrets,
+        verifier,
+        clock,
+        livePayments: outside,
+      }),
+    });
+
+    it('connects without asking pey or storing anything, as a simulated ACTIVE account', async () => {
+      await seedStore();
+      verifier.setCodiStatus('01JBANK', 'ACTIVE');
+      const result = await guarded().connect.execute(connectInput());
+      if (!result.ok) throw new Error(result.error);
+
+      expect(verifier.calls).toBe(0);
+      expect(simulatedVerifier.calls).toBe(1);
+      expect(result.value.paymentMode).toBe('demo');
+      expect(result.value.paymentAccount).toMatchObject({
+        apiKeyId: null,
+        bankAccountId: null,
+        codiStatus: 'ACTIVE',
+        webhookUrl: WEBHOOK_URL,
+        secretRef: 'store/store-katia-1/pey',
+      });
+      for (const ref of ['api-key', 'webhook-secret']) {
+        expect(await secrets.get(`store/store-katia-1/pey/${ref}`)).toEqual({
+          ok: false,
+          error: 'not-found',
+        });
+      }
+    });
+
+    it('refreshes without reading a key or asking pey, and stays simulated', async () => {
+      await seedStore();
+      const connected = await guarded().connect.execute(connectInput());
+      if (!connected.ok) throw new Error(connected.error);
+      const refreshed = await guarded().refresh.execute({ merchantId: OWNER, storeId: STORE });
+      if (!refreshed.ok) throw new Error(refreshed.error);
+      expect(verifier.calls).toBe(0);
+      expect(refreshed.value.paymentMode).toBe('demo');
+      expect(refreshed.value.paymentAccount?.codiStatus).toBe('ACTIVE');
+      expect((await repos.stores.findById(STORE))?.paymentMode).toBe('demo');
+      expect(await guarded().refresh.execute({ merchantId: OTHER_MERCHANT, storeId: STORE })).toEqual({
+        ok: false,
+        error: 'store-not-found',
+      });
+    });
+
+    it('answers like the real path: a malformed id, a refused key, a store without an account', async () => {
+      await seedStore();
+      expect(await guarded().connect.execute(connectInput({ apiKeyId: 'no válido' }))).toEqual({
+        ok: false,
+        error: 'validation-failed',
+      });
+      simulatedVerifier.acceptKey('key_only_this_one');
+      expect(await guarded().connect.execute(connectInput())).toEqual({
+        ok: false,
+        error: 'payment-rejected',
+      });
+      expect(await guarded().refresh.execute({ merchantId: OWNER, storeId: STORE })).toEqual({
+        ok: false,
+        error: 'store-not-connected',
+      });
+      expect(verifier.calls).toBe(0);
+    });
+
+    it('drops a key stored for the store before the policy existed', async () => {
+      await seedStore();
+      await secrets.put('store/store-katia-1/pey/api-key', 'old_third_party_key');
+      await secrets.put('store/store-katia-1/pey/webhook-secret', 'whsec_old_third_party');
+      const result = await guarded().connect.execute(connectInput());
+      if (!result.ok) throw new Error(result.error);
+      expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({ ok: false, error: 'not-found' });
+      expect(await secrets.get('store/store-katia-1/pey/webhook-secret')).toEqual({
+        ok: false,
+        error: 'not-found',
+      });
+    });
+
+    it('fails without saving when the old credentials cannot be dropped', async () => {
+      await seedStore();
+      const failing = new ConnectPaymentAccount({
+        stores: repos.stores,
+        secrets: {
+          durable: false,
+          get: (ref) => secrets.get(ref),
+          put: (ref, value) => secrets.put(ref, value),
+          delete: () => Promise.resolve({ ok: false, error: 'unavailable' } as const),
+        },
+        verifier,
+        simulatedVerifier,
+        clock,
+        livePayments: outside,
+      });
+      expect(await failing.execute(connectInput())).toEqual({ ok: false, error: 'internal-error' });
+      expect((await repos.stores.findById(STORE))?.paymentAccount).toBeNull();
+    });
   });
 
   it('refuses a key pey does not accept, before storing anything', async () => {

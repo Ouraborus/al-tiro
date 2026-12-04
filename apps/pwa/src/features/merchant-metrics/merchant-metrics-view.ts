@@ -8,6 +8,7 @@ import {
   type ErrorCopy,
   type ErrorIcon,
 } from '../../app/errors';
+import { merchantDemoMode } from '../../app/demo-mode';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { createBand, formatMoney, el, icon } from '../../ui';
@@ -101,6 +102,9 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
   /** Remembers the store as the device's preference; only called with ids from the API list. */
   private select(store: MerchantStoreDto): void {
     this.selected = store;
+    // The shell's demo-mode notice follows the store on screen (#213).
+    // HACKATHON(#31): remove after Hackatón México 2026
+    this.context?.services.bus.emit('demo-mode', merchantDemoMode([store]));
     this.service?.rememberStore(store.id);
   }
 

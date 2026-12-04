@@ -27,9 +27,15 @@ export class FakePaymentAccountVerifier implements PaymentAccountVerifier {
   private readonly defaultCodiStatus: CodiStatus | null;
   private scriptedError: PaymentAccountVerifierError | null = null;
   private scriptedStatusError: PaymentAccountVerifierError | null = null;
+  private callCount = 0;
 
   constructor(options: FakePaymentAccountVerifierOptions = {}) {
     this.defaultCodiStatus = options.defaultCodiStatus ?? 'PENDING';
+  }
+
+  /** How many verification calls (key or bank account) this verifier has answered. */
+  get calls(): number {
+    return this.callCount;
   }
 
   /** Registers a key the simulated provider accepts. With none registered, every key works. */
@@ -53,6 +59,7 @@ export class FakePaymentAccountVerifier implements PaymentAccountVerifier {
   }
 
   async verifyApiKey(apiKey: string): Promise<Result<void, PaymentAccountVerifierError>> {
+    this.callCount += 1;
     const scripted = this.takeScriptedError();
     if (scripted) return err(scripted);
     if (!this.accepts(apiKey)) return err('invalid-key');
@@ -63,6 +70,7 @@ export class FakePaymentAccountVerifier implements PaymentAccountVerifier {
     apiKey: string,
     bankAccountId: string,
   ): Promise<Result<CodiStatus | null, PaymentAccountVerifierError>> {
+    this.callCount += 1;
     const scripted = this.takeScriptedError();
     if (scripted) return err(scripted);
     const statusError = this.takeScriptedStatusError();

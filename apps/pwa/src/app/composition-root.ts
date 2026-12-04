@@ -6,6 +6,7 @@ import { BrowserCameraPermission, type CameraPermission } from '../services/came
 import { BrowserConnectivity, type Connectivity } from '../services/connectivity';
 import { HttpDemoBank, type DemoBank } from '../services/demo-bank';
 import { FakeGoogleSignIn, GoogleIdentitySignIn, type GoogleSignIn } from '../services/google-sign-in';
+import { DemoNoticePreference } from '../services/demo-notice-preference';
 import { MerchantSessionStore } from '../services/merchant-session';
 import { MerchantStoreRecord } from '../services/merchant-store-record';
 import { Preferences } from '../services/preferences';
@@ -56,6 +57,8 @@ export interface AppServices {
   readonly preferences: Preferences;
   /** Answers CoDi requests in demo mode (simulated provider only). */
   readonly demoBank: DemoBank;
+  /** Whether the demo-mode notice is collapsed, for this browsing session only (#213). */
+  readonly demoNotice: DemoNoticePreference;
   readonly bus: EventBus;
   readonly install: InstallController;
 }
@@ -137,6 +140,8 @@ export function createAppServices(
     qr: overrides.qr ?? new CameraQrScanner(win),
     preferences: new Preferences(store),
     demoBank: overrides.demoBank ?? new HttpDemoBank(config.apiBaseUrl),
+    // Session-scoped on purpose: a collapsed notice comes back on the next visit.
+    demoNotice: new DemoNoticePreference(staffStore),
     bus,
     install: new InstallController(win, bus),
   };

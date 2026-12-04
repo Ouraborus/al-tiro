@@ -54,8 +54,8 @@ export type PaymentsState =
   /** The payment account could not be read at all. */
   | { readonly kind: 'error'; readonly error: AppError };
 
-/** The four states `PaymentAccountDto` collapses into for the merchant. */
-export type AccountPhase = 'suspended' | 'pending' | 'processing' | 'error' | 'live' | 'demo';
+/** The states `PaymentAccountDto` collapses into for the merchant. */
+export type AccountPhase = 'suspended' | 'pending' | 'processing' | 'error' | 'restricted' | 'live' | 'demo';
 
 /**
  * Where the merchant's CoDi activation stands. A suspension outranks everything: while the key
@@ -67,6 +67,9 @@ export const accountPhase = (account: PaymentAccountDto): AccountPhase => {
   if (account.suspendedAt !== null) return 'suspended';
   if (account.paymentMode === 'live') return 'live';
   if (account.codiStatus === 'ERROR') return 'error';
+  // Connected in hackathon demo mode (#31): the account is simulated, nothing waits on pey.
+  // HACKATHON(#31): remove after Hackatón México 2026
+  if (account.connected && !account.livePaymentsAllowed) return 'restricted';
   if (account.codiStatus === 'PROCESSING') return 'processing';
   // Connected but `codiStatus` unknown yet reads as waiting: it is never live without pey.
   return account.connected ? 'pending' : 'demo';

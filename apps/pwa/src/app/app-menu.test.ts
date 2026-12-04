@@ -95,6 +95,7 @@ describe('the app menu', () => {
       paymentMode: 'demo',
       entryPath: '/s/x',
       copiedProducts: 0,
+      livePaymentsAllowed: true,
     });
     setupServices.services.merchantStoreRecord.saveSelectedId('store-x');
     const shopper = await setupServices.api.startSession('demo');

@@ -9,6 +9,13 @@ accepts CoDi signs up, connects its own pey account and prints an entry QR.
 Shoppers scan their own products, pay with **CoDi through the pey API**, and leave
 with a digital receipt that staff verify in one scan, instead of queuing at the till.
 
+<!-- HACKATHON(#31): remove after Hackatón México 2026 -->
+**During Hackatón México 2026** only the team's own store (`katia`) charges real money, with
+the credential holder's pey key into her own account. Every other store, including any store
+registered at `/alta`, runs in **demo mode**: the merchant can try the whole pey connection, but
+the keys are not sent to pey or kept, and shoppers pay with the simulated bank
+(`LIVE_PAYMENT_STORES`, [rules decision](docs/BUSINESS_MODEL.md#rules-decision-31)).
+
 Discount supermarkets such as Tiendas 3B, which already accept only cash or CoDi,
 are the motivating case study. Sales go straight to each merchant's account; Al
 Tiro is paid by merchants through a flat software subscription, never a commission
@@ -49,9 +56,12 @@ demo credentials; a real deployment sets `STAFF_PINS` and `STAFF_TOKENS`.
 and password, or with **Continuar con Google**, which gives a Google-verified email. The browser
 session is an HttpOnly cookie ([ADR-0011](docs/adr/0011-merchant-session-cookie.md)) and sign-in is
 rate limited. The merchant registers a store, can copy the demo catalog, and prints its entry QR.
-Step 2 shows the exact webhook URL to paste in pey, takes the merchant's own API key and webhook
-secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE`
-([merchant onboarding](docs/MERCHANT_ONBOARDING.md)).
+Step 2 shows the exact webhook URL to paste in pey and the API key and webhook secret form
+([merchant onboarding](docs/MERCHANT_ONBOARDING.md)). During the hackathon these stores run in
+demo mode (`LIVE_PAYMENT_STORES`): the screen says so before anything is pasted, the keys are not
+sent to pey or kept, and the account reaches a simulated active state. A floating notice says
+"demo" on every shopper screen of a simulated store and on the merchant screens of a store in demo
+mode. <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 
 ## How it works
 
@@ -64,8 +74,9 @@ secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE
 6. Staff scan the receipt QR: Al Tiro proves it is genuine and paid, shows what was
    bought, and a risk-based policy decides random quick checks.
 7. A store owner registers at `/alta` and gets an entry QR; if it copies the demo catalog, it can
-   be shopped right away
-   (in `demo` mode: simulated payments until their own pey account is connected).
+   be shopped right away. During the hackathon its payments are always simulated (demo mode,
+   `LIVE_PAYMENT_STORES`); after it, they go live once its own pey account is `ACTIVE`.
+   <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 8. The merchant dashboard (`/panel`) shows real sales, peak hours and exit-check numbers, and
    sign-in works with Google ([ADR-0012](docs/adr/0012-google-sign-in.md)). Next for merchants: the
    **MCP server** to connect inventory and AI assistants (#34, not built yet), and CFDI invoicing:

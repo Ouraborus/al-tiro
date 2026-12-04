@@ -1,5 +1,6 @@
 import type { CartDto } from '@al-tiro/contracts';
 import type { ApiErrorCode } from '../services/api/shopper-api';
+import type { DemoAudience } from '../services/demo-notice-preference';
 
 /**
  * Application events. Screens talk to each other only through these (and the router), never by
@@ -15,6 +16,11 @@ export interface AppEvents {
   'connectivity-changed': { readonly online: boolean };
   /** Whether an install button may be shown (see `InstallController`). */
   'install-availability-changed': { readonly available: boolean };
+  /**
+   * A screen learned from the API whether its store's payments are simulated (#213). The shell
+   * shows or hides the demo-mode notice from this signal only (see `app/demo-mode.ts`).
+   */
+  'demo-mode': { readonly audience: DemoAudience; readonly simulated: boolean };
 }
 
 type Listener<T> = (detail: T) => void;

@@ -152,6 +152,7 @@ describe('merchant auth service', () => {
       paymentMode: 'demo',
       entryPath: '/s/x',
       copiedProducts: 0,
+      livePaymentsAllowed: true,
     });
     setup.services.merchantStoreRecord.saveSelectedId('store-x');
 

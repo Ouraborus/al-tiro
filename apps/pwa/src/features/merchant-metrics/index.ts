@@ -8,6 +8,7 @@ export const merchantMetricsFeature: FeatureDefinition = {
   id: 'merchant-metrics',
   path: '/panel',
   order: 7,
+  audience: 'merchant',
   title: (strings) => strings.merchantMetrics.title,
   load: async () => {
     const [{ MerchantMetricsView }] = await Promise.all([

@@ -130,6 +130,8 @@ export const merchantOnboarding = {
     },
     status: {
       simulated: 'Pagos simulados',
+      /** A store outside LIVE_PAYMENT_STORES. HACKATHON(#31): remove after Hackatón México 2026 */
+      demo: 'Modo demostración',
       waiting: 'En espera de pey',
       processing: 'En proceso',
       active: 'Cobros activos',
@@ -160,6 +162,12 @@ export const merchantOnboarding = {
     print: 'Imprimir el QR',
     again: 'Dar de alta otra tienda',
     demoNote: 'Tu tienda ya cobra en modo simulado. Conecta tu cuenta de pey para cobrar con CoDi de verdad.',
+    /**
+     * Instead of `demoNote` for a store outside LIVE_PAYMENT_STORES: nothing to activate.
+     * HACKATHON(#31): remove after Hackatón México 2026
+     */
+    hackathonNote:
+      'Es una demo del Hackatón México 2026: tus clientes pagan en modo simulado. Puedes probar la conexión con pey, pero tus llaves no se envían a pey ni se guardan.',
   },
 } as const;
 
@@ -233,6 +241,19 @@ export const merchantPayments = {
   saved: 'Guardamos tus llaves de forma segura. Ya no las mostramos.',
   checked: 'Revisamos tu cuenta con pey.',
   errorHeading: 'No pudimos revisar tu cuenta',
+  /**
+   * Shown before the merchant pastes anything when the store is outside LIVE_PAYMENT_STORES,
+   * instead of `activation`. HACKATHON(#31): remove after Hackatón México 2026
+   */
+  hackathon: {
+    heading: 'Esto es una demo del Hackatón México 2026',
+    body: 'Puedes probar todo el alta. Tus llaves no se envían a pey ni se guardan, y Al Tiro todavía no procesa pagos reales: tus clientes pagan en modo simulado.',
+    submit: 'Probar la conexión',
+    submitting: 'Probando la conexión',
+    saved: 'Listo. No guardamos tus llaves: en esta demo no las necesitamos.',
+    checked: 'Revisamos tu cuenta de demostración.',
+    rotated: 'Listo. Cambiamos tus llaves en la demo. No las guardamos.',
+  },
   activation: {
     heading: 'La activación de CoDi tarda hasta 5 días hábiles',
     body: 'Mientras pey activa tu cuenta, tu tienda cobra en modo simulado. Ningún cliente paga de verdad en ese tiempo.',
@@ -257,6 +278,12 @@ export const merchantPayments = {
       badge: 'Cobros en pausa',
       heading: 'Tu cobro con CoDi está en pausa',
       body: 'No haremos ningún cobro con tus llaves actuales. Revisa tu cuenta en pey y toca Revisar de nuevo. Si tu llave cambió, actualiza tus datos de cobro.',
+    },
+    /** A store outside LIVE_PAYMENT_STORES. HACKATHON(#31): remove after Hackatón México 2026 */
+    restricted: {
+      badge: 'Modo demostración',
+      heading: 'Tu demo de cobros está lista',
+      body: 'Tu tienda funciona completa en modo simulado: tus clientes prueban el pago con CoDi y nadie paga de verdad.',
     },
     live: {
       badge: 'Cobros activos',

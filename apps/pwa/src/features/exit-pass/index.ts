@@ -5,6 +5,7 @@ export const exitPassFeature: FeatureDefinition = {
   id: 'exit-pass',
   path: '/comprobante',
   order: 50,
+  audience: 'shopper',
   title: (strings) => strings.exitPass.title,
   load: async () => {
     const [{ ExitPassView }] = await Promise.all([import('./exit-pass-view'), import('./exit-pass.css')]);

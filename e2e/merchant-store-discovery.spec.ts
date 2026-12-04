@@ -33,7 +33,8 @@ test('a returning merchant on a fresh device finds the store, the payment step a
     const storeList = device.getByRole('region', { name: 'Tus tiendas' });
     await expect(storeList.getByRole('heading', { level: 2, name: 'Tus tiendas' })).toBeVisible();
     await expect(storeList.getByText(storeName, { exact: true })).toBeVisible();
-    await expect(storeList.getByText('Pagos simulados')).toBeVisible();
+    // Under the production default a merchant store runs in hackathon demo mode (#31).
+    await expect(storeList.getByText('Modo demostración')).toBeVisible();
 
     // Step 2 is reachable for this store, with its own id in the URL.
     const connect = storeList.getByRole('link', { name: 'Conectar mis cobros' });

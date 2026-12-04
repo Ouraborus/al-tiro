@@ -94,6 +94,7 @@ describe('onboarding state', () => {
       codiStatus: null,
       suspendedAt: null,
       suspensionReason: null,
+      livePaymentsAllowed: true,
     };
     expect(storeStatus(store)).toBe('simulated');
     expect(storeStatus({ ...store, connected: true, codiStatus: 'PENDING' })).toBe('waiting');
@@ -111,6 +112,11 @@ describe('onboarding state', () => {
       }),
     ).toBe('suspended');
     expect(storeStatus({ ...store, connected: true, codiStatus: 'ERROR' })).toBe('attention');
+    // Hackathon demo mode (#31): a simulated ACTIVE account is neither waiting nor live.
+    expect(storeStatus({ ...store, connected: true, codiStatus: 'ACTIVE', livePaymentsAllowed: false })).toBe(
+      'demo',
+    );
+    expect(storeStatus({ ...store, livePaymentsAllowed: false })).toBe('demo');
   });
 
   it('turns the device record into the one fallback row the list can draw', () => {
@@ -122,6 +128,7 @@ describe('onboarding state', () => {
       paymentMode: 'demo',
       entryPath: '/s/abarrotes-la-esquina',
       copiedProducts: 3,
+      livePaymentsAllowed: false,
     });
     expect(row).toEqual({
       id: 'store-1',
@@ -133,6 +140,7 @@ describe('onboarding state', () => {
       codiStatus: null,
       suspendedAt: null,
       suspensionReason: null,
+      livePaymentsAllowed: false,
     });
   });
 });
@@ -186,6 +194,7 @@ describe('onboarding service', () => {
         codiStatus: 'PENDING',
         suspendedAt: null,
         suspensionReason: null,
+        livePaymentsAllowed: true,
       },
     ]);
     // The list needs no device record: a merchant on a new phone still sees the store.
@@ -441,6 +450,24 @@ describe('onboarding screen', () => {
     expect(view.textContent).toContain(copy.done.demoNote);
     expect(document.activeElement).toBe(view.querySelector('h1'));
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  // HACKATHON(#31): remove after Hackatón México 2026
+  it('says a new store outside the live-payments list is a hackathon demo, and tells the shell', async () => {
+    const { view, services } = await mount({
+      merchantApi: new InMemoryMerchantApi({ livePaymentsAllowed: false }),
+      storeNames: ['Papelería Previa'],
+    });
+    const signals: unknown[] = [];
+    services.bus.on('demo-mode', (signal) => signals.push(signal));
+    await vi.waitFor(() => expect(view.querySelector('.onboarding__store')).not.toBeNull());
+    expect(view.querySelector('.onboarding__store .at-badge')?.textContent).toBe(copy.stores.status.demo);
+
+    submit(view, 'Abarrotes La Esquina');
+    await vi.waitFor(() => expect(view.querySelector('h1')?.textContent).toBe(copy.done.heading));
+    expect(view.textContent).toContain(copy.done.hackathonNote);
+    expect(view.textContent).not.toContain(copy.done.demoNote);
+    expect(signals).toContainEqual({ audience: 'merchant', simulated: true });
   });
 
   it('adds the new store to the list when the merchant goes back to the form', async () => {

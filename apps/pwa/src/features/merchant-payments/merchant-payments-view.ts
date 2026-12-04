@@ -8,6 +8,7 @@ import {
   type ErrorCopy,
   type ErrorIcon,
 } from '../../app/errors';
+import { merchantDemoMode } from '../../app/demo-mode';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { createMenuTrigger } from '../../app/app-menu';
@@ -23,6 +24,7 @@ import {
 import {
   activationNote,
   credentialFields,
+  hackathonNote,
   inlineError,
   loadingBody,
   paymentsBand,
@@ -141,6 +143,9 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     const before = this.state;
     this.state = next;
     if (!this.isConnected) return;
+    // The shell's demo-mode notice follows what the API says about this store (#213).
+    // HACKATHON(#31): remove after Hackatón México 2026
+    if ('account' in next) this.context?.services.bus.emit('demo-mode', merchantDemoMode([next.account]));
     this.render();
     announceStateChange(this, before, next);
   }
@@ -166,15 +171,20 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
 
   private formBody(copy: Copy, state: Extract<PaymentsState, { kind: 'form' }>): HTMLElement {
     const rotate = state.mode === 'rotate';
+    // HACKATHON(#31): remove after Hackatón México 2026
+    const demo = !state.account.livePaymentsAllowed;
     const content = el('div', 'merchant-payments__content merchant-payments__form');
     const url = state.account.webhookUrl ?? '';
     if (rotate) {
       // Explain the overlap window *before* the merchant sends the new credentials.
-      content.append(rotateExplanation(copy));
-      content.append(el('p', 'merchant-payments__note', copy.rotate.notice));
+      content.append(rotateExplanation(copy, demo));
+      if (!demo) content.append(el('p', 'merchant-payments__note', copy.rotate.notice));
     } else {
-      content.append(webhookSection(copy, url, (feedback) => void this.copyWebhook(url, copy, feedback)));
-      content.append(activationNote(copy));
+      // Before the merchant pastes anything, say whether this is the real thing or the demo.
+      content.append(
+        webhookSection(copy, url, (feedback) => void this.copyWebhook(url, copy, feedback)),
+        demo ? hackathonNote(copy) : activationNote(copy),
+      );
     }
 
     const submit = el(
@@ -183,10 +193,14 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
       state.submitting
         ? rotate
           ? copy.rotate.submitting
-          : copy.submitting
+          : demo
+            ? copy.hackathon.submitting
+            : copy.submitting
         : rotate
           ? copy.rotate.submit
-          : copy.submit,
+          : demo
+            ? copy.hackathon.submit
+            : copy.submit,
     );
     submit.type = 'submit';
     submit.disabled = state.submitting;

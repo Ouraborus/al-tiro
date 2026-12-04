@@ -90,13 +90,23 @@ reconciliation tools **are** admitted.
 - Al Tiro earns a flat software subscription from merchants, billed separately.
 - During the hackathon real charges happen only in the seeded `katia` store: it is a team
   member's own store and the money lands in her own account, with her written consent. The
-  seeded `demo` store is fictional and always simulated, and every store registered at
-  `/alta` runs on the fake gateway.
+  seeded `demo` store is fictional and always simulated. **No third-party credentials are used
+  with pey at all (§8.1)**: a store registered at `/alta` runs in demo mode, where the merchant
+  can try the whole connection but the key is checked by the simulated verifier only, never sent
+  to pey, stored or logged, and shoppers pay with the simulated bank. `LIVE_PAYMENT_STORES`
+  (default: only `store-katia`) decides which stores may use a pey account, enforced in the use
+  cases, the gateway resolver and at boot (#31). <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 - The demo store is fictional. Tiendas 3B is a public case study, never presented
   as a partner or customer, and we never charge on their behalf.
 - Demo catalog excludes alcohol, tobacco and pharmacy items.
-- Model confirmation requested from legal@pey.mx (#31); the answer is binding
-  (§7.7).
+- No consultation with legal@pey.mx (#31, closed). This is the team's reading of the rules, not
+  legal advice. §7.7 asks a team **with doubts** to consult
+  before applications close. We removed the doubt instead of asking: Al Tiro is a point of sale
+  and management system (allowed by §7.4), every real charge uses the credential holder's own
+  key into her own account (§7.3(c), §8.1), no third-party credential is used with pey during the
+  hackathon, and the subscription is a software fee, never a price per CoDi charge. Reasoning
+  in `docs/BUSINESS_MODEL.md` §"Rules decision". If a new doubt appears before Dec 10, 23:59,
+  §7.7 applies again.
 
 ## Prior work, AI and third parties
 

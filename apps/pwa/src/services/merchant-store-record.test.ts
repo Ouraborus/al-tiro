@@ -10,6 +10,7 @@ const store = {
   paymentMode: 'demo' as const,
   entryPath: '/s/abarrotes-la-esquina',
   copiedProducts: 3,
+  livePaymentsAllowed: false,
 };
 
 describe('MerchantStoreRecord', () => {

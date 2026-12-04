@@ -11,10 +11,12 @@ import {
   type StoreId,
   type SuspensionReason,
 } from '@al-tiro/domain';
+import type { LivePaymentsPolicy } from '../../ports/live-payments-policy.js';
 import type { Logger } from '../../ports/logger.js';
 import type { PaymentAccountVerifier } from '../../ports/payment-account-verifier.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
 import type { SecretReader } from '../../ports/secret-store.js';
+import { SIMULATED_CODI_STATUS } from './hackathon-demo-mode.js';
 import { findOwnedStore } from './store-access.js';
 
 export interface RefreshPaymentAccountInput {
@@ -30,6 +32,11 @@ export interface RefreshPaymentAccountDependencies {
   readonly secrets: SecretReader;
   readonly verifier: PaymentAccountVerifier;
   readonly clock: Clock;
+  /**
+   * HACKATHON(#31): remove after Hackatón México 2026
+   * Which stores may use their merchant's credentials with pey; the rest refresh in demo mode.
+   */
+  readonly livePayments: LivePaymentsPolicy;
   readonly logger?: Logger;
 }
 
@@ -44,6 +51,9 @@ export interface RefreshPaymentAccountDependencies {
  * - Key rejected or the bank account gone: the store degrades to `demo` **and is suspended**,
  *   so no later checkout charges through credentials pey no longer accepts (`key-rejected` /
  *   `account-error`). Reconnecting is what restores charging.
+ *
+ * A store outside the `LivePaymentsPolicy` refreshes in hackathon demo mode: no stored key is
+ * read and pey is never asked; the simulated account reads `ACTIVE` and the store stays `demo`.
  */
 export class RefreshPaymentAccount {
   constructor(private readonly deps: RefreshPaymentAccountDependencies) {}
@@ -55,6 +65,9 @@ export class RefreshPaymentAccount {
 
     const account = store.paymentAccount;
     if (account === null) return err('store-not-connected');
+
+    // HACKATHON(#31): remove after Hackatón México 2026
+    if (!this.deps.livePayments.allowsLive(store.id)) return this.refreshSimulated(store, input);
 
     const credentials = await this.readApiKey(account);
     if (credentials === null) return err('store-not-connected');
@@ -92,6 +105,30 @@ export class RefreshPaymentAccount {
       secretRef: account.secretRef,
       codiStatus,
       paymentMode,
+    });
+    return ok(updated);
+  }
+
+  /**
+   * HACKATHON(#31): remove after Hackatón México 2026
+   * The simulated account is always "activated": nothing waits on a bank, nothing reaches pey.
+   */
+  private async refreshSimulated(
+    store: Store,
+    input: RefreshPaymentAccountInput,
+  ): Promise<Result<Store, RefreshPaymentAccountError>> {
+    const account = store.paymentAccount;
+    if (account === null) return err('store-not-connected');
+    const updated = store
+      .connectPaymentAccount(withCodiStatus(account, SIMULATED_CODI_STATUS))
+      .withPaymentMode('demo')
+      .resume();
+    await this.deps.stores.save(updated);
+    this.deps.logger?.info('merchant payment account refreshed in hackathon demo mode', {
+      storeId: updated.id,
+      merchantId: input.merchantId,
+      codiStatus: SIMULATED_CODI_STATUS,
+      paymentMode: 'demo',
     });
     return ok(updated);
   }

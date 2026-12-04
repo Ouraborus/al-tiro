@@ -1,5 +1,6 @@
 import type { Strings } from '../i18n/es-MX';
 import type { AppServices } from './composition-root';
+import type { DemoAudience } from '../services/demo-notice-preference';
 import type { RouteParams } from './route-pattern';
 
 export interface NavigateOptions {
@@ -44,6 +45,11 @@ export interface FeatureDefinition {
    * slides forward, to a lower order slides back.
    */
   readonly order: number;
+  /**
+   * Which side of the app the screen belongs to, so the shell knows which demo-mode notice may
+   * apply (#213). Screens without one (home, sign-in, staff) never show it.
+   */
+  readonly audience?: DemoAudience;
   /** Document title for the screen (the shell appends the app name). */
   readonly title: (strings: Strings) => string;
   /**

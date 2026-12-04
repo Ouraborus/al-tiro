@@ -9,6 +9,7 @@ import {
   type ErrorCopy,
   type ErrorIcon,
 } from '../../app/errors';
+import { merchantDemoMode } from '../../app/demo-mode';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { createBand, createField, renderQrSvg, el, icon } from '../../ui';
@@ -28,6 +29,7 @@ type Copy = ViewContext['strings']['merchantOnboarding'];
 /** Badge tone per payment state: waiting is cempasúchil, broken is chile, live is brand. */
 const STATUS_TONE: Readonly<Record<StoreStatus, string>> = {
   simulated: 'at-badge',
+  demo: 'at-badge',
   waiting: 'at-badge at-badge--waiting',
   processing: 'at-badge at-badge--waiting at-badge--live',
   active: 'at-badge at-badge--brand',
@@ -105,10 +107,20 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
           ? { kind: 'offline', record: result.record }
           : { kind: 'error', error: result.failure };
       this.renderStores();
+      if (result.error === 'offline' && result.record) this.reportDemoMode([result.record]);
       return;
     }
     this.stores = { kind: 'ready', stores: result.stores };
     this.renderStores();
+    this.reportDemoMode(result.stores);
+  }
+
+  /**
+   * Tells the shell whether these stores run in hackathon demo mode (#213).
+   * HACKATHON(#31): remove after Hackatón México 2026
+   */
+  private reportDemoMode(stores: readonly { readonly livePaymentsAllowed: boolean }[]): void {
+    if (stores.length > 0) this.context?.services.bus.emit('demo-mode', merchantDemoMode(stores));
   }
 
   private render(): void {
@@ -401,8 +413,10 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
         entryCode: result.store.entryCode,
         entryPath: result.store.entryPath,
         copiedProducts: result.store.copiedProducts,
+        livePaymentsAllowed: result.store.livePaymentsAllowed,
       },
     });
+    this.reportDemoMode([result.store]);
     this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
   }
 
@@ -497,7 +511,8 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
 
     content.append(
       card,
-      el('p', 'onboarding__note', copy.done.demoNote),
+      // HACKATHON(#31): remove after Hackatón México 2026 (keep `demoNote` only).
+      el('p', 'onboarding__note', store.livePaymentsAllowed ? copy.done.demoNote : copy.done.hackathonNote),
       connect,
       open,
       metrics,

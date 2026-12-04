@@ -109,6 +109,25 @@ export const shell = {
   /** Read by screen readers when a screen is still loading its code. */
   loading: 'Cargando',
   /**
+   * The floating demo-mode notice (#213): shown on the screens of a store whose payments are
+   * simulated. Collapsing it leaves a small chip for the rest of the session.
+   */
+  demoNotice: {
+    chip: 'Demo',
+    collapse: 'Entendido',
+    expand: 'Ver el aviso de demostración',
+    /** Shopper screens of any simulated store, including `demo`. */
+    shopper: {
+      heading: 'Tienda de demostración',
+      body: 'Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.',
+    },
+    /** Merchant screens of a store outside LIVE_PAYMENT_STORES. HACKATHON(#31): remove after Hackatón México 2026 */
+    merchant: {
+      heading: 'Estás en modo demostración',
+      body: 'Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda.',
+    },
+  },
+  /**
    * The app menu (#155), reachable from the top of every screen. The merchant destinations
    * only show while this device has a merchant session.
    */
