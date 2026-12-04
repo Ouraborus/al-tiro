@@ -1,6 +1,7 @@
 import {
   Cart,
   Checkout,
+  DEFAULT_TIME_ZONE,
   EntryCode,
   MerchantSession,
   Receipt,
@@ -686,13 +687,13 @@ describe('RunMaintenance', () => {
       await repos.checkouts.save(paid);
       await repos.receipts.save(receiptOf('r-sale', paid, daysBefore(30)));
       const window = { from: daysBefore(31), to: daysBefore(29) };
-      const before = await repos.metrics.read(SHOPPER_STORE, window);
+      const before = await repos.metrics.read(SHOPPER_STORE, window, DEFAULT_TIME_ZONE);
       expect(before.transactions).toBe(1);
 
       await maintenance.execute();
 
       // Receipts and their paid checkouts inside the window are money-path evidence: untouched.
-      expect(await repos.metrics.read(SHOPPER_STORE, window)).toEqual(before);
+      expect(await repos.metrics.read(SHOPPER_STORE, window, DEFAULT_TIME_ZONE)).toEqual(before);
       expect(await repos.checkouts.findById(checkoutId('co-sale'))).not.toBeNull();
       expect(await repos.receipts.findById(receiptId('r-sale'))).not.toBeNull();
     });

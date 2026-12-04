@@ -174,7 +174,7 @@ the list when the wiring split landed (#184), and the payments view left it in #
 | `GlobalInvoiceRepository` (global invoice status per store and period: pending, blocked, stamped, empty, cancelled) | SQLite `global_invoices` (migration 12) | in-memory |
 | `JobLease` (one instance at a time per piece of scheduled work) | SQLite `job_leases` (migration 12), one atomic upsert per acquire | in-memory (single process) |
 | `AuthAttemptStore` (fixed-window authentication failures by hashed identity and client IP) | SQLite `auth_throttle` (migration 10), window expiry index for the maintenance job | in-memory |
-| `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window) | `SqliteMetricsRepository`: aggregate SQL over `receipts` (sales and hourly series) and `audit_checks` (checks), using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
+| `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window, bucketed in the store's zone) | `SqliteMetricsRepository`: indexed range scan of `receipts` (sales and hourly series, bucketed in application code) and aggregate SQL over `audit_checks` (checks), using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
 | `PasswordHasher`, `MerchantTokens`, `MerchantAuthenticator` | `ScryptPasswordHasher` (N=16384, per-account salt), `HashedMerchantTokens` (SHA-256 digest, 12 h TTL), `SessionMerchantAuthenticator` | scripted in tests |
 | `EventPublisher` (domain events) | `InMemoryEventBus` + Server-Sent Events to the PWA | `RecordingEventPublisher` (test double in `@al-tiro/testing`, not app wiring) |
 | PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
@@ -585,14 +585,19 @@ Sources and guarantees:
   exists only for a paid purchase). `checkRate` is `checks.total ÷ transactions` as an integer
   percentage (0–100), so no metric is ever a float; money stays integer centavos.
 - Exit checks come from `audit_checks`, the same table the staff verify flow writes.
-- The window is half-open `[from, to)` in UTC instants and is capped at **366 days**, at or below
-  the receipt retention implemented by #105 (12 months; keep `RETENTION_RECEIPT_DAYS` ≥ 365 or
-  the numbers are silently truncated). A store with no sales answers zeros and 24 empty buckets,
-  never an error.
-- Hours are bucketed in **America/Mexico_City (UTC−6 all year: Mexico abolished DST in 2022)**.
-  SQLite shifts the stored instant by `-6 hours`; the PWA computes the local day boundaries with
-  the same fixed offset. The assumption is recorded in
-  `application/services/metrics-window.ts` and tested at 23:30 local and local midnight.
+- The window is half-open `[from, to)` in UTC instants and is capped at **366 days**, the same
+  floor as the receipt retention implemented by #105: `RETENTION_RECEIPT_DAYS` cannot be set below
+  366, or the dashboard could ask for rows the sweep already deleted. A store with no sales answers
+  zeros and 24 empty buckets, never an error.
+- Hours are bucketed in **the store's time zone**, the same `InvoicingSetup.timeZone` (#146) that
+  cuts its global invoice periods; `America/Mexico_City` when the store never chose one. The
+  repository receives the zone and buckets each receipt by its local hour at `issuedAt` with
+  `utcOffsetMinutes` (`application/services/metrics-window.ts`), never with one fixed shift: a
+  border store changes offset inside a 366-day window (a Tijuana day around the US DST change is
+  23 or 25 hours long). The response echoes `timezone`, so the screen can validate that the hours
+  and its local-day window were computed in the same zone; the zone travels to the PWA in
+  `MerchantStoreDto.timeZone`. Tested at 23:30 local in two zones, on both sides of the US DST
+  change, and with the in-memory and SQLite adapters agreeing for every zone.
 - Migration 8 adds derived columns (`receipts.issued_at`, `receipts.total_centavos`,
   `checkouts.paid_at`) backfilled from the snapshots and kept in sync on save, plus the indexes
   `(store_id, issued_at)` and `(store_id, status, paid_at)`. The columns are copies, not a second
@@ -609,8 +614,9 @@ Sources and guarantees:
 - MCP (#34) will call `GetMerchantMetrics`; the queries stay in one place.
 
 `apps/pwa/src/features/merchant-metrics/` is the screen: period selector (today, 7 and 30 local
-days), totals, a CSS-only bar chart with an on-demand data table, check results, the
-demonstration-data banner (#108), and loading/empty/error/offline states.
+days computed from the store's zone, never a fixed Mexico City offset), totals, a CSS-only bar
+chart with an on-demand data table, check results, the demonstration-data banner (#108), and
+loading/empty/error/offline states.
 
 ## Merchant integrations (MCP)
 
