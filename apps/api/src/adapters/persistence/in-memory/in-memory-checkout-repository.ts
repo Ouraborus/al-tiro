@@ -11,37 +11,38 @@ import type {
   CheckoutRepository,
   CheckoutSaveResult,
 } from '../../../application/ports/repositories/index.js';
+import { InMemoryPurchaseData } from './in-memory-purchase-data.js';
 
 /** Checkout states that occupy the session's single active slot (migration 13). */
 const ACTIVE: ReadonlySet<CheckoutStatus> = new Set(['created', 'requested', 'paid']);
 
 export class InMemoryCheckoutRepository implements CheckoutRepository {
-  private readonly checkouts = new Map<CheckoutId, Checkout>();
+  constructor(private readonly data = new InMemoryPurchaseData()) {}
 
   async findById(id: CheckoutId): Promise<Checkout | null> {
-    return this.checkouts.get(id) ?? null;
+    return this.data.checkouts.get(id) ?? null;
   }
 
   async findByPaymentRequestId(id: PaymentRequestId): Promise<Checkout | null> {
-    for (const checkout of this.checkouts.values()) {
+    for (const checkout of this.data.checkouts.values()) {
       if (checkout.paymentRequest?.id === id) return checkout;
     }
     return null;
   }
 
   async findLatestBySessionId(sessionId: SessionId): Promise<Checkout | null> {
-    const ofSession = [...this.checkouts.values()].filter((c) => c.sessionId === sessionId);
+    const ofSession = [...this.data.checkouts.values()].filter((c) => c.sessionId === sessionId);
     return ofSession.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
   }
 
   async listRequested(): Promise<readonly Checkout[]> {
-    return [...this.checkouts.values()]
+    return [...this.data.checkouts.values()]
       .filter((c) => c.status === 'requested')
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }
 
   async listExpiredSince(since: Date): Promise<readonly Checkout[]> {
-    return [...this.checkouts.values()]
+    return [...this.data.checkouts.values()]
       .filter(
         (c) => c.status === 'expired' && (c.paymentRequest?.expiresAt.getTime() ?? 0) >= since.getTime(),
       )
@@ -49,7 +50,7 @@ export class InMemoryCheckoutRepository implements CheckoutRepository {
   }
 
   async findNeedsReview(storeId: StoreId): Promise<readonly Checkout[]> {
-    return [...this.checkouts.values()]
+    return [...this.data.checkouts.values()]
       .filter((checkout) => checkout.storeId === storeId && checkout.needsReview !== null)
       .sort(
         (a, b) => (a.needsReview?.recordedAt.getTime() ?? 0) - (b.needsReview?.recordedAt.getTime() ?? 0),
@@ -57,21 +58,21 @@ export class InMemoryCheckoutRepository implements CheckoutRepository {
   }
 
   async countNeedsReview(): Promise<number> {
-    return [...this.checkouts.values()].filter((checkout) => checkout.needsReview !== null).length;
+    return [...this.data.checkouts.values()].filter((checkout) => checkout.needsReview !== null).length;
   }
 
   async markNeedsReview(id: CheckoutId, mark: CheckoutNeedsReview): Promise<void> {
-    const stored = this.checkouts.get(id);
+    const stored = this.data.checkouts.get(id);
     if (!stored) return;
-    this.checkouts.set(
+    this.data.checkouts.set(
       id,
       stored.markNeedsReview({ reason: mark.reason, outcome: mark.outcome, now: mark.recordedAt }),
     );
   }
 
   async clearNeedsReview(id: CheckoutId): Promise<void> {
-    const stored = this.checkouts.get(id);
-    if (stored) this.checkouts.set(id, stored.clearNeedsReview());
+    const stored = this.data.checkouts.get(id);
+    if (stored) this.data.checkouts.set(id, stored.clearNeedsReview());
   }
 
   /**
@@ -79,7 +80,7 @@ export class InMemoryCheckoutRepository implements CheckoutRepository {
    * `paid` checkout is terminal, and a session holds at most one active checkout.
    */
   async save(checkout: Checkout, expectedVersion?: number): Promise<CheckoutSaveResult> {
-    const stored = this.checkouts.get(checkout.id) ?? null;
+    const stored = this.data.checkouts.get(checkout.id) ?? null;
     // Same order as the SQLite guard (#175 before #174): a writer on an old version reloads.
     if (stored && expectedVersion !== undefined && stored.version !== expectedVersion) {
       return { saved: false, refusal: 'stale', stored };
@@ -88,14 +89,35 @@ export class InMemoryCheckoutRepository implements CheckoutRepository {
       return { saved: false, refusal: 'paid-is-terminal', stored };
     }
     if (ACTIVE.has(checkout.status)) {
-      for (const other of this.checkouts.values()) {
+      for (const other of this.data.checkouts.values()) {
         if (other.id === checkout.id || other.sessionId !== checkout.sessionId) continue;
         if (ACTIVE.has(other.status)) {
           return { saved: false, refusal: 'active-checkout-exists', stored };
         }
       }
     }
-    this.checkouts.set(checkout.id, checkout);
+    this.data.checkouts.set(checkout.id, checkout);
     return { saved: true };
+  }
+
+  /**
+   * Same rule as SQLite's NOT EXISTS (#105): a checkout referenced by a receipt is skipped, never
+   * cascaded; that pair belongs to the receipt sweep. A `paid` checkout is never old-and-unsettled
+   * evidence, so it is skipped too.
+   */
+  async deleteUnpaidBefore(storeId: StoreId, cutoff: Date, limit: number): Promise<number> {
+    const withReceipt = new Set([...this.data.receipts.values()].map((receipt) => receipt.checkoutId));
+    const expired = [...this.data.checkouts.values()]
+      .filter(
+        (checkout) =>
+          checkout.storeId === storeId &&
+          checkout.status !== 'paid' &&
+          checkout.createdAt.getTime() < cutoff.getTime() &&
+          !withReceipt.has(checkout.id),
+      )
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+      .slice(0, limit);
+    for (const checkout of expired) this.data.checkouts.delete(checkout.id);
+    return expired.length;
   }
 }

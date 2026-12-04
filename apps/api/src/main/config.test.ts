@@ -360,6 +360,16 @@ describe('configuration schema (#193)', () => {
     ).toEqual([...CONFIG_VARIABLE_NAMES].sort());
   });
 
+  it('keeps receipts at least as long as the dashboard window and rejects a shorter one (#105)', () => {
+    expect(loadConfig({}).retention).toEqual({
+      sessionCartHours: 24,
+      unpaidCheckoutDays: 7,
+      receiptDays: 366,
+    });
+    expect(loadConfig({ RETENTION_RECEIPT_DAYS: '400' }).retention.receiptDays).toBe(400);
+    expect(() => loadConfig({ RETENTION_RECEIPT_DAYS: '365' })).toThrow(/Invalid RETENTION_RECEIPT_DAYS/);
+  });
+
   it('keeps the exit-check evidence for 90 days by default and rejects an impossible window (#85)', () => {
     expect(loadConfig({}).auditEvidenceRetentionDays).toBe(90);
     expect(loadConfig({ AUDIT_EVIDENCE_RETENTION_DAYS: '30' }).auditEvidenceRetentionDays).toBe(30);

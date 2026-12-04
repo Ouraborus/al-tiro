@@ -5,6 +5,7 @@ import {
   Checkout,
   EntryCode,
   Receipt,
+  ShoppingSession,
   Store,
   checkoutId,
   receiptId,
@@ -338,6 +339,47 @@ describe('audit evidence amounts (#85)', () => {
         checkedAt: new Date('2026-12-01T12:05:00.000Z'),
       },
     ]);
+    upgraded.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('session retention lookups (#105)', () => {
+  it('migration 18 backfills the session expiry and adds the store/expiry index', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-tiro-retention-'));
+    const file = join(dir, 'retention.db');
+    const before = openSqliteDatabase(
+      file,
+      MIGRATIONS.filter((migration) => migration.version < 18),
+    );
+    const legacy = ShoppingSession.start({
+      id: sessionId('s-legacy'),
+      storeId: DEMO_STORE,
+      now: new Date('2026-11-01T00:00:00.000Z'),
+      ttlMs: 60 * 60 * 1_000,
+    });
+    before
+      .prepare('INSERT INTO sessions (id, store_id, data) VALUES (?, ?, ?)')
+      .run(legacy.id, legacy.storeId, encode(legacy.toSnapshot()));
+    before.close();
+
+    const upgraded = openSqliteDatabase(file);
+    // Existing rows are dated from their own snapshot, so the sweep can find them.
+    expect(upgraded.prepare('SELECT expires_at FROM sessions WHERE id = ?').get('s-legacy')).toEqual({
+      expires_at: legacy.expiresAt.toISOString(),
+    });
+    expect(
+      upgraded
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'sessions_store_expires'")
+        .get(),
+    ).toEqual({ name: 'sessions_store_expires' });
+    expect(
+      await sqliteRepositories(upgraded).sessions.deleteExpiredBefore(
+        DEMO_STORE,
+        new Date('2026-11-01T02:00:00.000Z'),
+        10,
+      ),
+    ).toBe(1);
     upgraded.close();
     rmSync(dir, { recursive: true, force: true });
   });

@@ -1,6 +1,8 @@
 # ADR-0007 — Persistent SQLite on a Render disk
 
-Status: **accepted** (2026-12-02). Enables #100, part of #33. Retention is tracked in #105.
+Status: **accepted** (2026-12-02). Enables #100, part of #33. Retention is tracked in #105 and
+implemented: see the data-retention runbook in
+[`docs/OPERATIONS.md`](../OPERATIONS.md#data-retention-105).
 
 ## Context
 
@@ -52,7 +54,10 @@ hackathon demo with one merchant, and the persistence port keeps Postgres a swap
   writes lost) or a portable one; losing `SECRETS_MASTER_KEY` makes stored secrets unreadable
   even with the data. Both are documented in `docs/OPERATIONS.md`.
 - Shopper purchase data is now retained between visits, so #105 defines the retention windows and
-  the purge; the privacy notice must describe them.
+  the purge. Implemented: sessions and carts 24 h after the session expires, checkouts that never
+  produced a receipt after 7 days, and receipts together with their paid checkouts after 12 months
+  (`RETENTION_*`, runbook in
+  [`docs/OPERATIONS.md`](../OPERATIONS.md#data-retention-105)). The privacy notice describes them.
 - Deploys restart the single instance. A checkout in flight settles by its webhook or by
   reconciliation, never by process memory.
 - The blueprint change (plan and disk) is applied to the existing service once, from the Render

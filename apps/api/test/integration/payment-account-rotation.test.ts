@@ -242,7 +242,7 @@ describe('key and webhook-secret rotation (#109)', () => {
       error: 'not-found',
     });
     // The 12 h merchant session expired during the 24 h window: the same run purged the row.
-    expect(maintenance.sessionsDeleted).toBeGreaterThanOrEqual(1);
+    expect(maintenance.merchantSessionsDeleted).toBeGreaterThanOrEqual(1);
     // Idempotent: the next hourly run has nothing left to do for this store.
     expect((await composed.maintenance.execute()).retiredSecretsDeleted).toBe(0);
 

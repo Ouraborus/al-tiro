@@ -1,5 +1,6 @@
 import {
   Barcode,
+  Cart,
   Checkout,
   EntryCode,
   GOOGLE_IDENTITY_PROVIDER,
@@ -11,6 +12,7 @@ import {
   Receipt,
   ShoppingSession,
   StaffToken,
+  cartId,
   checkoutId,
   merchantId,
   paymentRequestId,
@@ -201,6 +203,33 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(stored?.version).toBe(session.version + 1);
         expect(stored?.abandon()).toEqual({ ok: false, error: 'session-not-active' });
       });
+
+      it('deletes expired sessions of one store before a cutoff, bounded and oldest first (#105)', async () => {
+        const sessionOf = (id: string, expiresAt: Date, store = DEMO_STORE) =>
+          ShoppingSession.restore({
+            id: sessionId(id),
+            storeId: store,
+            startedAt: new Date(expiresAt.getTime() - 60 * 60 * 1_000),
+            expiresAt,
+            status: 'active',
+          });
+        const cutoff = new Date('2026-12-02T00:00:00.000Z');
+        await repos.sessions.save(sessionOf('s-ancient', new Date('2026-11-01T00:00:00.000Z')));
+        await repos.sessions.save(sessionOf('s-old', new Date('2026-12-01T00:00:00.000Z')));
+        await repos.sessions.save(sessionOf('s-fresh', new Date('2026-12-03T00:00:00.000Z')));
+        await repos.sessions.save(sessionOf('s-other', new Date('2026-11-01T00:00:00.000Z'), OTHER_STORE));
+
+        // One row per call: bounded, and the oldest expiry leaves first.
+        expect(await repos.sessions.deleteExpiredBefore(DEMO_STORE, cutoff, 1)).toBe(1);
+        expect(await repos.sessions.findById(sessionId('s-ancient'))).toBeNull();
+        expect(await repos.sessions.findById(sessionId('s-old'))).not.toBeNull();
+        expect(await repos.sessions.deleteExpiredBefore(DEMO_STORE, cutoff, 10)).toBe(1);
+        expect(await repos.sessions.findById(sessionId('s-old'))).toBeNull();
+        // Inside the window and another store's rows survive, and a second sweep deletes nothing.
+        expect(await repos.sessions.findById(sessionId('s-fresh'))).not.toBeNull();
+        expect(await repos.sessions.findById(sessionId('s-other'))).not.toBeNull();
+        expect(await repos.sessions.deleteExpiredBefore(DEMO_STORE, cutoff, 10)).toBe(0);
+      });
     });
 
     describe('carts', () => {
@@ -267,6 +296,41 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           'p-leche',
           'p-pan',
         ]);
+      });
+
+      it('deletes one store carts whose session expired before a cutoff (#105)', async () => {
+        const sessionOf = (id: string, expiresAt: Date, store = DEMO_STORE) =>
+          ShoppingSession.restore({
+            id: sessionId(id),
+            storeId: store,
+            startedAt: new Date(expiresAt.getTime() - 60 * 60 * 1_000),
+            expiresAt,
+            status: 'active',
+          });
+        const cartOf = (id: string, session: string, store = DEMO_STORE) =>
+          Cart.open({ id: cartId(id), storeId: store, sessionId: sessionId(session) });
+        const cutoff = new Date('2026-12-02T00:00:00.000Z');
+
+        await repos.sessions.save(sessionOf('session-ancient', new Date('2026-11-01T00:00:00.000Z')));
+        await repos.sessions.save(sessionOf('session-old', new Date('2026-12-01T00:00:00.000Z')));
+        await repos.sessions.save(sessionOf('session-fresh', new Date('2026-12-03T00:00:00.000Z')));
+        await repos.sessions.save(
+          sessionOf('session-other', new Date('2026-11-01T00:00:00.000Z'), OTHER_STORE),
+        );
+        await repos.carts.save(cartOf('cart-ancient', 'session-ancient'));
+        await repos.carts.save(cartOf('cart-old', 'session-old'));
+        await repos.carts.save(cartOf('cart-fresh', 'session-fresh'));
+        await repos.carts.save(cartOf('cart-other', 'session-other', OTHER_STORE));
+
+        // One row per call: bounded, and the oldest session expiry leaves first.
+        expect(await repos.carts.deleteExpiredBefore(DEMO_STORE, cutoff, 1)).toBe(1);
+        expect(await repos.carts.findById(cartId('cart-ancient'))).toBeNull();
+        expect(await repos.carts.findById(cartId('cart-old'))).not.toBeNull();
+        expect(await repos.carts.deleteExpiredBefore(DEMO_STORE, cutoff, 10)).toBe(1);
+        expect(await repos.carts.findById(cartId('cart-old'))).toBeNull();
+        expect(await repos.carts.findById(cartId('cart-fresh'))).not.toBeNull();
+        expect(await repos.carts.findById(cartId('cart-other'))).not.toBeNull();
+        expect(await repos.carts.deleteExpiredBefore(DEMO_STORE, cutoff, 10)).toBe(0);
       });
     });
 
@@ -567,6 +631,61 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect((await repos.checkouts.findById(paid.id))?.needsReview).toBeNull();
         // Clearing a missing checkout is a no-op, like the other idempotent writes.
         await repos.checkouts.clearNeedsReview(checkoutId('co-missing'));
+      });
+
+      it('deletes old unpaid checkouts but never one referenced by a receipt (#105)', async () => {
+        const cutoff = new Date('2026-12-02T00:00:00.000Z');
+        const oldUnpaid = requestedCheckoutOf({
+          id: 'co-unpaid-old',
+          session: 'session-unpaid-old',
+          request: 'pr-unpaid-old',
+          at: new Date('2026-11-01T00:00:00.000Z'),
+        });
+        await repos.checkouts.save(oldUnpaid);
+        await repos.checkouts.save(
+          requestedCheckoutOf({
+            id: 'co-unpaid-recent',
+            session: 'session-unpaid-recent',
+            request: 'pr-unpaid-recent',
+            at: new Date('2026-12-03T00:00:00.000Z'),
+          }),
+        );
+        const otherUnpaid = Checkout.restore({
+          ...oldUnpaid.toSnapshot(),
+          id: checkoutId('co-unpaid-other'),
+          storeId: OTHER_STORE,
+          sessionId: sessionId('session-unpaid-other'),
+          paymentRequest: {
+            ...(oldUnpaid.toSnapshot().paymentRequest as NonNullable<
+              ReturnType<Checkout['toSnapshot']>['paymentRequest']
+            >),
+            id: paymentRequestId('pr-unpaid-other'),
+          },
+        });
+        await repos.checkouts.save(otherUnpaid);
+        // A paid checkout older than the window, but referenced by a receipt: it must be skipped.
+        const paid = Checkout.restore({
+          ...aPaidCheckout().toSnapshot(),
+          id: checkoutId('co-paid-protected'),
+          sessionId: sessionId('session-paid-protected'),
+          createdAt: new Date('2026-11-01T00:00:00.000Z'),
+        });
+        await repos.checkouts.save(paid);
+        const issued = Receipt.issue({
+          id: receiptId('r-protected'),
+          checkout: paid,
+          now: new Date('2026-11-01T00:00:00.000Z'),
+        });
+        if (!issued.ok) throw new Error('setup');
+        await repos.receipts.save(issued.value.receipt);
+
+        expect(await repos.checkouts.deleteUnpaidBefore(DEMO_STORE, cutoff, 1)).toBe(1);
+        expect(await repos.checkouts.findById(checkoutId('co-unpaid-old'))).toBeNull();
+        // The receipt's checkout, the recent one and the other store's all survive.
+        expect(await repos.checkouts.findById(checkoutId('co-paid-protected'))).not.toBeNull();
+        expect(await repos.checkouts.findById(checkoutId('co-unpaid-recent'))).not.toBeNull();
+        expect(await repos.checkouts.findById(checkoutId('co-unpaid-other'))).not.toBeNull();
+        expect(await repos.checkouts.deleteUnpaidBefore(DEMO_STORE, cutoff, 10)).toBe(0);
       });
     });
 
@@ -1168,6 +1287,77 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         const stored = await repos.receipts.findById(receiptId('r-tax'));
         expect(stored?.toSnapshot()).toEqual(receipt.toSnapshot());
         expect(stored?.lines.every((line) => line.tax?.iva === 'rate-16')).toBe(true);
+      });
+
+      it('deletes a receipt together with its paid checkout, store-scoped and bounded (#105)', async () => {
+        const cutoff = new Date('2025-12-02T00:00:00.000Z');
+        const at = (iso: string) => new Date(iso);
+        const paidOf = (
+          id: string,
+          session: string,
+          createdAt: Date,
+          request: string,
+          store = DEMO_STORE,
+        ): Checkout => {
+          const base = aPaidCheckout().toSnapshot();
+          return Checkout.restore({
+            ...base,
+            id: checkoutId(id),
+            storeId: store,
+            sessionId: sessionId(session),
+            createdAt,
+            paymentRequest: base.paymentRequest && {
+              ...base.paymentRequest,
+              id: paymentRequestId(request),
+            },
+          });
+        };
+        const receiptOf = (id: string, checkout: Checkout, issuedAt: Date, store = DEMO_STORE) =>
+          Receipt.restore({
+            ...unwrapReceipt(id).toSnapshot(),
+            storeId: store,
+            checkoutId: checkout.id,
+            issuedAt,
+          });
+
+        const oldPair = paidOf(
+          'co-pair-old',
+          'session-pair-old',
+          at('2025-01-01T00:00:00.000Z'),
+          'pr-pair-old',
+        );
+        const newPair = paidOf(
+          'co-pair-new',
+          'session-pair-new',
+          at('2026-01-01T00:00:00.000Z'),
+          'pr-pair-new',
+        );
+        const otherPair = paidOf(
+          'co-pair-other',
+          'session-pair-other',
+          at('2025-01-01T00:00:00.000Z'),
+          'pr-pair-other',
+          OTHER_STORE,
+        );
+        await repos.checkouts.save(oldPair);
+        await repos.checkouts.save(newPair);
+        await repos.checkouts.save(otherPair);
+        await repos.receipts.save(receiptOf('r-pair-old', oldPair, at('2025-01-01T00:00:00.000Z')));
+        await repos.receipts.save(receiptOf('r-pair-new', newPair, at('2026-01-01T00:00:00.000Z')));
+        await repos.receipts.save(
+          receiptOf('r-pair-other', otherPair, at('2025-01-01T00:00:00.000Z'), OTHER_STORE),
+        );
+
+        expect(await repos.receipts.deleteIssuedBefore(DEMO_STORE, cutoff, 1)).toBe(1);
+        // The receipt and the paid checkout it certifies leave together.
+        expect(await repos.receipts.findById(receiptId('r-pair-old'))).toBeNull();
+        expect(await repos.checkouts.findById(checkoutId('co-pair-old'))).toBeNull();
+        // A receipt inside the window and another store's pair are untouched.
+        expect(await repos.receipts.findById(receiptId('r-pair-new'))).not.toBeNull();
+        expect(await repos.checkouts.findById(checkoutId('co-pair-new'))).not.toBeNull();
+        expect(await repos.receipts.findById(receiptId('r-pair-other'))).not.toBeNull();
+        expect(await repos.checkouts.findById(checkoutId('co-pair-other'))).not.toBeNull();
+        expect(await repos.receipts.deleteIssuedBefore(DEMO_STORE, cutoff, 10)).toBe(0);
       });
     });
 

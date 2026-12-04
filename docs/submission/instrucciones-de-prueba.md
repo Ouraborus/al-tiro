@@ -105,6 +105,9 @@ Abre **http://localhost:5173**: el inicio lista las dos tiendas. En este modo el
 **“Aprobar pago”**: simula la respuesta del banco y permite recorrer el flujo completo (pago, recibo,
 verificación) sin CoDi.
 
+En local, sin `DATABASE_PATH`, la API usa la base de datos **en memoria**: los datos se pierden al
+reiniciar. La demo pública no funciona así: usa un disco persistente (ver los límites conocidos).
+
 Para correr las pruebas del repositorio:
 
 ```bash
@@ -116,10 +119,11 @@ npm run test:e2e          # 30 pruebas de navegador a 360×780
 ## 7. Límites conocidos
 
 - La base de datos de la demo vive en un **disco persistente**: las tiendas que des de alta y sus
-  compras sobreviven reinicios y despliegues.
+  compras sobreviven reinicios y despliegues. No es un archivo histórico: el sistema aplica una
+  **política de retención** (tu visita y su carrito, 24 h después de expirar; intentos de pago sin
+  comprobante, 7 días; comprobantes y su pago, 12 meses, y se eliminan juntos).
 - Montos por debajo de **MXN 1.00** pueden ser rechazados por el banco del pagador (nos pasó con
   Banamex y el código `0264`); usa MXN 1.00 o más.
-- La primera petición tras un rato sin uso tarda por el arranque en frío de la instancia gratuita.
 - El QR de entrada se imprime desde el navegador con el botón **“Imprimir el QR”**.
 
 ## 8. Contacto

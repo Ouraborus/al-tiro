@@ -527,8 +527,20 @@ Retention and data hygiene run from one entry point, `RunMaintenance`
 `merchant_sessions` and `auth_throttle` rows (#113), orphan `<secretRef>/webhook-secret.previous`
 refs left by an interrupted rotation (#114), and one stable `error` line per store that has been
 suspended for longer than `SUSPENDED_ALERT_AFTER_MS` (#115), so log alerting can page the operator.
+
+The same run is the shopper purchase-data retention sweep (#105). Once per store and in bounded
+batches it deletes sessions and carts 24 h after the session expires, checkouts that never
+produced a receipt after 7 days, and receipts together with their paid checkouts after 12 months
+(`RETENTION_*`; policy in `apps/api/src/application/services/retention-policy.ts`). The four
+repository ports expose one scoped `delete…Before(storeId, cutoff, limit)` each; migration 18 adds
+`sessions.expires_at` (a copy of the snapshot instant) and the lookup indexes. The receipt
+repository deletes the receipt and its paid checkout in one transaction, and the checkout sweep
+skips any row a receipt references, so a sweep never orphans either. Counts are logged per store,
+never row contents.
+
 Every step is idempotent, isolated from the others, and safe with more than one instance; the
-rotation window clean-up of ADR-0010 is the first step of the same run.
+rotation window clean-up of ADR-0010 is the first step of the same run. The operator runbook is
+`docs/OPERATIONS.md` (Data retention).
 
 ## Digital receipt verification
 
@@ -573,9 +585,10 @@ Sources and guarantees:
   exists only for a paid purchase). `checkRate` is `checks.total ÷ transactions` as an integer
   percentage (0–100), so no metric is ever a float; money stays integer centavos.
 - Exit checks come from `audit_checks`, the same table the staff verify flow writes.
-- The window is half-open `[from, to)` in UTC instants and is capped at **366 days**, which is at
-  or below the receipt retention planned in #105 (12 months). A store with no sales answers
-  zeros and 24 empty buckets, never an error.
+- The window is half-open `[from, to)` in UTC instants and is capped at **366 days**, at or below
+  the receipt retention implemented by #105 (12 months; keep `RETENTION_RECEIPT_DAYS` ≥ 365 or
+  the numbers are silently truncated). A store with no sales answers zeros and 24 empty buckets,
+  never an error.
 - Hours are bucketed in **America/Mexico_City (UTC−6 all year: Mexico abolished DST in 2022)**.
   SQLite shifts the stored instant by `-6 hours`; the PWA computes the local day boundaries with
   the same fixed offset. The assumption is recorded in

@@ -109,6 +109,8 @@ class RaceInjectingCheckouts implements CheckoutRepository {
   countNeedsReview: CheckoutRepository['countNeedsReview'] = () => this.inner.countNeedsReview();
   markNeedsReview: CheckoutRepository['markNeedsReview'] = (id, mark) => this.inner.markNeedsReview(id, mark);
   clearNeedsReview: CheckoutRepository['clearNeedsReview'] = (id) => this.inner.clearNeedsReview(id);
+  deleteUnpaidBefore: CheckoutRepository['deleteUnpaidBefore'] = (store, cutoff, limit) =>
+    this.inner.deleteUnpaidBefore(store, cutoff, limit);
 
   async save(checkout: Checkout): Promise<CheckoutSaveResult> {
     if (!this.injected) {

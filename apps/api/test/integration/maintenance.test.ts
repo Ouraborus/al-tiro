@@ -28,12 +28,12 @@ describe('scheduled maintenance (composed app)', () => {
 
     // 11 h after sign-up the 12 h session is still valid: the maintenance run must not touch it.
     server.clock.advance(11 * HOUR);
-    expect((await server.maintenance.execute()).sessionsDeleted).toBe(0);
+    expect((await server.maintenance.execute()).merchantSessionsDeleted).toBe(0);
     expect((await http.get('/v1/merchant/me', auth)).status).toBe(200);
 
     // Two hours later it expired: the next run deletes the row and the token stops working.
     server.clock.advance(2 * HOUR);
-    expect((await server.maintenance.execute()).sessionsDeleted).toBeGreaterThanOrEqual(1);
+    expect((await server.maintenance.execute()).merchantSessionsDeleted).toBeGreaterThanOrEqual(1);
     expect((await http.get('/v1/merchant/me', auth)).status).toBe(401);
   });
 
@@ -60,8 +60,12 @@ describe('scheduled maintenance (composed app)', () => {
     expect(await server.maintenance.execute()).toMatchObject({
       retiredSecretsDeleted: 0,
       orphanSecretsDeleted: 0,
-      sessionsDeleted: 0,
+      merchantSessionsDeleted: 0,
       throttleRowsDeleted: 0,
+      shoppingSessionsDeleted: 0,
+      shoppingCartsDeleted: 0,
+      unpaidCheckoutsDeleted: 0,
+      receiptsDeleted: 0,
       longSuspendedStores: 0,
       globalInvoicesStamped: 0,
       globalInvoicesAtRisk: 0,
@@ -81,7 +85,7 @@ describe('scheduled maintenance (composed app)', () => {
     await server.repositories.merchantSessions.save(expired);
     expect(await server.repositories.merchantSessions.findByTokenHash('f'.repeat(64))).not.toBeNull();
 
-    expect((await server.maintenance.execute()).sessionsDeleted).toBe(1);
+    expect((await server.maintenance.execute()).merchantSessionsDeleted).toBe(1);
     expect(await server.repositories.merchantSessions.findByTokenHash('f'.repeat(64))).toBeNull();
   });
 });
