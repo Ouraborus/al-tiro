@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { WEBHOOK_SECRET_OVERLAP_MS, isValidPaymentAccountId, storeId, type StoreId } from '@al-tiro/domain';
 import * as z from 'zod/mini';
 import { AUTH_THROTTLE_LIMITS, type AuthThrottleLimits } from '../application/services/auth-throttle.js';
@@ -388,7 +389,11 @@ function buildConfig(env: RawConfig): Config {
     receiptSigning: receiptSigning(env, required),
     staffTokens: parseStaffTokens(required('STAFF_TOKENS', env.STAFF_TOKENS, DEV_DEFAULTS.staffTokens)),
     staffPins: parseStaffPins(env.STAFF_PINS || DEV_DEFAULTS.staffPins),
-    fakeWebhookSecret: env.FAKE_WEBHOOK_SECRET || DEV_DEFAULTS.webhookSecret,
+    // The simulated provider signs and verifies its own deliveries inside this process. Outside the
+    // dev adapters a published default would let anyone forge a "paid" event, so an unset secret
+    // becomes a random one per boot (HACKATHON(#31) hardening; nothing external ever needs it).
+    fakeWebhookSecret:
+      env.FAKE_WEBHOOK_SECRET || (dev ? DEV_DEFAULTS.webhookSecret : randomBytes(32).toString('hex')),
     googleClientId: env.GOOGLE_CLIENT_ID,
     webhookSecretOverlapMs: env.WEBHOOK_SECRET_OVERLAP_MS,
     suspendedAlertAfterMs: env.SUSPENDED_ALERT_AFTER_MS,
@@ -584,7 +589,8 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
   {
     name: 'FAKE_WEBHOOK_SECRET',
     group: 'Payments (pey)',
-    description: 'Secret the simulated provider signs webhooks with (ADAPTERS=fake only).',
+    description:
+      'Secret the simulated provider signs its own webhooks with. Unset: a published development value with ADAPTERS=fake, a random one per boot otherwise (nothing outside the process ever needs it).',
     example: '',
     secret: true,
   },
@@ -622,7 +628,7 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     name: 'LIVE_PAYMENT_STORES',
     group: 'Payments (pey)',
     description:
-      'Stores that may use their merchant\u2019s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Defaults to store-katia; a list with no store id stops the boot, and at boot a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`). Every other store runs in hackathon demo mode. HACKATHON(#31): remove after Hackatón México 2026.',
+      'Stores that may use their merchant\u2019s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Defaults to store-katia; a list with no store id stops the boot, and at boot and every maintenance pass a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`) and the credentials a third party left there are deleted: the stored API key and webhook secrets, and the pey key and bank account ids on the record (logged as `third-party payment credentials dropped from a store outside the allowlist`). Account webhooks for those stores are ignored. Every other store runs in hackathon demo mode. HACKATHON(#31): remove after Hackatón México 2026.',
     example: 'store-katia',
   },
   {

@@ -199,14 +199,15 @@ describe('HandlePaymentWebhook routing by provider account', () => {
     });
   });
 
-  it('settles a simulated delivery for a demo store that still records a key id, at once (#31)', async () => {
-    // A store outside LIVE_PAYMENT_STORES is `demo`: the simulated provider stamps no account, so
-    // expecting the merchant's key id would leave every simulated payment to reconciliation.
-    await saveStore(STORE_A, 'tienda-a', 'key_a', 'demo');
+  it('settles a simulated delivery for a demo store without pey ids, and rejects a leftover key id (#31)', async () => {
+    // A store outside LIVE_PAYMENT_STORES carries a simulated account with no pey ids (the boot and
+    // maintenance purge drops legacy ones): the simulated provider stamps no account, so it settles.
+    await saveStore(STORE_A, 'tienda-a', null, 'demo');
     expect(await handler().execute(STORE_A, delivery(SECRET_A))).toEqual({ status: 'applied' });
     expect(settled.map((s) => s.store)).toEqual([STORE_A]);
-    // A live store keeps requiring its own key.
-    await saveStore(STORE_A, 'tienda-a', 'key_a', 'live');
+    // There is no demo exception any more: a store that still records a key id must see that key,
+    // so a forged simulated event cannot settle it before the purge runs.
+    await saveStore(STORE_A, 'tienda-a', 'key_a', 'demo');
     expect(await handler().execute(STORE_A, delivery(SECRET_A))).toEqual({
       status: 'rejected',
       reason: 'invalid-webhook',

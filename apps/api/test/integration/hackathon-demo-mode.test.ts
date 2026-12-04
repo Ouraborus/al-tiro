@@ -164,11 +164,36 @@ describe('hackathon demo mode under the default LIVE_PAYMENT_STORES (#31)', () =
     }
   });
 
+  it('drops the legacy credentials and pey ids of a store outside the list at boot', async () => {
+    const store = await repos.stores.findById(LEGACY.store);
+    expect(store?.paymentAccount).toMatchObject({
+      apiKeyId: null,
+      bankAccountId: null,
+      codiStatus: 'ACTIVE',
+    });
+    expect(await composed.secrets.get(`store/${LEGACY.store}/pey/api-key`)).toEqual({
+      ok: false,
+      error: 'not-found',
+    });
+    expect(await composed.secrets.get(`store/${LEGACY.store}/pey/webhook-secret`)).toEqual({
+      ok: false,
+      error: 'not-found',
+    });
+    expect(logger.entries).toContainEqual(
+      expect.objectContaining({
+        message: 'third-party payment credentials dropped from a store outside the allowlist',
+      }),
+    );
+    // Credentials never reach the logs, only ids and refs.
+    expect(JSON.stringify(logger.entries)).not.toContain(LEGACY.apiKey);
+    expect(JSON.stringify(logger.entries)).not.toContain(LEGACY.webhookSecret);
+  });
+
   it('charges a demoted store through the simulated provider and settles it at once', async () => {
     let sale!: Awaited<ReturnType<typeof buy>>;
     const calls = await peyCallsDuring(async () => {
       sale = await buy(LEGACY.code);
-      // The record still names the merchant's key id; the simulated delivery carries none.
+      // The purge left the account without a key id; the simulated delivery carries none either.
       const settled = await api.post(`/v1/dev/sessions/${sale.session.sessionId}/checkout/settle`, {
         outcome: 'paid',
       });

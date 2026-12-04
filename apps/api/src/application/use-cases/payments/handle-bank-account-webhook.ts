@@ -7,6 +7,7 @@ import {
   type Store,
   type StoreId,
 } from '@al-tiro/domain';
+import type { LivePaymentsPolicy } from '../../ports/live-payments-policy.js';
 import type { Logger } from '../../ports/logger.js';
 import type {
   BankAccountWebhookHint,
@@ -35,6 +36,8 @@ export interface HandleBankAccountWebhookDependencies {
   readonly hint: BankAccountWebhookHint;
   readonly clock: Clock;
   readonly logger: Logger;
+  /** HACKATHON(#31): remove after Hackatón México 2026. Stores outside it never use pey credentials. */
+  readonly livePayments: LivePaymentsPolicy;
 }
 
 /**
@@ -57,6 +60,15 @@ export class HandleBankAccountWebhook {
   async execute(pathStoreId: StoreId | null, webhook: RawWebhook): Promise<BankAccountWebhookResult> {
     const store = await this.route(pathStoreId, webhook);
     if (!store) return { status: 'ignored' };
+    // HACKATHON(#31): remove after Hackatón México 2026
+    // A store outside the allowlist uses no pey credentials at all (rules §8.1): its webhook secret
+    // is never read here and nothing a delivery says is saved, even if an old key survives.
+    if (!this.deps.livePayments.allowsLive(store.id)) {
+      this.deps.logger.info('account webhook ignored for a store outside the live-payments allowlist', {
+        storeId: store.id,
+      });
+      return { status: 'ignored' };
+    }
 
     const parser = await this.deps.parsers.forStore(store);
     if (!parser.ok) {

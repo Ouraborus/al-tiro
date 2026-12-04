@@ -5,6 +5,7 @@ import type { MerchantSessionRepository } from '../../ports/repositories/merchan
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
 import type { SecretStore } from '../../ports/secret-store.js';
 import type { IssueGlobalInvoices } from '../invoicing/issue-global-invoices.js';
+import type { EnforceLivePaymentsPolicy } from '../payments/enforce-live-payments-policy.js';
 import type { CleanupRetiredWebhookSecrets } from '../merchant/cleanup-retired-webhook-secrets.js';
 
 export interface RunMaintenanceDependencies {
@@ -23,6 +24,11 @@ export interface RunMaintenanceDependencies {
   readonly suspendedAlertAfterMs: number;
   /** Stamps owed global invoices (#125); `null` or absent when no PAC is configured. */
   readonly issueGlobalInvoices?: IssueGlobalInvoices | null;
+  /**
+   * HACKATHON(#31): remove after Hackatón México 2026. Re-applies the live-payments allowlist on
+   * every pass, so a store connected with a third party's key after boot is purged within the hour.
+   */
+  readonly enforceLivePayments?: EnforceLivePaymentsPolicy | null;
 }
 
 /** What one maintenance run did. All counts are rows/refs removed or alerts emitted. */
@@ -41,6 +47,10 @@ export interface MaintenanceCounts {
   readonly globalInvoicesStamped: number;
   /** Owed global invoices still not stamped within 6 h of their deadline (#125). */
   readonly globalInvoicesAtRisk: number;
+  /** HACKATHON(#31): stores moved from live to simulated payments by the allowlist. */
+  readonly storesDemoted: number;
+  /** HACKATHON(#31): stores outside the allowlist whose third-party credentials were dropped. */
+  readonly credentialsPurged: number;
 }
 
 /**
@@ -73,6 +83,7 @@ export class RunMaintenance {
 
   async execute(): Promise<MaintenanceCounts> {
     const now = this.deps.clock.now();
+    const policy = await this.enforceLivePayments();
     const retiredSecretsDeleted = await this.deleteRetiredWebhookSecrets();
     // The window clean-up runs first, so the accounts whose deadline it cleared are already
     // orphan candidates for the probe below (their previous ref is gone: the probe is cheap).
@@ -96,11 +107,26 @@ export class RunMaintenance {
       longSuspendedStores,
       globalInvoicesStamped: globalInvoices.stamped,
       globalInvoicesAtRisk: globalInvoices.atRisk,
+      storesDemoted: policy.demoted,
+      credentialsPurged: policy.purged,
     };
     if (Object.values(counts).some((count) => count > 0)) {
       this.deps.logger?.info('maintenance run finished', { ...counts });
     }
     return counts;
+  }
+
+  /** HACKATHON(#31): remove after Hackatón México 2026. Runs first so later steps see the purged accounts. */
+  private async enforceLivePayments(): Promise<{ demoted: number; purged: number }> {
+    if (!this.deps.enforceLivePayments) return { demoted: 0, purged: 0 };
+    try {
+      return await this.deps.enforceLivePayments.execute();
+    } catch (error) {
+      this.deps.logger?.error('live-payments allowlist enforcement failed; will retry', {
+        reason: describeError(error),
+      });
+      return { demoted: 0, purged: 0 };
+    }
   }
 
   private async deleteRetiredWebhookSecrets(): Promise<number> {

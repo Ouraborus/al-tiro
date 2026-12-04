@@ -68,12 +68,12 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `RECEIPT_HMAC_SECRET` | Yes (ADAPTERS != fake (without Ed25519)) | — | HMAC secret (at least 32 characters) used when no Ed25519 key is set. Required outside fake mode. Secret: never commit or log it. |
 | `STAFF_TOKENS` | Yes (ADAPTERS != fake) | — | Deprecated bootstrap bearer tokens: store:token,store:token (token at least 12 characters). Runtime tokens issued with `npm run staff:tokens` (#191) take precedence; keep this only for the demo bootstrap. |
 | `STAFF_PINS` | No | — | Counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia. |
-| `FAKE_WEBHOOK_SECRET` | No | — | Secret the simulated provider signs webhooks with (ADAPTERS=fake only). Secret: never commit or log it. |
+| `FAKE_WEBHOOK_SECRET` | No | — | Secret the simulated provider signs its own webhooks with. Unset: a published development value with ADAPTERS=fake, a random one per boot otherwise (nothing outside the process ever needs it). Secret: never commit or log it. |
 | `PEY_API_KEY` | Yes (ADAPTERS != fake) | — | The demonstration store’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every other live store uses its own key from the secret store. Secret: never commit or log it. |
 | `PEY_API_BASE_URL` | No | `https://api.pey.mx` | pey API base URL; must use HTTPS. Defaults to https://api.pey.mx. |
 | `PEY_WEBHOOK_SECRET` | Yes (ADAPTERS != fake) | — | whsec_… secret that verifies pey webhook deliveries for the API key above. Secret: never commit or log it. |
 | `PEY_API_KEY_ID` | No | — | The key’s apiKeyId (not a secret; in every webhook). Optional: routes deliveries to the demonstration store whatever webhook URL the key uses. |
-| `LIVE_PAYMENT_STORES` | No | `store-katia` | Stores that may use their merchant’s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Defaults to store-katia; a list with no store id stops the boot, and at boot a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`). Every other store runs in hackathon demo mode. HACKATHON(#31): remove after Hackatón México 2026. |
+| `LIVE_PAYMENT_STORES` | No | `store-katia` | Stores that may use their merchant’s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Defaults to store-katia; a list with no store id stops the boot, and at boot and every maintenance pass a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`) and the credentials a third party left there are deleted: the stored API key and webhook secrets, and the pey key and bank account ids on the record (logged as `third-party payment credentials dropped from a store outside the allowlist`). Account webhooks for those stores are ignored. Every other store runs in hackathon demo mode. HACKATHON(#31): remove after Hackatón México 2026. |
 | `WEBHOOK_SECRET_OVERLAP_MS` | No | — | How long a retired webhook secret keeps authenticating deliveries after a rotation (ADR-0010). Default 86400000 (24 h); 0 disables the overlap. |
 | `SUSPENDED_ALERT_AFTER_MS` | No | — | How long a store may stay suspended before maintenance logs a `store suspended for too long` error. Default 86400000 (24 h); 0 disables. |
 | `SECRETS_MASTER_KEY` | Yes (ADAPTERS=production) | — | Master key (32 bytes base64, `openssl rand -base64 32`) that encrypts per-store secrets at rest (ADR-0006). Required with ADAPTERS=production (#177); losing it makes every stored secret unreadable. Secret: never commit or log it. |
@@ -786,7 +786,15 @@ it carries the marker `HACKATHON(#31): remove after Hackatón México 2026`. To 
    `demoNotice` text, the `demo` store status) and the `livePaymentsAllowed` fields, then run
    `npm run openapi`. The shopper demo notice stays: the `demo` store is always simulated.
 5. Merchants who connected in demo mode have no stored credentials: they connect again from
-   `/alta/pagos` with their real key.
+   `/alta/pagos` with their real key. So do those who connected for real before the policy:
+   `EnforceLivePaymentsPolicy` (boot and every maintenance pass) deleted their stored key and
+   webhook secrets and the pey ids on their record, because the hackathon rules tie the project to
+   one team member's credentials (§8.1). That purge is **irreversible**: lifting the policy does
+   not bring a key back. Remove the `HACKATHON(#31)` branches in `HandleBankAccountWebhook` and
+   `RunMaintenance` together with the policy.
+6. `FAKE_WEBHOOK_SECRET` stays optional: outside `ADAPTERS=fake` an unset value is a random secret
+   per boot (the simulated provider only verifies its own deliveries), so a published default can
+   never forge a simulated "paid" event against a store that charges real money.
 
 **A real CoDi request still open at deploy time for a store that gets demoted.** A store that
 charged real money and leaves `LIVE_PAYMENT_STORES` (or a `live` record the boot step moves to

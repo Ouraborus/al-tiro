@@ -183,6 +183,36 @@ describe('loadConfig', () => {
     ).toThrow(/PREVIOUS_PUBLIC_KEYS/);
   });
 
+  // HACKATHON(#31): remove after Hackatón México 2026
+  describe('simulated provider webhook secret', () => {
+    const production = {
+      ADAPTERS: 'production',
+      RECEIPT_HMAC_SECRET: 'x'.repeat(40),
+      STAFF_TOKENS: 'store-demo:demo-staff-token',
+      PEY_API_KEY: 'key',
+      PEY_WEBHOOK_SECRET: 'whsec_x',
+      SECRETS_MASTER_KEY: randomBytes(32).toString('base64'),
+    };
+
+    it('keeps the published development default only with the fake adapters', () => {
+      expect(loadConfig({}).fakeWebhookSecret).toBe('dev-only-webhook-secret');
+    });
+
+    it('is random per boot outside the fake adapters, so a published value cannot forge a paid event', () => {
+      const first = loadConfig(production).fakeWebhookSecret;
+      const second = loadConfig(production).fakeWebhookSecret;
+      expect(first).not.toBe('dev-only-webhook-secret');
+      expect(first).toMatch(/^[0-9a-f]{64}$/);
+      expect(second).not.toBe(first);
+    });
+
+    it('honours an explicit value in any mode', () => {
+      expect(loadConfig({ ...production, FAKE_WEBHOOK_SECRET: 'explicit' }).fakeWebhookSecret).toBe(
+        'explicit',
+      );
+    });
+  });
+
   describe('secrets master key', () => {
     const k1 = randomBytes(32);
     const k0 = randomBytes(32);
