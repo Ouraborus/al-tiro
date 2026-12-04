@@ -7,7 +7,8 @@ and CFDI invoicing (simulated PAC). Hexagonal layout:
 src/
 ├─ application/   use cases and ports (interfaces) — no adapters allowed
 ├─ adapters/      http, payments (pey, fake), persistence, realtime, system
-└─ main/          config, composition root (the only wiring point), server entry
+└─ main/          config, composition root (the only wiring point), wiring/ (one typed
+                 module per area), server entry
 test/contracts/   contract suites every adapter of a port must pass
 test/application/ use-case and service tests with in-memory adapters
 test/integration/ HTTP-level tests through the composition root

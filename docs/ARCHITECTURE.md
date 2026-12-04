@@ -38,7 +38,7 @@ al-tiro/
 │  │     ├─ application/    use cases, services and ports (interfaces)
 │  │     ├─ adapters/       http, payments, persistence, invoicing, auth,
 │  │     │                  secrets, stores, realtime, events, logging, system
-│  │     └─ main/           config, composition root, server entry, seed
+│  │     └─ main/           config, composition root, wiring/, server entry, seed
 │  └─ pwa/                  Mobile-first PWA (TypeScript + Web Components)
 │     └─ src/
 │        ├─ app/            shell, router, app menu, event bus,
@@ -109,7 +109,7 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `packages/testing` | domain, contracts, API application ports |
 | `apps/api/src/application` | itself, domain, contracts |
 | `apps/api/src/adapters/<name>` | the same adapter, application, domain, contracts |
-| `apps/api/src/main` | everything in the API (the composition root) |
+| `apps/api/src/main` | everything in the API (the composition root and its `wiring/` modules) |
 | `apps/pwa/src/features/<name>` | the same feature, app, ui, services, i18n, domain, contracts |
 | `apps/pwa/src/features/index.ts` | feature definitions, app, ui, services, i18n, domain, contracts |
 | `apps/pwa/src/main.ts` | the registry, app, ui, services, i18n, domain, contracts |
@@ -132,16 +132,23 @@ Contract paths come from `packages/contracts` (`route(ENDPOINTS.x)`), so the Ope
 the mounted paths cannot drift; an integration smoke test (`route-mounting.test.ts`) asserts every
 documented path answers with something other than the unknown-endpoint fallback.
 
-The **single composition root** (`apps/api/src/main/composition-root.ts`) stays one file for now:
-splitting it into typed wiring modules per area is a separate refactor tracked in #184, because it
-has to land after the secrets boot guard (#177), the SSE shutdown registry (#178) and the
-observability counters (#187) are all in place. No adapter is instantiated outside that root
-(AGENTS.md §2.5).
+The **single composition root** is still one module, but it is now a table of contents:
+`apps/api/src/main/composition-root.ts` rejects an insecure production boot (#177) and composes
+one typed wiring module per area under `apps/api/src/main/wiring/` — `runtime.ts` (clock, ids,
+random, logger, counters, event bus, SSE registry), `persistence.ts` (database, repositories,
+store directory), `payments.ts` (live-payments policy, store-resolved gateways, secret store,
+settlement, webhooks, reconciliation), `auth.ts` (staff and merchant credentials, throttle,
+Google identity), `invoicing.ts` (PAC and global invoices), `maintenance.ts`,
+`merchant.ts`/`shopper.ts` (the dependencies of each router family), `http.ts` (the Express app)
+and `seeding.ts` (the demonstration stores). Each module takes typed inputs and returns a typed
+object, so one area can be built and tested without the rest (`wiring/wiring.test.ts`). No adapter
+is instantiated outside `apps/api/src/main/` (AGENTS.md §2.5).
 
 Readability is enforced, not aspirational: ESLint applies `complexity: 25` and
 `max-lines-per-function: 140` to `apps/*/src` (tests exempt) with a documented, intentionally
-small inline exception list (see `eslint.config.js`). Two methods of `merchant-payments-view.ts`
-are still listed there; decomposing that screen is tracked in #194.
+small inline exception list (see `eslint.config.js`). One function remains on it,
+`RotatePaymentAccount.execute` (complexity 26, six provider/rollback branches); `composeApp` left
+the list when the wiring split landed (#184), and the payments view left it in #194.
 
 ## Ports
 

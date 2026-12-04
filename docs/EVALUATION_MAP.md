@@ -31,6 +31,7 @@ on purpose. Last reviewed: 2026-12-04, against `main` at `eea551a1bff96b674db3b3
 
 | Claim | Evidence |
 |---|---|
+| One obvious place to change each thing | The HTTP layer is split by resource (`apps/api/src/adapters/http/merchant/{auth,stores,payment-accounts,metrics,catalog,invoicing}.ts` mounted by `merchant-routes.ts`, #184) and the composition root reads as a table of contents over typed wiring modules under `apps/api/src/main/wiring/` (`runtime`, `persistence`, `payments`, `auth`, `invoicing`, `maintenance`, `merchant`, `shopper`, `http`, `seeding`), each typed and buildable without the rest (`wiring/wiring.test.ts` exercises four of them); ESLint enforces `complexity: 25` and `max-lines-per-function: 140` on `apps/*/src` with one documented exception (`eslint.config.js`), and `apps/api/test/integration/route-mounting.test.ts` fails if a documented OpenAPI path is not mounted |
 | Hexagonal architecture, dependencies point inward | `docs/ARCHITECTURE.md`, `docs/adr/0001-monorepo-and-hexagonal-architecture.md`, enforced by executable rules in `tests/architecture/` and `npm run test:architecture` |
 | Domain purity (no I/O, clock and randomness injected) | `packages/domain/src/shared/ports.ts`; the audit policy takes an injected `Random` (`packages/domain/src/audit/audit-policy.ts`) |
 | Payments are an explicit, idempotent state machine | `packages/domain/src/checkout/checkout.ts` (lifecycle comment and `confirmPayment`), tests in the same package |
