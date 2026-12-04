@@ -30,8 +30,11 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
    * Enforces the same `checkout_id` uniqueness as SQLite (contract tests compare both): the
    * first receipt for a checkout wins, a later one is reported as `duplicate` and not stored.
    */
-  async save(receipt: Receipt): Promise<ReceiptSaveResult> {
-    if (this.receipts.has(receipt.id)) {
+  async save(receipt: Receipt, expectedVersion?: number): Promise<ReceiptSaveResult> {
+    const stored = this.receipts.get(receipt.id);
+    if (stored) {
+      // Same version guard as SQLite's conditional upsert (#175).
+      if (expectedVersion !== undefined && stored.version !== expectedVersion) return 'stale';
       this.receipts.set(receipt.id, receipt);
       return 'saved';
     }

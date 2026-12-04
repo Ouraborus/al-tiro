@@ -65,3 +65,14 @@ describe('Receipt.verify', () => {
     expect(scan.receipt.verificationCount).toBe(0);
   });
 });
+
+describe('write versions (#175)', () => {
+  it('stamps a receipt at version zero and bumps on a verification', () => {
+    const issued = Receipt.issue({ id: receiptId('r-version'), checkout: aPaidCheckout(), now: new Date() });
+    if (!issued.ok) throw new Error('setup');
+    expect(issued.value.receipt.version).toBe(0);
+    const verified = issued.value.receipt.verify({ storeId: DEMO_STORE, now: new Date() });
+    expect(verified.receipt.version).toBe(1);
+    expect(Receipt.restore(verified.receipt.toSnapshot()).version).toBe(1);
+  });
+});

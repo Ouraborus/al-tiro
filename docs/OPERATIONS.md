@@ -204,6 +204,17 @@ first boot with migration 13 the closed checkouts stay closed. No manual step is
 the deploy: check `/health` and run a MXN 1.00 charge. Rolling the code back keeps the data
 (the older code ignores the index, but could recreate duplicates until the fix returns).
 
+### Upgrade to versioned snapshots (migration 15, #175)
+
+Migration 15 adds a `version` column (`INTEGER NOT NULL DEFAULT 0`) to `carts`, `checkouts`,
+`sessions`, `receipts` and `merchant_sessions`, and the adapters now write snapshots with their
+write version. Existing rows start at `0`, which is exactly what their stored snapshots restore
+to, so the upgrade rewrites no data and needs no downtime; rolling the code back keeps the data
+(old code ignores the column). No manual step is required after the deploy: check `/health` and
+run a MXN 1.00 charge. A stale write is now refused and retried rather than silently
+overwriting, so a "payment needs review" line after this deploy is a real provider inconsistency,
+not a lost-update artefact.
+
 ## Backups and restore
 
 There are two layers, and they answer different failures.

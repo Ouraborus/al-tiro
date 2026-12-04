@@ -178,6 +178,27 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect((await repos.sessions.findById(session.id))?.status).toBe('completed');
         expect(await repos.sessions.findById(sessionId('nope'))).toBeNull();
       });
+
+      it('rejects a stale save instead of losing a completed session (#175)', async () => {
+        const session = ShoppingSession.start({
+          id: sessionId('s-versioned'),
+          storeId: DEMO_STORE,
+          now: new Date('2026-12-01T12:00:00Z'),
+        });
+        await repos.sessions.save(session);
+        const completed = session.complete();
+        const abandoned = session.abandon();
+        if (!completed.ok || !abandoned.ok) throw new Error('setup');
+
+        expect(await repos.sessions.save(completed.value, session.version)).toBe('saved');
+        expect(await repos.sessions.save(abandoned.value, session.version)).toBe('stale');
+        // The reload sees the winner: a completed session, at its new version. The stale writer
+        // cannot re-apply `abandon`, which is exactly the lost-update the guard prevents.
+        const stored = await repos.sessions.findById(session.id);
+        expect(stored?.status).toBe('completed');
+        expect(stored?.version).toBe(session.version + 1);
+        expect(stored?.abandon()).toEqual({ ok: false, error: 'session-not-active' });
+      });
     });
 
     describe('carts', () => {
@@ -219,6 +240,31 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         const reloaded = await repos.carts.findById(tracked.id);
         expect(reloaded?.itemCount).toBe(2);
         expect(reloaded?.hasAppliedScan(secondScan)).toBe(true);
+      });
+
+      it('rejects a stale cart save instead of losing a scan (#175)', async () => {
+        const cart = anOpenCart();
+        await repos.carts.save(cart);
+        const left = cart.addUnits(aUnitProduct());
+        const right = cart.addUnits(aUnitProduct({ id: 'p-pan', barcode: BARCODES.ean8 }));
+        if (!left.ok || !right.ok) throw new Error('setup');
+
+        expect(await repos.carts.save(left.value, cart.version)).toBe('saved');
+        expect(await repos.carts.save(right.value, cart.version)).toBe('stale');
+
+        // The losing write added nothing: the winner's snapshot is exactly the stored cart.
+        const stored = await repos.carts.findById(cart.id);
+        expect(stored?.toSnapshot()).toEqual(left.value.toSnapshot());
+        if (!stored) throw new Error('setup');
+
+        // Reload and retry on the fresh snapshot: the version matches again.
+        const retried = stored.addUnits(aUnitProduct({ id: 'p-pan', barcode: BARCODES.ean8 }));
+        if (!retried.ok) throw new Error('setup');
+        expect(await repos.carts.save(retried.value, stored.version)).toBe('saved');
+        expect((await repos.carts.findById(cart.id))?.lines.map((line) => line.productId)).toEqual([
+          'p-leche',
+          'p-pan',
+        ]);
       });
     });
 
@@ -417,6 +463,38 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           'saved',
         ]);
         expect((await repos.checkouts.listRequested()).map((c) => c.id)).toHaveLength(1);
+      });
+
+      it('reports a stale checkout save and keeps the winning payment (#175)', async () => {
+        const requested = aRequestedCheckout();
+        await repos.checkouts.save(requested);
+        const now = new Date('2026-12-01T12:01:00.000Z');
+        const paid = requested.confirmPayment(
+          {
+            paymentRequestId: PAYMENT_REQUEST,
+            amount: requested.amount,
+            reference: 'SPEI-WINNER',
+            paidAt: now,
+          },
+          now,
+        );
+        const cancelled = requested.fail('cancelled-by-bank', now);
+        if (!paid.ok || !cancelled.ok) throw new Error('setup');
+
+        expect(await repos.checkouts.save(paid.value.checkout, requested.version)).toEqual({
+          saved: true,
+        });
+        const stale = await repos.checkouts.save(cancelled.value.checkout, requested.version);
+        expect(stale).toMatchObject({ saved: false, refusal: 'stale' });
+        if (stale.saved) throw new Error('unreachable');
+        // The refused write returns the canonical row: paid, with the winner's reference.
+        expect(stale.stored?.status).toBe('paid');
+        expect(stale.stored?.payment?.reference).toBe('SPEI-WINNER');
+
+        const stored = await repos.checkouts.findById(requested.id);
+        expect(stored?.status).toBe('paid');
+        expect(stored?.version).toBe(requested.version + 1);
+        expect(await repos.checkouts.listRequested()).toEqual([]);
       });
 
       it('lists and counts the checkouts that need review, scoped by store and oldest first (#180)', async () => {
@@ -839,6 +917,25 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect((await repos.receipts.findById(first.id))?.verificationCount).toBe(1);
       });
 
+      it('rejects a stale verification count instead of losing a scan (#175)', async () => {
+        const first = unwrapReceipt('r-versioned');
+        await repos.receipts.save(first);
+        const scan = (now: Date) => first.verify({ storeId: DEMO_STORE, now }).receipt;
+        const left = scan(new Date('2026-12-01T12:03:00.000Z'));
+        const right = scan(new Date('2026-12-01T12:04:00.000Z'));
+
+        expect(await repos.receipts.save(left, first.version)).toBe('saved');
+        expect(await repos.receipts.save(right, first.version)).toBe('stale');
+        expect((await repos.receipts.findById(first.id))?.verificationCount).toBe(1);
+
+        // Reload and retry on the fresh snapshot.
+        const fresh = await repos.receipts.findById(first.id);
+        if (!fresh) throw new Error('setup');
+        const retried = fresh.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+        expect(await repos.receipts.save(retried, fresh.version)).toBe('saved');
+        expect((await repos.receipts.findById(first.id))?.verificationCount).toBe(2);
+      });
+
       it('lists a store receipts issued in [from, to), oldest first (#125)', async () => {
         const at = (iso: string, id: string, store = DEMO_STORE) =>
           Receipt.restore({
@@ -1187,6 +1284,14 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         await expect(repos.merchantSessions.deleteByTokenHash(digest('e'))).resolves.toBeUndefined();
         await expect(repos.merchantSessions.deleteByTokenHash(digest('9'))).resolves.toBeUndefined();
         expect((await repos.merchantSessions.findByTokenHash(digest('f')))?.tokenHash).toBe(digest('f'));
+      });
+
+      it('rejects a stale session save (#175)', async () => {
+        const session = aSession(digest('7'), new Date('2026-12-02T00:00:00.000Z'));
+        await repos.merchantSessions.save(session);
+        expect(await repos.merchantSessions.save(session, session.version)).toBe('saved');
+        expect(await repos.merchantSessions.save(session, session.version + 1)).toBe('stale');
+        expect((await repos.merchantSessions.findByTokenHash(digest('7')))?.tokenHash).toBe(digest('7'));
       });
     });
 

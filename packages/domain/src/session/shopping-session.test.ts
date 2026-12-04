@@ -32,3 +32,18 @@ describe('ShoppingSession', () => {
     expect(abandoned.ok && abandoned.value.status).toBe('abandoned');
   });
 });
+
+describe('write versions (#175)', () => {
+  it('bumps on a completed session and keeps the version through restore', () => {
+    const session = ShoppingSession.start({
+      id: sessionId('s-version'),
+      storeId: DEMO_STORE,
+      now: new Date('2026-12-01T12:00:00.000Z'),
+    });
+    expect(session.version).toBe(0);
+    const completed = session.complete();
+    if (!completed.ok) throw new Error('setup');
+    expect(completed.value.version).toBe(1);
+    expect(ShoppingSession.restore(completed.value.toSnapshot()).version).toBe(1);
+  });
+});

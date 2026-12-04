@@ -17,8 +17,10 @@ import type {
  * - `active-checkout-exists`: another checkout of the same session is still active
  *   (`created`, `requested` or `paid`), enforced by the partial unique index
  *   `checkouts_one_active_per_session` (migration 13): one session cannot be charged twice.
+ * - `stale`: the stored row no longer has the `expectedVersion` the caller loaded (#175).
+ *   Nothing was written; reload and decide with the canonical snapshot.
  */
-export type CheckoutSaveRefusal = 'paid-is-terminal' | 'active-checkout-exists';
+export type CheckoutSaveRefusal = 'paid-is-terminal' | 'active-checkout-exists' | 'stale';
 
 /** Outcome of a guarded save. `saved: false` means nothing was written. */
 export type CheckoutSaveResult =
@@ -70,7 +72,10 @@ export interface CheckoutRepository {
    * - A session has at most one active checkout. Two writers that both passed the
    *   "no active checkout" check cannot both insert; exactly one is saved.
    *
+   * With `expectedVersion` (the `checkout.version` the caller loaded) the write is also guarded
+   * by the row's write version (#175); a mismatch is a `stale` refusal.
+   *
    * On refusal the canonical row is returned in `stored`; the caller re-reads from it.
    */
-  save(checkout: Checkout): Promise<CheckoutSaveResult>;
+  save(checkout: Checkout, expectedVersion?: number): Promise<CheckoutSaveResult>;
 }

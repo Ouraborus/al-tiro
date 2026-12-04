@@ -185,57 +185,46 @@ Suites for API ports live next to their consumers in `apps/api/test/contracts/` 
 `payment-gateway.contract.ts`); the shared helpers (deterministic doubles, builders) live in
 `packages/testing`.
 
-## Concurrent writers (#174)
+## Concurrent writers (#174, #175)
 
 Every aggregate is stored as a JSON snapshot and a save replaces the whole row, so the payment
-invariants cannot rely on use-case checks alone: two requests can both read "no active
-checkout" before either writes. Both persistence adapters enforce the same two guards (the
-shared repository contract suite proves parity); a refusal is a result, never a thrown error,
-so callers re-read the canonical row instead of crashing or assuming they won.
+invariants cannot rely on use-case checks alone: two requests can both read the same state
+before either writes. Persistence enforces a write **version** plus the schema-level guards, and
+every refusal is a result, never a thrown error, so callers reload and decide instead of
+crashing or overwriting.
+
+**Versioned saves (#175).** `Cart`, `Checkout`, `ShoppingSession`, `Receipt` and
+`MerchantSession` snapshots carry a monotonic `version`, bumped by every accepted mutation.
+`save(aggregate, expectedVersion)` writes only when the stored row still has the version the
+caller loaded and answers `stale` otherwise — `INSERT … ON CONFLICT DO UPDATE … WHERE version = ?`
+in SQLite, the same check in the in-memory adapter, and migration 15 adds the column with a `0`
+backfill. The "read-your-write or conflict" contract runs against both adapters in the shared
+repository suite. The money path — `PaymentSettlement` (webhook and reconciliation),
+`CreateCheckout` and `ShopperCart` — reloads and retries once on `stale`; a second conflict is
+reported as `duplicate` / `needs-review` / `checkout-in-progress`, never overwritten.
+
+**Schema guards, defence in depth (#174).**
 
 - **A stored `paid` checkout is terminal.** The SQLite upsert is guarded
-  (`WHERE checkouts.status <> 'paid'`) and the in-memory adapter keeps the settled snapshot.
-  A stale writer — typically `ReconcilePayments` that loaded the checkout before the webhook
-  confirmed it — receives the canonical row, answers `duplicate` and publishes no second
-  `PaymentConfirmed` event. A paid sale can never revert to `expired` or `failed`.
+  (`WHERE checkouts.status <> 'paid'`) and the in-memory adapter keeps the settled snapshot. A
+  stale writer — typically `ReconcilePayments` that loaded the checkout before the webhook
+  confirmed it — answers `duplicate` and publishes no second `PaymentConfirmed` event; a paid
+  sale can never revert to `expired` or `failed`.
 - **One active checkout per session.** Migration 13 adds the partial unique index
   `checkouts_one_active_per_session` over `created`, `requested` and `paid`; exactly one of two
-  concurrent `CreateCheckout` inserts wins. `CreateCheckout` maps a constraint refusal to the
-  existing `checkout-in-progress` 409 instead of a 500.
-- **One receipt per checkout.** `receipts.checkout_id` is unique and `receipts.save` reports a
-  conflicting insert as `duplicate` (no-op). A repeated webhook delivery therefore creates one
-  receipt and answers `duplicate`, never a 500.
+  concurrent `CreateCheckout` inserts wins, and the loser maps the refusal to the existing
+  `checkout-in-progress` 409 instead of a 500.
+- **One receipt per checkout.** `receipts.checkout_id` is unique and a conflicting insert is a
+  `duplicate` no-op, so a repeated webhook delivery creates one receipt and answers `duplicate`.
 
-Carts are still read-modify-write with no version check: two concurrent scans can lose one edit.
-That is a known gap in the current snapshot upsert, documented by
-`apps/api/test/application/use-cases/shopper-cart-race.test.ts` and tracked for versioned saves
-in #175.
-
-## Concurrent writers (#174)
-
-Every aggregate is stored as a JSON snapshot and a save replaces the whole row, so the payment
-invariants cannot rely on use-case checks alone: two requests can both read "no active
-checkout" before either writes. Both persistence adapters enforce the same two guards (the
-shared repository contract suite proves parity); a refusal is a result, never a thrown error,
-so callers re-read the canonical row instead of crashing or assuming they won.
-
-- **A stored `paid` checkout is terminal.** The SQLite upsert is guarded
-  (`WHERE checkouts.status <> 'paid'`) and the in-memory adapter keeps the settled snapshot.
-  A stale writer — typically `ReconcilePayments` that loaded the checkout before the webhook
-  confirmed it — receives the canonical row, answers `duplicate` and publishes no second
-  `PaymentConfirmed` event. A paid sale can never revert to `expired` or `failed`.
-- **One active checkout per session.** Migration 13 adds the partial unique index
-  `checkouts_one_active_per_session` over `created`, `requested` and `paid`; exactly one of two
-  concurrent `CreateCheckout` inserts wins. `CreateCheckout` maps a constraint refusal to the
-  existing `checkout-in-progress` 409 instead of a 500.
-- **One receipt per checkout.** `receipts.checkout_id` is unique and `receipts.save` reports a
-  conflicting insert as `duplicate` (no-op). A repeated webhook delivery therefore creates one
-  receipt and answers `duplicate`, never a 500.
-
-Carts are still read-modify-write with no version check: two concurrent scans can lose one edit.
-That is a known gap in the current snapshot upsert, documented by
-`apps/api/test/application/use-cases/shopper-cart-race.test.ts` and tracked for versioned saves
-in #175.
+**Deferred by design.** Read-modify-write is still unversioned outside the money path:
+`Merchant`, `MerchantIdentity`, `Store` and `GlobalInvoice` keep their existing upserts (adding
+the version there is mechanical and tracked as a follow-up), and the needs-review mark is a
+targeted column update inside `BEGIN IMMEDIATE`, so it is already atomic without a version
+argument. `verify-receipt` passes its version but does not retry: a concurrent second scan can
+lose one verification count, which is a loss-prevention signal, not money. New aggregates should
+use the versioned contract and the concurrency helpers in
+`apps/api/test/support/concurrency.ts`.
 
 ## Critical flow: pay and leave
 

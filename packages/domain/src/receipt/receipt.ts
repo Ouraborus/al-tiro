@@ -27,6 +27,8 @@ export interface ReceiptSnapshot {
   readonly expiresAt: Date;
   readonly verificationCount: number;
   readonly firstVerifiedAt: Date | null;
+  /** Monotonic write version (#175): a save must state the version it loaded. */
+  readonly version?: number;
 }
 
 /**
@@ -45,6 +47,7 @@ export class Receipt {
     readonly expiresAt: Date,
     readonly verificationCount: number,
     readonly firstVerifiedAt: Date | null,
+    private readonly versionState = 0,
   ) {}
 
   /** Rebuilds a receipt from persistence. Trusts the snapshot (written by `toSnapshot`). */
@@ -60,6 +63,7 @@ export class Receipt {
       s.expiresAt,
       s.verificationCount,
       s.firstVerifiedAt,
+      s.version ?? 0,
     );
   }
 
@@ -75,7 +79,13 @@ export class Receipt {
       expiresAt: this.expiresAt,
       verificationCount: this.verificationCount,
       firstVerifiedAt: this.firstVerifiedAt,
+      version: this.versionState,
     };
+  }
+
+  /** The write version loaded with this snapshot; a versioned save must pass it back (#175). */
+  get version(): number {
+    return this.versionState;
   }
 
   static issue(props: {
@@ -98,6 +108,7 @@ export class Receipt {
       new Date(now.getTime() + (props.ttlMs ?? DEFAULT_RECEIPT_TTL_MS)),
       0,
       null,
+      0,
     );
     return ok({
       receipt,
@@ -134,6 +145,7 @@ export class Receipt {
             this.expiresAt,
             this.verificationCount + 1,
             this.firstVerifiedAt ?? props.now,
+            this.versionState + 1,
           )
         : this;
     return {

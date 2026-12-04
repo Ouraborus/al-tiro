@@ -15,6 +15,8 @@ export interface MerchantSessionSnapshot {
   readonly merchantId: MerchantId;
   readonly expiresAt: Date;
   readonly createdAt: Date;
+  /** Monotonic write version (#175). A merchant session is immutable, so it stays 0. */
+  readonly version?: number;
 }
 
 /**
@@ -25,7 +27,7 @@ export class MerchantSession {
   private constructor(private readonly state: MerchantSessionSnapshot) {}
 
   static restore(snapshot: MerchantSessionSnapshot): MerchantSession {
-    return new MerchantSession(snapshot);
+    return new MerchantSession({ ...snapshot, version: snapshot.version ?? 0 });
   }
 
   static issue(props: {
@@ -43,6 +45,7 @@ export class MerchantSession {
         merchantId: props.merchantId,
         expiresAt: new Date(props.now.getTime() + ttl * 1_000),
         createdAt: props.now,
+        version: 0,
       }),
     );
   }
@@ -58,6 +61,11 @@ export class MerchantSession {
   }
   get createdAt(): Date {
     return this.state.createdAt;
+  }
+
+  /** The write version loaded with this snapshot; a versioned save must pass it back (#175). */
+  get version(): number {
+    return this.state.version ?? 0;
   }
 
   /** Expired at `now` or earlier: the boundary instant is already invalid. */

@@ -28,6 +28,7 @@ describe('MerchantSession', () => {
     expect(session.toSnapshot()).toEqual({
       tokenHash: hash,
       merchantId: 'merchant-1',
+      version: 0,
       createdAt: now,
       expiresAt: new Date(now.getTime() + MERCHANT_SESSION_TTL_SECONDS * 1_000),
     });
