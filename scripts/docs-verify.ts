@@ -15,6 +15,7 @@
  * EVALUATION_MAP.md and diagram content are the job of the docs-sync skill, not of this script.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +53,25 @@ const hasCommit = (sha: string): boolean => {
     return false;
   }
 };
+/**
+ * An ancestor of the branch that survives a squash/rebase merge: the fork point with `main`.
+ * A branch commit would be discarded by a squash merge and the cited sha would dangle on main.
+ */
+const baselineCommit = (): string => {
+  try {
+    return git('merge-base', 'HEAD', 'origin/main').trim();
+  } catch {
+    return git('rev-parse', 'HEAD').trim();
+  }
+};
+/**
+ * The identity of the test suite: the blob hashes of every tracked test file. Unlike a commit
+ * sha, it survives squash/rebase merges and changes exactly when a test file changes.
+ */
+function suiteFingerprint(): string {
+  const listing = git('ls-files', '-s', '--', '*.test.ts', '*.test.tsx', 'e2e/*.spec.ts');
+  return createHash('sha256').update(listing).digest('hex').slice(0, 12);
+}
 
 // ---------------------------------------------------------------------------------------------
 // 1. Generated documentation: OpenAPI and environment docs must match their source of truth.
@@ -218,10 +238,10 @@ for (const file of markdownFiles()) {
 const EVALUATION_MAP = 'docs/EVALUATION_MAP.md';
 const REVIEWED = /Last reviewed: (\d{4}-\d{2}-\d{2}), against `main` at `([0-9a-f]{7,40})`/;
 const COUNTS =
-  /Counted on (\d{4}-\d{2}-\d{2}) at `([0-9a-f]{7,40})`: \*\*([\d,]+) Vitest tests in ([\d,]+) files\*\*/;
+  /Counted on (\d{4}-\d{2}-\d{2}) \(suite fingerprint `([0-9a-f]{12})`\): \*\*([\d,]+) Vitest tests in ([\d,]+) files\*\*/;
 const PLAYWRIGHT = /and \*\*([\d,]+) Playwright tests in ([\d,]+) spec files\*\*/;
 
-let documented: { date: string; sha: string; tests: number; files: number } | null = null;
+let documented: { date: string; fingerprint: string; tests: number; files: number } | null = null;
 let documentedPlaywright: { tests: number; files: number } | null = null;
 {
   const map = read(EVALUATION_MAP);
@@ -260,7 +280,7 @@ let documentedPlaywright: { tests: number; files: number } | null = null;
   } else {
     documented = {
       date: counts[1] ?? '',
-      sha: counts[2] ?? '',
+      fingerprint: counts[2] ?? '',
       tests: count(counts[3] ?? '0'),
       files: count(counts[4] ?? '0'),
     };
@@ -340,34 +360,16 @@ if (wantCounts) {
   }
 }
 
-// A change to the suites invalidates the documented counts even when the numbers happen to match:
-// the evidence sentence must be re-measured, and the commit it cites must be the new baseline.
-if (documented !== null) {
-  try {
-    const changed = git(
-      'diff',
-      '--name-only',
-      documented.sha,
-      'HEAD',
-      '--',
-      '*.test.ts',
-      '*.test.tsx',
-      'e2e/*.spec.ts',
-    )
-      .trim()
-      .split('\n')
-      .filter(Boolean);
-    if (changed.length > 0) {
-      fail(
-        `The test suites changed since the documented count (${documented.sha.slice(0, 7)}): ` +
-          `${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ', …' : ''}. ` +
-          'Run `npm run docs:counts` (it re-runs the suites and rewrites the sentence).',
-      );
-    }
-  } catch {
-    if (!isShallow()) {
-      fail(`docs/EVALUATION_MAP.md cites count commit ${documented.sha}, which is not in this repository.`);
-    }
+// The suite fingerprint identifies the tracked test files themselves, so any change to them
+// invalidates the documented counts even when the numbers happen to match.
+if (documented !== null && !isShallow()) {
+  const fingerprint = suiteFingerprint();
+  if (documented.fingerprint !== fingerprint) {
+    fail(
+      `The test suites changed since the documented count (fingerprint ` +
+        `${documented.fingerprint} → ${fingerprint}). Run ` +
+        '`npm run docs:counts` (it re-runs the suites and rewrites the sentence).',
+    );
   }
 }
 
@@ -377,11 +379,11 @@ if (documented !== null) {
 if (write) {
   if (wantCounts && documented !== null) {
     const today = new Date().toISOString().slice(0, 10);
-    const head = git('rev-parse', 'HEAD').trim();
+    const fingerprint = suiteFingerprint();
     let map = read(EVALUATION_MAP);
     map = map.replace(
       COUNTS,
-      `Counted on ${today} at \`${head}\`: **${actualTests.toLocaleString('en-US')} Vitest tests in ${actualFiles} files**`,
+      `Counted on ${today} (suite fingerprint \`${fingerprint}\`): **${actualTests.toLocaleString('en-US')} Vitest tests in ${actualFiles} files**`,
     );
     map = map.replace(
       PLAYWRIGHT,
@@ -392,13 +394,13 @@ if (write) {
   }
   if (wantReview) {
     const today = new Date().toISOString().slice(0, 10);
-    const head = git('rev-parse', 'HEAD').trim();
+    const baseline = baselineCommit();
     const map = read(EVALUATION_MAP).replace(
       REVIEWED,
-      `Last reviewed: ${today}, against \`main\` at \`${head}\``,
+      `Last reviewed: ${today}, against \`main\` at \`${baseline}\``,
     );
     writeFileSync(join(root, EVALUATION_MAP), map);
-    console.log(`Marked ${EVALUATION_MAP} as reviewed at ${head.slice(0, 7)}.`);
+    console.log(`Marked ${EVALUATION_MAP} as reviewed against main at ${baseline.slice(0, 7)}.`);
   }
 }
 
