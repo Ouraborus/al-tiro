@@ -99,6 +99,7 @@ secret, and keeps the store simulated until pey reports the CoDi account `ACTIVE
 Requires Node.js 22.12+.
 
 ```bash
+# .env.example is generated from the config schema; regenerate with `npm run env:docs`.
 cp .env.example .env   # ADAPTERS=fake works without pey credentials
 npm install
 npm run dev            # API on :3000, PWA on :5173
@@ -118,6 +119,7 @@ npm run dev            # API on :3000, PWA on :5173
 | `npm run test:e2e` | Playwright on the built app at 360×780 (run `npm run build` first; `npx playwright install chromium` once) |
 | `npm run test:architecture` | Proves the import boundaries are enforced |
 | `npm run lint` / `npm run format:check` | ESLint (with architecture rules) / Prettier |
+| `npm run env:docs` / `env:docs:check` | Regenerates / verifies `.env.example` and the OPERATIONS env table from the config schema (#193) |
 
 ## Local verification loop
 

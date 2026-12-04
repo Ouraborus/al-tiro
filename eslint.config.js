@@ -160,8 +160,6 @@ export default defineConfig([
   //     until the account-lifecycle use cases get their own split.
   //   - `composeApp` (apps/api/src/main/composition-root.ts): the composition root is still one
   //     wiring function; extracting `main/wiring/` is tracked in #184.
-  //   - `loadConfig` (apps/api/src/main/config.ts): hand-written env parsing; the schema-driven
-  //     rewrite is tracked in #193.
   {
     files: ['apps/*/src/**/*.ts'],
     ignores: ['**/*.test.ts'],
