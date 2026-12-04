@@ -1,0 +1,44 @@
+/*
+ * Al Tiro primitives. Class-based so they style native, accessible elements (button, dialog,
+ * output). Custom elements add behaviour only where needed (price, stepper, sheet, toasts).
+ * Shape rule: pressable = pill; every nested corner is concentric with its container
+ * (inner radius = outer radius - gap, tokens in tokens.css). See DESIGN.md.
+ */
+
+/* ---------- Type helpers ---------- */
+.at-display {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
+}
+
+.at-caption {
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  color: var(--color-ink-subtle);
+}
+
+.at-muted {
+  color: var(--color-ink-muted);
+}
+
+/* ---------- Icons (tokens from icons.css, rendered with a mask in currentColor) ---------- */
+.at-icon {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--icon-size, 1.25em);
+  block-size: var(--icon-size, 1.25em);
+  background-color: currentColor;
+  mask: var(--icon) no-repeat center / contain;
+  vertical-align: calc(0.5cap - var(--icon-size, 1.25em) / 2);
+  forced-color-adjust: none;
+}
+
+@media (forced-colors: active) {
+  .at-icon {
+    background-color: CanvasText;
+  }
+}

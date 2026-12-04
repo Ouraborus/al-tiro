@@ -7,7 +7,13 @@ import '@fontsource-variable/instrument-sans/wght.css';
 import './tokens.css';
 import './icons.css';
 import './base.css';
-import './components.css';
+// `components.css` split by concern (#194); the order is the cascade order of the old sheet.
+import './components/type.css';
+import './components/actions.css';
+import './components/surfaces.css';
+import './components/navigation.css';
+import './components/content.css';
+import './components/feedback.css';
 import './forms.css';
 import { AtBottomSheet } from './elements/bottom-sheet';
 import { AtErrorState } from './elements/error-state';

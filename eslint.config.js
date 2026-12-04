@@ -158,8 +158,6 @@ export default defineConfig([
   //   - `RotatePaymentAccount.execute` (apps/api/src/application/use-cases/merchant/
   //     rotate-payment-account.ts): complexity 26, six provider/rollback branches kept together
   //     until the account-lifecycle use cases get their own split.
-  //   - `MerchantPaymentsView.statusBody` / `.announce` (apps/pwa/src/features/merchant-payments/
-  //     merchant-payments-view.ts): the PWA screen decomposition is its own issue (#194).
   //   - `composeApp` (apps/api/src/main/composition-root.ts): the composition root is still one
   //     wiring function; extracting `main/wiring/` is tracked in #184.
   //   - `loadConfig` (apps/api/src/main/config.ts): hand-written env parsing; the schema-driven

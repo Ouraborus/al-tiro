@@ -1,0 +1,189 @@
+/* ---------- Surfaces ---------- */
+.at-surface {
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow:
+    var(--highlight-inset),
+    var(--shadow-1),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-line) 55%, transparent);
+}
+
+/* Every feature screen is one 30 rem column on a full viewport height, centred. */
+.at-screen {
+  display: grid;
+  min-block-size: 100dvh;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+/* Double-bezel: a surface seated in a tray. Reserved for the moment that matters on a screen
+   (the total to pay, the digital receipt). */
+.at-bezel {
+  --bezel-gap: var(--nest);
+  padding: var(--bezel-gap);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--color-sunken) 80%, var(--color-brand) 6%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-line) 70%, transparent);
+}
+
+.at-bezel__core {
+  padding: var(--space-5);
+  border-radius: calc(var(--radius-xl) - var(--bezel-gap)); /* = --radius-lg */
+  background: var(--color-surface);
+  box-shadow: var(--highlight-inset), var(--shadow-2);
+}
+
+/* ---------- List rows ---------- */
+.at-list {
+  display: grid;
+  list-style: none;
+}
+
+/* Zero-specificity reset so a list can also be an .at-surface and keep its padding. */
+:where(.at-list) {
+  margin: 0;
+  padding: 0;
+}
+
+.at-list > * + * {
+  border-block-start: 1px solid var(--color-line);
+}
+
+/* Rows draw their own inset divider (below). */
+.at-list > .at-row + .at-row {
+  border-block-start: 0;
+}
+
+/* A row is a --nest gap around 44 px controls (lead, stepper), so its radius is
+   --radius-control + --nest and both ends stay concentric with what they hold. */
+.at-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: calc(var(--tap-min) + 2 * var(--nest));
+  padding: var(--nest);
+  border-radius: var(--radius-row);
+}
+
+/* Divider starts under the text, like the rest of the row's content, and stops at the gap. */
+.at-row + .at-row::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: calc(var(--nest) + var(--tap-min) + var(--space-3)) var(--nest);
+  border-block-start: 1px solid var(--color-line);
+}
+
+/* A list on a surface keeps one --nest gap around its rows: surface radius = row radius + gap. */
+.at-list.at-surface {
+  padding: var(--nest);
+}
+
+.at-row__lead {
+  display: grid;
+  place-items: center;
+  inline-size: var(--tap-min);
+  block-size: var(--tap-min);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  --icon-size: 1.375rem;
+}
+
+/* Sold by weight: the lead says "this one was weighed" at a glance. */
+.at-row__lead--weighed {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+/* The row the shopper just scanned glows once, so the eye finds it without reading. */
+.at-row--new {
+  animation: at-row-new 1.6s var(--ease-out) both;
+}
+
+@keyframes at-row-new {
+  from {
+    background: color-mix(in srgb, var(--color-brand-soft) 90%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+.at-row__body {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.at-row__title {
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.at-row__meta {
+  font-size: var(--text-small);
+  color: var(--color-ink-muted);
+}
+
+.at-row__trail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---------- Price ---------- */
+at-price {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-display);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+at-price .at-price__visual {
+  display: inline-flex;
+  align-items: inherit;
+}
+
+/* A hair of air around the separator so "186.40" never reads as one blob. */
+at-price .at-price__separator {
+  margin-inline: 0.02em 0.04em;
+}
+
+at-price[size='lg'] {
+  align-items: flex-start;
+  font-size: var(--text-display);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+/* Shelf-tag cents: half size, top-aligned with the pesos, separated by a visible gap and
+   underlined like the price tags in Mexican supermarkets. */
+at-price[size='lg'] .at-price__cents {
+  display: inline-flex;
+  align-items: baseline;
+  margin-block-start: 0.16em;
+  margin-inline-start: 0.08em;
+  font-size: 0.48em;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0;
+}
+
+at-price[size='lg'] .at-price__separator {
+  margin-inline: 0 0.14em;
+  color: var(--price-separator-color, currentColor);
+  opacity: 0.55;
+}
+
+at-price[size='lg'] .at-price__fraction {
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.16em;
+}

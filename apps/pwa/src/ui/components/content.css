@@ -1,0 +1,193 @@
+/* ---------- Ticket (the total to pay and the digital receipt) ----------
+ * Two paper halves with a perforation between them; the side notches are cut with masks so the
+ * page shows through. The drop shadow sits on the wrapper because masks clip box-shadow.
+ */
+.at-ticket {
+  --notch: 0.75rem;
+  display: grid;
+  filter: drop-shadow(0 1px 1px hsl(var(--shadow-tint) / 0.08))
+    drop-shadow(0 14px 22px hsl(var(--shadow-tint) / 0.12));
+}
+
+.at-ticket__part {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-6) var(--space-5);
+  background: var(--color-surface);
+}
+
+.at-ticket__part:first-child {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  mask:
+    radial-gradient(circle at 0 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) 0 0 / 51% 100%
+      no-repeat,
+    radial-gradient(circle at 100% 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) 100% 0 / 51%
+      100% no-repeat;
+}
+
+.at-ticket__part:last-child {
+  position: relative;
+  padding-block: var(--space-5) var(--space-6);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  mask:
+    radial-gradient(circle at 0 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) 0 0 / 51% 100%
+      no-repeat,
+    radial-gradient(circle at 100% 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) 100% 0 / 51% 100%
+      no-repeat;
+}
+
+/* Perforation, kept clear of the notches. */
+.at-ticket__part:last-child::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--notch) + var(--space-2)) auto;
+  border-block-start: 2px dashed var(--color-line);
+}
+
+.at-ticket__part > :is(.at-eyebrow, at-price, .at-badge) {
+  justify-self: start;
+}
+
+.at-ticket__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-small);
+  color: var(--color-ink-muted);
+}
+
+.at-ticket__row strong {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Quantity stepper ---------- */
+.at-stepper {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-sunken);
+}
+
+.at-stepper output {
+  min-inline-size: 2ch;
+  text-align: center;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Badges ---------- */
+.at-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-sunken);
+  color: var(--color-ink-muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  --icon-size: 1.1em;
+}
+
+.at-badge--brand {
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+}
+
+.at-badge--waiting {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+.at-badge--danger {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* Live status: a pulsing dot says "still happening" (waiting for the bank) without a spinner. */
+.at-badge--live::before {
+  content: '';
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  margin-inline-end: 0.15em;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  box-shadow: 0 0 0 0 currentColor;
+  animation: at-pulse 1.8s var(--ease-out) infinite;
+}
+
+@keyframes at-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0.45em transparent;
+  }
+}
+
+/* ---------- Eyebrow (small label above a title or an amount) ---------- */
+.at-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: var(--text-eyebrow);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--color-ink-subtle);
+  --icon-size: 1.15em;
+}
+
+/* ---------- Empty state ---------- */
+.at-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+}
+
+.at-empty__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 4.5rem;
+  block-size: 4.5rem;
+  margin-block-end: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  --icon-size: 2rem;
+}
+
+.at-empty__body {
+  max-inline-size: 32ch;
+  color: var(--color-ink-muted);
+}
+
+/* ---------- Skeleton (loading placeholders shaped like the content) ---------- */
+.at-skeleton {
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--color-surface) 60%, transparent),
+      transparent
+    )
+    var(--color-sunken);
+  background-size: 200% 100%;
+  animation: at-shimmer 1.4s linear infinite;
+}
+
+@keyframes at-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}

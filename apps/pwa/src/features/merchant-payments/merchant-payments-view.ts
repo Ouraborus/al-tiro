@@ -1,5 +1,4 @@
 import type { PaymentAccountDto } from '@al-tiro/contracts';
-import { createMenuTrigger } from '../../app/app-menu';
 import {
   appError,
   presentError,
@@ -11,20 +10,30 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { createBand, createField, el, icon } from '../../ui';
+import { createMenuTrigger } from '../../app/app-menu';
+import { el } from '../../ui';
+import { announceStateChange } from './merchant-payments-focus';
 import {
   accountPhase,
   fieldsProblem,
-  formatOverlapDeadline,
   type ConnectFields,
   type PaymentsError,
   type PaymentsState,
 } from './merchant-payments-state';
+import {
+  activationNote,
+  credentialFields,
+  inlineError,
+  loadingBody,
+  paymentsBand,
+  rotateExplanation,
+  statusActions,
+  statusCard,
+  webhookSection,
+  type FieldName,
+  type PaymentsCopy as Copy,
+} from './merchant-payments-sections';
 import { PaymentsService } from './merchant-payments.service';
-
-type Copy = ViewContext['strings']['merchantPayments'];
-type Phase = 'suspended' | 'pending' | 'processing' | 'error' | 'live';
-type FieldName = keyof ConnectFields;
 
 const EMPTY_FIELDS: ConnectFields = {
   apiKey: '',
@@ -33,17 +42,15 @@ const EMPTY_FIELDS: ConnectFields = {
   bankAccountId: '',
 };
 
-const BADGE_TONES: Record<Phase, string> = {
-  suspended: 'at-badge at-badge--danger',
-  pending: 'at-badge at-badge--waiting at-badge--live',
-  processing: 'at-badge at-badge--waiting at-badge--live',
-  error: 'at-badge at-badge--danger',
-  live: 'at-badge at-badge--brand',
-};
+const FIELD_NAMES = Object.keys(EMPTY_FIELDS) as FieldName[];
 
 /**
  * `/alta` step 2 (`/alta/pagos/:storeId`): the merchant pastes Al Tiro's webhook URL into pey,
  * hands over the key and the signing secret once, and follows pey's CoDi activation.
+ *
+ * The view owns state transitions, service calls and listeners; the DOM sections live in
+ * `merchant-payments-sections.ts` (pure builders) and the focus rules in
+ * `merchant-payments-focus.ts`, so this file stays a readable screen orchestrator (#184).
  *
  * After the credentials are stored the screen never shows them again: it only mirrors the state
  * `PaymentAccountDto` reports. `paymentMode: 'live'` is the only "charges are real" signal.
@@ -114,7 +121,6 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     // The webhook URL is derivable from the store and shown before connecting; without it the
     // merchant cannot configure pey, so this is a real error, not a blank step.
     if (account.webhookUrl === null) {
-      // The URL is derivable from the store; without it the merchant cannot configure pey.
       return {
         kind: 'error',
         error: appError({ kind: 'unavailable', code: 'webhook-url-missing' }),
@@ -136,45 +142,21 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     this.state = next;
     if (!this.isConnected) return;
     this.render();
-    this.announce(before, next);
+    announceStateChange(this, before, next);
   }
 
   private render(): void {
     const context = this.context;
     if (!context) return;
     const copy = context.strings.merchantPayments;
-    this.replaceChildren(this.band(copy), this.body(copy));
-  }
-
-  private band(copy: Copy): HTMLElement {
-    const context = this.context;
-    const back = el('a', 'at-icon-button merchant-payments__back');
-    back.href = PATHS.merchantOnboarding;
-    back.setAttribute('aria-label', copy.back);
-    back.append(icon('arrow-left'));
-    const actions: HTMLElement[] = [back];
-    if (context) actions.push(createMenuTrigger(context.strings, context.openMenu));
-    return createBand({
-      appName: context?.strings.app.name ?? '',
-      className: 'merchant-payments__band',
-      actions,
-      title: copy.heading,
-      lede: copy.lede,
-    });
+    this.replaceChildren(
+      paymentsBand(copy, context.strings.app.name, createMenuTrigger, context.openMenu, context.strings),
+      this.body(copy),
+    );
   }
 
   private body(copy: Copy): HTMLElement {
-    if (this.state.kind === 'loading') {
-      const content = el('div', 'merchant-payments__content');
-      content.setAttribute('aria-busy', 'true');
-      const title = el('p', 'merchant-payments__loading', copy.loading);
-      title.setAttribute('role', 'status');
-      const skeleton = el('div', 'at-surface merchant-payments__skeleton');
-      skeleton.setAttribute('aria-hidden', 'true');
-      for (let i = 0; i < 3; i++) skeleton.append(el('span', 'at-skeleton merchant-payments__skeleton-line'));
-      content.append(title, skeleton);
-      return content;
-    }
+    if (this.state.kind === 'loading') return loadingBody(copy);
     if (this.state.kind === 'error') return this.errorBody(copy, this.state.error);
     if (this.state.kind === 'form') return this.formBody(copy, this.state);
     return this.statusBody(copy, this.state);
@@ -185,18 +167,15 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
   private formBody(copy: Copy, state: Extract<PaymentsState, { kind: 'form' }>): HTMLElement {
     const rotate = state.mode === 'rotate';
     const content = el('div', 'merchant-payments__content merchant-payments__form');
+    const url = state.account.webhookUrl ?? '';
     if (rotate) {
       // Explain the overlap window *before* the merchant sends the new credentials.
-      content.append(this.rotateExplanation(copy));
+      content.append(rotateExplanation(copy));
       content.append(el('p', 'merchant-payments__note', copy.rotate.notice));
     } else {
-      content.append(this.webhookSection(copy, state.account.webhookUrl ?? ''), this.activationNote(copy));
+      content.append(webhookSection(copy, url, (feedback) => void this.copyWebhook(url, copy, feedback)));
+      content.append(activationNote(copy));
     }
-
-    const error = el('p', 'merchant-payments__error');
-    error.setAttribute('role', 'status');
-    error.hidden = state.error === null;
-    if (state.error !== null) error.textContent = this.errorText(copy, state.error);
 
     const submit = el(
       'button',
@@ -215,12 +194,12 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
 
     const form = el('form', 'merchant-payments__form-fields');
     form.noValidate = true;
-    form.append(...this.fieldsNodes(copy));
+    form.append(...credentialFields(copy, this.fields, this.onFieldInput));
     if (rotate) {
       form.id = 'merchant-payments-rotate-form';
       form.setAttribute('aria-labelledby', 'merchant-payments-rotate-heading');
     }
-    form.append(error);
+    form.append(inlineError(copy, state.error, this.errorText));
     // A failed rotation leaves the current key in force: say so under the error.
     if (rotate && state.error !== null) {
       form.append(el('p', 'merchant-payments__note merchant-payments__rotate-kept', copy.rotate.kept));
@@ -235,18 +214,6 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     return content;
   }
 
-  private rotateExplanation(copy: Copy): HTMLElement {
-    const section = el('section', 'merchant-payments__rotate at-surface');
-    const heading = el('h2', 'merchant-payments__section-title merchant-payments__rotate-heading');
-    heading.id = 'merchant-payments-rotate-heading';
-    heading.textContent = copy.rotate.heading;
-    heading.tabIndex = -1;
-    const points = el('ul', 'merchant-payments__rotate-points');
-    for (const point of copy.rotate.points) points.append(el('li', '', point));
-    section.append(heading, points);
-    return section;
-  }
-
   private rotateCancel(copy: Copy, disabled: boolean): HTMLButtonElement {
     const cancel = el(
       'button',
@@ -257,60 +224,6 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     cancel.disabled = disabled;
     cancel.addEventListener('click', () => this.cancelRotate());
     return cancel;
-  }
-
-  private fieldsNodes(copy: Copy): HTMLElement[] {
-    const nodes: HTMLElement[] = [];
-    const add = (name: FieldName, label: string, hint: string, type: 'text' | 'password') => {
-      const id = `merchant-payments-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
-      const { field, input } = createField({
-        id,
-        name,
-        type,
-        label,
-        hint,
-        value: this.fields[name],
-        autocomplete: 'off',
-        maxLength: 512,
-        autocorrect: 'off',
-        autocapitalize: 'none',
-        spellcheck: false,
-      });
-      input.addEventListener('input', () => {
-        this.fields = { ...this.fields, [name]: input.value };
-      });
-      nodes.push(field);
-    };
-    add('apiKey', copy.fields.apiKey, copy.fields.apiKeyHint, 'text');
-    add('webhookSecret', copy.fields.webhookSecret, copy.fields.webhookSecretHint, 'password');
-    add('apiKeyId', copy.fields.apiKeyId, copy.fields.apiKeyIdHint, 'text');
-    add('bankAccountId', copy.fields.bankAccountId, copy.fields.bankAccountIdHint, 'text');
-    return nodes;
-  }
-
-  private webhookSection(copy: Copy, url: string): HTMLElement {
-    const section = el('section', 'merchant-payments__webhook at-surface');
-    section.append(el('h2', 'merchant-payments__section-title', copy.webhook.heading));
-    section.append(el('p', 'merchant-payments__section-body', copy.webhook.body));
-
-    const urlRow = el('div', 'merchant-payments__url-row');
-    const urlNode = el('code', 'merchant-payments__url', url);
-    urlRow.append(urlNode);
-    section.append(urlRow);
-
-    const feedback = el('span', 'merchant-payments__copy-feedback');
-    feedback.id = 'merchant-payments-copy-feedback';
-    feedback.setAttribute('role', 'status');
-    const copyButton = el(
-      'button',
-      'at-button at-button--secondary merchant-payments__copy',
-      copy.webhook.copy,
-    );
-    copyButton.type = 'button';
-    copyButton.setAttribute('aria-describedby', feedback.id);
-    copyButton.addEventListener('click', () => void this.copyWebhook(url, copy, feedback));
-    section.append(copyButton, feedback);
-    return section;
   }
 
   private async copyWebhook(url: string, copy: Copy, feedback: HTMLElement): Promise<void> {
@@ -329,159 +242,25 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
 
   /* ---------- Connected: follow the CoDi activation ---------- */
 
-  // eslint-disable-next-line complexity -- screen decomposition is tracked in #194
   private statusBody(copy: Copy, state: Extract<PaymentsState, { kind: 'status' }>): HTMLElement {
     const phase = accountPhase(state.account);
-    const status = copy.states[phase === 'demo' ? 'pending' : phase];
     const content = el('div', 'merchant-payments__content merchant-payments__status');
     content.dataset['phase'] = phase;
-
-    const card = el('section', 'at-surface merchant-payments__status-card');
-    if (phase === 'live') {
-      const celebrate = el('span', 'merchant-payments__celebrate');
-      celebrate.append(icon('check-circle'));
-      card.append(celebrate);
-    }
-    const badge = el('span', BADGE_TONES[phase === 'demo' ? 'pending' : phase], status.badge);
-    card.append(badge);
-    const heading = el('h2', 'merchant-payments__status-title', status.heading);
-    heading.tabIndex = -1;
-    card.append(heading, el('p', 'merchant-payments__section-body', status.body));
-    // The server says why it cannot charge (rejected key, CoDi error): tell the merchant the fix.
-    const reason = state.account.suspensionReason;
-    if (reason !== null) {
-      card.append(el('p', 'merchant-payments__reason', copy.suspensionReasons[reason]));
-    }
-    if (state.saved) card.append(el('p', 'merchant-payments__note', copy.saved));
-    if (state.checked) {
-      const checked = el('p', 'merchant-payments__checked', copy.checked);
-      checked.setAttribute('role', 'status');
-      checked.tabIndex = -1;
-      card.append(checked);
-    }
-    // The window the retired webhook secret stays valid: exactly when it stops (issue #109).
-    const retiredAt = state.account.previousWebhookSecretExpiresAt;
-    if (state.rotated) {
-      const rotated = el(
-        'p',
-        'merchant-payments__rotated',
-        retiredAt === null
-          ? copy.rotate.successNoDeadline
-          : copy.rotate.success(formatOverlapDeadline(retiredAt)),
-      );
-      rotated.setAttribute('role', 'status');
-      rotated.tabIndex = -1;
-      card.append(rotated);
-    } else if (retiredAt !== null) {
-      // Still inside the overlap window after the one-shot note is gone: keep the deadline visible.
-      card.append(
-        el('p', 'merchant-payments__overlap', copy.rotate.overlap(formatOverlapDeadline(retiredAt))),
-      );
-    }
-    const error = el('p', 'merchant-payments__error');
-    error.setAttribute('role', 'status');
-    error.hidden = state.error === null;
-    if (state.error !== null) error.textContent = this.errorText(copy, state.error);
-    card.append(error);
-
-    if (phase === 'pending' || phase === 'processing' || phase === 'demo') {
-      card.append(this.activationNote(copy));
-    }
-    content.append(card);
-
-    const actions = el('div', 'merchant-payments__actions');
     const record = this.service?.storeRecord() ?? null;
     const store = record && record.id === this.storeId ? record : null;
-
-    if (phase === 'live') {
-      if (store) {
-        const entry = el('a', 'at-button at-button--primary at-button--block', copy.entry);
-        entry.href = store.entryPath;
-        actions.append(entry);
-      } else {
-        // The device does not remember which store this was: the way on is the store form.
-        const back = el('a', 'at-button at-button--primary at-button--block', copy.back);
-        back.href = PATHS.merchantOnboarding;
-        actions.append(back);
-      }
-      actions.append(this.rotateAction(copy, state.account));
-      actions.append(this.metricsAction(copy));
-      content.append(actions);
-      return content;
-    }
-
-    const refresh = el(
-      'button',
-      'at-button at-button--primary at-button--block merchant-payments__refresh',
-      state.refreshing ? copy.refreshing : copy.refresh,
+    content.append(
+      statusCard(copy, state, this.errorText),
+      statusActions(copy, phase, state, {
+        store,
+        storeId: this.storeId,
+        onRefresh: () => void this.refresh(),
+        onRotate: (account) => this.startRotate(account),
+        onStartDisconnect: () => this.startDisconnect(),
+        onConfirmDisconnect: () => void this.confirmDisconnect(),
+        onCancelDisconnect: () => this.cancelDisconnect(),
+      }),
     );
-    refresh.type = 'button';
-    refresh.disabled = state.refreshing;
-    if (state.refreshing) refresh.setAttribute('aria-busy', 'true');
-    refresh.addEventListener('click', () => void this.refresh());
-    actions.append(refresh);
-
-    // Rotation replaces the key and keeps the retired webhook secret alive for in-flight
-    // payments: the entry point stays visible on every connected phase, including suspended.
-    actions.append(this.rotateAction(copy, state.account));
-
-    if (store) {
-      const entry = el('a', 'at-button at-button--secondary at-button--block', copy.entry);
-      entry.href = store.entryPath;
-      actions.append(entry);
-    }
-    actions.append(this.metricsAction(copy));
-
-    if (state.confirmingDisconnect) {
-      actions.append(this.disconnectConfirm(copy, state));
-      content.append(actions);
-      return content;
-    }
-
-    // Offboarding is destructive and not undoable from the screen: always behind a confirmation.
-    const disconnect = el(
-      'button',
-      'at-button at-button--danger at-button--block merchant-payments__disconnect',
-      state.disconnecting ? copy.disconnecting : copy.disconnect,
-    );
-    disconnect.type = 'button';
-    disconnect.disabled = state.disconnecting;
-    if (state.disconnecting) disconnect.setAttribute('aria-busy', 'true');
-    disconnect.addEventListener('click', () => this.startDisconnect());
-    actions.append(disconnect);
-
-    content.append(actions);
     return content;
-  }
-
-  /** Offboarding confirmation: says exactly what is deleted before deleting it. */
-  private disconnectConfirm(copy: Copy, state: Extract<PaymentsState, { kind: 'status' }>): HTMLElement {
-    const box = el('section', 'merchant-payments__confirm at-surface');
-    const heading = el('h2', 'merchant-payments__section-title', copy.disconnectConfirm.heading);
-    heading.tabIndex = -1;
-    box.append(heading, el('p', 'merchant-payments__section-body', copy.disconnectConfirm.body));
-
-    const confirm = el(
-      'button',
-      'at-button at-button--danger at-button--block merchant-payments__confirm-disconnect',
-      state.disconnecting ? copy.disconnecting : copy.disconnectConfirm.confirm,
-    );
-    confirm.type = 'button';
-    confirm.disabled = state.disconnecting;
-    if (state.disconnecting) confirm.setAttribute('aria-busy', 'true');
-    confirm.addEventListener('click', () => void this.confirmDisconnect());
-
-    const cancel = el(
-      'button',
-      'at-button at-button--secondary at-button--block merchant-payments__cancel-disconnect',
-      copy.disconnectConfirm.cancel,
-    );
-    cancel.type = 'button';
-    cancel.disabled = state.disconnecting;
-    cancel.addEventListener('click', () => this.cancelDisconnect());
-
-    box.append(confirm, cancel);
-    return box;
   }
 
   private startDisconnect(): void {
@@ -512,21 +291,6 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     // The account is gone: back to the connect form (the webhook URL stays on screen).
     this.fields = EMPTY_FIELDS;
     this.setState(this.stateFor(result.account));
-  }
-
-  /** The dashboard is readable while the store is still simulated too: demo sales count. */
-  private metricsAction(copy: Copy): HTMLAnchorElement {
-    const metrics = el('a', 'at-button at-button--ghost at-button--block', copy.metrics);
-    // Preselect this store in `/panel`; the dashboard re-reads the list and ignores foreign ids.
-    metrics.href = PATHS.merchantMetricsFor(this.storeId);
-    return metrics;
-  }
-
-  private activationNote(copy: Copy): HTMLElement {
-    const note = el('section', 'merchant-payments__activation');
-    note.append(el('h2', 'merchant-payments__section-title', copy.activation.heading));
-    note.append(el('p', 'merchant-payments__section-body', copy.activation.body));
-    return note;
   }
 
   /* ---------- Errors ---------- */
@@ -610,18 +374,6 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     this.setState({ ...this.statusFor(result.account), saved: true });
   }
 
-  /** The rotation entry point on the connected screen (issue #109). */
-  private rotateAction(copy: Copy, account: PaymentAccountDto): HTMLButtonElement {
-    const action = el(
-      'button',
-      'at-button at-button--secondary at-button--block merchant-payments__rotate-action',
-      copy.rotate.action,
-    );
-    action.type = 'button';
-    action.addEventListener('click', () => this.startRotate(account));
-    return action;
-  }
-
   private startRotate(account: PaymentAccountDto): void {
     // The two IDs are not secrets and are kept on file; the key and the webhook secret cannot be
     // read back, so the merchant pastes the new pair. The API keeps the IDs when they are omitted.
@@ -697,7 +449,7 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
   }
 
   private syncFieldsFromDom(): void {
-    for (const name of Object.keys(EMPTY_FIELDS) as FieldName[]) {
+    for (const name of FIELD_NAMES) {
       const input = this.querySelector<HTMLInputElement>(`input[name="${name}"]`);
       if (input) this.fields = { ...this.fields, [name]: input.value };
     }
@@ -713,67 +465,9 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     input.focus({ preventScroll: true });
   }
 
-  // eslint-disable-next-line complexity -- screen decomposition is tracked in #194
-  private announce(before: PaymentsState, next: PaymentsState): void {
-    if (next.kind === 'status') {
-      const phase = accountPhase(next.account);
-      // A successful rotation is a one-shot confirmation that outranks the phase change focus
-      // (the deadline is the point of this transition).
-      if (next.rotated) {
-        this.querySelector<HTMLElement>('.merchant-payments__rotated')?.focus({ preventScroll: true });
-        return;
-      }
-      const previousPhase = before.kind === 'status' ? accountPhase(before.account) : null;
-      // A new phase is a real state change: move focus to its heading so it is announced.
-      if (previousPhase !== phase) {
-        this.focusStatusTitle();
-        return;
-      }
-      // Opening the offboarding confirmation moves focus to what it will delete.
-      if (next.confirmingDisconnect && before.kind === 'status' && !before.confirmingDisconnect) {
-        this.querySelector<HTMLElement>(
-          '.merchant-payments__confirm .merchant-payments__section-title',
-        )?.focus({ preventScroll: true });
-        return;
-      }
-      if (next.checked) {
-        this.querySelector<HTMLElement>('.merchant-payments__checked')?.focus({ preventScroll: true });
-        return;
-      }
-      if (next.error !== null && before.kind === 'status' && before.error === null) {
-        this.querySelector<HTMLElement>('.merchant-payments__error')?.focus({ preventScroll: true });
-      }
-      return;
-    }
-    if (next.kind === 'error' && before.kind !== 'error') {
-      this.focusStatusTitle();
-      return;
-    }
-    // The rotation form replaced the status: move focus to its heading so the change is announced.
-    if (next.kind === 'form' && next.mode === 'rotate' && before.kind === 'status') {
-      this.querySelector<HTMLElement>('.merchant-payments__rotate-heading')?.focus({
-        preventScroll: true,
-      });
-      return;
-    }
-    // Offboarding finished: the connect form is the next step, so put the cursor in it.
-    if (next.kind === 'form' && before.kind === 'status') {
-      this.querySelector<HTMLElement>('input[name="apiKey"]')?.focus({ preventScroll: true });
-      return;
-    }
-    if (next.kind === 'form' && next.error !== null && before.kind === 'form' && before.error === null) {
-      const field = this.querySelector<HTMLElement>('[aria-invalid="true"]');
-      (field ?? this.querySelector<HTMLElement>('.merchant-payments__error'))?.focus({
-        preventScroll: true,
-      });
-    }
-  }
+  private readonly onFieldInput = (name: FieldName, value: string): void => {
+    this.fields = { ...this.fields, [name]: value };
+  };
 
-  private focusStatusTitle(): void {
-    this.querySelector<HTMLElement>('.merchant-payments__status-title')?.focus({ preventScroll: true });
-  }
-
-  private errorText(copy: Copy, error: PaymentsError): string {
-    return copy.errors[error];
-  }
+  private readonly errorText = (copy: Copy, error: PaymentsError): string => copy.errors[error];
 }
