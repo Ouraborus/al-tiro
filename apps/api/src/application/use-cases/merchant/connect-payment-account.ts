@@ -11,10 +11,12 @@ import {
   type Store,
   type StoreId,
 } from '@al-tiro/domain';
+import type { LivePaymentsPolicy } from '../../ports/live-payments-policy.js';
 import type { Logger } from '../../ports/logger.js';
 import type { PaymentAccountVerifier } from '../../ports/payment-account-verifier.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
 import type { SecretStore } from '../../ports/secret-store.js';
+import { forgetStoredCredentials, SIMULATED_CODI_STATUS, validSubmittedIds } from './hackathon-demo-mode.js';
 import { findOwnedStore } from './store-access.js';
 
 export interface ConnectPaymentAccountInput {
@@ -40,6 +42,13 @@ export interface ConnectPaymentAccountDependencies {
   readonly secrets: SecretStore;
   readonly verifier: PaymentAccountVerifier;
   readonly clock: Clock;
+  /** Which stores may charge real money; the rest stay simulated even when `ACTIVE` (#31). */
+  readonly livePayments: LivePaymentsPolicy;
+  /**
+   * HACKATHON(#31): remove after Hackatón México 2026
+   * The in-memory verifier used for stores outside `livePayments`: their key never reaches pey.
+   */
+  readonly simulatedVerifier: PaymentAccountVerifier;
   readonly logger?: Logger;
   /**
    * `true` when this deployment may only record a connection whose credentials survive a restart
@@ -58,6 +67,9 @@ export interface ConnectPaymentAccountDependencies {
  *    their ref plus identifiers, never the secrets.
  * 5. The store only goes `live` when pey reports the account `ACTIVE`; otherwise it stays in
  *    `demo` (simulated) while the bank activates it, and `refresh` flips it later.
+ *
+ * A store outside the `LivePaymentsPolicy` takes the hackathon demo path instead
+ * (`hackathon-demo-mode.ts`): no pey call, nothing stored, a simulated `ACTIVE` account, `demo`.
  */
 export class ConnectPaymentAccount {
   constructor(private readonly deps: ConnectPaymentAccountDependencies) {}
@@ -66,6 +78,10 @@ export class ConnectPaymentAccount {
     const owned = await findOwnedStore(this.deps.stores, input.merchantId, input.storeId);
     if (!owned.ok) return err(owned.error);
     const store = owned.value;
+
+    // HACKATHON(#31): remove after Hackatón México 2026
+    // A store outside the policy never touches pey or the secret store: connect it simulated.
+    if (!this.deps.livePayments.allowsLive(store.id)) return this.connectSimulated(store, input);
 
     // Belt and braces for the production boot guard (#177): never mark a store connected while
     // its credentials would vanish on the next restart, because the store record would outlive
@@ -127,6 +143,44 @@ export class ConnectPaymentAccount {
       paymentMode,
     });
 
+    return ok(connected);
+  }
+
+  /**
+   * HACKATHON(#31): remove after Hackatón México 2026
+   * The demo-mode connection: the key is checked by the simulated verifier only, neither it nor
+   * the webhook secret is stored or logged, and the account is recorded `ACTIVE` but simulated.
+   */
+  private async connectSimulated(
+    store: Store,
+    input: ConnectPaymentAccountInput,
+  ): Promise<Result<Store, ConnectPaymentAccountError>> {
+    if (!validSubmittedIds(input.apiKeyId, input.bankAccountId)) return err('validation-failed');
+    const key = await this.deps.simulatedVerifier.verifyApiKey(input.apiKey);
+    if (!key.ok) return err(VERIFIER_ERRORS[key.error]);
+
+    const account = paymentAccount({
+      provider: 'pey',
+      apiKeyId: null,
+      bankAccountId: null,
+      secretRef: defaultSecretRef(store.id),
+      webhookUrl: input.webhookUrl,
+      codiStatus: SIMULATED_CODI_STATUS,
+      connectedAt: this.deps.clock.now(),
+    });
+    if (!account.ok) return err('internal-error');
+    // A key stored for this store before the policy existed is dropped, never kept unused.
+    const forgotten = await forgetStoredCredentials(this.deps.secrets, account.value, this.deps.logger);
+    if (!forgotten.ok) return err('internal-error');
+
+    const connected = store.connectPaymentAccount(account.value).withPaymentMode('demo');
+    await this.deps.stores.save(connected);
+    this.deps.logger?.info('merchant payment account connected in hackathon demo mode', {
+      storeId: connected.id,
+      merchantId: input.merchantId,
+      codiStatus: SIMULATED_CODI_STATUS,
+      paymentMode: 'demo',
+    });
     return ok(connected);
   }
 }

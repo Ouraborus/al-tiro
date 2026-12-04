@@ -50,6 +50,19 @@ describe('store entry service', () => {
     expect(services.scans.pending(first.session.sessionId)).toBe(0);
   });
 
+  it('reports whether the store is simulated to the shell, on a new visit and on a resume (#213)', async () => {
+    for (const paymentMode of ['demo', 'live'] as const) {
+      const { services } = testServices(true, 'prompt', null, { paymentMode });
+      const signals: unknown[] = [];
+      services.bus.on('demo-mode', (signal) => signals.push(signal));
+      const service = new StoreEntryService(services);
+      await service.enter('demo');
+      await service.enter('demo');
+      const expected = { audience: 'shopper', simulated: paymentMode === 'demo' };
+      expect(signals).toEqual([expected, expected]);
+    }
+  });
+
   it('skips the camera explanation when access is already decided', async () => {
     for (const access of ['granted', 'denied', 'unsupported'] as const) {
       const { services } = testServices(true, access);
@@ -99,8 +112,8 @@ describe('store entry screen', () => {
     expect([...view.querySelectorAll('ol li .at-row__title')].map((n) => n.textContent)).toEqual(
       copy.steps.map((s) => s.title),
     );
-    const demoNote = view.querySelector('.store-entry__demo-note');
-    expect(demoNote?.textContent).toBe(`${copy.demoNote.badge}${copy.demoNote.body}`);
+    // The simulated store is announced by the shell's demo-mode notice, not by this screen.
+    expect(view.querySelector('.store-entry__demo-note')).toBeNull();
     const note = view.querySelector('.store-entry__camera-note');
     expect(note?.textContent).toBe(copy.cameraNote);
     expect(view.querySelector('.store-entry__actions button')?.getAttribute('aria-describedby')).toBe(

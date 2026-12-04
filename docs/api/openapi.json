@@ -2520,6 +2520,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "livePaymentsAllowed": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -2531,7 +2534,8 @@
                           "connected",
                           "codiStatus",
                           "suspendedAt",
-                          "suspensionReason"
+                          "suspensionReason",
+                          "livePaymentsAllowed"
                         ]
                       }
                     }
@@ -2661,6 +2665,9 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "livePaymentsAllowed": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -2670,7 +2677,8 @@
                     "entryCode",
                     "paymentMode",
                     "entryPath",
-                    "copiedProducts"
+                    "copiedProducts",
+                    "livePaymentsAllowed"
                   ]
                 }
               }
@@ -2820,6 +2828,9 @@
                         "demo"
                       ]
                     },
+                    "livePaymentsAllowed": {
+                      "type": "boolean"
+                    },
                     "suspendedAt": {
                       "anyOf": [
                         {
@@ -2880,6 +2891,7 @@
                     "bankAccountId",
                     "webhookUrl",
                     "paymentMode",
+                    "livePaymentsAllowed",
                     "suspendedAt",
                     "suspensionReason",
                     "webhookSecretRotatedAt",
@@ -3037,6 +3049,9 @@
                         "demo"
                       ]
                     },
+                    "livePaymentsAllowed": {
+                      "type": "boolean"
+                    },
                     "suspendedAt": {
                       "anyOf": [
                         {
@@ -3097,6 +3112,7 @@
                     "bankAccountId",
                     "webhookUrl",
                     "paymentMode",
+                    "livePaymentsAllowed",
                     "suspendedAt",
                     "suspensionReason",
                     "webhookSecretRotatedAt",
@@ -3260,6 +3276,9 @@
                         "demo"
                       ]
                     },
+                    "livePaymentsAllowed": {
+                      "type": "boolean"
+                    },
                     "suspendedAt": {
                       "anyOf": [
                         {
@@ -3320,6 +3339,7 @@
                     "bankAccountId",
                     "webhookUrl",
                     "paymentMode",
+                    "livePaymentsAllowed",
                     "suspendedAt",
                     "suspensionReason",
                     "webhookSecretRotatedAt",
@@ -3455,6 +3475,9 @@
                         "demo"
                       ]
                     },
+                    "livePaymentsAllowed": {
+                      "type": "boolean"
+                    },
                     "suspendedAt": {
                       "anyOf": [
                         {
@@ -3515,6 +3538,7 @@
                     "bankAccountId",
                     "webhookUrl",
                     "paymentMode",
+                    "livePaymentsAllowed",
                     "suspendedAt",
                     "suspensionReason",
                     "webhookSecretRotatedAt",
@@ -3704,6 +3728,9 @@
                         "demo"
                       ]
                     },
+                    "livePaymentsAllowed": {
+                      "type": "boolean"
+                    },
                     "suspendedAt": {
                       "anyOf": [
                         {
@@ -3764,6 +3791,7 @@
                     "bankAccountId",
                     "webhookUrl",
                     "paymentMode",
+                    "livePaymentsAllowed",
                     "suspendedAt",
                     "suspensionReason",
                     "webhookSecretRotatedAt",

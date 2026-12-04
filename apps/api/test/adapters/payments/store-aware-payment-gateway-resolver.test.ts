@@ -5,6 +5,11 @@ import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memor
 import { FakePaymentGateway } from '../../../src/adapters/payments/fake-payment-gateway.js';
 import type { LiveGatewayFactory } from '../../../src/adapters/payments/pey-gateway-factory.js';
 import { StoreAwarePaymentGatewayResolver } from '../../../src/adapters/payments/store-aware-payment-gateway-resolver.js';
+import {
+  AllowAllLivePayments,
+  AllowlistLivePayments,
+} from '../../../src/adapters/payments/live-payments-policies.js';
+import type { LivePaymentsPolicy } from '../../../src/application/ports/live-payments-policy.js';
 
 const fake = (secret: string) =>
   new FakePaymentGateway({ clock: new FixedClock(), ids: new SequentialIds(), webhookSecret: secret });
@@ -13,7 +18,10 @@ describe('StoreAwarePaymentGatewayResolver', () => {
   const demo = fake('demo');
   const liveA = fake('live-a');
 
-  const setup = async (live: LiveGatewayFactory | null) => {
+  const setup = async (
+    live: LiveGatewayFactory | null,
+    livePayments: LivePaymentsPolicy = new AllowAllLivePayments(),
+  ) => {
     const repos = inMemoryRepositories();
     const save = async (id: string, code: string, mode: PaymentMode) => {
       const entryCode = EntryCode.parse(code);
@@ -32,8 +40,15 @@ describe('StoreAwarePaymentGatewayResolver', () => {
     await save('store-demo', 'demo', 'demo');
     await save('store-a', 'tienda-a', 'live');
     await save('store-b', 'tienda-b', 'live');
-    return new StoreAwarePaymentGatewayResolver({ stores: repos.stores, live, demo });
+    return new StoreAwarePaymentGatewayResolver({ stores: repos.stores, live, demo, livePayments });
   };
+
+  it('serves a live store outside the live-payments allowlist with the simulated provider (#31)', async () => {
+    const factory: LiveGatewayFactory = { forStore: async () => liveA };
+    const resolver = await setup(factory, new AllowlistLivePayments([storeId('store-a')]));
+    expect(await resolver.forStore(storeId('store-a'))).toEqual({ ok: true, value: liveA });
+    expect(await resolver.forStore(storeId('store-b'))).toEqual({ ok: true, value: demo });
+  });
 
   it('serves demo stores with the simulated provider and live ones with their own gateway', async () => {
     const factory: LiveGatewayFactory = {

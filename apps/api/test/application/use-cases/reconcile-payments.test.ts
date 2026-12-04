@@ -1,10 +1,13 @@
 import {
   Checkout,
+  EntryCode,
   Money,
+  Store,
   checkoutId,
   sessionId,
   err,
   ok,
+  paymentAccount,
   paymentRequestId,
   type PaymentRequestId,
 } from '@al-tiro/domain';
@@ -17,6 +20,12 @@ import {
 } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
+import {
+  AllowAllLivePayments,
+  AllowlistLivePayments,
+} from '../../../src/adapters/payments/live-payments-policies.js';
+import { StoreAwarePaymentGatewayResolver } from '../../../src/adapters/payments/store-aware-payment-gateway-resolver.js';
+import type { LivePaymentsPolicy } from '../../../src/application/ports/live-payments-policy.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
 import type {
@@ -304,6 +313,92 @@ describe('ReconcilePayments', () => {
       needsReview: 1,
       failed: 1,
       durationMs: result.durationMs,
+    });
+  });
+
+  describe('under the live-payments policy (#31)', () => {
+    let liveForStore: number;
+    let livePolled: PaymentRequestId[];
+    const live: PaymentGateway = {
+      ...gateway,
+      getStatus: async (id: PaymentRequestId) => {
+        livePolled.push(id);
+        return ok({
+          paymentRequestId: id,
+          status: 'pending',
+          amount: Money.of(5_300),
+          reference: null,
+          paidAt: null,
+        });
+      },
+    };
+
+    const buildWithPolicy = (livePayments: LivePaymentsPolicy): ReconcilePayments => {
+      const counters = new InMemoryOperationCounters();
+      return new ReconcilePayments({
+        repos,
+        gateways: new StoreAwarePaymentGatewayResolver({
+          stores: repos.stores,
+          live: {
+            forStore: async () => {
+              liveForStore += 1;
+              return live;
+            },
+          },
+          demo: gateway,
+          livePayments,
+        }),
+        settlement: new PaymentSettlement({
+          repos,
+          clock,
+          ids: new SequentialIds('receipt'),
+          events: { publish: noop },
+          logger: silent,
+          counters,
+        }),
+        clock,
+        logger: silent,
+        counters,
+      });
+    };
+
+    beforeEach(async () => {
+      liveForStore = 0;
+      livePolled = [];
+      const code = EntryCode.parse('demo');
+      if (!code.ok) throw new Error('setup');
+      const registered = Store.register({
+        id: DEMO_STORE,
+        name: 'Tienda',
+        branch: null,
+        entryCode: code.value,
+        paymentMode: 'live',
+        now: new Date(0),
+      });
+      const account = paymentAccount({
+        provider: 'pey',
+        apiKeyId: '01JKEYAJENA',
+        secretRef: `store/${DEMO_STORE}/pey`,
+        connectedAt: new Date(0),
+      });
+      if (!registered.ok || !account.ok) throw new Error('setup');
+      await repos.stores.save(registered.value.connectPaymentAccount(account.value));
+      await repos.checkouts.save(aRequestedCheckout());
+    });
+
+    it('polls a store recorded live but outside the list through the simulated provider only', async () => {
+      const result = await buildWithPolicy(new AllowlistLivePayments([])).execute();
+      expect(result.checked).toBe(1);
+      expect(polled).toHaveLength(1);
+      expect(liveForStore).toBe(0);
+      expect(livePolled).toEqual([]);
+    });
+
+    it('polls an allowed live store with its own credentials', async () => {
+      expect((await buildWithPolicy(new AllowAllLivePayments()).execute()).checked).toBe(1);
+      expect(liveForStore).toBe(1);
+      expect(livePolled).toHaveLength(1);
+      expect(polled).toEqual([]);
     });
   });
 });

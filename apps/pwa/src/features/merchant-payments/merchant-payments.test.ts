@@ -29,6 +29,7 @@ const ACCOUNT = {
   bankAccountId: null,
   webhookUrl: 'https://api.altiro.mx/v1/webhooks/payments',
   paymentMode: 'demo' as const,
+  livePaymentsAllowed: true,
   suspendedAt: null,
   suspensionReason: null,
   webhookSecretRotatedAt: null,
@@ -137,6 +138,15 @@ describe('merchant payments state', () => {
     expect(accountPhase({ ...ACCOUNT, storeId: 'store-1', codiStatus: null, paymentMode: 'live' })).toBe(
       'live',
     );
+  });
+
+  it('says a connected store outside the live-payments allowlist stays simulated (#31)', () => {
+    const outside = { ...ACCOUNT, storeId: 'store-1', livePaymentsAllowed: false };
+    expect(accountPhase({ ...outside, codiStatus: 'ACTIVE' })).toBe('restricted');
+    expect(accountPhase(outside)).toBe('restricted');
+    // Problems the merchant must fix still come first; an unconnected store is plain demo.
+    expect(accountPhase({ ...outside, codiStatus: 'ERROR' })).toBe('error');
+    expect(accountPhase({ ...outside, connected: false })).toBe('demo');
   });
 
   it('reports a suspended account as suspended, above every other state', () => {
@@ -411,6 +421,71 @@ describe('merchant payments screen', () => {
     expect(JSON.stringify(store.read('merchant-session'))).not.toContain('pk_live');
     expect(JSON.stringify(store.read('merchant-store'))).not.toContain('pk_live');
     expect(document.activeElement).toBe(view.querySelector('.merchant-payments__status-title'));
+  });
+
+  // HACKATHON(#31): remove after Hackatón México 2026
+  it('says it is a hackathon demo before the merchant pastes anything, and keeps nothing', async () => {
+    const merchantApi = new InMemoryMerchantApi({ livePaymentsAllowed: false });
+    const signals: unknown[] = [];
+    const { view, services } = await mount({ merchantApi });
+    services.bus.on('demo-mode', (signal) => signals.push(signal));
+    await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
+
+    // Before anything is typed: the demo, no promise of an activation, no "save my keys".
+    expect(view.querySelector('.merchant-payments__hackathon')?.textContent).toBe(
+      `${copy.hackathon.heading}${copy.hackathon.body}`,
+    );
+    expect(view.textContent).not.toContain(copy.activation.heading);
+    expect(view.querySelector('.merchant-payments__submit')?.textContent).toBe(copy.hackathon.submit);
+    // The per-store webhook URL is still shown, as in the real flow.
+    expect(view.querySelector('.merchant-payments__url')?.textContent).toBe(ACCOUNT.webhookUrl);
+
+    fillCredentials(view);
+    submit(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__status-title')?.textContent).toBe(
+        copy.states.restricted.heading,
+      ),
+    );
+    expect(view.querySelector('.at-badge')?.textContent).toBe(copy.states.restricted.badge);
+    expect(view.textContent).toContain(copy.states.restricted.body);
+    expect(view.textContent).toContain(copy.hackathon.saved);
+    expect(view.textContent).not.toContain(copy.saved);
+    // Nothing to celebrate and no activation to wait for.
+    expect(view.querySelector('.merchant-payments__celebrate')).toBeNull();
+    expect(view.querySelector('.merchant-payments__activation')).toBeNull();
+    // The shell's notice hears it from the API's answer, on every state that carries the account.
+    expect(signals).toContainEqual({ audience: 'merchant', simulated: true });
+
+    // A rotation explains the demo instead of the 24 h overlap, and confirms without a deadline.
+    view.querySelector<HTMLButtonElement>('.merchant-payments__rotate-action')?.click();
+    await vi.waitFor(() => expect(view.querySelector('.merchant-payments__rotate')).not.toBeNull());
+    expect(view.querySelector('.merchant-payments__rotate')?.textContent).toContain(copy.hackathon.body);
+    expect(view.querySelector('.merchant-payments__rotate-points')).toBeNull();
+    fillCredentials(view);
+    submit(view);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__rotated')?.textContent).toBe(copy.hackathon.rotated),
+    );
+    expect(view.querySelector('.merchant-payments__overlap')).toBeNull();
+
+    view.querySelector<HTMLButtonElement>('.merchant-payments__refresh')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-payments__checked')?.textContent).toBe(copy.hackathon.checked),
+    );
+  });
+
+  it('reports a store that may use its own account as not simulated', async () => {
+    const { view, services } = await mount();
+    const signals: unknown[] = [];
+    services.bus.on('demo-mode', (signal) => signals.push(signal));
+    await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
+    fillCredentials(view);
+    submit(view);
+    await vi.waitFor(() => expect(view.querySelector('.merchant-payments__status-title')).not.toBeNull());
+    expect(signals).toContainEqual({ audience: 'merchant', simulated: false });
+    expect(signals).not.toContainEqual({ audience: 'merchant', simulated: true });
   });
 
   it('offers the store entry once the account is live', async () => {

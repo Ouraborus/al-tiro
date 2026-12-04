@@ -73,6 +73,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `PEY_API_BASE_URL` | No | `https://api.pey.mx` | pey API base URL; must use HTTPS. Defaults to https://api.pey.mx. |
 | `PEY_WEBHOOK_SECRET` | Yes (ADAPTERS != fake) | — | whsec_… secret that verifies pey webhook deliveries for the API key above. Secret: never commit or log it. |
 | `PEY_API_KEY_ID` | No | — | The key’s apiKeyId (not a secret; in every webhook). Optional: routes deliveries to the demonstration store whatever webhook URL the key uses. |
+| `LIVE_PAYMENT_STORES` | No | `store-katia` | Stores that may use their merchant’s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Defaults to store-katia; a list with no store id stops the boot, and at boot a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`). Every other store runs in hackathon demo mode. HACKATHON(#31): remove after Hackatón México 2026. |
 | `WEBHOOK_SECRET_OVERLAP_MS` | No | — | How long a retired webhook secret keeps authenticating deliveries after a rotation (ADR-0010). Default 86400000 (24 h); 0 disables the overlap. |
 | `SUSPENDED_ALERT_AFTER_MS` | No | — | How long a store may stay suspended before maintenance logs a `store suspended for too long` error. Default 86400000 (24 h); 0 disables. |
 | `SECRETS_MASTER_KEY` | Yes (ADAPTERS=production) | — | Master key (32 bytes base64, `openssl rand -base64 32`) that encrypts per-store secrets at rest (ADR-0006). Required with ADAPTERS=production (#177); losing it makes every stored secret unreadable. Secret: never commit or log it. |
@@ -765,6 +766,36 @@ not one warn line:
 5. **Close the loop.** Set the alert back to zero by resolving the payments; if a case cannot be
    resolved with the current tools, file a follow-up with the `checkoutId` and the pey reference —
    there is no manual settle endpoint yet.
+
+## After the hackathon
+
+<!-- HACKATHON(#31): remove after Hackatón México 2026 -->
+Hackathon demo mode (#31) is temporary. Every branch of code, copy and doc that exists only for
+it carries the marker `HACKATHON(#31): remove after Hackatón México 2026`. To lift it:
+
+1. List every place: `git grep -n "HACKATHON(#31)"`.
+2. Let every store use its own account: set `LIVE_PAYMENT_STORES=*` on the deployment, or remove
+   the policy (`LivePaymentsPolicy`, its two adapters, `EnforceLivePaymentsPolicy` and the
+   `LIVE_PAYMENT_STORES` variable) once nothing reads it.
+3. Restore real verification: delete
+   `apps/api/src/application/use-cases/merchant/hackathon-demo-mode.ts` and the demo-mode branches
+   in `connect-payment-account.ts`, `refresh-payment-account.ts` and `rotate-payment-account.ts`
+   (and their `simulatedVerifier` dependency in the composition root), so connect, refresh and
+   rotate always use the deployment's `PaymentAccountVerifier` and the `SecretStore` again.
+4. Remove the hackathon copy (`merchantPayments.hackathon`, `done.hackathonNote`, the merchant
+   `demoNotice` text, the `demo` store status) and the `livePaymentsAllowed` fields, then run
+   `npm run openapi`. The shopper demo notice stays: the `demo` store is always simulated.
+5. Merchants who connected in demo mode have no stored credentials: they connect again from
+   `/alta/pagos` with their real key.
+
+**A real CoDi request still open at deploy time for a store that gets demoted.** A store that
+charged real money and leaves `LIVE_PAYMENT_STORES` (or a `live` record the boot step moves to
+simulated) is served by the simulated provider from the first request: pey's webhook for a charge
+created before the deploy fails the simulated signature, and reconciliation asks the simulated
+provider, which does not know it. The money still reaches the merchant's account, but Al Tiro will
+not settle that checkout and there is no manual settle tool. Before such a deploy, wait until
+the store has no checkout in `requested` (requests expire on their own); if one was paid anyway,
+confirm it in the pey portal and tell the shopper and the merchant that the receipt was not issued.
 
 ## Logs and incidents
 

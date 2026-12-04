@@ -47,6 +47,8 @@ const repos = inMemoryRepositories();
 const composed: ComposedApp = composeApp(
   loadConfig({
     ADAPTERS: 'production',
+    // Every merchant store may go live: this suite is about the platform after the hackathon (#31).
+    LIVE_PAYMENT_STORES: '*',
     RECEIPT_HMAC_SECRET: 'x'.repeat(40),
     STAFF_TOKENS: 'store-demo:demo-staff-token',
     PEY_API_KEY: 'sk_live_rotation_old_0001',

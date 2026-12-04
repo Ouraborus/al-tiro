@@ -1,5 +1,6 @@
 import { apiError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
+import { shopperDemoMode } from '../../app/demo-mode';
 import type { EntryState } from './store-entry-state';
 
 /** The entry screen's use of the app services. No DOM. */
@@ -13,7 +14,10 @@ export class StoreEntryService {
   async enter(storeCode: string, { fresh = false } = {}): Promise<EntryState> {
     const { api, session, scans, connectivity, camera, preferences } = this.services;
     const current = session.load();
-    if (!fresh && current && session.entryCode() === storeCode) return { kind: 'resume', session: current };
+    if (!fresh && current && session.entryCode() === storeCode) {
+      this.services.bus.emit('demo-mode', shopperDemoMode(current.store));
+      return { kind: 'resume', session: current };
+    }
     if (!connectivity.online) return { kind: 'error', error: apiError('network-unavailable') };
 
     const result = await api.startSession(storeCode);
@@ -23,6 +27,8 @@ export class StoreEntryService {
     if (current) scans.discard(current.sessionId);
     session.save(result.value, storeCode);
     this.services.bus.emit('cart-changed', { cart: result.value.cart });
+    // The shell's demo-mode notice follows this store from now on (#213).
+    this.services.bus.emit('demo-mode', shopperDemoMode(result.value.store));
 
     return {
       kind: 'welcome',

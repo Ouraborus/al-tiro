@@ -143,9 +143,6 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     const content = el('div', 'store-entry__content');
     const steps = this.steps(copy);
 
-    // A simulated store says so before the shopper scans anything: nobody is charged here.
-    if (state.session.store.paymentMode === 'demo') content.append(this.demoNote(copy));
-
     if (state.firstVisit) {
       const section = el('section', 'store-entry__how');
       const title = el('h2', 'store-entry__section-title', copy.howItWorks);
@@ -179,14 +176,6 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     note.id = 'store-entry-camera-note';
     note.append(icon('scan'), el('span', '', copy.cameraNote));
     return [note];
-  }
-
-  private demoNote(copy: Copy): HTMLElement {
-    const note = el('p', 'store-entry__demo-note');
-    const badge = el('span', 'at-badge at-badge--waiting');
-    badge.append(icon('info'), copy.demoNote.badge);
-    note.append(badge, el('span', '', copy.demoNote.body));
-    return note;
   }
 
   /** The open visit's cart: one row inside the bezel, the way the cart screen will show it. */

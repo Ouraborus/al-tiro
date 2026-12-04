@@ -66,6 +66,11 @@ goes `live` only when `codiStatus` is `ACTIVE`; it stays `demo` when the status 
 `ACTIVE`, or while suspended; when the CoDi account is unknown (no `bankAccountId`) it keeps its
 current mode, because the verified new key is enough to keep charging.
 
+<!-- HACKATHON(#31): remove after Hackatón México 2026 -->
+During the hackathon a store outside `LIVE_PAYMENT_STORES` rotates in demo mode instead (#31):
+the new key is checked by the simulated verifier only, nothing is written or copied in the
+`SecretStore` (so there is no retired secret and no overlap window), and the store stays `demo`.
+
 ### Verification tries current, then retired, and logs which
 
 `PeyCodiGateway.parseWebhook` and `PeyBankAccountUpdatedParser` receive the retired secret and its

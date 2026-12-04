@@ -16,6 +16,10 @@ import type { Logger } from '../../../src/application/ports/logger.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import type { SecretStore } from '../../../src/application/ports/secret-store.js';
 import { RotatePaymentAccount } from '../../../src/application/use-cases/merchant/rotate-payment-account.js';
+import {
+  AllowAllLivePayments,
+  AllowlistLivePayments,
+} from '../../../src/adapters/payments/live-payments-policies.js';
 
 const OWNER = merchantId('merchant-katia');
 const OTHER_MERCHANT = merchantId('merchant-other');
@@ -33,9 +37,11 @@ const unwrapCode = (raw: string) => {
 };
 
 describe('RotatePaymentAccount', () => {
+  const livePayments = new AllowAllLivePayments();
   let repos: Repositories;
   let secrets: InMemorySecretStore;
   let verifier: FakePaymentAccountVerifier;
+  let simulatedVerifier: FakePaymentAccountVerifier;
   let clock: FixedClock;
   let logs: { level: string; message: string; context: Record<string, unknown> }[];
   let rotate: RotatePaymentAccount;
@@ -107,12 +113,15 @@ describe('RotatePaymentAccount', () => {
     secrets = new InMemorySecretStore();
     verifier = new FakePaymentAccountVerifier({ defaultCodiStatus: 'PENDING' });
     verifier.setCodiStatus('01JBANKOLD', 'ACTIVE');
+    simulatedVerifier = new FakePaymentAccountVerifier({ defaultCodiStatus: 'ACTIVE' });
     clock = new FixedClock('2026-12-02T12:00:00.000Z');
     logs = [];
     rotate = new RotatePaymentAccount({
       stores: repos.stores,
       secrets,
       verifier,
+      simulatedVerifier,
+      livePayments,
       clock,
       logger,
     });
@@ -273,6 +282,83 @@ describe('RotatePaymentAccount', () => {
     expect(result.value.paymentMode).toBe('live');
   });
 
+  // HACKATHON(#31): remove after Hackatón México 2026
+  describe('outside the live-payments allowlist (hackathon demo mode, #31)', () => {
+    const guarded = (store: SecretStore = secrets) =>
+      new RotatePaymentAccount({
+        stores: repos.stores,
+        secrets: store,
+        verifier,
+        simulatedVerifier,
+        livePayments: new AllowlistLivePayments([]),
+        clock,
+        logger,
+      });
+
+    it('rotates without asking pey or writing a secret, drops older ones and stays simulated', async () => {
+      await seedStore({ suspension: 'key-rejected', mode: 'live' });
+      const result = await guarded().execute(input());
+      if (!result.ok) throw new Error(result.error);
+
+      expect(verifier.calls).toBe(0);
+      expect(simulatedVerifier.calls).toBe(1);
+      expect(result.value.isSuspended).toBe(false);
+      expect(result.value.paymentMode).toBe('demo');
+      expect(result.value.paymentAccount).toMatchObject({
+        apiKeyId: null,
+        bankAccountId: null,
+        codiStatus: 'ACTIVE',
+        webhookSecretRotatedAt: clock.now(),
+        previousWebhookSecretRetiredAt: null,
+      });
+      for (const ref of ['api-key', 'webhook-secret', 'webhook-secret.previous']) {
+        expect(await secrets.get(`${SECRET_REF}/${ref}`)).toEqual({ ok: false, error: 'not-found' });
+      }
+      expect(JSON.stringify(logs)).not.toContain(NEW_API_KEY);
+      expect(JSON.stringify(logs)).not.toContain(NEW_WEBHOOK_SECRET);
+    });
+
+    it('keeps a merchant pause and answers like the real path on bad input', async () => {
+      await seedStore({ suspension: 'merchant', withSecrets: false });
+      const paused = await guarded().execute(input());
+      if (!paused.ok) throw new Error(paused.error);
+      expect(paused.value.suspensionReason).toBe('merchant');
+
+      expect(await guarded().execute(input({ apiKeyId: 'no válido' }))).toEqual({
+        ok: false,
+        error: 'validation-failed',
+      });
+      simulatedVerifier.acceptKey('key_only_this_one');
+      expect(await guarded().execute(input())).toEqual({ ok: false, error: 'payment-rejected' });
+      expect(verifier.calls).toBe(0);
+    });
+
+    it('answers store-not-connected without an account and internal-error when old keys cannot go', async () => {
+      const registered = Store.register({
+        id: STORE,
+        name: 'Abarrotes de Katia',
+        branch: null,
+        entryCode: unwrapCode('katia-tienda'),
+        paymentMode: 'demo',
+        merchantId: OWNER,
+        now: new Date('2026-12-01T10:00:00.000Z'),
+      });
+      if (!registered.ok) throw new Error(registered.error);
+      await repos.stores.save(registered.value);
+      expect(await guarded().execute(input())).toEqual({ ok: false, error: 'store-not-connected' });
+
+      await seedStore();
+      const failing: SecretStore = {
+        durable: false,
+        get: (ref) => secrets.get(ref),
+        put: (ref, value) => secrets.put(ref, value),
+        delete: () => Promise.resolve({ ok: false, error: 'unavailable' } as const),
+      };
+      expect(await guarded(failing).execute(input())).toEqual({ ok: false, error: 'internal-error' });
+      expect(await secrets.get(`${SECRET_REF}/api-key`)).toEqual({ ok: true, value: OLD_API_KEY });
+    });
+  });
+
   it('clears an account-error suspension only when the CoDi account reports ACTIVE', async () => {
     await seedStore({ suspension: 'account-error', mode: 'demo', codiStatus: 'ACTIVE' });
     verifier.setCodiStatus('01JBANKOLD', 'PENDING');
@@ -341,6 +427,8 @@ describe('RotatePaymentAccount', () => {
       stores: repos.stores,
       secrets: failing,
       verifier,
+      simulatedVerifier,
+      livePayments,
       clock,
       logger,
     });

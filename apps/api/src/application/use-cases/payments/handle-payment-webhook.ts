@@ -150,6 +150,10 @@ export class HandlePaymentWebhook {
     }
     if (pathStoreId === null) return null;
     const store = await this.deps.repos.stores.findById(pathStoreId);
+    // A `demo` store is served by the simulated provider, whose deliveries carry no provider
+    // account: expecting the merchant's key id there would reject every simulated payment and
+    // leave it to reconciliation (#31). Only the provider's own signature authenticates them.
+    if (store?.paymentMode === 'demo') return { storeId: pathStoreId, expectedAccountId: null };
     return { storeId: pathStoreId, expectedAccountId: store?.paymentAccount?.apiKeyId ?? null };
   }
 

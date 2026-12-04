@@ -166,7 +166,8 @@ describe('merchant payments lifecycle over HTTP (fake provider)', () => {
   const http = () => client(server.baseUrl);
 
   const bootMerchant = async () => {
-    server = await startTestServer();
+    // The real connection path: every store may use its own credentials (after the hackathon, #31).
+    server = await startTestServer({ LIVE_PAYMENT_STORES: '*' });
     const api = http();
     const merchant = await signUpMerchant(api);
     const created = await api.post(

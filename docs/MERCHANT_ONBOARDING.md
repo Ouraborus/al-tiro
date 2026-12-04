@@ -2,10 +2,19 @@
 
 Status: **implemented end to end**: per-store accounts and secrets (#96–#98), merchant accounts
 and store registration (#99), the merchant connect/refresh/rotate/disconnect flow (#100, #101,
-#109) and the screenshot-verified screens under `/alta` and `/alta/pagos/:storeId`. Open items: the
-legal answer (#31), email verification (#111) and password reset (#112) for password-only accounts,
-and an automated pre-live verification charge. Everything here is either quoted from pey's
-documentation (links inline) or explicitly marked as an assumption.
+#109) and the screenshot-verified screens under `/alta` and `/alta/pagos/:storeId`. Open items:
+email verification (#111) and password reset (#112) for password-only accounts, and an automated
+pre-live verification charge.
+<!-- HACKATHON(#31): remove after Hackatón México 2026 -->
+**During the hackathon** this flow runs in **demo mode** for every store outside
+`LIVE_PAYMENT_STORES` (default: only the team's `store-katia`; decision in #31,
+`docs/BUSINESS_MODEL.md`): `/alta/pagos` says so before the merchant pastes anything, the key is
+checked by the simulated verifier only (never sent to pey), nothing is stored, the account reaches
+a simulated `ACTIVE` state and the store stays `demo`. The states below describe the flow for an
+allowed store (`LIVE_PAYMENT_STORES=*` after the hackathon).
+
+Everything here is either quoted from pey's documentation (links inline) or explicitly marked as
+an assumption.
 
 Owner: the team representative. Read together with `docs/BUSINESS_MODEL.md` (money flow),
 `docs/ARCHITECTURE.md` (ports and multi-tenancy) and `docs/integrations/pey.md` (pey API
@@ -154,7 +163,7 @@ Implemented as `PaymentAccount` on the `Store` (`packages/domain/src/merchant/pa
 | `suspensionReason` | `key-rejected` \| `account-error` \| `merchant` or `null` | Why; the screen explains it, no new payment mode |
 | `connectedAt` | timestamp | Audit |
 
-Not stored yet (support/fiscal, decided with #31): `alias`, `bankName`, `clabeLast4`,
+Not stored yet (support/fiscal, not needed for the hackathon build): `alias`, `bankName`, `clabeLast4`,
 `holderName`, `entity`, `taxId`.
 
 Do **not** store the full CLABE, the API key or the webhook secret in the store record,
@@ -272,9 +281,11 @@ stays pointed at `store-demo`; with `PEY_API_KEY_ID` set, routing by `apiKeyId` 
 - Never delete a store that has settled checkouts: `Checkout` and `Receipt` records are the
   merchant's audit trail.
 
-## 11. Open questions (legal@pey.mx, #31)
+## 11. Open questions for after the hackathon
 
-Recorded as questions, not answers:
+#31 closed the hackathon side without a consultation: only `store-katia` charges real money
+(`LIVE_PAYMENT_STORES`), see `docs/BUSINESS_MODEL.md` §"Rules decision". These questions
+matter before other merchants charge real money through Al Tiro, under pey's API terms:
 
 1. May a merchant hand their API key to a third-party POS? Which clause of the pey terms
    governs it?
@@ -282,10 +293,8 @@ Recorded as questions, not answers:
    account holder?
 3. Who counts as the "credential holder" of the hackathon rules when the merchant owns the key
    and Al Tiro operates it?
-4. May the seeded `katia` store, during the hackathon, settle into its owner's account with her
-   written consent, and does that keep us inside §7.3(c)?
-5. Fees for the merchant after the hackathon, and who pays them.
-6. Is a delegated / scoped credential planned (so the merchant never hands over a full key)?
+4. Fees for the merchant after the hackathon, and who pays them.
+5. Is a delegated / scoped credential planned (so the merchant never hands over a full key)?
 
 ## 12. Merchant-facing checklist (what we send the merchant)
 

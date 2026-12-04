@@ -27,6 +27,8 @@ export interface StoreView {
   readonly entryCode: string;
   readonly entryPath: string;
   readonly copiedProducts: number;
+  /** Whether the store may use its own pey account; `false` in hackathon demo mode (#31). */
+  readonly livePaymentsAllowed: boolean;
 }
 
 export const EMPTY_FORM: FormState = { kind: 'form', submitting: false, error: null, failure: null };
@@ -60,7 +62,8 @@ export type StoresState =
   | { readonly kind: 'error'; readonly error: AppError };
 
 /** The payment state a store row badges, folded from the DTO's summary. */
-export type StoreStatus = 'simulated' | 'waiting' | 'processing' | 'active' | 'suspended' | 'attention';
+export type StoreStatus =
+  'simulated' | 'demo' | 'waiting' | 'processing' | 'active' | 'suspended' | 'attention';
 
 /**
  * Where the store's payment-account step stands. A suspension outranks everything, as in
@@ -69,6 +72,8 @@ export type StoreStatus = 'simulated' | 'waiting' | 'processing' | 'active' | 's
 export const storeStatus = (store: MerchantStoreDto): StoreStatus => {
   if (store.suspendedAt !== null) return 'suspended';
   if (store.paymentMode === 'live') return 'active';
+  // Hackathon demo mode (#31): nothing waits on pey. HACKATHON(#31): remove after Hackatón México 2026
+  if (!store.livePaymentsAllowed) return 'demo';
   if (store.codiStatus === 'ERROR') return 'attention';
   if (store.codiStatus === 'PROCESSING') return 'processing';
   // Connected but still waiting for pey's CoDi activation: payments are simulated meanwhile.
@@ -90,4 +95,5 @@ export const storeFromRecord = (record: StoreProfileDto): MerchantStoreDto => ({
   codiStatus: null,
   suspendedAt: null,
   suspensionReason: null,
+  livePaymentsAllowed: record.livePaymentsAllowed,
 });

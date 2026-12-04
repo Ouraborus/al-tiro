@@ -60,6 +60,13 @@ export interface InMemoryMerchantApiOptions {
   /** When set, connecting an account returns it suspended with this reason (as pey could). */
   readonly suspension?: SuspensionReasonDto | null;
   readonly copiedProducts?: number;
+  /**
+   * Whether the deployment lets this merchant's stores use their own pey account (`true` by
+   * default). With `false` the stores run in hackathon demo mode, like the API (#31): connecting
+   * answers a simulated `ACTIVE` account that stays `demo`, keeps no ids and rotates nothing.
+   * HACKATHON(#31): remove after Hackatón México 2026
+   */
+  readonly livePaymentsAllowed?: boolean;
   /** The webhook URL the fake API reports (`null` scripts the missing-URL error state). */
   readonly webhookUrl?: string | null;
   /** Session lifetime in hours (12 by default, like the API). */
@@ -251,6 +258,7 @@ export class InMemoryMerchantApi implements MerchantApi {
       paymentMode: 'demo',
       entryPath: `/s/${entryCode}`,
       copiedProducts: this.options.copiedProducts ?? 3,
+      livePaymentsAllowed: this.livePaymentsAllowed,
     };
     this.stores.set(store.id, store);
     this.storeOwners.set(store.id, session.merchant.id);
@@ -289,17 +297,21 @@ export class InMemoryMerchantApi implements MerchantApi {
       return Promise.resolve(failure('validation-failed', 400));
     }
 
+    // HACKATHON(#31): remove after Hackatón México 2026
+    // Demo mode: a simulated ACTIVE account, never live, and no pey ids kept.
+    const demo = !this.livePaymentsAllowed;
     // The fake verifier answers like pey's `bank-account` read: PENDING unless scripted.
-    const codiStatus = this.options.codiStatus ?? 'PENDING';
-    const suspensionReason = this.options.suspension ?? null;
+    const codiStatus = demo ? 'ACTIVE' : (this.options.codiStatus ?? 'PENDING');
+    const suspensionReason = demo ? null : (this.options.suspension ?? null);
     const account: PaymentAccountDto = {
       storeId,
       connected: true,
       codiStatus,
-      apiKeyId: input.apiKeyId?.trim() || null,
-      bankAccountId: input.bankAccountId?.trim() || null,
+      apiKeyId: demo ? null : input.apiKeyId?.trim() || null,
+      bankAccountId: demo ? null : input.bankAccountId?.trim() || null,
       webhookUrl: this.webhookUrl(),
-      paymentMode: codiStatus === 'ACTIVE' ? 'live' : 'demo',
+      paymentMode: codiStatus === 'ACTIVE' && this.livePaymentsAllowed ? 'live' : 'demo',
+      livePaymentsAllowed: this.livePaymentsAllowed,
       suspendedAt: suspensionReason === null ? null : this.now().toISOString(),
       suspensionReason,
       // The first secret: nothing was retired, so there is no overlap window yet.
@@ -331,6 +343,24 @@ export class InMemoryMerchantApi implements MerchantApi {
     }
 
     const rotatedAt = this.now();
+    // HACKATHON(#31): remove after Hackatón México 2026
+    if (!this.livePaymentsAllowed) {
+      // Demo mode: nothing was stored, so nothing is retired and there is no overlap window.
+      const resumedDemo = current.suspensionReason !== 'merchant';
+      const next: PaymentAccountDto = {
+        ...current,
+        codiStatus: 'ACTIVE',
+        apiKeyId: null,
+        bankAccountId: null,
+        paymentMode: 'demo',
+        suspendedAt: resumedDemo ? null : current.suspendedAt,
+        suspensionReason: resumedDemo ? null : current.suspensionReason,
+        webhookSecretRotatedAt: rotatedAt.toISOString(),
+        previousWebhookSecretExpiresAt: null,
+      };
+      this.paymentAccounts.set(storeId, next);
+      return Promise.resolve(success(next, 200));
+    }
     const resumed = current.suspensionReason === 'key-rejected';
     const codiStatus = current.codiStatus;
     const next: PaymentAccountDto = {
@@ -338,7 +368,8 @@ export class InMemoryMerchantApi implements MerchantApi {
       // Omitted optional fields keep what is on file, as the API does.
       apiKeyId: input.apiKeyId?.trim() || current.apiKeyId,
       bankAccountId: input.bankAccountId?.trim() || current.bankAccountId,
-      paymentMode: resumed && codiStatus === 'ACTIVE' ? 'live' : current.paymentMode,
+      paymentMode:
+        resumed && codiStatus === 'ACTIVE' && this.livePaymentsAllowed ? 'live' : current.paymentMode,
       suspendedAt: resumed ? null : current.suspendedAt,
       suspensionReason: resumed ? null : current.suspensionReason,
       webhookSecretRotatedAt: rotatedAt.toISOString(),
@@ -357,10 +388,19 @@ export class InMemoryMerchantApi implements MerchantApi {
     const current = this.paymentAccounts.get(storeId);
     if (!current?.connected) return Promise.resolve(failure('store-not-connected', 409));
 
-    // `refreshTo` is how a test walks the pey activation: PENDING → ACTIVE, or → ERROR.
-    const next: PaymentAccountDto =
-      this.options.refreshTo === 'live'
-        ? { ...current, codiStatus: 'ACTIVE', paymentMode: 'live', suspendedAt: null, suspensionReason: null }
+    // `refreshTo` is how a test walks the pey activation: PENDING → ACTIVE, or → ERROR. In
+    // demo mode (HACKATHON(#31): remove after Hackatón México 2026) the simulated account is
+    // always active and never live.
+    const next: PaymentAccountDto = !this.livePaymentsAllowed
+      ? { ...current, codiStatus: 'ACTIVE', paymentMode: 'demo', suspendedAt: null, suspensionReason: null }
+      : this.options.refreshTo === 'live'
+        ? {
+            ...current,
+            codiStatus: 'ACTIVE',
+            paymentMode: this.livePaymentsAllowed ? 'live' : 'demo',
+            suspendedAt: null,
+            suspensionReason: null,
+          }
         : this.options.refreshTo === 'error'
           ? {
               ...current,
@@ -457,6 +497,7 @@ export class InMemoryMerchantApi implements MerchantApi {
       codiStatus: account.codiStatus,
       suspendedAt: account.suspendedAt,
       suspensionReason: account.suspensionReason,
+      livePaymentsAllowed: this.livePaymentsAllowed,
     };
   }
 
@@ -492,12 +533,17 @@ export class InMemoryMerchantApi implements MerchantApi {
         // The webhook URL exists before the merchant connects: they paste it into pey first.
         webhookUrl: this.webhookUrl(),
         paymentMode: 'demo',
+        livePaymentsAllowed: this.livePaymentsAllowed,
         suspendedAt: null,
         suspensionReason: null,
         webhookSecretRotatedAt: null,
         previousWebhookSecretExpiresAt: null,
       }
     );
+  }
+
+  private get livePaymentsAllowed(): boolean {
+    return this.options.livePaymentsAllowed ?? true;
   }
 
   private webhookUrl(): string | null {

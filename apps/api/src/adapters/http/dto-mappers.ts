@@ -53,6 +53,7 @@ export const merchantToDto = (merchant: Merchant): MerchantDto => ({
 export const paymentAccountToDto = (
   store: Store,
   requestWebhookUrl: string,
+  livePaymentsAllowed: boolean,
   overlapMs?: number,
 ): PaymentAccountDto => {
   const account = store.paymentAccount;
@@ -64,6 +65,7 @@ export const paymentAccountToDto = (
     bankAccountId: account?.bankAccountId ?? null,
     webhookUrl: account?.webhookUrl ?? requestWebhookUrl,
     paymentMode: store.paymentMode,
+    livePaymentsAllowed,
     suspendedAt: account?.suspendedAt?.toISOString() ?? null,
     suspensionReason: account?.suspensionReason ?? null,
     webhookSecretRotatedAt: account?.webhookSecretRotatedAt?.toISOString() ?? null,
@@ -77,7 +79,7 @@ export const paymentAccountToDto = (
  * One store as `/alta` and `/panel` list it: the payment-account summary is what lets the screen
  * say which step is next. The credentials never leave the secret store, so they cannot leak here.
  */
-export const merchantStoreToDto = (store: Store): MerchantStoreDto => ({
+export const merchantStoreToDto = (store: Store, livePaymentsAllowed: boolean): MerchantStoreDto => ({
   id: store.id,
   name: store.name,
   branch: store.branch,
@@ -87,6 +89,7 @@ export const merchantStoreToDto = (store: Store): MerchantStoreDto => ({
   codiStatus: store.paymentAccount?.codiStatus ?? null,
   suspendedAt: store.paymentAccount?.suspendedAt?.toISOString() ?? null,
   suspensionReason: store.paymentAccount?.suspensionReason ?? null,
+  livePaymentsAllowed,
 });
 
 export const lineToDto = (line: CartLine): CartLineDto =>

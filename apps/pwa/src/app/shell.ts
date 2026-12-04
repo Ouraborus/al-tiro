@@ -1,6 +1,7 @@
 import type { Strings } from '../i18n/es-MX';
 import type { AtToastRegion } from '../ui';
 import { createAppMenu } from './app-menu';
+import { createDemoNotice } from './demo-mode';
 import type { AppServices } from './composition-root';
 import { installErrorBoundary, type ErrorBoundary } from './errors';
 import type { FeatureDefinition } from './feature';
@@ -77,6 +78,11 @@ export function startShell({ root, strings, services, features, win = window }: 
     }
   });
 
+  // One demo-mode notice for the whole app (#213): it follows the screen's audience and the
+  // `demo-mode` signal screens report from the API, never a per-screen guess.
+  const demoNotice = createDemoNotice({ doc, strings, services });
+  doc.body.append(demoNotice.element);
+
   // Installed before the first screen renders, so a screen that throws has somewhere to land.
   const errors = installErrorBoundary({ win, root, strings });
 
@@ -88,6 +94,7 @@ export function startShell({ root, strings, services, features, win = window }: 
     openMenu: () => menu.open(),
     win,
     onRenderError: (error) => errors.show(error),
+    onNavigate: (feature) => demoNotice.navigated(feature),
   });
   // One sheet for the whole app (#155): screens render only the trigger, the shell owns the
   // destinations. It is created after the router so its sign-out can navigate through it.
@@ -109,6 +116,7 @@ export function startShell({ root, strings, services, features, win = window }: 
     stop() {
       router.stop();
       menu.destroy();
+      demoNotice.destroy();
       errors.stop();
       stopConnectivity();
       stopScans();

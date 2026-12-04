@@ -6,6 +6,7 @@ import {
 } from '@al-tiro/contracts';
 import { Router, type Request } from 'express';
 import type { Store, StoreId } from '@al-tiro/domain';
+import type { LivePaymentsPolicy } from '../../../application/ports/live-payments-policy.js';
 import type { MerchantAuthenticator } from '../../../application/ports/merchant-authenticator.js';
 import type {
   ConnectPaymentAccount,
@@ -63,6 +64,11 @@ export interface MerchantPaymentAccountsRouterDependencies {
   readonly refreshPaymentAccount: RefreshPaymentAccount;
   readonly rotatePaymentAccount: RotatePaymentAccount;
   readonly disconnectPaymentAccount: DisconnectPaymentAccount;
+  /**
+   * Which stores may use their own pey account, so the screen says "demo mode" first (#31).
+   * HACKATHON(#31): remove after Hackatón México 2026
+   */
+  readonly livePayments: LivePaymentsPolicy;
   /** The configured rotation overlap, so the advertised deadline matches the accepted window. */
   readonly webhookSecretOverlapMs?: number;
 }
@@ -76,7 +82,12 @@ export function merchantPaymentAccountsRouter(deps: MerchantPaymentAccountsRoute
   const router = Router();
 
   const accountDto = (req: Request, storeIdValue: StoreId, store: Store) =>
-    paymentAccountToDto(store, webhookUrlFor(req, storeIdValue), deps.webhookSecretOverlapMs);
+    paymentAccountToDto(
+      store,
+      webhookUrlFor(req, storeIdValue),
+      deps.livePayments.allowsLive(store.id),
+      deps.webhookSecretOverlapMs,
+    );
 
   router.get(route(ENDPOINTS.getPaymentAccount), async (req, res) => {
     const merchant = await merchantIdentity(req, res, deps.auth);

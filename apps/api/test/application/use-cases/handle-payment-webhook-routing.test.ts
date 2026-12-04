@@ -97,7 +97,12 @@ describe('HandlePaymentWebhook routing by provider account', () => {
       accountHint: new PeyWebhookAccountHint(),
     });
 
-  const saveStore = async (id: StoreId, code: string, apiKeyId: string | null) => {
+  const saveStore = async (
+    id: StoreId,
+    code: string,
+    apiKeyId: string | null,
+    paymentMode: 'live' | 'demo' = 'live',
+  ) => {
     const entryCode = EntryCode.parse(code);
     if (!entryCode.ok) throw new Error('setup');
     const registered = Store.register({
@@ -105,7 +110,7 @@ describe('HandlePaymentWebhook routing by provider account', () => {
       name: `Tienda ${code}`,
       branch: null,
       entryCode: entryCode.value,
-      paymentMode: 'live',
+      paymentMode,
       now: new Date(0),
     });
     if (!registered.ok) throw new Error('setup');
@@ -191,6 +196,20 @@ describe('HandlePaymentWebhook routing by provider account', () => {
     // No key at all (the simulated provider): the path decides, exactly as before.
     expect(await handler().execute(STORE_A, delivery(SECRET_A, { verifiedAccount: 'key_a' }))).toEqual({
       status: 'applied',
+    });
+  });
+
+  it('settles a simulated delivery for a demo store that still records a key id, at once (#31)', async () => {
+    // A store outside LIVE_PAYMENT_STORES is `demo`: the simulated provider stamps no account, so
+    // expecting the merchant's key id would leave every simulated payment to reconciliation.
+    await saveStore(STORE_A, 'tienda-a', 'key_a', 'demo');
+    expect(await handler().execute(STORE_A, delivery(SECRET_A))).toEqual({ status: 'applied' });
+    expect(settled.map((s) => s.store)).toEqual([STORE_A]);
+    // A live store keeps requiring its own key.
+    await saveStore(STORE_A, 'tienda-a', 'key_a', 'live');
+    expect(await handler().execute(STORE_A, delivery(SECRET_A))).toEqual({
+      status: 'rejected',
+      reason: 'invalid-webhook',
     });
   });
 

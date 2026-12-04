@@ -20,6 +20,11 @@ export interface RouterOptions {
    * replaces the screen with the last-resort error state; without it the rejection is rethrown.
    */
   readonly onRenderError?: (error: unknown) => void;
+  /**
+   * Called right before a screen (or a shell message: `null`) is swapped in, so shell-level UI
+   * that depends on the screen (the demo-mode notice) resets before the screen reports.
+   */
+  readonly onNavigate?: (feature: FeatureDefinition | null) => void;
 }
 
 type Resolution =
@@ -190,6 +195,7 @@ export class Router {
     // A newer navigation started while this screen's code was loading: let it win.
     if (generation !== this.generation) return;
 
+    this.options.onNavigate?.(resolution.kind === 'feature' ? resolution.feature : null);
     const resolvedDirection = direction ?? (order >= this.currentOrder ? 'forward' : 'backward');
     this.currentOrder = order;
     await this.swap(view, resolvedDirection);

@@ -1,4 +1,5 @@
 import {
+  clearPreviousWebhookSecret,
   err,
   isValidPaymentAccountId,
   ok,
@@ -13,10 +14,12 @@ import {
   type Store,
   type StoreId,
 } from '@al-tiro/domain';
+import type { LivePaymentsPolicy } from '../../ports/live-payments-policy.js';
 import type { Logger } from '../../ports/logger.js';
 import type { PaymentAccountVerifier } from '../../ports/payment-account-verifier.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
 import type { SecretStore } from '../../ports/secret-store.js';
+import { forgetStoredCredentials, SIMULATED_CODI_STATUS, validSubmittedIds } from './hackathon-demo-mode.js';
 import { findOwnedStore } from './store-access.js';
 
 export interface RotatePaymentAccountInput {
@@ -48,6 +51,13 @@ export interface RotatePaymentAccountDependencies {
   readonly secrets: SecretStore;
   readonly verifier: PaymentAccountVerifier;
   readonly clock: Clock;
+  /**
+   * HACKATHON(#31): remove after Hackatón México 2026
+   * Which stores may use their merchant's credentials with pey; the rest rotate in demo mode
+   * through `simulatedVerifier`, and their keys are never stored.
+   */
+  readonly livePayments: LivePaymentsPolicy;
+  readonly simulatedVerifier: PaymentAccountVerifier;
   readonly logger?: Logger;
   /** The configured overlap window: the deadline the merchant is shown is its end. */
   readonly overlapMs?: number;
@@ -72,6 +82,10 @@ export interface RotatePaymentAccountDependencies {
  * goes `live` only on an `ACTIVE` CoDi account and when it can charge; a rotation resumes a
  * `key-rejected` suspension (pey just accepted the key), clears an `account-error` only on
  * `ACTIVE`, and keeps a `merchant` pause.
+ *
+ * A store outside the `LivePaymentsPolicy` rotates in hackathon demo mode: the simulated verifier
+ * checks the new key, nothing is written to the `SecretStore` (anything stored before the policy
+ * is dropped), and the account records the rotation instant so the screen shows the real flow.
  */
 export class RotatePaymentAccount {
   constructor(private readonly deps: RotatePaymentAccountDependencies) {}
@@ -86,6 +100,9 @@ export class RotatePaymentAccount {
 
     const account = store.paymentAccount;
     if (account === null) return err('store-not-connected');
+
+    // HACKATHON(#31): remove after Hackatón México 2026
+    if (!this.deps.livePayments.allowsLive(store.id)) return this.rotateSimulated(store, input);
 
     const apiKeyId = input.apiKeyId?.trim() || null;
     const bankAccountId = (input.bankAccountId?.trim() || null) ?? account.bankAccountId;
@@ -166,6 +183,49 @@ export class RotatePaymentAccount {
         previousWebhookSecretExpiresAt(rotated, this.deps.overlapMs)?.toISOString() ?? null,
     });
 
+    return ok(updated);
+  }
+
+  /**
+   * HACKATHON(#31): remove after Hackatón México 2026
+   * The demo-mode rotation: same validation and the same recorded instants, no pey call and no
+   * secret written. A key-rejected or account-error suspension clears (the simulated account is
+   * `ACTIVE`); a merchant pause is kept, like the real path.
+   */
+  private async rotateSimulated(
+    store: Store,
+    input: RotatePaymentAccountInput,
+  ): Promise<Result<Store, RotatePaymentAccountError>> {
+    const account = store.paymentAccount;
+    if (account === null) return err('store-not-connected');
+    if (!validSubmittedIds(input.apiKeyId, input.bankAccountId)) return err('validation-failed');
+    const key = await this.deps.simulatedVerifier.verifyApiKey(input.apiKey);
+    if (!key.ok) return err(VERIFIER_ERRORS[key.error]);
+
+    const forgotten = await forgetStoredCredentials(this.deps.secrets, account, this.deps.logger);
+    if (!forgotten.ok) return err('internal-error');
+
+    const now = this.deps.clock.now();
+    // Nothing was stored, so nothing is retired: no overlap window to advertise.
+    const rotated = clearPreviousWebhookSecret(
+      rotatePaymentAccountSecrets(account, {
+        apiKeyId: null,
+        bankAccountId: null,
+        codiStatus: SIMULATED_CODI_STATUS,
+        now,
+      }),
+    );
+    let updated = store.connectPaymentAccount(rotated);
+    if (updated.suspensionReason !== 'merchant') updated = updated.resume();
+    updated = updated.withPaymentMode('demo');
+    await this.deps.stores.save(updated);
+    this.deps.logger?.info('merchant payment account rotated in hackathon demo mode', {
+      storeId: updated.id,
+      merchantId: input.merchantId,
+      codiStatus: SIMULATED_CODI_STATUS,
+      paymentMode: 'demo',
+      webhookSecretRotatedAt: now.toISOString(),
+    });
     return ok(updated);
   }
 

@@ -1,4 +1,4 @@
-import { WEBHOOK_SECRET_OVERLAP_MS, isValidPaymentAccountId } from '@al-tiro/domain';
+import { WEBHOOK_SECRET_OVERLAP_MS, isValidPaymentAccountId, storeId, type StoreId } from '@al-tiro/domain';
 import * as z from 'zod/mini';
 import { AUTH_THROTTLE_LIMITS, type AuthThrottleLimits } from '../application/services/auth-throttle.js';
 
@@ -172,6 +172,41 @@ const peyKeyId = () =>
     }),
   );
 
+/** During the hackathon only the team's own store charges real money (#31). */
+// HACKATHON(#31): remove after Hackatón México 2026
+export const DEFAULT_LIVE_PAYMENT_STORES: readonly StoreId[] = [storeId('store-katia')];
+
+const STORE_ID_SHAPE = /^[A-Za-z0-9_-]+$/;
+
+/** `*` (every store may charge) or a comma-separated allowlist; unset keeps the hackathon default. */
+const livePaymentStores = () =>
+  z.pipe(
+    z.optional(z.string()),
+    z.transform((raw): readonly StoreId[] | 'all' => {
+      const value = raw?.trim();
+      if (!value) return DEFAULT_LIVE_PAYMENT_STORES;
+      if (value === '*') return 'all';
+      const ids = value
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean);
+      // `,` or ` , ` would otherwise mean "no store may charge", silently: say so at boot instead.
+      if (ids.length === 0) {
+        throw new Error(
+          'LIVE_PAYMENT_STORES lists no store id: use "*", store ids separated by commas, or unset it',
+        );
+      }
+      for (const id of ids) {
+        if (!STORE_ID_SHAPE.test(id)) {
+          throw new Error(
+            `Invalid LIVE_PAYMENT_STORES: must be "*" or store ids separated by commas: "${id}"`,
+          );
+        }
+      }
+      return ids.map((id) => storeId(id));
+    }),
+  );
+
 const RawConfigSchema = z.object({
   PORT: integer('PORT', 3000, {
     min: 0,
@@ -246,6 +281,7 @@ const RawConfigSchema = z.object({
   PEY_WEBHOOK_SECRET: text(),
   PEY_API_KEY_ID: peyKeyId(),
   INVOICING_PROVIDER: choice('INVOICING_PROVIDER', INVOICING_PROVIDERS, 'off'),
+  LIVE_PAYMENT_STORES: livePaymentStores(),
   SECRETS_MASTER_KEY: text(),
   SECRETS_MASTER_KEY_ID: text(),
   SECRETS_PREVIOUS_MASTER_KEYS: text(),
@@ -287,6 +323,7 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'PEY_WEBHOOK_SECRET',
   'PEY_API_KEY_ID',
   'INVOICING_PROVIDER',
+  'LIVE_PAYMENT_STORES',
   'SECRETS_MASTER_KEY',
   'SECRETS_MASTER_KEY_ID',
   'SECRETS_PREVIOUS_MASTER_KEYS',
@@ -314,6 +351,14 @@ interface Config {
   readonly pwaDistPath: string | null;
   readonly secrets: SecretsConfig | null;
   readonly invoicingProvider: InvoicingProvider;
+  /**
+   * Stores that may charge real money (`LIVE_PAYMENT_STORES`, #31). Unset: only the team's
+   * `store-katia`, the hackathon rule. A comma-separated list of store ids replaces it, and `*`
+   * lifts the restriction (every store whose CoDi account is `ACTIVE`). Every other store is
+   * simulated, even with an active account.
+   */
+  // HACKATHON(#31): remove after Hackatón México 2026
+  readonly livePaymentStores: readonly StoreId[] | 'all';
 }
 
 /** Builds the typed configuration from the validated environment. Cross-field rules live here. */
@@ -387,6 +432,7 @@ function buildConfig(env: RawConfig): Config {
         },
     secrets: secretsConfig(env),
     invoicingProvider: invoicingProvider(env.INVOICING_PROVIDER, env.ADAPTERS),
+    livePaymentStores: env.LIVE_PAYMENT_STORES,
   };
 }
 
@@ -571,6 +617,13 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     description:
       'The key’s apiKeyId (not a secret; in every webhook). Optional: routes deliveries to the demonstration store whatever webhook URL the key uses.',
     example: '',
+  },
+  {
+    name: 'LIVE_PAYMENT_STORES',
+    group: 'Payments (pey)',
+    description:
+      'Stores that may use their merchant\u2019s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Defaults to store-katia; a list with no store id stops the boot, and at boot a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`). Every other store runs in hackathon demo mode. HACKATHON(#31): remove after Hackatón México 2026.',
+    example: 'store-katia',
   },
   {
     name: 'WEBHOOK_SECRET_OVERLAP_MS',

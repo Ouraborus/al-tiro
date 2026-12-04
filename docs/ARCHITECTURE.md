@@ -152,7 +152,8 @@ are still listed there; decomposing that screen is tracked in #194.
 | `Clock`, `IdGenerator`, `Random` | system | deterministic |
 | `StoreRepository` (tenants) | SQLite | in-memory |
 | `StoreDirectory` (entry code / id → profile) | `RepositoryStoreDirectory` over the SQLite stores | the same adapter over in-memory repositories |
-| `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` → `PeyGatewayFactory` builds a `PeyCodiGateway` for that store; `demo` → `FakePaymentGateway` | `FakePaymentGateway` for every store |
+| `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` → `PeyGatewayFactory` builds a `PeyCodiGateway` for that store; `demo` → `FakePaymentGateway`. A `live` store outside `LivePaymentsPolicy` is treated as `demo`, the last guard (#31) | `FakePaymentGateway` for every store |
+| `LivePaymentsPolicy` (may this store use its merchant's own pey account?) | `AllowlistLivePayments` (`LIVE_PAYMENT_STORES`, default `store-katia`), `AllowAllLivePayments` (`*`) | the same two adapters. The exception to the real/fake pair rule: it is a pure configuration policy with no I/O, so there is nothing to fake. <!-- HACKATHON(#31): remove after Hackatón México 2026 --> |
 | `ReceiptSigner` | `Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is set (several public keys, so keys rotate); `HmacReceiptSigner` otherwise. The public Render blueprint signs with HMAC | HMAC signer with a development secret (same implementation) |
 | `SecretStore` / `SecretReader` (merchant pey keys and webhook secrets by opaque ref) | `EncryptedSecretStore`: AES-256-GCM, random 96-bit IV, AAD = ref, versioned master keys, ciphertext in SQLite ([ADR-0006](adr/0006-secret-store-encryption.md)); `EnvSecretStore` (read-only, environment variables) | `InMemorySecretStore` (`durable: false`; production refuses to boot without `SECRETS_MASTER_KEY`, #177) |
 | `PaymentAccountVerifier` (is this pey key valid? what is the CoDi status?) | `PeyPaymentAccountVerifier` (`GET /transaction/api-key`, `GET /bank-account/{id}`) | `FakePaymentAccountVerifier` (PENDING by default, scriptable) |
@@ -378,7 +379,19 @@ on restart, which `startedAt` makes visible.
   `PeyGatewayFactory` builds one gateway per store from them; a live store without its own
   credentials is not connected, never charged through another account. The seeded `katia`
   store reads its credentials from the environment; a store created from `/alta` starts in
-  `demo` and goes live only after the merchant connects their own account.
+  `demo` and goes live only after the merchant connects their own account, and only if
+  `LivePaymentsPolicy` allows it.
+- **Hackathon demo mode (#31).** <!-- HACKATHON(#31): remove after Hackatón México 2026 --> During Hackatón México 2026,
+  `LIVE_PAYMENT_STORES` (default `store-katia`) lists the only stores that may use their
+  merchant's pey account. For any other store, connect, refresh and rotate take the demo path
+  (`application/use-cases/merchant/hackathon-demo-mode.ts`): the key is checked by the in-memory
+  `FakePaymentAccountVerifier` (answers `ACTIVE`), nothing is written to the `SecretStore` (a key
+  stored before the policy is deleted), the account keeps no pey ids, and the store stays `demo`.
+  The resolver serves any store outside the policy the simulated provider, a boot step
+  (`EnforceLivePaymentsPolicy`) moves older `live` records outside it back to `demo`, and
+  `HandlePaymentWebhook` does not expect a provider account from a `demo` store's deliveries, so
+  its simulated payments settle at once. A pey-signed delivery routed to such a store fails the
+  simulated provider's signature and settles nothing.
   The merchant-side process (who owns the pey account and the key) is specified in
   [`MERCHANT_ONBOARDING.md`](MERCHANT_ONBOARDING.md).
 - A store whose credentials stop working **never fails silently**: a rejected key or a CoDi

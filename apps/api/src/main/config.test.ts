@@ -122,6 +122,19 @@ describe('loadConfig', () => {
     }
   });
 
+  it('lets only the team store charge real money unless LIVE_PAYMENT_STORES says otherwise (#31)', () => {
+    expect(loadConfig({}).livePaymentStores).toEqual(['store-katia']);
+    expect(loadConfig({ LIVE_PAYMENT_STORES: ' store-katia, store-2 ' }).livePaymentStores).toEqual([
+      'store-katia',
+      'store-2',
+    ]);
+    expect(loadConfig({ LIVE_PAYMENT_STORES: '*' }).livePaymentStores).toBe('all');
+    expect(() => loadConfig({ LIVE_PAYMENT_STORES: 'store katia' })).toThrow(/LIVE_PAYMENT_STORES/);
+    // An empty list would silently mean "nobody charges": refuse it at boot.
+    expect(() => loadConfig({ LIVE_PAYMENT_STORES: ',' })).toThrow(/LIVE_PAYMENT_STORES lists no store id/);
+    expect(() => loadConfig({ LIVE_PAYMENT_STORES: ' , , ' })).toThrow(/LIVE_PAYMENT_STORES/);
+  });
+
   it('rejects unknown adapter modes', () => {
     expect(() => loadConfig({ ADAPTERS: 'mock' })).toThrow(/Invalid ADAPTERS/);
   });

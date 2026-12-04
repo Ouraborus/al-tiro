@@ -12,7 +12,7 @@ import {
 
 /** The screen's copy object, shared by the view and these pure section builders (#184). */
 export type PaymentsCopy = ViewContext['strings']['merchantPayments'];
-export type PaymentsPhase = 'suspended' | 'pending' | 'processing' | 'error' | 'live';
+export type PaymentsPhase = 'suspended' | 'pending' | 'processing' | 'error' | 'restricted' | 'live';
 export type FieldName = keyof ConnectFields;
 type StatusState = Extract<PaymentsState, { kind: 'status' }>;
 
@@ -21,6 +21,9 @@ const BADGE_TONES: Record<PaymentsPhase, string> = {
   pending: 'at-badge at-badge--waiting at-badge--live',
   processing: 'at-badge at-badge--waiting at-badge--live',
   error: 'at-badge at-badge--danger',
+  // HACKATHON(#31): remove after Hackatón México 2026
+  // Demo mode is not waiting on anyone: a neutral badge, not cempasúchil.
+  restricted: 'at-badge',
   live: 'at-badge at-badge--brand',
 };
 
@@ -62,15 +65,21 @@ export function loadingBody(copy: PaymentsCopy): HTMLElement {
 }
 
 /** Explains the rotation overlap *before* the merchant sends the new credentials. */
-export function rotateExplanation(copy: PaymentsCopy): HTMLElement {
+export function rotateExplanation(copy: PaymentsCopy, demo: boolean): HTMLElement {
   const section = el('section', 'merchant-payments__rotate at-surface');
   const heading = el('h2', 'merchant-payments__section-title merchant-payments__rotate-heading');
   heading.id = 'merchant-payments-rotate-heading';
   heading.textContent = copy.rotate.heading;
   heading.tabIndex = -1;
+  section.append(heading);
+  if (demo) {
+    // HACKATHON(#31): remove after Hackatón México 2026. Nothing is stored, so no overlap.
+    section.append(el('p', 'merchant-payments__section-body', copy.hackathon.body));
+    return section;
+  }
   const points = el('ul', 'merchant-payments__rotate-points');
   for (const point of copy.rotate.points) points.append(el('li', '', point));
-  section.append(heading, points);
+  section.append(points);
   return section;
 }
 
@@ -108,6 +117,17 @@ export function activationNote(copy: PaymentsCopy): HTMLElement {
   const note = el('section', 'merchant-payments__activation');
   note.append(el('h2', 'merchant-payments__section-title', copy.activation.heading));
   note.append(el('p', 'merchant-payments__section-body', copy.activation.body));
+  return note;
+}
+
+/**
+ * HACKATHON(#31): remove after Hackatón México 2026
+ * What the merchant reads before pasting anything when the store runs in demo mode.
+ */
+export function hackathonNote(copy: PaymentsCopy): HTMLElement {
+  const note = el('section', 'merchant-payments__activation merchant-payments__hackathon');
+  note.append(el('h2', 'merchant-payments__section-title', copy.hackathon.heading));
+  note.append(el('p', 'merchant-payments__section-body', copy.hackathon.body));
   return note;
 }
 
@@ -189,9 +209,13 @@ export function statusCard(
   // The server says why it cannot charge (rejected key, CoDi error): tell the merchant the fix.
   const reason = state.account.suspensionReason;
   if (reason !== null) card.append(el('p', 'merchant-payments__reason', copy.suspensionReasons[reason]));
-  if (state.saved) card.append(el('p', 'merchant-payments__note', copy.saved));
+  // HACKATHON(#31): remove after Hackatón México 2026. Demo mode stores nothing.
+  const demo = !state.account.livePaymentsAllowed;
+  if (state.saved) {
+    card.append(el('p', 'merchant-payments__note', demo ? copy.hackathon.saved : copy.saved));
+  }
   if (state.checked) {
-    const checked = el('p', 'merchant-payments__checked', copy.checked);
+    const checked = el('p', 'merchant-payments__checked', demo ? copy.hackathon.checked : copy.checked);
     checked.setAttribute('role', 'status');
     checked.tabIndex = -1;
     card.append(checked);
@@ -205,15 +229,19 @@ export function statusCard(
 }
 
 function appendSections(copy: PaymentsCopy, state: StatusState, card: HTMLElement): void {
+  // HACKATHON(#31): remove after Hackatón México 2026. Demo mode stores nothing.
+  const demo = !state.account.livePaymentsAllowed;
   // The window the retired webhook secret stays valid: exactly when it stops (issue #109).
   const retiredAt = state.account.previousWebhookSecretExpiresAt;
   if (state.rotated) {
     const rotated = el(
       'p',
       'merchant-payments__rotated',
-      retiredAt === null
-        ? copy.rotate.successNoDeadline
-        : copy.rotate.success(formatOverlapDeadline(retiredAt)),
+      demo
+        ? copy.hackathon.rotated
+        : retiredAt === null
+          ? copy.rotate.successNoDeadline
+          : copy.rotate.success(formatOverlapDeadline(retiredAt)),
     );
     rotated.setAttribute('role', 'status');
     rotated.tabIndex = -1;

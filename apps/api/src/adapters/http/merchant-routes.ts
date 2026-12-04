@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Clock } from '../../application/ports/clock.js';
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
 import type { AuthThrottle } from '../../application/services/auth-throttle.js';
+import type { LivePaymentsPolicy } from '../../application/ports/live-payments-policy.js';
 import type { ConnectPaymentAccount } from '../../application/use-cases/merchant/connect-payment-account.js';
 import type { DisconnectPaymentAccount } from '../../application/use-cases/merchant/disconnect-payment-account.js';
 import type { ReadPaymentAccount } from '../../application/use-cases/merchant/read-payment-account.js';
@@ -55,6 +56,11 @@ export interface MerchantRoutesDependencies {
   readonly registerInvoicingCertificate: RegisterInvoicingCertificate;
   /** Whether this deployment has a PAC (`INVOICING_PROVIDER` other than `off`). */
   readonly invoicingAvailable: boolean;
+  /**
+   * Which stores may use their own pey account, so the screens say "demo mode" first (#31).
+   * HACKATHON(#31): remove after Hackatón México 2026
+   */
+  readonly livePayments: LivePaymentsPolicy;
   /** The configured rotation overlap, so the advertised deadline matches the accepted window. */
   readonly webhookSecretOverlapMs?: number;
 }
@@ -79,7 +85,13 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
       throttle: deps.throttle,
     }),
   );
-  router.use(merchantStoresRouter({ auth: deps.auth, listMerchantStores: deps.listMerchantStores }));
+  router.use(
+    merchantStoresRouter({
+      auth: deps.auth,
+      listMerchantStores: deps.listMerchantStores,
+      livePayments: deps.livePayments,
+    }),
+  );
   router.use(
     merchantPaymentAccountsRouter({
       auth: deps.auth,
@@ -88,6 +100,7 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
       refreshPaymentAccount: deps.refreshPaymentAccount,
       rotatePaymentAccount: deps.rotatePaymentAccount,
       disconnectPaymentAccount: deps.disconnectPaymentAccount,
+      livePayments: deps.livePayments,
       ...(deps.webhookSecretOverlapMs === undefined
         ? {}
         : { webhookSecretOverlapMs: deps.webhookSecretOverlapMs }),

@@ -55,7 +55,7 @@ Repo, architecture, CI, design system, pey onboarding.
 | 2 | #2 | Restructure the repo into a TypeScript monorepo (apps/ and packages/) |
 | 3 | #3 | CI pipeline: lint, typecheck, unit, integration and E2E on every PR |
 | 4 | #4 | Design direction, DESIGN.md and design tokens for the mobile PWA |
-| 5 | #31 | Ask legal@pey.mx to confirm the merchant-platform model and subscription pricing |
+| 5 | #31 | Merchant-platform model vs the rules (closed without consultation: `LIVE_PAYMENT_STORES` allowlist) |
 
 ## M1 · Payments core (Dec 1 – Dec 2)
 
@@ -129,7 +129,7 @@ Copy, audits, submission package, video. Apply before Dec 10, 23:59.
 - #5 (domain) → #7 (payment port + fake) → #10 (checkout API) → #17 (checkout screen)
 - #5 + #7 → #32 (signed receipt) → #18 (receipt screen) → #21 (staff verification)
 - #10 + #19 → #33 (merchant onboarding) → #35 (metrics), #34 (MCP)
-- #31 (legal answer) → #36 (business model)
+- #31 (rules decision) → #36 (business model)
 
 ## If time runs short (cut order)
 

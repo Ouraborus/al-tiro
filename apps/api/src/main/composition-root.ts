@@ -71,6 +71,8 @@ import { RecordAuditCheck } from '../application/use-cases/audit/record-audit-ch
 import { IssueGlobalInvoices } from '../application/use-cases/invoicing/issue-global-invoices.js';
 import { RunMaintenance } from '../application/use-cases/maintenance/run-maintenance.js';
 import { CleanupRetiredWebhookSecrets } from '../application/use-cases/merchant/cleanup-retired-webhook-secrets.js';
+import { AllowAllLivePayments, AllowlistLivePayments } from '../adapters/payments/live-payments-policies.js';
+import { EnforceLivePaymentsPolicy } from '../application/use-cases/payments/enforce-live-payments-policy.js';
 import { ConnectPaymentAccount } from '../application/use-cases/merchant/connect-payment-account.js';
 import { DisconnectPaymentAccount } from '../application/use-cases/merchant/disconnect-payment-account.js';
 import { ListMerchantStores } from '../application/use-cases/merchant/list-merchant-stores.js';
@@ -192,6 +194,12 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   /** The two demonstration stores every deployment offers on its landing page. */
   const fixtures = fixtureStores({ realPayments: config.pey !== null });
 
+  // Which stores may charge real money: during the hackathon, only the team's own store (#31).
+  // HACKATHON(#31): remove after Hackatón México 2026
+  const livePayments =
+    config.livePaymentStores === 'all'
+      ? new AllowAllLivePayments()
+      : new AllowlistLivePayments(config.livePaymentStores);
   const fakeGateway = new FakePaymentGateway({ clock, ids, webhookSecret: config.fakeWebhookSecret });
   const secrets = secretStore(config, database, logger);
   if (config.pey !== null && config.secrets === null) {
@@ -219,6 +227,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
             webhookSecretOverlapMs: config.webhookSecretOverlapMs,
           }),
     demo: fakeGateway,
+    livePayments,
   });
   const webhook = config.pey === null ? null : webhookSecretStatus(config.pey.webhookSecret);
   if (webhook !== null && webhook !== 'ok') {
@@ -270,6 +279,10 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
       baseUrl: overrides.peyBaseUrl ?? config.pey?.baseUrl ?? 'https://api.pey.mx',
       logger,
     });
+  // HACKATHON(#31): remove after Hackatón México 2026
+  // Stores outside `livePayments` connect, refresh and rotate against this in-memory verifier: a
+  // merchant's key never reaches pey, and the simulated account answers ACTIVE at once.
+  const simulatedPaymentAccountVerifier = new FakePaymentAccountVerifier({ defaultCodiStatus: 'ACTIVE' });
 
   const settlement = new PaymentSettlement({ repos, clock, ids, events: bus, logger, counters });
   const qr = new ReceiptQrService(receiptSigner(config.receiptSigning));
@@ -479,6 +492,8 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           secrets,
           verifier: paymentAccountVerifier,
           clock,
+          livePayments,
+          simulatedVerifier: simulatedPaymentAccountVerifier,
           logger,
           // Production never boots without the encrypted store (config guard); this makes the
           // use case refuse too if a future composition ever miswires it (#177).
@@ -489,6 +504,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           secrets,
           verifier: paymentAccountVerifier,
           clock,
+          livePayments,
           logger,
         }),
         rotatePaymentAccount: new RotatePaymentAccount({
@@ -496,6 +512,8 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
           secrets,
           verifier: paymentAccountVerifier,
           clock,
+          livePayments,
+          simulatedVerifier: simulatedPaymentAccountVerifier,
           logger,
           overlapMs: config.webhookSecretOverlapMs,
         }),
@@ -521,9 +539,11 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
         }),
         invoicingAvailable: invoicing !== null,
         webhookSecretOverlapMs: config.webhookSecretOverlapMs,
+        livePayments,
       }),
       storeRoutes({
         merchantAuth,
+        livePayments,
         registerStore: new RegisterStore({
           stores: repos.stores,
           catalog: repos.catalog,
@@ -536,6 +556,9 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   });
 
   const ready = seedFixtureStores(repos, fixtures, fixtureAccount(config, clock.now())).then(async () => {
+    // Only the allowed stores may be recorded live (#31): fix any record from before the policy.
+    // HACKATHON(#31): remove after Hackatón México 2026
+    await new EnforceLivePaymentsPolicy({ stores: repos.stores, livePayments, logger }).execute();
     if (!config.seedDemoCatalog) return;
     for (const store of fixtures) {
       const count = await seedDemoCatalog(repos, store.id);

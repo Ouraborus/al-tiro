@@ -50,5 +50,10 @@ export const StoreProfileDto = z.object({
   entryPath: z.string(),
   /** Products copied from another store's catalog (0 when none was requested). */
   copiedProducts: z.int().check(z.nonnegative()),
+  /**
+   * Whether the new store may use its merchant's own pey account (see `MerchantStoreDto`).
+   * HACKATHON(#31): remove after Hackatón México 2026
+   */
+  livePaymentsAllowed: z.boolean(),
 });
 export type StoreProfileDto = z.infer<typeof StoreProfileDto>;

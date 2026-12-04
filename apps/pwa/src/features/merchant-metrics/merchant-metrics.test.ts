@@ -140,6 +140,7 @@ describe('merchant metrics state', () => {
         codiStatus: null,
         suspendedAt: null,
         suspensionReason: null,
+        livePaymentsAllowed: true,
       },
       {
         id: 'store-2',
@@ -151,6 +152,7 @@ describe('merchant metrics state', () => {
         codiStatus: null,
         suspendedAt: null,
         suspensionReason: null,
+        livePaymentsAllowed: true,
       },
     ];
     expect(chooseStore(stores, 'store-2')?.id).toBe('store-2');

@@ -84,7 +84,11 @@ Merchants authenticate with email + password and an opaque bearer session
   record, logs or responses) and returns identifiers plus the `webhookUrl` to paste into pey (one URL for every merchant:
   `/v1/webhooks/payments`; `/v1/webhooks/payments/{storeId}` remains as a legacy fallback). The store stays `demo` until the CoDi account
   is `ACTIVE`; `/refresh` re-reads the status and flips it `live`, or degrades it to `demo` when
-  the key was revoked.
+  the key was revoked. That is the path for a store in `LIVE_PAYMENT_STORES` (`*` after the
+  hackathon). <!-- HACKATHON(#31): remove after Hackatón México 2026 --> Under the hackathon default (only `store-katia`) every
+  other store connects, refreshes and rotates in **demo mode**: no call to pey, no secret
+  written, a simulated `ACTIVE` account that stays `demo`, and `livePaymentsAllowed: false` in
+  the DTOs so the PWA says so first.
 - `POST .../payment-account/rotate` replaces the key and webhook secret and keeps the retired
   secret verifying deliveries for the overlap window (`WEBHOOK_SECRET_OVERLAP_MS`, 24 h default),
   so a payment created before the rotation still settles; charging only uses the new key. The DTO

@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
 
-test('a merchant connects pey and follows the pending CoDi activation', async ({ page }) => {
+// HACKATHON(#31): remove after Hackatón México 2026 (restore the real pending-activation journey).
+// The production default lets only the team's store use its own pey account, and the E2E API runs
+// it: a merchant store connects in hackathon demo mode. The real connection is covered by the API
+// integration tests with an explicit LIVE_PAYMENT_STORES.
+test('a merchant tries the pey connection in hackathon demo mode, told so before pasting anything', async ({
+  page,
+}) => {
   const suffix = uniqueSuffix();
   await signUpMerchant(page, `alta-pey-${suffix}@ejemplo.mx`);
   await createStore(page, `Abarrotes Pey ${suffix}`);
@@ -10,59 +16,49 @@ test('a merchant connects pey and follows the pending CoDi activation', async ({
   await expect(page).toHaveURL(/\/alta\/pagos\/[\w-]+$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Conecta tu cuenta de pey' })).toBeVisible();
 
-  // The exact URL that goes into pey's portal, plus the 5-business-day explanation.
+  // The exact URL that goes into pey's portal, and the demo explained before any key is typed.
   await expect(page.locator('.merchant-payments__url')).toContainText('/v1/webhooks/payments');
   await expect(page.getByRole('button', { name: 'Copiar la URL' })).toBeVisible();
-  await expect(page.getByText('La activación de CoDi tarda hasta 5 días hábiles')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Esto es una demo del Hackatón México 2026' }),
+  ).toBeVisible();
+  await expect(page.getByText(/Tus llaves no se envían a pey ni se guardan/)).toBeVisible();
+  await expect(page.getByText('La activación de CoDi tarda hasta 5 días hábiles')).toHaveCount(0);
+  // The floating notice says the same on every merchant screen of this store.
+  await expect(page.locator('at-demo-notice')).toContainText('Estás en modo demostración');
 
   await page.getByLabel('Llave de API de pey').fill('pk_test_e2e_123456');
   await page.getByLabel('Secreto del webhook').fill('whsec_e2e_123456');
-  await page.getByRole('button', { name: 'Guardar y revisar' }).click();
+  await page.getByRole('button', { name: 'Probar la conexión' }).click();
 
-  // The E2E API runs with the fake verifier, which answers PENDING: the store stays simulated.
-  await expect(page.getByRole('heading', { level: 2, name: 'Pey está revisando tu cuenta' })).toBeFocused();
-  await expect(page.locator('.at-badge')).toHaveText('En espera de pey');
-  await expect(page.getByText('Guardamos tus llaves de forma segura. Ya no las mostramos.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Tu demo de cobros está lista' })).toBeFocused();
+  await expect(page.locator('.merchant-payments__status .at-badge')).toHaveText('Modo demostración');
+  await expect(
+    page.getByText('Listo. No guardamos tus llaves: en esta demo no las necesitamos.'),
+  ).toBeVisible();
 
-  // The credentials are not shown again, and the merchant can still open their store.
+  // The keys are not shown again, and the merchant can still open their store.
   await expect(page.getByLabel('Llave de API de pey')).toHaveCount(0);
   await expect(page.getByLabel('Secreto del webhook')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Abrir la entrada de mi tienda' })).toBeVisible();
 
-  // Reviewing again asks pey; with the fake verifier the account is still waiting.
   await page.getByRole('button', { name: 'Revisar de nuevo' }).click();
-  await expect(page.getByText('Revisamos tu cuenta con pey.')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Pey está revisando tu cuenta' })).toBeVisible();
+  await expect(page.getByText('Revisamos tu cuenta de demostración.')).toBeVisible();
 
-  // Rotation (issue #109): charges switch to the new key now, and the retired webhook secret
-  // keeps verifying in-flight payments for 24 h. The screen explains both before submitting.
+  // Rotation in demo mode: nothing is stored, so there is no 24 h overlap to explain.
   await page.getByRole('button', { name: 'Cambiar mis llaves' }).click();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Cambia tus llaves sin perder cobros' }),
   ).toBeFocused();
-  await expect(
-    page.getByText('Los cobros usan tu llave nueva desde el momento en que la guardamos.'),
-  ).toBeVisible();
-  await expect(
-    page.getByText(
-      'El secreto anterior del webhook sigue aceptando entregas de pagos en curso durante 24 horas. Después se borra solo.',
-    ),
-  ).toBeVisible();
-
+  await expect(page.locator('.merchant-payments__rotate')).toContainText('Tus llaves no se envían a pey');
   await page.getByLabel('Llave de API de pey').fill('pk_test_e2e_rotated_1');
   await page.getByLabel('Secreto del webhook').fill('whsec_e2e_rotated_1');
   await page.getByRole('button', { name: 'Cambiar mis llaves' }).click();
-
-  // The one-shot note carries the exact instant the retired secret stops working, in es-MX.
-  const rotated = page.locator('.merchant-payments__rotated');
-  await expect(rotated).toBeVisible();
-  await expect(rotated).toContainText('El secreto anterior sigue aceptando pagos en curso hasta el');
-  // A real es-MX date, not a placeholder (`dd de <mes> de aaaa`); the exact format is unit-tested.
-  await expect(rotated).toHaveText(/hasta el \d{1,2} de \p{L}+ de \d{4}/u);
-  // The new secrets are never rendered back, and the store stays connected on the same screen.
+  await expect(page.locator('.merchant-payments__rotated')).toHaveText(
+    'Listo. Cambiamos tus llaves en la demo. No las guardamos.',
+  );
   await expect(page.getByLabel('Llave de API de pey')).toHaveCount(0);
-  await expect(page.getByLabel('Secreto del webhook')).toHaveCount(0);
-  await expect(page.locator('.at-badge')).toHaveText('En espera de pey');
+  await expect(page.locator('.merchant-payments__status .at-badge')).toHaveText('Modo demostración');
 });
 
 test('step 2 asks the merchant to sign in again when there is no session', async ({ page }) => {

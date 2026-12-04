@@ -1,5 +1,6 @@
 import { CreateStoreRequest, ENDPOINTS, type ErrorCode } from '@al-tiro/contracts';
 import { Router } from 'express';
+import type { LivePaymentsPolicy } from '../../application/ports/live-payments-policy.js';
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
 import type {
   RegisterStore,
@@ -18,6 +19,8 @@ const ERROR_CODES: Record<RegisterStoreError, ErrorCode> = {
 export interface StoreRoutesDependencies {
   readonly registerStore: RegisterStore;
   readonly merchantAuth: MerchantAuthenticator;
+  /** Whether the new store may use its merchant's own pey account (#31). */
+  readonly livePayments: LivePaymentsPolicy;
 }
 
 /**
@@ -52,6 +55,8 @@ export function storeRoutes(deps: StoreRoutesDependencies): Router {
       paymentMode: store.paymentMode,
       entryPath: `/s/${store.entryCode}`,
       copiedProducts,
+      // HACKATHON(#31): remove after Hackatón México 2026
+      livePaymentsAllowed: deps.livePayments.allowsLive(store.id),
     });
   });
 

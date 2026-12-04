@@ -19,6 +19,7 @@ const STORE_KEYS = [
   'connected',
   'entryCode',
   'id',
+  'livePaymentsAllowed',
   'name',
   'paymentMode',
   'suspendedAt',
@@ -32,7 +33,7 @@ describe('merchant stores over HTTP', () => {
   const api = () => client(server.baseUrl);
 
   const withServer = async (run: (http: HttpClient) => Promise<void>): Promise<void> => {
-    server = await startTestServer();
+    server = await startTestServer({ LIVE_PAYMENT_STORES: '*' });
     try {
       await run(api());
     } finally {
@@ -114,6 +115,7 @@ describe('merchant stores over HTTP', () => {
         codiStatus: 'ACTIVE',
         suspendedAt: null,
         suspensionReason: null,
+        livePaymentsAllowed: true,
       });
       expect(stores[1]).toEqual({
         id: second.id,
@@ -125,6 +127,7 @@ describe('merchant stores over HTTP', () => {
         codiStatus: null,
         suspendedAt: null,
         suspensionReason: null,
+        livePaymentsAllowed: true,
       });
       // The payment-account summary is the whole payment state: no credentials, no extra fields.
       expect(Object.keys(stores[0] ?? {}).sort()).toEqual(STORE_KEYS);

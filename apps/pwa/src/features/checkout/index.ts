@@ -5,6 +5,7 @@ export const checkoutFeature: FeatureDefinition = {
   id: 'checkout',
   path: '/pagar',
   order: 40,
+  audience: 'shopper',
   title: (strings) => strings.checkout.title,
   load: async () => {
     const [{ CheckoutScreen }] = await Promise.all([import('./checkout-view'), import('./checkout.css')]);

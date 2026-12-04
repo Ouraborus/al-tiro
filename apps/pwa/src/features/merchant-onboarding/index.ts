@@ -5,6 +5,7 @@ export const merchantOnboardingFeature: FeatureDefinition = {
   id: 'merchant-onboarding',
   path: '/alta',
   order: 5,
+  audience: 'merchant',
   title: (strings) => strings.merchantOnboarding.title,
   load: async () => {
     const [{ MerchantOnboardingView }] = await Promise.all([
