@@ -5,8 +5,10 @@ import type { StaffAuthenticator, StaffIdentity } from '../../application/ports/
 const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
 
 /**
- * Staff tokens configured per store (`STAFF_TOKENS=store-demo:token`). Interim until staff
- * sign-in (#19). Comparison is constant-time over fixed-length digests.
+ * Deprecated bootstrap staff tokens configured per store (`STAFF_TOKENS=store-demo:token`).
+ * Runtime tokens live in `staff_tokens` and are checked first by `RepositoryStaffAuthenticator`
+ * (#191); this adapter remains as the demo/E2E fallback. Comparison is constant-time over
+ * fixed-length digests.
  */
 export class StaticStaffAuthenticator implements StaffAuthenticator {
   private readonly entries: readonly { digest: Buffer; storeId: StoreId }[];

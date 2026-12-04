@@ -92,6 +92,8 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
       receiptId: id,
       staffStoreId: staff.storeId,
       outcome: input.outcome,
+      // Which staff token performed the check (#191); null for the env bootstrap token.
+      staffTokenId: staff.tokenId ?? null,
     });
     if (!summary) return sendError(res, 'receipt-not-found', 'Unknown receipt for this store');
     res.set('cache-control', 'no-store').json(summary);

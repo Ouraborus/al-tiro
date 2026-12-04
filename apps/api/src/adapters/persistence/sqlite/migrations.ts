@@ -311,4 +311,27 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE merchant_sessions ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 16,
+    name: 'staff tokens and check attribution',
+    // Runtime staff bearer tokens (#191): only the SHA-256 hex digest is stored, unique so the
+    // authentication lookup is one indexed query. The JSON snapshot keeps the label and instants.
+    // `audit_checks.staff_token_id` records which credential performed the exit check; NULL for
+    // the deprecated environment bootstrap token and for checks recorded before this migration.
+    sql: `
+      CREATE TABLE staff_tokens (
+        id           TEXT PRIMARY KEY,
+        store_id     TEXT NOT NULL,
+        token_hash   TEXT NOT NULL UNIQUE,
+        label        TEXT NOT NULL,
+        created_at   TEXT NOT NULL,
+        last_used_at TEXT,
+        revoked_at   TEXT,
+        data         TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX staff_tokens_store_created ON staff_tokens (store_id, created_at);
+
+      ALTER TABLE audit_checks ADD COLUMN staff_token_id TEXT;
+    `,
+  },
 ];

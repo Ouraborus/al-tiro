@@ -6,6 +6,7 @@
  */
 export * from './shared/result.js';
 export * from './shared/ids.js';
+export * from './staff/staff-token.js';
 export * from './shared/ports.js';
 export * from './events/events.js';
 export * from './money/money.js';

@@ -9,6 +9,7 @@ export type { AuditCheckRepository, AuditCheckRecord, AuditOutcome } from './aud
 export { EmailInUseError, type MerchantRepository } from './merchant-repository.js';
 export { IdentityInUseError, type MerchantIdentityRepository } from './merchant-identity-repository.js';
 export type { MerchantSessionRepository } from './merchant-session-repository.js';
+export type { StaffTokenRepository } from './staff-token-repository.js';
 export type {
   GlobalInvoiceBlockReason,
   GlobalInvoiceReissue,
@@ -30,6 +31,7 @@ import type { AuditCheckRepository } from './audit-check-repository.js';
 import type { MerchantRepository } from './merchant-repository.js';
 import type { MerchantIdentityRepository } from './merchant-identity-repository.js';
 import type { MerchantSessionRepository } from './merchant-session-repository.js';
+import type { StaffTokenRepository } from './staff-token-repository.js';
 import type { MetricsRepository } from './metrics-repository.js';
 import type { StoreRepository } from './store-repository.js';
 
@@ -48,6 +50,8 @@ export interface Repositories {
   readonly merchantSessions: MerchantSessionRepository;
   /** Fixed-window authentication attempts: hashed identity and IP keys (#110). */
   readonly authAttempts: AuthAttemptStore;
+  /** Runtime-issued staff bearer tokens, hashed at rest (#191). */
+  readonly staffTokens: StaffTokenRepository;
   /** Aggregated sales and check numbers, read from the other repositories' tables. */
   readonly metrics: MetricsRepository;
   /** Global invoice records per store and period (#125). */
