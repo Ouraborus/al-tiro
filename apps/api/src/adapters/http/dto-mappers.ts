@@ -50,6 +50,7 @@ export const merchantToDto = (merchant: Merchant): MerchantDto => ({
  * `previousWebhookSecretRetiredAt + overlapMs`, the same window the webhook parsers accept and the
  * cleanup job uses.
  */
+// HACKATHON(#31): remove after Hackatón México 2026 (the `livePaymentsAllowed` parameter)
 export const paymentAccountToDto = (
   store: Store,
   requestWebhookUrl: string,
@@ -79,6 +80,7 @@ export const paymentAccountToDto = (
  * One store as `/alta` and `/panel` list it: the payment-account summary is what lets the screen
  * say which step is next. The credentials never leave the secret store, so they cannot leak here.
  */
+// HACKATHON(#31): remove after Hackatón México 2026 (the `livePaymentsAllowed` parameter)
 export const merchantStoreToDto = (store: Store, livePaymentsAllowed: boolean): MerchantStoreDto => ({
   id: store.id,
   name: store.name,

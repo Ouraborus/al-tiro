@@ -10,6 +10,10 @@ import {
 } from '@al-tiro/domain';
 import { FixedClock } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  AllowAllLivePayments,
+  AllowlistLivePayments,
+} from '../../../src/adapters/payments/live-payments-policies.js';
 import { BankAccountUpdatedHint } from '../../../src/adapters/payments/bank-account-updated-hint.js';
 import { FakePaymentAccountWebhookParsers } from '../../../src/adapters/payments/fake-payment-account-webhook-parsers.js';
 import { FAKE_SIGNATURE_HEADER } from '../../../src/adapters/payments/fake-payment-gateway.js';
@@ -128,6 +132,7 @@ describe('HandleBankAccountWebhook', () => {
       hint: new BankAccountUpdatedHint(),
       clock,
       logger,
+      livePayments: new AllowAllLivePayments(),
     });
   });
 
@@ -303,6 +308,7 @@ describe('HandleBankAccountWebhook', () => {
       hint: new BankAccountUpdatedHint(),
       clock,
       logger,
+      livePayments: new AllowAllLivePayments(),
     });
 
     expect(await rotating.execute(null, delivery(body({ ownerId: '01JOLDKEY' })))).toEqual({
@@ -322,6 +328,7 @@ describe('HandleBankAccountWebhook', () => {
       hint: new BankAccountUpdatedHint(),
       clock,
       logger,
+      livePayments: new AllowAllLivePayments(),
     });
 
     expect(await rotating.execute(null, delivery(body({ ownerId: '01JOLDKEY' })))).toEqual({
@@ -329,5 +336,38 @@ describe('HandleBankAccountWebhook', () => {
     });
     expect(logs.map((l) => l.message)).toContain('account webhook for another payment key');
     expect((await current()).paymentAccount?.codiStatus).toBe('PENDING');
+  });
+  // HACKATHON(#31): remove after Hackatón México 2026
+  it('ignores a delivery for a store outside the live-payments allowlist, even with a surviving key', async () => {
+    await saveStore(OTHER_STORE, { code: 'ajena-tienda' });
+    const gated = new HandleBankAccountWebhook({
+      repos,
+      parsers: new FakePaymentAccountWebhookParsers({ webhookSecret: SECRET }),
+      hint: new BankAccountUpdatedHint(),
+      clock,
+      logger,
+      livePayments: new AllowlistLivePayments([STORE]),
+    });
+
+    expect(await gated.execute(null, delivery(body()))).toEqual({ status: 'ignored' });
+    expect((await current(OTHER_STORE)).paymentAccount?.codiStatus).toBe('PENDING');
+    expect(logs.map((l) => l.message)).toContain(
+      'account webhook ignored for a store outside the live-payments allowlist',
+    );
+  });
+
+  it('still applies a delivery for an allowlisted store', async () => {
+    await saveStore(STORE, { code: 'katia-tienda' });
+    const gated = new HandleBankAccountWebhook({
+      repos,
+      parsers: new FakePaymentAccountWebhookParsers({ webhookSecret: SECRET }),
+      hint: new BankAccountUpdatedHint(),
+      clock,
+      logger,
+      livePayments: new AllowlistLivePayments([STORE]),
+    });
+
+    expect(await gated.execute(null, delivery(body()))).toEqual({ status: 'applied' });
+    expect((await current()).paymentAccount?.codiStatus).toBe('ACTIVE');
   });
 });

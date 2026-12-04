@@ -167,7 +167,7 @@ export const merchantOnboarding = {
      * HACKATHON(#31): remove after Hackatón México 2026
      */
     hackathonNote:
-      'Es una demo del Hackatón México 2026: tus clientes pagan en modo simulado. Puedes probar la conexión con pey, pero tus llaves no se envían a pey ni se guardan.',
+      'Es una demo del Hackatón México 2026: tus clientes pagan en modo simulado. Puedes recorrer todo el alta, pero tus llaves no se envían a pey ni se guardan.',
   },
 } as const;
 

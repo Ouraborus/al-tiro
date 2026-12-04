@@ -28,6 +28,7 @@ import type {
   SecretWriteError,
 } from '../../../src/application/ports/secret-store.js';
 import { CleanupRetiredWebhookSecrets } from '../../../src/application/use-cases/merchant/cleanup-retired-webhook-secrets.js';
+import type { EnforceLivePaymentsPolicy } from '../../../src/application/use-cases/payments/enforce-live-payments-policy.js';
 import type { IssueGlobalInvoices } from '../../../src/application/use-cases/invoicing/issue-global-invoices.js';
 import {
   RunMaintenance,
@@ -185,6 +186,8 @@ describe('RunMaintenance', () => {
           longSuspendedStores: 0,
           globalInvoicesStamped: 0,
           globalInvoicesAtRisk: 0,
+          storesDemoted: 0,
+          credentialsPurged: 0,
         },
       },
     ]);
@@ -404,6 +407,8 @@ describe('RunMaintenance', () => {
       longSuspendedStores: 0,
       globalInvoicesStamped: 0,
       globalInvoicesAtRisk: 0,
+      storesDemoted: 0,
+      credentialsPurged: 0,
     });
     expect(await maintenance.execute()).toMatchObject({
       retiredSecretsDeleted: 0,
@@ -413,6 +418,8 @@ describe('RunMaintenance', () => {
       longSuspendedStores: 0,
       globalInvoicesStamped: 0,
       globalInvoicesAtRisk: 0,
+      storesDemoted: 0,
+      credentialsPurged: 0,
     });
   });
 
@@ -445,6 +452,32 @@ describe('RunMaintenance', () => {
         globalInvoicesStamped: 2,
         globalInvoicesAtRisk: 1,
       });
+    });
+
+    // HACKATHON(#31): remove after Hackatón México 2026
+    it('re-applies the live-payments allowlist on every run and reports what it did', async () => {
+      const job = { execute: async () => ({ demoted: 2, purged: 1 }) };
+      const run = maintenanceWith({ enforceLivePayments: job as unknown as EnforceLivePaymentsPolicy });
+      expect(await run.execute()).toMatchObject({ storesDemoted: 2, credentialsPurged: 1 });
+    });
+
+    it('keeps the other steps going when the allowlist step throws', async () => {
+      await repos.merchantSessions.save(session('a', BASE));
+      clock.advance(DAY);
+      const job = {
+        execute: async () => {
+          throw new Error('store list unavailable');
+        },
+      };
+      const run = maintenanceWith({ enforceLivePayments: job as unknown as EnforceLivePaymentsPolicy });
+      expect(await run.execute()).toMatchObject({
+        sessionsDeleted: 1,
+        storesDemoted: 0,
+        credentialsPurged: 0,
+      });
+      expect(
+        logs.find((l) => l.message === 'live-payments allowlist enforcement failed; will retry')?.context,
+      ).toEqual({ reason: 'store list unavailable' });
     });
 
     it('keeps the other steps going when the global invoice step throws', async () => {

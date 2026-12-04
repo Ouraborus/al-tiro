@@ -202,6 +202,13 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
       : new AllowlistLivePayments(config.livePaymentStores);
   const fakeGateway = new FakePaymentGateway({ clock, ids, webhookSecret: config.fakeWebhookSecret });
   const secrets = secretStore(config, database, logger);
+  // HACKATHON(#31): remove after Hackatón México 2026
+  const enforceLivePayments = new EnforceLivePaymentsPolicy({
+    stores: repos.stores,
+    secrets,
+    livePayments,
+    logger,
+  });
   if (config.pey !== null && config.secrets === null) {
     logger.warn('SECRETS_MASTER_KEY is not set: merchant pey credentials cannot be stored durably', {
       hint: 'only the seeded katia store (environment credentials) can charge; see docs/OPERATIONS.md',
@@ -313,6 +320,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     hint: new BankAccountUpdatedHint(),
     clock,
     logger,
+    livePayments,
   });
   const handleWebhook = new HandleProviderWebhook({
     payments: handlePaymentsWebhook,
@@ -356,6 +364,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     logger,
     suspendedAlertAfterMs: config.suspendedAlertAfterMs,
     issueGlobalInvoices,
+    enforceLivePayments,
   });
 
   /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
@@ -558,7 +567,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const ready = seedFixtureStores(repos, fixtures, fixtureAccount(config, clock.now())).then(async () => {
     // Only the allowed stores may be recorded live (#31): fix any record from before the policy.
     // HACKATHON(#31): remove after Hackatón México 2026
-    await new EnforceLivePaymentsPolicy({ stores: repos.stores, livePayments, logger }).execute();
+    await enforceLivePayments.execute();
     if (!config.seedDemoCatalog) return;
     for (const store of fixtures) {
       const count = await seedDemoCatalog(repos, store.id);

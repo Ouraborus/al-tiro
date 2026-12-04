@@ -65,6 +65,8 @@ describe('scheduled maintenance (composed app)', () => {
       longSuspendedStores: 0,
       globalInvoicesStamped: 0,
       globalInvoicesAtRisk: 0,
+      storesDemoted: 0,
+      credentialsPurged: 0,
     });
   });
 
