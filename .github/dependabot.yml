@@ -1,0 +1,49 @@
+# Dependabot (#192): weekly, grouped dependency updates. The npm workspaces share one lockfile at
+# the repository root, so a single npm entry covers the root and every app/package.
+# Every PR runs the normal CI, including the `npm audit --audit-level=high` gate and the tests.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: America/Mexico_City
+    open-pull-requests-limit: 5
+    assignees:
+      - Ouraborus
+    labels:
+      - dependencies
+    groups:
+      production-dependencies:
+        dependency-type: production
+        patterns:
+          - '*'
+      development-dependencies:
+        dependency-type: development
+        patterns:
+          - '*'
+    commit-message:
+      prefix: chore
+      include: scope
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:30'
+      timezone: America/Mexico_City
+    open-pull-requests-limit: 5
+    assignees:
+      - Ouraborus
+    labels:
+      - dependencies
+      - ci
+    groups:
+      github-actions:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: chore
+      include: scope
