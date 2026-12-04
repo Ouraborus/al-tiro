@@ -37,6 +37,25 @@ describe('loadConfig', () => {
     ).toBe(true);
   });
 
+  it('seeds demonstration sales only when asked, in any adapter mode', () => {
+    // Off by default everywhere: the seed is opt-in, unlike the demo catalog.
+    expect(loadConfig({}).seedDemoSales).toBe(false);
+    expect(loadConfig({ SEED_DEMO_SALES: 'false' }).seedDemoSales).toBe(false);
+    expect(loadConfig({ SEED_DEMO_SALES: 'true' }).seedDemoSales).toBe(true);
+    // The public demo runs the production adapter family and still opts in (#108).
+    expect(
+      loadConfig({
+        ADAPTERS: 'production',
+        RECEIPT_HMAC_SECRET: 'x'.repeat(40),
+        STAFF_TOKENS: 'store-demo:demo-staff-token',
+        PEY_API_KEY: 'key',
+        PEY_WEBHOOK_SECRET: 'whsec_x',
+        SECRETS_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
+        SEED_DEMO_SALES: 'true',
+      }).seedDemoSales,
+    ).toBe(true);
+  });
+
   it("reports the deployed commit for /health, from BUILD_SHA or Render's own variable", () => {
     expect(loadConfig({}).build).toBe('unknown');
     expect(loadConfig({ BUILD_SHA: ' deadbeef1 ' }).build).toBe('deadbeef1');

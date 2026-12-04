@@ -223,6 +223,7 @@ export const metricsToDto = (metrics: MerchantMetrics): StoreMetricsDto => ({
     mismatch: metrics.checks.mismatch,
   },
   checkRate: metrics.checkRate,
+  demoData: metrics.demoData,
 });
 
 /** The store's CFDI setup for the console. Only certificate metadata: never key material. */

@@ -1,0 +1,435 @@
+import {
+  Checkout,
+  DEFAULT_RECEIPT_TTL_MS,
+  Merchant,
+  Money,
+  Receipt,
+  Store,
+  cartId,
+  checkoutId,
+  merchantId,
+  normalizeMerchantEmail,
+  paymentRequestId,
+  productId,
+  receiptId,
+  sessionId,
+  type CartLine,
+  type Clock,
+  type MerchantId,
+  type MerchantPassword,
+  type StoreId,
+} from '@al-tiro/domain';
+import { MEXICO_CITY_UTC_OFFSET_HOURS } from '../../application/services/metrics-window.js';
+import type { PasswordHasher } from '../../application/ports/password-hasher.js';
+import type { Repositories } from '../../application/ports/repositories/index.js';
+import { DEMO_STORE } from '../demo-store.js';
+
+/**
+ * TEST / DEMO DATA ONLY (#108). This module loads a deterministic week of demonstration sales,
+ * receipts and exit checks into the fictional `store-demo`, so a judge who signs in and opens
+ * `/panel` sees a populated dashboard instead of zeros. Everything here is invented for the demo:
+ * it is not a claim about real usage and must never be counted as impact evidence.
+ *
+ * The data goes through the same repositories the real flow uses (never raw SQL), so
+ * `GET /v1/merchant/metrics` reconciles: the seeded receipts are exactly the seeded paid
+ * checkouts. The demo merchant owns only the demo store; a merchant's own store is never touched
+ * (see the guard in `seedDemoSales`). The flag is off by default and the public demo opts in.
+ *
+ * Idempotency: every row has a fixed id derived from its position in the week. A second boot (or
+ * a seeded run over a durable database) skips what already exists and never duplicates it.
+ */
+
+/** The fictional merchant that owns the demo store, so a judge can sign in and open `/panel`. */
+export const DEMO_MERCHANT_ID: MerchantId = merchantId('merchant-demo');
+/** Published demonstration credential (docs/OPERATIONS.md, README): a demo account, no real data. */
+export const DEMO_MERCHANT_EMAIL = 'demo@al-tiro.mx';
+export const DEMO_MERCHANT_NAME = 'Comercio de demostración';
+export const DEMO_MERCHANT_PASSWORD = 'al-tiro-demo';
+/** The seeded store itself; it is the `demo` fixture the landing page already offers. */
+export const DEMO_SALES_STORE_ID: StoreId = DEMO_STORE.id;
+
+const SEED_PREFIX = 'demo-sales';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+/** How long before the payment the shopper opened the checkout. */
+const CHECKOUT_LEAD_MS = 6 * MINUTE_MS;
+/** How long the exit check happened after the sale. */
+const CHECK_AFTER_SALE_MS = 12 * MINUTE_MS;
+
+/**
+ * The fictional mini-catalog the seeded baskets use. The prices are demo assumptions, not a
+ * retailer's; they only make the receipts readable when staff verify one of them.
+ */
+const PRODUCTS = {
+  milk: { name: 'Leche entera 1 L', priceCentavos: 2_650 },
+  bread: { name: 'Pan de caja 680 g', priceCentavos: 4_290 },
+  eggs: { name: 'Huevo blanco 12 piezas', priceCentavos: 3_890 },
+  tomato: { name: 'Jitomate saladet 1 kg', priceCentavos: 2_990 },
+  tortillas: { name: 'Tortillas de maíz 1 kg', priceCentavos: 2_400 },
+  soap: { name: 'Jabón de tocador 3 piezas', priceCentavos: 3_550 },
+  water: { name: 'Agua purificada 1.5 L', priceCentavos: 1_500 },
+  coffee: { name: 'Café soluble 200 g', priceCentavos: 8_950 },
+  beans: { name: 'Frijol negro 900 g', priceCentavos: 3_450 },
+  yogurt: { name: 'Yogurt natural 1 kg', priceCentavos: 4_200 },
+} as const;
+
+type ProductKey = keyof typeof PRODUCTS;
+type BasketLine = readonly [ProductKey, number];
+
+const BASKETS = {
+  desayuno: [
+    ['milk', 1],
+    ['bread', 1],
+  ],
+  despensa: [
+    ['beans', 1],
+    ['tortillas', 1],
+    ['eggs', 1],
+  ],
+  comida: [
+    ['tomato', 1],
+    ['tortillas', 1],
+    ['water', 2],
+  ],
+  antojo: [
+    ['coffee', 1],
+    ['yogurt', 1],
+  ],
+  limpieza: [
+    ['soap', 1],
+    ['water', 1],
+  ],
+  cena: [
+    ['eggs', 1],
+    ['milk', 1],
+    ['bread', 1],
+  ],
+} as const satisfies Readonly<Record<string, readonly BasketLine[]>>;
+
+type BasketKey = keyof typeof BASKETS;
+
+interface SalesSlot {
+  readonly hour: number;
+  readonly minute: number;
+  readonly basket: BasketKey;
+}
+
+const slot = (hour: number, minute: number, basket: BasketKey): SalesSlot => ({ hour, minute, basket });
+
+/**
+ * One local week (oldest first, 7 days) ending on the day of the injected clock: a small
+ * neighbourhood store's shape, with quiet mornings and peaks around lunch and after work.
+ * Deterministic by construction: fixed hours, minutes and baskets, no randomness.
+ */
+const WEEK: readonly (readonly SalesSlot[])[] = [
+  [slot(9, 10, 'desayuno'), slot(12, 40, 'comida'), slot(17, 5, 'antojo'), slot(19, 30, 'cena')],
+  [slot(8, 45, 'desayuno'), slot(11, 20, 'despensa'), slot(14, 15, 'comida'), slot(18, 50, 'cena')],
+  [slot(9, 25, 'desayuno'), slot(13, 5, 'comida'), slot(16, 40, 'limpieza'), slot(20, 10, 'antojo')],
+  [slot(8, 30, 'desayuno'), slot(12, 15, 'despensa'), slot(15, 35, 'comida'), slot(19, 45, 'cena')],
+  [slot(9, 5, 'desayuno'), slot(11, 55, 'limpieza'), slot(14, 25, 'comida'), slot(18, 20, 'antojo')],
+  [slot(8, 50, 'desayuno'), slot(12, 30, 'despensa'), slot(16, 10, 'comida'), slot(20, 5, 'cena')],
+  [slot(10, 10, 'desayuno'), slot(13, 20, 'comida'), slot(17, 40, 'antojo'), slot(19, 15, 'cena')],
+];
+
+/** A sale's exit check; `matched` is the common case, `mismatch` proves both outcomes exist. */
+interface CheckSlot {
+  readonly day: number;
+  readonly outcome: 'matched' | 'mismatch';
+}
+
+const CHECKS: readonly CheckSlot[] = [
+  { day: 0, outcome: 'matched' },
+  { day: 1, outcome: 'mismatch' },
+  { day: 2, outcome: 'matched' },
+  { day: 3, outcome: 'matched' },
+  { day: 4, outcome: 'mismatch' },
+  { day: 5, outcome: 'matched' },
+  { day: 6, outcome: 'matched' },
+];
+
+interface PlannedSale {
+  readonly index: number;
+  readonly lines: readonly CartLine[];
+  readonly totalCentavos: number;
+  readonly paidAt: Date;
+}
+
+/** The instant of a local America/Mexico_City wall-clock time, `daysAgo` days before `now`. */
+export function demoLocalInstant(now: Date, daysAgo: number, hour: number, minute: number): Date {
+  const offsetMs = MEXICO_CITY_UTC_OFFSET_HOURS * 60 * MINUTE_MS;
+  const local = new Date(now.getTime() + offsetMs);
+  const localMidnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  const localMillis = localMidnight - daysAgo * DAY_MS + (hour * 60 + minute) * MINUTE_MS;
+  return new Date(localMillis - offsetMs);
+}
+
+const productIdFor = (key: ProductKey) => productId(`${SEED_PREFIX}-${key}`);
+
+/** The deterministic week of sales, relative to the injected clock. Exported for the tests. */
+export function plannedDemoSales(now: Date): readonly PlannedSale[] {
+  const sales: PlannedSale[] = [];
+  WEEK.forEach((day, dayIndex) => {
+    const daysAgo = WEEK.length - 1 - dayIndex;
+    day.forEach((entry) => {
+      const index = sales.length;
+      const lines: CartLine[] = BASKETS[entry.basket].map(([key, quantity], lineIndex) => {
+        const product = PRODUCTS[key];
+        return {
+          kind: 'unit',
+          key: `${SEED_PREFIX}-${index}-${lineIndex}`,
+          productId: productIdFor(key),
+          name: product.name,
+          unitPrice: Money.of(product.priceCentavos),
+          quantity,
+          total: Money.of(product.priceCentavos * quantity),
+        };
+      });
+      const totalCentavos = lines.reduce((sum, line) => sum + line.total.centavos, 0);
+      sales.push({
+        index,
+        lines,
+        totalCentavos,
+        paidAt: demoLocalInstant(now, daysAgo, entry.hour, entry.minute),
+      });
+    });
+  });
+  return sales;
+}
+
+/**
+ * Fixed ids of the seeded rows, derived from the plan index. Exported so the seed's own tests can
+ * prove that the receipts equal the paid checkouts, and so a rerun can find and skip what exists.
+ */
+export const demoSaleCheckoutId = (index: number) => checkoutId(`${SEED_PREFIX}-co-${index}`);
+export const demoSaleReceiptId = (index: number) => receiptId(`${SEED_PREFIX}-receipt-${index}`);
+const seedSessionId = (index: number) => sessionId(`${SEED_PREFIX}-session-${index}`);
+const seedCartId = (index: number) => cartId(`${SEED_PREFIX}-cart-${index}`);
+const seedPaymentRequestId = (index: number) => paymentRequestId(`${SEED_PREFIX}-pay-${index}`);
+const seedCheckId = (index: number) => `${SEED_PREFIX}-check-${index}`;
+
+function plannedCheckout(sale: PlannedSale, storeId: StoreId): Checkout {
+  const request = {
+    id: seedPaymentRequestId(sale.index),
+    expiresAt: new Date(sale.paidAt.getTime() + 5 * MINUTE_MS),
+    channel: 'push' as const,
+    link: null,
+    qrPayload: null,
+  };
+  return Checkout.restore({
+    id: demoSaleCheckoutId(sale.index),
+    storeId,
+    sessionId: seedSessionId(sale.index),
+    cartId: seedCartId(sale.index),
+    lines: sale.lines,
+    amount: Money.of(sale.totalCentavos),
+    createdAt: new Date(sale.paidAt.getTime() - CHECKOUT_LEAD_MS),
+    status: 'paid',
+    paymentRequest: request,
+    payment: {
+      paymentRequestId: request.id,
+      amount: Money.of(sale.totalCentavos),
+      reference: `${SEED_PREFIX}-ref-${sale.index}`,
+      paidAt: sale.paidAt,
+    },
+    failureReason: null,
+    needsReview: null,
+    version: 0,
+  });
+}
+
+function plannedReceipt(sale: PlannedSale, checkout: Checkout): Receipt {
+  return Receipt.restore({
+    id: demoSaleReceiptId(sale.index),
+    storeId: checkout.storeId,
+    checkoutId: checkout.id,
+    lines: sale.lines,
+    total: Money.of(sale.totalCentavos),
+    paymentReference: checkout.payment?.reference ?? null,
+    issuedAt: sale.paidAt,
+    expiresAt: new Date(sale.paidAt.getTime() + DEFAULT_RECEIPT_TTL_MS),
+    verificationCount: 0,
+    firstVerifiedAt: null,
+    version: 0,
+  });
+}
+
+export interface DemoSalesSeedDependencies {
+  readonly repos: Repositories;
+  readonly passwords: PasswordHasher;
+  readonly clock: Clock;
+}
+
+/**
+ * Why a seed run did not create data. `already-seeded` is the normal second boot; the other two
+ * leave everything as it was instead of overwriting a real account or store:
+ * - `store-missing`: the demo fixture was not seeded first (a programming error in boot order).
+ * - `store-owned`: `store-demo` belongs to another merchant (never steal a real tenant).
+ * - `email-taken`: a real account already uses the published demo email.
+ */
+export type DemoSalesSeedSkip = 'store-missing' | 'store-owned' | 'email-taken';
+
+export interface DemoSalesSeedResult {
+  readonly merchantId: MerchantId;
+  readonly storeId: StoreId;
+  readonly receipts: number;
+  readonly checks: number;
+  /** `null` when the run wrote data; the reason when it did not (idempotency or a guard). */
+  readonly skipped: DemoSalesSeedSkip | 'already-seeded' | null;
+}
+
+/**
+ * Loads the demonstration week once per database: creates the published demo merchant if it is
+ * missing, links `store-demo` to it and writes the sales, receipts and exit checks through the
+ * repositories. Idempotent: a database that already holds the seeded receipts is left alone.
+ */
+export async function seedDemoSales(deps: DemoSalesSeedDependencies): Promise<DemoSalesSeedResult> {
+  const { repos } = deps;
+  const store = await repos.stores.findById(DEMO_SALES_STORE_ID);
+  if (store === null) {
+    return {
+      merchantId: DEMO_MERCHANT_ID,
+      storeId: DEMO_SALES_STORE_ID,
+      receipts: 0,
+      checks: 0,
+      skipped: 'store-missing',
+    };
+  }
+  if (store.merchantId !== null && store.merchantId !== DEMO_MERCHANT_ID) {
+    return {
+      merchantId: DEMO_MERCHANT_ID,
+      storeId: DEMO_SALES_STORE_ID,
+      receipts: 0,
+      checks: 0,
+      skipped: 'store-owned',
+    };
+  }
+
+  const merchant = await ensureDemoMerchant(deps);
+  if (merchant === 'email-taken') {
+    return {
+      merchantId: DEMO_MERCHANT_ID,
+      storeId: DEMO_SALES_STORE_ID,
+      receipts: 0,
+      checks: 0,
+      skipped: 'email-taken',
+    };
+  }
+  await markDemoStore(repos, store);
+
+  const sales = plannedDemoSales(deps.clock.now());
+  const existing = await countSeededReceipts(repos, sales.length);
+  if (existing === sales.length) {
+    return {
+      merchantId: DEMO_MERCHANT_ID,
+      storeId: DEMO_SALES_STORE_ID,
+      receipts: 0,
+      checks: 0,
+      skipped: 'already-seeded',
+    };
+  }
+
+  for (const sale of sales) {
+    const checkout = plannedCheckout(sale, DEMO_SALES_STORE_ID);
+    if ((await repos.checkouts.findById(checkout.id)) === null) {
+      const saved = await repos.checkouts.save(checkout);
+      // A stored paid checkout is terminal; finding one here means a previous run wrote it.
+      if (!saved.saved && saved.refusal !== 'paid-is-terminal') {
+        throw new Error(`Demo sales: checkout ${checkout.id} not saved (${saved.refusal})`);
+      }
+    }
+    const receipt = plannedReceipt(sale, checkout);
+    if ((await repos.receipts.findById(receipt.id)) === null) {
+      const result = await repos.receipts.save(receipt);
+      if (result === 'stale') throw new Error(`Demo sales: receipt ${receipt.id} not saved (stale)`);
+    }
+  }
+
+  // Exit checks are append-only (the port has no id) and are tied to seeded receipts, so they are
+  // only written on a fresh run. A resumed partial run leaves whatever was already recorded.
+  const checks = existing === 0 ? await seedAuditChecks(repos, sales) : 0;
+  return {
+    merchantId: DEMO_MERCHANT_ID,
+    storeId: DEMO_SALES_STORE_ID,
+    receipts: sales.length - existing,
+    checks,
+    skipped: null,
+  };
+}
+
+async function ensureDemoMerchant(deps: DemoSalesSeedDependencies): Promise<Merchant | DemoSalesSeedSkip> {
+  const { repos } = deps;
+  const byId = await repos.merchants.findById(DEMO_MERCHANT_ID);
+  if (byId !== null) return byId;
+
+  const email = normalizeMerchantEmail(DEMO_MERCHANT_EMAIL);
+  // A real account with the published address is never overwritten; the caller logs and stops.
+  if ((await repos.merchants.findByEmail(email)) !== null) return 'email-taken';
+
+  const password: MerchantPassword = await deps.passwords.hash(DEMO_MERCHANT_PASSWORD);
+  const merchant = Merchant.register({
+    id: DEMO_MERCHANT_ID,
+    name: DEMO_MERCHANT_NAME,
+    email,
+    password,
+    now: deps.clock.now(),
+  });
+  if (!merchant.ok) throw new Error(`Demo sales: demo merchant is invalid (${merchant.error})`);
+  await repos.merchants.save(merchant.value);
+  return merchant.value;
+}
+
+/** Links the demo store to the demo merchant and flags it as demonstration data (#108). */
+async function markDemoStore(repos: Repositories, store: Store): Promise<void> {
+  const snapshot = store.toSnapshot();
+  if (
+    snapshot.merchantId === DEMO_MERCHANT_ID &&
+    snapshot.demoData === true &&
+    snapshot.paymentMode === 'demo'
+  ) {
+    return;
+  }
+  await repos.stores.save(
+    Store.restore({
+      ...snapshot,
+      merchantId: DEMO_MERCHANT_ID,
+      // The seeded store is never live: it has no pey credentials and must not charge real money.
+      paymentMode: 'demo',
+      paymentAccount: null,
+      demoData: true,
+    }),
+  );
+}
+
+async function countSeededReceipts(repos: Repositories, total: number): Promise<number> {
+  let count = 0;
+  for (let index = 0; index < total; index += 1) {
+    if ((await repos.receipts.findById(demoSaleReceiptId(index))) !== null) count += 1;
+  }
+  return count;
+}
+
+/**
+ * One check per seeded day, on that day's second sale (or the first), linked to its receipt.
+ * Seven checks: five matched and two mismatches, so `/panel` shows both outcomes.
+ */
+async function seedAuditChecks(repos: Repositories, sales: readonly PlannedSale[]): Promise<number> {
+  const perDay = WEEK[0]?.length ?? 0;
+  let written = 0;
+  for (const check of CHECKS) {
+    const dayStart = (WEEK.length - 1 - check.day) * perDay;
+    const sale = sales[dayStart + 1] ?? sales[dayStart];
+    if (!sale) continue;
+    await repos.auditChecks.record({
+      id: seedCheckId(written),
+      storeId: DEMO_SALES_STORE_ID,
+      receiptId: demoSaleReceiptId(sale.index),
+      outcome: check.outcome,
+      // The evidence list shows the amount (#85); the seed keeps it consistent with the receipt.
+      totalCentavos: sale.totalCentavos,
+      checkedAt: new Date(sale.paidAt.getTime() + CHECK_AFTER_SALE_MS),
+      staffTokenId: null,
+    });
+    written += 1;
+  }
+  return written;
+}

@@ -53,6 +53,8 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
   private announcer: HTMLElement | null = null;
   /** Monotonic id so a slow response cannot overwrite a newer period's numbers. */
   private request = 0;
+  /** Whether the demonstration-data banner was already announced for the selected store (#108). */
+  private demoDataAnnounced = false;
   /** Unique per view instance: radio names and ids must not collide across mounted screens. */
   private readonly instanceId = String(METRICS_VIEWS++);
 
@@ -102,6 +104,7 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
   /** Remembers the store as the device's preference; only called with ids from the API list. */
   private select(store: MerchantStoreDto): void {
     this.selected = store;
+    this.demoDataAnnounced = false;
     // The shell's demo-mode notice follows the store on screen (#213).
     // HACKATHON(#31): remove after Hackatón México 2026
     this.context?.services.bus.emit('demo-mode', merchantDemoMode([store]));
@@ -128,7 +131,14 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
       return;
     }
     this.setState({ kind: 'ready', period, metrics: result.metrics });
-    this.announce(this.context?.strings.merchantMetrics.updated ?? '');
+    const copy = this.context?.strings.merchantMetrics;
+    // A banner that appears after switching stores is announced once, politely (#108).
+    if (result.metrics.demoData && !this.demoDataAnnounced) {
+      this.demoDataAnnounced = true;
+      this.announce(copy ? `${copy.demoData.label}. ${copy.demoData.body}` : '');
+    } else {
+      this.announce(copy?.updated ?? '');
+    }
   }
 
   /** Switching stores is the same read with another id, so a slow response cannot win the race. */
@@ -312,6 +322,7 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
 
   private readyBody(copy: Copy, metrics: StoreMetricsDto, period: MetricsPeriod): HTMLElement {
     const wrapper = el('div', 'merchant-metrics__stack');
+    if (metrics.demoData) wrapper.append(this.demoDataBanner(copy));
     wrapper.append(
       this.salesCard(copy, metrics),
       this.hourChart(copy, metrics),
@@ -319,6 +330,24 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
       this.refreshAction(copy, period),
     );
     return wrapper;
+  }
+
+  /**
+   * Labels the numbers below as demonstration data (#108). A quiet surface card, not an alert:
+   * nothing is wrong, the data is simply fictional. The seed only writes it to the demo store.
+   */
+  private demoDataBanner(copy: Copy): HTMLElement {
+    const banner = el('section', 'at-surface merchant-metrics__demo-data');
+    const headingId = `merchant-metrics-demo-${this.instanceId}`;
+    banner.setAttribute('aria-labelledby', headingId);
+    const mark = el('span', 'merchant-metrics__demo-data-icon');
+    mark.append(icon('info'));
+    const text = el('div', 'merchant-metrics__demo-data-text');
+    const heading = el('h2', 'merchant-metrics__demo-data-title', copy.demoData.label);
+    heading.id = headingId;
+    text.append(heading, el('p', 'merchant-metrics__demo-data-body', copy.demoData.body));
+    banner.append(mark, text);
+    return banner;
   }
 
   private salesCard(copy: Copy, metrics: StoreMetricsDto): HTMLElement {

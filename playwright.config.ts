@@ -80,7 +80,9 @@ export default defineConfig({
   webServer: [
     {
       command: 'node apps/api/dist/main/server.js',
-      env: { PORT: String(API_PORT), ADAPTERS: 'fake', ...THROTTLE_ENV },
+      // The demo store carries the labelled demonstration week (#108), so the panel spec can open
+      // it with the published demo merchant; real e2e merchants never see it.
+      env: { PORT: String(API_PORT), ADAPTERS: 'fake', SEED_DEMO_SALES: 'true', ...THROTTLE_ENV },
       url: `http://localhost:${API_PORT}/health`,
       reuseExistingServer: !process.env['CI'],
     },

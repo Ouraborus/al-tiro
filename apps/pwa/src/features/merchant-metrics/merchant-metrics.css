@@ -112,6 +112,53 @@
   outline-offset: 2px;
 }
 
+/* ---------- Demonstration data (#108) ---------- */
+
+/*
+ * Labels a fictional week of numbers, so it is calm: the same surface as the cards, a soft brand
+ * icon and a title-3 heading. No attention colour: nothing failed and nothing waits for anyone.
+ */
+.merchant-metrics__demo-data {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-4);
+}
+
+.merchant-metrics__demo-data-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  --icon-size: 1.25rem;
+}
+
+.merchant-metrics__demo-data-text {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.merchant-metrics__demo-data-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.merchant-metrics__demo-data-body {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
 /* ---------- Loading ---------- */
 
 .merchant-metrics__loading {

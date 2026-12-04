@@ -36,6 +36,12 @@ Both carry the printable test catalog in [`docs/demo/barcodes.html`](docs/demo/b
 The service stays awake (Render Starter) and keeps its data on a persistent disk, so stores and
 purchases survive deploys. There is no cold start.
 
+**Panel de ventas:** sign in with the published demonstration merchant
+**`demo@al-tiro.mx` / `al-tiro-demo`** and open `/panel` to see a week of sales, receipts and exit
+checks labelled **"Datos de demostración"**. That week is fictional data loaded for the demo
+(`SEED_DEMO_SALES`, #108): it is never real activity, never counts as evidence and the `demo`
+store cannot charge real money.
+
 **Locally:**
 
 ```bash

@@ -44,6 +44,8 @@ export interface InMemoryMetricsScript {
   readonly byHour?: readonly HourlySalesDto[];
   readonly checks?: { readonly total: number; readonly matched: number; readonly mismatch: number };
   readonly checkRate?: number;
+  /** True for the fictional store that shows demonstration data (#108). */
+  readonly demoData?: boolean;
 }
 
 /** What Google would assert for an ID token: the verified name and email (ADR-0012). */
@@ -467,6 +469,7 @@ export class InMemoryMerchantApi implements MerchantApi {
           byHour,
           checks: script?.checks ?? { total: 0, matched: 0, mismatch: 0 },
           checkRate: script?.checkRate ?? 0,
+          demoData: script?.demoData ?? false,
         },
         200,
       ),

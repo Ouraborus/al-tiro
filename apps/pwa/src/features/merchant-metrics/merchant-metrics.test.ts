@@ -258,6 +258,33 @@ describe('MerchantMetricsView', () => {
     expect(view.querySelector('.at-visually-hidden[role="status"]')?.textContent).toBe(copy.updated);
   });
 
+  it('labels the seeded store with a visible demonstration-data banner (#108)', async () => {
+    const { view } = await mount({ metrics: { ...METRICS, demoData: true } });
+    await settle(view);
+
+    const banner = view.querySelector('.merchant-metrics__demo-data');
+    expect(banner).not.toBeNull();
+    expect(banner?.querySelector('.merchant-metrics__demo-data-title')?.textContent).toBe(
+      copy.demoData.label,
+    );
+    expect(banner?.querySelector('.merchant-metrics__demo-data-body')?.textContent).toBe(copy.demoData.body);
+    // Heading and body are the visible source of truth, so the banner is not icon-only.
+    const labelledBy = banner?.getAttribute('aria-labelledby') ?? '';
+    expect(document.getElementById(labelledBy)?.textContent).toBe(copy.demoData.label);
+    // The banner appears with the numbers, announced politely exactly once.
+    expect(view.querySelector('.at-visually-hidden[role="status"]')?.textContent).toBe(
+      `${copy.demoData.label}. ${copy.demoData.body}`,
+    );
+  });
+
+  it('never shows the demonstration-data banner for a real store', async () => {
+    const { view } = await mount();
+    await settle(view);
+
+    expect(view.querySelector('.merchant-metrics__demo-data')).toBeNull();
+    expect(view.querySelector('.at-visually-hidden[role="status"]')?.textContent).toBe(copy.updated);
+  });
+
   it('reaches the store data on a device that never created it', async () => {
     const { view, services } = await mount({ saveRecord: false });
     await settle(view);

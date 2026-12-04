@@ -64,5 +64,12 @@ export const StoreMetricsDto = z.object({
    * on the wire (AGENTS.md §2.6). 0 when there were no sales.
    */
   checkRate: z.int().check(z.minimum(0), z.maximum(100)),
+  /**
+   * True only for the fictional store whose sales history was loaded by the demonstration seed
+   * (#108). The screen must then label every number as demonstration data. It says nothing
+   * about the payment mode: a real merchant's store can run simulated payments without being
+   * demonstration data.
+   */
+  demoData: z.boolean(),
 });
 export type StoreMetricsDto = z.infer<typeof StoreMetricsDto>;

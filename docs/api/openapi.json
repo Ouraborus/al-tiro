@@ -4023,6 +4023,9 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 100
+                    },
+                    "demoData": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -4036,7 +4039,8 @@
                     "averageTicketCentavos",
                     "byHour",
                     "checks",
-                    "checkRate"
+                    "checkRate",
+                    "demoData"
                   ]
                 }
               }

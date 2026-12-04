@@ -115,6 +115,7 @@ import { FakeInvoicingGateway } from '../adapters/invoicing/fake-invoicing-gatew
 import type { InvoicingGateway } from '../application/ports/invoicing-gateway.js';
 import { KATIA_STORE, fixtureStores } from './demo-store.js';
 import { seedDemoCatalog } from './seed/demo-catalog.js';
+import { seedDemoSales } from './seed/demo-sales.js';
 
 /** Optional overrides so tests can swap any adapter without touching the rest of the wiring. */
 export interface CompositionOverrides {
@@ -164,7 +165,7 @@ export interface ComposedApp {
    * (the default): no use case may issue a CFDI then.
    */
   readonly invoicing: InvoicingGateway | null;
-  /** Resolves when startup work (demo catalog seed) is done. Await before serving traffic. */
+  /** Resolves when startup work (demo catalog and demonstration-sales seeds) is done. */
   readonly ready: Promise<void>;
   /** Closes the database once; safe to call more than once (repeated shutdown signals, #178). */
   close(): void;
@@ -578,10 +579,29 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     // Only the allowed stores may be recorded live (#31): fix any record from before the policy.
     // HACKATHON(#31): remove after Hackatón México 2026
     await enforceLivePayments.execute();
-    if (!config.seedDemoCatalog) return;
-    for (const store of fixtures) {
-      const count = await seedDemoCatalog(repos, store.id);
-      if (count > 0) logger.info('demo catalog loaded (test data)', { storeId: store.id, products: count });
+    if (config.seedDemoCatalog) {
+      for (const store of fixtures) {
+        const count = await seedDemoCatalog(repos, store.id);
+        if (count > 0) logger.info('demo catalog loaded (test data)', { storeId: store.id, products: count });
+      }
+    }
+    // Demonstration sales (#108): a deterministic week of data for the fictional store, so
+    // `/panel` has something to show. Off by default; the public demo opts in. The seed writes
+    // only to `store-demo` and is idempotent, so a restart never duplicates it.
+    if (!config.seedDemoSales) return;
+    const demo = await seedDemoSales({ repos, passwords, clock });
+    if (demo.skipped === null) {
+      logger.info('demo sales loaded (test data)', {
+        storeId: demo.storeId,
+        merchantId: demo.merchantId,
+        receipts: demo.receipts,
+        checks: demo.checks,
+      });
+    } else if (demo.skipped !== 'already-seeded') {
+      logger.warn('demo sales seed skipped (test data)', {
+        storeId: demo.storeId,
+        reason: demo.skipped,
+      });
     }
   });
 

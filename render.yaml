@@ -36,6 +36,12 @@ services:
       # Both seeded stores (simulated `demo` and real `katia`) get the fictional test catalog.
       - key: SEED_DEMO_CATALOG
         value: 'true'
+      # Demonstration sales (#108): a deterministic labelled week for the fictional `demo` store,
+      # so `/panel` has something to show without real charges. `sync: false` keeps whatever is
+      # set in the Render dashboard, so it can be turned off without a code change.
+      - key: SEED_DEMO_SALES
+        value: 'true'
+        sync: false
       - key: PWA_DIST_PATH
         value: apps/pwa/dist
       # SQLite file on the persistent disk. Without it the API falls back to :memory:.
