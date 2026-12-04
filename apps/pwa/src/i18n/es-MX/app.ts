@@ -1,0 +1,165 @@
+/**
+ * app copy namespaces (#194). Re-exported by `../es-MX.ts`, the single import surface.
+ */
+
+export const app = {
+  name: 'Al Tiro',
+  tagline: 'Escanea, paga y sal.',
+} as const;
+
+/**
+ * Shared error UI (`src/app/errors/`). Screens keep the copy for their own failures; this is
+ * what every error shares: the fallback wording when a screen has none, the support reference
+ * and the last-resort screen for a bug. Rules: `docs/UX_WRITING.md`, ADR-0015.
+ */
+export const errorSystem = {
+  /** A bug, not an expected failure: the screen that threw cannot continue. */
+  lastResort: {
+    title: 'Algo se rompió',
+    body: 'La pantalla dejó de responder. Tu compra sigue guardada en el teléfono. Vuelve a intentarlo.',
+    retry: 'Intentar de nuevo',
+    home: 'Ir al inicio',
+  },
+  /** Labels for the shared recovery rules in `present-error.ts`. */
+  recovery: {
+    retry: 'Intentar de nuevo',
+    home: 'Ir al inicio',
+    signIn: 'Entrar a mi cuenta',
+    continue: 'Continuar',
+  },
+  /**
+   * Wording per error kind, used when the screen has no copy for the failure. A kind is a
+   * promise: whatever happened, the shopper gets what happened + what to do now.
+   */
+  fallback: {
+    offline: {
+      title: 'Sin conexión',
+      body: 'Seguimos intentando. Tu carrito está guardado en el teléfono.',
+    },
+    unavailable: {
+      title: 'No pudimos completarlo',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
+    },
+    'rate-limited': {
+      title: 'Espera un momento',
+      body: 'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar.',
+    },
+    'expired-visit': {
+      title: 'Tu visita terminó',
+      body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
+      action: 'Volver a la entrada',
+    },
+    'not-found': {
+      title: 'No encontramos esto',
+      body: 'Puede que ya no exista. Escanea el QR de la entrada para empezar de nuevo.',
+      action: 'Ir al inicio',
+    },
+    conflict: {
+      title: 'Tu compra cambió',
+      body: 'Actualiza la pantalla para ver el estado más reciente.',
+    },
+    'invalid-input': {
+      title: 'Revisa los datos',
+      body: 'Algo de lo que escribiste no es válido. Corrígelo e inténtalo de nuevo.',
+    },
+    auth: {
+      title: 'Tu sesión terminó',
+      body: 'Entra de nuevo para seguir donde estabas.',
+      action: 'Entrar a mi cuenta',
+    },
+    permission: {
+      title: 'Nos falta un permiso',
+      body: 'Revisa los permisos de Al Tiro en los ajustes del teléfono e inténtalo de nuevo.',
+    },
+    bug: {
+      title: 'Algo se rompió',
+      body: 'Vuelve a intentarlo. Si sigue pasando, copia los detalles y muéstraselos a soporte.',
+    },
+  },
+  /** The reference code and the copyable diagnosis that make a report matchable. */
+  support: {
+    referenceLabel: 'Código de referencia',
+    /** The server's id for the request: the handle support searches its logs with (#171). */
+    requestLabel: 'Solicitud',
+    copy: 'Copiar detalles',
+    copied: 'Detalles copiados',
+    copyFailed: 'No pudimos copiar. Anota el código y compártelo.',
+  },
+  /** Shown under the message when the API asked the client to wait for a rate limit. */
+  retryAfter: (seconds: number) =>
+    seconds < 60
+      ? `Puedes intentar de nuevo en ${seconds} segundos.`
+      : `Puedes intentar de nuevo en ${Math.ceil(seconds / 60)} minutos.`,
+  /** Lines of the copied diagnosis. Technical values stay as-is, labels are ours. */
+  diagnostics: {
+    header: 'Al Tiro · diagnóstico de error',
+    reference: (code: string) => `Código: ${code}`,
+    when: (instant: string) => `Cuándo: ${instant}`,
+    screen: (path: string) => `Pantalla: ${path}`,
+    error: (code: string, kind: string) => `Error: ${code} · tipo ${kind}`,
+    request: (id: string) => `Solicitud: ${id}`,
+    status: (status: number) => `HTTP: ${status}`,
+    connectivity: (online: boolean) => `Conexión: ${online ? 'en línea' : 'sin conexión'}`,
+    browser: (agent: string) => `Navegador: ${agent}`,
+  },
+} as const;
+
+/** App shell: routing fallbacks, connectivity, updates. */
+export const shell = {
+  /** Read by screen readers when a screen is still loading its code. */
+  loading: 'Cargando',
+  /**
+   * The app menu (#155), reachable from the top of every screen. The merchant destinations
+   * only show while this device has a merchant session.
+   */
+  menu: {
+    open: 'Abrir el menú',
+    title: 'Menú',
+    close: 'Cerrar el menú',
+    home: 'Inicio',
+    homeHint: 'Ver las tiendas y empezar una compra',
+    merchant: 'Mis tiendas',
+    merchantHint: 'Revisa el QR de tu tienda y sus cobros',
+    merchantGuest: 'Para comercios',
+    merchantGuestHint: 'Da de alta tu tienda y cobra con CoDi',
+    panel: 'Panel de ventas',
+    panelHint: 'Ventas, horas pico y revisiones',
+    staff: 'Personal de apoyo',
+    staffHint: 'Entra para verificar comprobantes',
+    signOut: 'Cerrar sesión',
+    signOutHint: 'Salir de tu cuenta en este teléfono',
+  },
+  notFound: {
+    title: 'No encontramos esta página',
+    body: 'Puede que el enlace esté incompleto. Escanea de nuevo el QR de la entrada de la tienda.',
+    action: 'Ir al inicio',
+  },
+  loadFailed: {
+    title: 'No pudimos abrir esta pantalla',
+    body: 'Revisa tu conexión e inténtalo de nuevo.',
+    action: 'Intentar de nuevo',
+  },
+  connectivity: {
+    offline: 'Sin conexión. Puedes seguir escaneando; para pagar necesitas internet.',
+    online: 'Conexión recuperada',
+  },
+  scanQueue: {
+    synced: (count: number) =>
+      count === 1
+        ? 'Agregamos el producto que escaneaste sin conexión'
+        : `Agregamos ${count} productos que escaneaste sin conexión`,
+    /** The visit ended while offline scans waited: they cannot reach a finished session (#195). */
+    sessionEnded: (count: number) =>
+      count === 1
+        ? 'Tu visita terminó y el producto que escaneaste sin conexión no se agregó. Escanea de nuevo el QR de la entrada.'
+        : `Tu visita terminó y ${count} productos que escaneaste sin conexión no se agregaron. Escanea de nuevo el QR de la entrada.`,
+    /** A scan kept offline that the server refused when the connection returned (#157). */
+    rejected: (count: number) =>
+      count === 1
+        ? 'Un producto que escaneaste sin conexión no se agregó. Escanéalo de nuevo.'
+        : `${count} productos que escaneaste sin conexión no se agregaron. Escanéalos de nuevo.`,
+  },
+  update: {
+    ready: 'Hay una versión nueva. Se usará la próxima vez que abras Al Tiro.',
+  },
+} as const;

@@ -1,0 +1,360 @@
+/**
+ * merchant copy namespaces (#194). Re-exported by `../es-MX.ts`, the single import surface.
+ */
+
+/**
+ * Merchant account (`/alta/acceso`): create the account or sign in before managing a store.
+ * A merchant session is one credential per device; it is not the shopper's session.
+ */
+export const merchantAuth = {
+  title: 'Entra a tu cuenta',
+  signIn: {
+    heading: 'Entra a tu cuenta',
+    lede: 'Administra tus tiendas y conecta tus cobros con CoDi.',
+    submit: 'Entrar',
+    submitting: 'Entrando',
+  },
+  signUp: {
+    heading: 'Crea tu cuenta',
+    lede: 'Con tu cuenta das de alta tu tienda y conectas tus cobros.',
+    submit: 'Crear mi cuenta',
+    submitting: 'Creando tu cuenta',
+  },
+  switchToSignUp: 'Todavía no tengo cuenta',
+  switchToSignIn: 'Ya tengo cuenta',
+  sessionEnded: 'Tu sesión terminó. Entra de nuevo para seguir con tu tienda.',
+  privacyLink: 'Lee el aviso de privacidad',
+  /**
+   * Sign in with Google (#117). The button itself is Google's official one, so its text comes
+   * from Google; `label` names the region for assistive technology and the rest is ours.
+   */
+  google: {
+    label: 'Continuar con Google',
+    connecting: 'Conectando con tu cuenta de Google',
+    divider: 'o usa tu correo y contraseña',
+    usePassword: 'Entrar con mi contraseña',
+    errors: {
+      scriptUnavailable: 'No pudimos cargar el botón de Google. Entra con tu correo y contraseña.',
+      cancelled:
+        'No se completó el inicio con Google. Puedes intentarlo de nuevo o entrar con tu correo y contraseña.',
+      invalidToken:
+        'Google no pudo confirmar tu cuenta. Vuelve a intentarlo o entra con tu correo y contraseña.',
+      providerUnavailable:
+        'El servicio de Google no está disponible ahora. Entra con tu correo y contraseña mientras se restablece.',
+      accountRequiresPassword:
+        'Ese correo ya tiene una cuenta con contraseña. Entra con tu correo y tu contraseña para abrir tu cuenta.',
+      rateLimited:
+        'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar. Tu cuenta sigue ahí.',
+      offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+      unavailable:
+        'No pudimos entrar con Google en este momento. Inténtalo de nuevo o usa tu correo y contraseña.',
+    },
+  },
+  fields: {
+    name: 'Tu nombre',
+    nameHint: 'Como quieres que te llamemos',
+    email: 'Correo electrónico',
+    emailHint: 'Con este correo entras a tu cuenta',
+    password: 'Contraseña',
+    passwordHint: 'Al menos 10 caracteres. Una frase que recuerdes sirve.',
+    showPassword: 'Mostrar la contraseña',
+    hidePassword: 'Ocultar la contraseña',
+  },
+  errors: {
+    name: 'Escribe tu nombre (al menos 2 caracteres).',
+    email: 'Escribe un correo como nombre@dominio.com.',
+    password: 'Escribe tu contraseña.',
+    newPassword: 'Tu contraseña necesita al menos 10 caracteres.',
+    /** Account and transport failures: the shared error state renders these (ADR-0015). */
+    emailTaken: {
+      title: 'Ese correo ya tiene una cuenta',
+      body: 'Entra con él o usa otro correo para crear otra cuenta.',
+    },
+    invalidCredentials: {
+      title: 'Ese correo o esa contraseña no coinciden',
+      body: 'Revísalos y vuelve a intentar. Tu cuenta sigue ahí.',
+    },
+    rateLimited: {
+      title: 'Espera un momento',
+      body: 'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar.',
+    },
+    offline: {
+      title: 'Sin conexión',
+      body: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+    },
+    unavailable: {
+      title: 'No pudimos abrir tu cuenta',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+    },
+  },
+} as const;
+
+/**
+ * Merchant onboarding (`/alta`): a signed-in store owner registers a store, gets an entry QR
+ * and can be shopped from immediately. Payments are simulated until step 2 connects pey.
+ */
+export const merchantOnboarding = {
+  title: 'Alta de tienda',
+  heading: 'Da de alta tu tienda',
+  lede: 'En dos minutos tienes tu QR de entrada y tus clientes pueden comprar solos.',
+  signOut: 'Cerrar sesión',
+  name: 'Nombre de la tienda',
+  nameHint: 'Como aparece en tu fachada. Por ejemplo: Abarrotes La Esquina',
+  branch: 'Sucursal (opcional)',
+  branchHint: 'Solo si tienes varias del mismo negocio',
+  submit: 'Crear mi tienda',
+  submitting: 'Creando tu tienda',
+  /**
+   * The merchant's existing stores, read from the API above the create form. The device record
+   * is only an offline fallback: a returning merchant on a new phone sees the same list.
+   */
+  stores: {
+    heading: 'Tus tiendas',
+    loading: 'Cargando tus tiendas',
+    branch: (branch: string) => `Sucursal: ${branch}`,
+    openEntry: 'Abrir la entrada',
+    connectPayments: 'Conectar mis cobros',
+    reviewPayments: 'Revisar mis cobros',
+    metrics: 'Ver mis métricas',
+    offline: 'Sin conexión. Esta es la última tienda que diste de alta en este teléfono.',
+    retry: 'Intentar de nuevo',
+    errors: {
+      offline: {
+        title: 'Sin conexión',
+        body: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+      },
+      unavailable: {
+        title: 'No pudimos cargar tus tiendas',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+      },
+    },
+    status: {
+      simulated: 'Pagos simulados',
+      waiting: 'En espera de pey',
+      processing: 'En proceso',
+      active: 'Cobros activos',
+      suspended: 'Cobros en pausa',
+      attention: 'Necesita atención',
+    },
+  },
+  errors: {
+    /** Field error, shown on the input. */
+    name: 'Escribe un nombre de al menos 2 caracteres.',
+    /** Transport failures, rendered by the shared error state (ADR-0015). */
+    offline: {
+      title: 'Sin conexión',
+      body: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+    },
+    unavailable: {
+      title: 'No pudimos crear tu tienda',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+    },
+  },
+  done: {
+    heading: 'Tu tienda está lista',
+    body: 'Imprime este QR y ponlo en la entrada. Tus clientes lo escanean y empiezan a comprar.',
+    codeLabel: 'Código de entrada',
+    connect: 'Conectar mis cobros con pey',
+    open: 'Abrir la entrada',
+    metrics: 'Ver mis métricas',
+    print: 'Imprimir el QR',
+    again: 'Dar de alta otra tienda',
+    demoNote: 'Tu tienda ya cobra en modo simulado. Conecta tu cuenta de pey para cobrar con CoDi de verdad.',
+  },
+} as const;
+
+/**
+ * `/alta` step 2 (`/alta/pagos/:storeId`): hand Al Tiro the merchant's own pey key and webhook
+ * secret once, then follow pey's CoDi activation until the store charges for real.
+ */
+export const merchantPayments = {
+  title: 'Conecta tus cobros',
+  heading: 'Conecta tu cuenta de pey',
+  lede: 'Los pagos CoDi llegan a tu propia cuenta. Al Tiro nunca toca tu dinero.',
+  back: 'Volver al alta',
+  metrics: 'Ver mis métricas',
+  loading: 'Revisando tu cuenta de pey',
+  refresh: 'Revisar de nuevo',
+  refreshing: 'Revisando con pey',
+  entry: 'Abrir la entrada de mi tienda',
+  webhook: {
+    heading: 'Pega esta URL en pey',
+    body: 'En pey abre Developer, elige tu llave y toca el engrane para configurar el webhook. Pega ahí esta URL:',
+    label: 'URL del webhook',
+    copy: 'Copiar la URL',
+    copied: 'URL copiada',
+    copyFailed: 'No pudimos copiar la URL. Mantén presionada la URL para copiarla a mano.',
+  },
+  fields: {
+    apiKey: 'Llave de API de pey',
+    apiKeyHint: 'Está en Developer, dentro de tu llave de producción. No la volvemos a mostrar.',
+    webhookSecret: 'Secreto del webhook',
+    webhookSecretHint:
+      'Empieza con whsec_ y aparece al configurar el webhook en pey. No lo volvemos a mostrar.',
+    apiKeyId: 'ID de la llave (opcional)',
+    apiKeyIdHint: 'El identificador que pey manda en cada webhook. Si no lo tienes, déjalo vacío.',
+    bankAccountId: 'Cuenta CoDi (opcional)',
+    bankAccountIdHint:
+      'El ID de tu cuenta CoDi en pey (empieza con 01…). Sin él no podemos confirmar la activación y tu tienda sigue en modo simulado.',
+  },
+  submit: 'Guardar y revisar',
+  submitting: 'Guardando tus llaves',
+  /**
+   * Rotation (issue #109): a connected merchant replaces the key and webhook secret. The screen
+   * explains the overlap window *before* submitting it.
+   */
+  rotate: {
+    action: 'Cambiar mis llaves',
+    heading: 'Cambia tus llaves sin perder cobros',
+    points: [
+      'Los cobros usan tu llave nueva desde el momento en que la guardamos.',
+      'El secreto anterior del webhook sigue aceptando entregas de pagos en curso durante 24 horas. Después se borra solo.',
+    ],
+    notice:
+      'Por seguridad no podemos mostrarte tus llaves actuales. Pega las nuevas; el ID de la llave y el de tu cuenta CoDi se conservan.',
+    submit: 'Cambiar mis llaves',
+    submitting: 'Cambiando tus llaves',
+    cancel: 'Mejor no',
+    kept: 'No cambiamos tus llaves. Tus cobros siguen con la llave que tenías.',
+    success: (deadline: string) =>
+      `Listo. Ya guardamos tu llave nueva. El secreto anterior sigue aceptando pagos en curso hasta el ${deadline}`,
+    successNoDeadline: 'Listo. Ya guardamos tu llave nueva.',
+    overlap: (deadline: string) =>
+      `El secreto anterior de tu webhook sigue aceptando pagos en curso hasta el ${deadline}`,
+  },
+  disconnect: 'Dar de baja mi cuenta de cobro',
+  disconnecting: 'Dando de baja tu cuenta',
+  disconnectConfirm: {
+    heading: '¿Dar de baja tu cuenta de cobro?',
+    body: 'Borramos tu llave de pey y el secreto del webhook de nuestros servidores. Tu tienda regresa al modo simulado y no se cobra nada a tus clientes. Puedes volver a conectarla cuando quieras.',
+    confirm: 'Sí, dar de baja',
+    cancel: 'Mejor no',
+  },
+  saved: 'Guardamos tus llaves de forma segura. Ya no las mostramos.',
+  checked: 'Revisamos tu cuenta con pey.',
+  errorHeading: 'No pudimos revisar tu cuenta',
+  activation: {
+    heading: 'La activación de CoDi tarda hasta 5 días hábiles',
+    body: 'Mientras pey activa tu cuenta, tu tienda cobra en modo simulado. Ningún cliente paga de verdad en ese tiempo.',
+  },
+  states: {
+    pending: {
+      badge: 'En espera de pey',
+      heading: 'Pey está revisando tu cuenta',
+      body: 'Cuando pey active tu cuenta CoDi, tus cobros pasan a modo real. Revisa de nuevo en uno o dos días.',
+    },
+    processing: {
+      badge: 'En proceso',
+      heading: 'Pey está procesando tu cuenta',
+      body: 'La cuenta CoDi todavía no está activa. Revisa de nuevo más tarde.',
+    },
+    error: {
+      badge: 'Necesita atención',
+      heading: 'Pey no pudo activar tu cuenta',
+      body: 'Revisa en pey que tu cuenta CoDi esté completa y al día. Cuando la corrijas, toca Revisar de nuevo.',
+    },
+    suspended: {
+      badge: 'Cobros en pausa',
+      heading: 'Tu cobro con CoDi está en pausa',
+      body: 'No haremos ningún cobro con tus llaves actuales. Revisa tu cuenta en pey y toca Revisar de nuevo. Si tu llave cambió, actualiza tus datos de cobro.',
+    },
+    live: {
+      badge: 'Cobros activos',
+      heading: 'Ya cobras con CoDi',
+      body: 'Tus clientes pagan con CoDi directo a tu cuenta. Los cobros reales ya están encendidos.',
+    },
+  },
+  suspensionReasons: {
+    'key-rejected': 'Pey ya no acepta tu llave de API. Cambia tus llaves con una nueva.',
+    'account-error': 'Pey reportó un problema con tu cuenta CoDi. Revísala en tu portal de pey.',
+    merchant: 'Pusiste tus cobros en pausa. Reactívalos cuando quieras volver a cobrar.',
+  },
+  errors: {
+    webhook: 'No pudimos obtener la URL de tu webhook. Vuelve a intentarlo.',
+    apiKey: 'Escribe la llave de API que te dio pey.',
+    webhookSecret: 'Escribe el secreto del webhook (empieza con whsec_).',
+    offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
+    unavailable: 'No pudimos conectar tu cuenta en este momento. Inténtalo de nuevo.',
+    rejected: 'Pey no aceptó esa llave. Revísala en tu portal de pey y vuelve a intentar.',
+    provider: 'Pey no está respondiendo. Inténtalo de nuevo en un momento.',
+    notConnected: 'Tu tienda todavía no tiene una cuenta conectada.',
+    storeNotFound: 'No encontramos esta tienda en tu cuenta.',
+  },
+} as const;
+
+/** Merchant dashboard (`/panel`): sales, peak hours and exit-check stats of the store. */
+export const merchantMetrics = {
+  title: 'Mis métricas',
+  heading: 'Cómo va tu tienda',
+  lede: 'Tus ventas, tus horas más fuertes y las revisiones de salida, sin hojas de cálculo.',
+  back: 'Volver al alta',
+  loading: 'Cargando tus métricas',
+  refresh: 'Actualizar métricas',
+  refreshing: 'Actualizando tus métricas',
+  updated: 'Métricas actualizadas',
+  /** Store switcher, shown only when the merchant owns more than one store. */
+  storePicker: {
+    label: 'Elige tu tienda',
+  },
+  periods: {
+    label: 'Periodo',
+    today: 'Hoy',
+    week: '7 días',
+    month: '30 días',
+  },
+  sales: {
+    heading: 'Ventas',
+    label: 'Vendiste',
+    count: 'Compras',
+    transactions: (count: number) => (count === 1 ? '1 compra' : `${count.toLocaleString('es-MX')} compras`),
+    average: 'Compra promedio',
+    averageHint: 'Lo que gasta en promedio cada cliente.',
+  },
+  byHour: {
+    heading: 'Tus horas más fuertes',
+    caption: 'Ventas por hora, en horario de Ciudad de México.',
+    peak: (hourLabel: string) => `Tu hora más fuerte es a las ${hourLabel}.`,
+    details: 'Ver los datos por hora',
+    tableCaption: 'Ventas y compras por hora',
+    hour: 'Hora',
+    salesColumn: 'Ventas',
+    transactionsColumn: 'Compras',
+    missingHours: 'Las horas sin ventas no aparecen en la tabla.',
+  },
+  checks: {
+    heading: 'Revisiones en la salida',
+    lede: 'Cuando tu personal revisa una bolsa, registramos si coincidió con el comprobante.',
+    total: 'Revisiones',
+    matched: 'Coincidieron',
+    mismatch: 'No coincidieron',
+    rate: 'Tasa de revisión',
+    rateValue: (percent: number) => `${percent}%`,
+    rateHint: 'Revisiones por cada 100 compras.',
+    none: 'Todavía no hay revisiones en este periodo.',
+  },
+  empty: {
+    heading: 'Aún no hay ventas',
+    body: 'Cuando un cliente pague con CoDi, su compra aparecerá aquí. Prueba con otro periodo o comparte la entrada de tu tienda.',
+  },
+  noStore: {
+    heading: 'Primero da de alta tu tienda',
+    body: 'Las métricas aparecen cuando tu tienda ya vende. Crear tu tienda toma menos de un minuto.',
+    action: 'Dar de alta mi tienda',
+  },
+  /** Load failures, rendered by the shared error state (ADR-0015). */
+  errors: {
+    offline: {
+      title: 'Sin conexión',
+      body: 'Revisa tu señal y vuelve a intentarlo. No perdimos nada de lo que ya cargamos.',
+    },
+    unavailable: {
+      title: 'No pudimos cargar tus métricas',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+    },
+    storeNotFound: {
+      title: 'No encontramos esta tienda',
+      body: 'La tienda no está en tu cuenta. Elige otra o vuelve a dar de alta tu tienda.',
+    },
+  },
+  retry: 'Intentar de nuevo',
+} as const;

@@ -105,8 +105,8 @@ Every visible string is written on purpose. See `docs/UX_WRITING.md`.
 - Clear, short, warm, es-MX, "tú". Verb-first buttons ("Pagar $86.50").
 - Error messages say what happened and what to do next. Never blame the user.
 - No placeholder text, lorem ipsum, English leftovers or inconsistent terms in any
-  merged PR. All strings live in `apps/pwa/src/i18n/es-MX.ts`; none are
-  hard-coded in components.
+  merged PR. All strings live under `apps/pwa/src/i18n/es-MX/` and are read only through
+  `apps/pwa/src/i18n/es-MX.ts` (the single import surface); none are hard-coded in components.
 - Every PR that adds or changes copy is reviewed against the glossary.
 
 ## 6. Testing rules

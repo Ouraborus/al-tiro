@@ -9,7 +9,7 @@ src/
 ├─ features/   one folder per screen; features never import each other
 ├─ ui/         design tokens + primitives (no copy, no features)
 ├─ services/   ports and adapters: API client, storage, connectivity, offline scan queue
-└─ i18n/       es-MX.ts — every visible string
+└─ i18n/       es-MX.ts — every visible string (namespaces in es-MX/)
 ```
 
 ## Run

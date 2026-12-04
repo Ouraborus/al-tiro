@@ -45,7 +45,7 @@ al-tiro/
 │        │                  composition root, service worker
 │        ├─ main.ts         entry: imports the feature registry, starts the shell
 │        ├─ ui/             design tokens + primitive components (shared)
-│        ├─ i18n/           es-MX.ts (all visible strings)
+│        ├─ i18n/           es-MX.ts (all visible strings; namespaces in es-MX/)
 │        ├─ services/       API clients, scanners, storage, connectivity
 │        └─ features/       one folder per screen (isolated); index.ts lists them
 │           ├─ home/, privacy/, store-entry/, scanner/, cart/, checkout/
