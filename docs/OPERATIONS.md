@@ -150,6 +150,29 @@ The Node service sends `Content-Security-Policy`, `Referrer-Policy`, `Permission
 - Check a deploy with `curl -sI https://<service>.onrender.com/health` and
   `curl -sI https://<service>.onrender.com/`.
 
+### Dependency updates and supply chain (#192)
+
+- **Dependabot** (`.github/dependabot.yml`) opens grouped PRs every **Monday** (America/Mexico_City):
+  one for production npm dependencies, one for development npm dependencies and one for GitHub
+  Actions. The npm workspaces share the root lockfile, so a single npm entry covers the whole repo.
+  At most five open PRs per ecosystem, assigned to the repository owner, labelled `dependencies`
+  (and `ci` for Actions). Every PR runs the normal CI, including tests and the audit gate.
+- **Audit gate.** The CI quality job runs `npm audit --audit-level=high` after `npm ci`; a high or
+  critical advisory fails the PR. The tree is currently clean (`found 0 vulnerabilities`).
+  To triage a finding: run `npm audit` and check whether the package is in the shipped tree
+  (`npm audit --omit=dev`) or only in build/test tooling; upgrade or `npm audit fix` in a
+  dependency PR. If there is no fixed version and the risk is accepted, add a **dated** exception
+  here plus a tracking issue, and keep the gate's `--audit-level=high`. Never hide a finding with
+  `--omit=dev` or by disabling the gate.
+- **Pinned actions.** Every `uses:` in `.github/workflows` points at a commit SHA with a
+  `# vX.Y.Z` comment, so a moving tag cannot change what runs. Dependabot bumps both the SHA and
+  the comment; review such a PR as a normal code diff (it should only touch that pin).
+- **SBOM.** Every CI **Build** job generates `sbom.cdx.json` (`npm sbom --sbom-format=cyclonedx`,
+  CycloneDX 1.5 of the locked dependency graph) and uploads it as the `sbom-cyclonedx` artifact,
+  retained 14 days. Download it from the workflow run to answer "which version of a package did a
+  given build ship?". The root `package.json` keeps a `version` because `npm sbom` needs one for
+  the root package's purl.
+
 ## Rolling back
 
 1. Render → service → **Deploys** → the last known-good deploy → **Redeploy**.
