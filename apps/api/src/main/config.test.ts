@@ -1,6 +1,8 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from './config.js';
+import { CONFIG_SCHEMA, CONFIG_VARIABLE_NAMES, ENV_VARIABLES, loadConfig } from './config.js';
+import { renderEnvExample, renderOperationsTable, replaceEnvDocsBlock } from './env-docs.js';
 
 describe('loadConfig', () => {
   it('runs locally with safe development defaults in fake mode', () => {
@@ -271,5 +273,58 @@ describe('loadConfig', () => {
         INVOICING_PROVIDER: 'fake',
       }),
     ).toThrow(/only allowed with ADAPTERS=fake/);
+  });
+});
+
+describe('configuration schema (#193)', () => {
+  const source = readFileSync(new URL('./config.ts', import.meta.url), 'utf8');
+
+  it('is the only place that reads the environment: no hand-written process.env access remains', () => {
+    // The single read is the default argument of loadConfig; everything else goes through the
+    // schema, so adding a variable cannot bypass validation.
+    expect(source.match(/process\.env/g) ?? []).toHaveLength(1);
+    expect(source).toContain('env: NodeJS.ProcessEnv = process.env');
+    // No `env['NAME']` reads either: unknown variables fail the schema instead of being ignored.
+    expect(source).not.toMatch(/env\[/);
+  });
+
+  it('validates exactly the variables the docs and the drift test know about', () => {
+    const shape = (CONFIG_SCHEMA as unknown as { def: { shape: Record<string, unknown> } }).def.shape;
+    expect(Object.keys(shape).sort()).toEqual([...CONFIG_VARIABLE_NAMES].sort());
+    expect(
+      ENV_VARIABLES.filter((variable) => variable.consumer !== 'pwa')
+        .map((variable) => variable.name)
+        .sort(),
+    ).toEqual([...CONFIG_VARIABLE_NAMES].sort());
+  });
+
+  it('names the variable and expected shape without echoing a secret', () => {
+    expect(() => loadConfig({ PORT: 'not-a-port' })).toThrow(/Invalid PORT: expected an integer/);
+    expect(() => loadConfig({ ADAPTERS: 'mock' })).toThrow(/Invalid ADAPTERS: .*Expected one of/);
+    const secret = 'super-secret-but-not-base64';
+    expect(() => loadConfig({ SECRETS_MASTER_KEY: secret })).toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining(secret) as string,
+      }),
+    );
+  });
+});
+
+describe('generated environment docs (#193)', () => {
+  const root = new URL('../../../../', import.meta.url);
+  const envExample = renderEnvExample();
+  const operations = readFileSync(new URL('docs/OPERATIONS.md', root), 'utf8');
+  const operationsTable = renderOperationsTable();
+
+  it('documents every variable in .env.example and in the operations table', () => {
+    for (const variable of ENV_VARIABLES) expect(envExample).toContain(`${variable.name}=`);
+    for (const variable of ENV_VARIABLES.filter((entry) => entry.consumer !== 'pwa')) {
+      expect(operationsTable).toContain(`\`${variable.name}\``);
+    }
+  });
+
+  it('keeps the committed files in sync with the schema (CI runs the same check)', () => {
+    expect(readFileSync(new URL('.env.example', root), 'utf8')).toBe(envExample);
+    expect(replaceEnvDocsBlock(operations, operationsTable)).toBe(operations);
   });
 });

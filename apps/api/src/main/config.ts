@@ -1,4 +1,5 @@
 import { WEBHOOK_SECRET_OVERLAP_MS, isValidPaymentAccountId } from '@al-tiro/domain';
+import * as z from 'zod/mini';
 import { AUTH_THROTTLE_LIMITS, type AuthThrottleLimits } from '../application/services/auth-throttle.js';
 
 /** Which adapter family the composition root wires. See docs/ARCHITECTURE.md. */
@@ -42,68 +43,6 @@ export interface SecretsConfig {
   readonly previousKeys: readonly SecretsMasterKey[];
 }
 
-export interface AppConfig {
-  readonly port: number;
-  readonly adapters: AdapterMode;
-  /**
-   * Commit SHA of the running build, reported by `/health` (#187). `BUILD_SHA` (set by a runner
-   * that knows the commit), else Render's own `RENDER_GIT_COMMIT`, else `unknown` locally.
-   */
-  readonly build: string;
-  /** SQLite file path, or `:memory:` (data lost on restart). */
-  readonly databasePath: string;
-  /** Browser origins allowed to call the API (the PWA). */
-  readonly allowedOrigins: readonly string[];
-  readonly receiptSigning: ReceiptSigningConfig;
-  /** Deprecated bootstrap staff bearer token per store (#191); runtime tokens live in the database. */
-  readonly staffTokens: readonly { storeId: string; token: string }[];
-  /** Sign-in PINs shown at the store counter, one per store. Demo defaults are published. */
-  readonly staffPins: readonly { storeId: string; pin: string }[];
-  /** Secret the fake payment provider signs its webhooks with (`ADAPTERS=fake` only). */
-  readonly fakeWebhookSecret: string;
-  /**
-   * Public Google OAuth **web** client id used to verify Google ID tokens (#117, ADR-0012).
-   * Optional in every mode: without it the Google endpoint answers `identity-provider-unavailable`
-   * and the PWA hides the button; email + password keeps working. Not a secret.
-   */
-  readonly googleClientId: string | null;
-  /** Load the test/demo catalog into the empty demo store. Only ever true with `ADAPTERS=fake`. */
-  readonly seedDemoCatalog: boolean;
-  /** pey credentials; `null` with `ADAPTERS=fake`. */
-  readonly pey: PeyConfig | null;
-  /**
-   * How long a retired webhook secret keeps authenticating deliveries after a key/secret rotation
-   * (#109, ADR-0010). Defaults to the domain's 24 h. The same value is used by the webhook
-   * parsers, the merchant-facing deadline and the cleanup job, so they cannot disagree.
-   */
-  readonly webhookSecretOverlapMs: number;
-  /**
-   * How long a store may stay suspended before the maintenance run logs one
-   * `store suspended for too long` error per store and run (#115). Defaults to 24 h; `0`
-   * disables the alert.
-   */
-  readonly suspendedAlertAfterMs: number;
-  /**
-   * Authentication rate limits (#110). Production uses the policy defaults; the `AUTH_THROTTLE_*`
-   * environment variables override the per-bucket limit (never the window) for load tests and for
-   * the E2E suite, whose workers share one client IP and create many accounts.
-   */
-  readonly authThrottle: AuthThrottleLimits;
-  /** Directory of the built PWA to serve from the same origin; `null` when it runs apart. */
-  readonly pwaDistPath: string | null;
-  /**
-   * Master keys of the encrypted `SecretStore`. `null` only when `SECRETS_MASTER_KEY` is unset in
-   * fake or sandbox mode; `ADAPTERS=production` refuses to boot without it (#177).
-   */
-  readonly secrets: SecretsConfig | null;
-  /**
-   * CFDI provider behind `InvoicingGateway` (#121, ADR-0013). `off` (default) wires none: nothing
-   * can be invoiced. `fake` is the in-memory PAC and is refused outside `ADAPTERS=fake`, so a
-   * deployment can never hand shoppers a CFDI without fiscal validity. Real PACs arrive with #132.
-   */
-  readonly invoicingProvider: InvoicingProvider;
-}
-
 export const INVOICING_PROVIDERS = ['off', 'fake'] as const;
 export type InvoicingProvider = (typeof INVOICING_PROVIDERS)[number];
 
@@ -122,6 +61,13 @@ const DEV_DEFAULTS = {
   webhookSecret: 'dev-only-webhook-secret',
 } as const;
 
+/** Default allowed origin for local development (the Vite PWA). */
+const DEV_ALLOWED_ORIGINS = 'http://localhost:5173';
+const PRODUCTION_PEY_BASE_URL = 'https://api.pey.mx';
+const MASTER_KEY_ID = /^[A-Za-z0-9._-]{1,32}$/;
+const MASTER_KEY_HINT = '32 bytes encoded as base64 (generate one with: openssl rand -base64 32)';
+const SEED_DEFAULT = 'default' as const;
+
 /**
  * The one boot error for a production deploy without a durable merchant secret store (#177).
  * Exported so the composition root refuses the same way when it is handed a hand-built config.
@@ -132,117 +78,666 @@ export const MISSING_PRODUCTION_SECRETS_MESSAGE =
   '"connected". Generate one with `openssl rand -base64 32`, set it in the deploy environment ' +
   'before deploying, and see docs/OPERATIONS.md (Merchant secrets).';
 
-/**
- * Reads and validates configuration from environment variables. Fails fast on invalid values.
- * `eslint-disable-next-line complexity` — the schema-driven rewrite is tracked in #193.
- */
-// eslint-disable-next-line complexity -- config.ts becomes schema-driven in #193
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const port = Number(env['PORT'] ?? 3000);
-  if (!Number.isInteger(port) || port < 0 || port > 65_535) {
-    throw new Error(`Invalid PORT: "${env['PORT']}"`);
-  }
+// ---------------------------------------------------------------------------------------------
+// Schema. Every environment variable is validated by one field of this object; the typed
+// `AppConfig` is the output of the schema pipeline. Adding a variable means adding it here (and
+// to ENV_VARIABLES, which generates .env.example and the operations table).
+// ---------------------------------------------------------------------------------------------
 
-  const adapters = (env['ADAPTERS'] ?? 'fake') as AdapterMode;
-  if (!ADAPTER_MODES.includes(adapters)) {
-    throw new Error(`Invalid ADAPTERS: "${env['ADAPTERS']}". Expected one of: ${ADAPTER_MODES.join(', ')}`);
-  }
-  const dev = adapters === 'fake';
-  const secrets = secretsConfig(env);
-  // A production deploy must never start on the in-memory fallback: the store record would
-  // outlive the credentials and charging would fail after the next restart (#177).
-  if (adapters === 'production' && secrets === null) {
-    throw new Error(MISSING_PRODUCTION_SECRETS_MESSAGE);
-  }
-  const required = (name: string, fallback: string): string => {
-    const value = env[name]?.trim();
+/** Optional string, trimmed; empty means "unset". */
+const text = () =>
+  z.pipe(
+    z.optional(z.string()),
+    z.transform((raw) => raw?.trim() ?? ''),
+  );
+
+/** Optional string, trimmed; empty means `null`. */
+const optionalText = () =>
+  z.pipe(
+    z.optional(z.string()),
+    z.transform((raw) => raw?.trim() || null),
+  );
+
+/** Integer environment value with a fallback; the error names the variable and its shape. */
+const integer = (
+  name: string,
+  fallback: number,
+  bounds: { readonly min: number; readonly max?: number; readonly expected: string },
+) =>
+  z.pipe(
+    z.optional(z.string()),
+    z.transform((raw) => {
+      const value = raw?.trim();
+      if (!value) return fallback;
+      const parsed = Number(value);
+      if (
+        !Number.isInteger(parsed) ||
+        parsed < bounds.min ||
+        (bounds.max !== undefined && parsed > bounds.max)
+      ) {
+        throw new Error(`Invalid ${name}: expected ${bounds.expected}`);
+      }
+      return parsed;
+    }),
+  );
+
+/** One-of enum with a fallback. */
+const choice = <T extends string>(name: string, values: readonly T[], fallback: T) =>
+  z.pipe(
+    z.optional(z.string()),
+    z.transform((raw) => {
+      const value = raw?.trim() || fallback;
+      if (!values.includes(value as T)) {
+        throw new Error(`Invalid ${name}: "${value}". Expected one of: ${values.join(', ')}`);
+      }
+      return value as T;
+    }),
+  );
+
+const yesNo = (name: string) =>
+  z.pipe(
+    z.optional(z.string()),
+    z.transform((raw) => {
+      const value = raw?.trim().toLowerCase();
+      if (!value) return SEED_DEFAULT;
+      if (value === 'true') return true;
+      if (value === 'false') return false;
+      throw new Error(`Invalid ${name}: expected true or false`);
+    }),
+  );
+
+const baseUrl = () =>
+  z.pipe(
+    z.optional(z.string()),
+    z.transform((raw) => {
+      const value = raw?.trim() || PRODUCTION_PEY_BASE_URL;
+      if (!value.startsWith('https://')) {
+        throw new Error('Invalid PEY_API_BASE_URL: must use HTTPS');
+      }
+      return value.replace(/\/+$/, '');
+    }),
+  );
+
+const peyKeyId = () =>
+  z.pipe(
+    z.optional(z.string()),
+    z.transform((raw) => {
+      const value = raw?.trim() || null;
+      if (value !== null && !isValidPaymentAccountId(value)) {
+        throw new Error(
+          'Invalid PEY_API_KEY_ID: must be the key id pey sends as apiKeyId (letters, digits, _ or -)',
+        );
+      }
+      return value;
+    }),
+  );
+
+const RawConfigSchema = z.object({
+  PORT: integer('PORT', 3000, {
+    min: 0,
+    max: 65_535,
+    expected: 'an integer between 0 and 65535',
+  }),
+  ADAPTERS: choice('ADAPTERS', ADAPTER_MODES, 'fake'),
+  BUILD_SHA: text(),
+  RENDER_GIT_COMMIT: text(),
+  DATABASE_PATH: text(),
+  ALLOWED_ORIGINS: text(),
+  RECEIPT_KEY_ID: text(),
+  RECEIPT_ED25519_PRIVATE_KEY: text(),
+  RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS: text(),
+  RECEIPT_HMAC_SECRET: text(),
+  STAFF_TOKENS: text(),
+  STAFF_PINS: text(),
+  FAKE_WEBHOOK_SECRET: text(),
+  GOOGLE_CLIENT_ID: optionalText(),
+  WEBHOOK_SECRET_OVERLAP_MS: integer('WEBHOOK_SECRET_OVERLAP_MS', WEBHOOK_SECRET_OVERLAP_MS, {
+    min: 0,
+    expected: 'a non-negative integer (milliseconds)',
+  }),
+  SUSPENDED_ALERT_AFTER_MS: integer('SUSPENDED_ALERT_AFTER_MS', DEFAULT_SUSPENDED_ALERT_AFTER_MS, {
+    min: 0,
+    expected: 'a non-negative integer (milliseconds)',
+  }),
+  AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX: integer(
+    'AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX',
+    AUTH_THROTTLE_LIMITS.merchantSignInEmail.limit,
+    { min: 1, expected: 'a positive integer (attempts)' },
+  ),
+  AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX: integer(
+    'AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX',
+    AUTH_THROTTLE_LIMITS.merchantSignInIp.limit,
+    { min: 1, expected: 'a positive integer (attempts)' },
+  ),
+  AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX: integer(
+    'AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX',
+    AUTH_THROTTLE_LIMITS.googleSignInIp.limit,
+    { min: 1, expected: 'a positive integer (attempts)' },
+  ),
+  AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: integer(
+    'AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX',
+    AUTH_THROTTLE_LIMITS.merchantSignUpIp.limit,
+    { min: 1, expected: 'a positive integer (attempts)' },
+  ),
+  AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX: integer(
+    'AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX',
+    AUTH_THROTTLE_LIMITS.staffSignInIp.limit,
+    { min: 1, expected: 'a positive integer (attempts)' },
+  ),
+  AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX: integer(
+    'AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX',
+    AUTH_THROTTLE_LIMITS.staffSignInStore.limit,
+    { min: 1, expected: 'a positive integer (attempts)' },
+  ),
+  AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX: integer(
+    'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
+    AUTH_THROTTLE_LIMITS.shopperSessionBurst.limit,
+    { min: 1, expected: 'a positive integer (attempts)' },
+  ),
+  AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX: integer(
+    'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
+    AUTH_THROTTLE_LIMITS.shopperSessionHourly.limit,
+    { min: 1, expected: 'a positive integer (attempts)' },
+  ),
+  SEED_DEMO_CATALOG: yesNo('SEED_DEMO_CATALOG'),
+  PWA_DIST_PATH: optionalText(),
+  PEY_API_KEY: text(),
+  PEY_API_BASE_URL: baseUrl(),
+  PEY_WEBHOOK_SECRET: text(),
+  PEY_API_KEY_ID: peyKeyId(),
+  INVOICING_PROVIDER: choice('INVOICING_PROVIDER', INVOICING_PROVIDERS, 'off'),
+  SECRETS_MASTER_KEY: text(),
+  SECRETS_MASTER_KEY_ID: text(),
+  SECRETS_PREVIOUS_MASTER_KEYS: text(),
+});
+
+/** The raw environment schema, exported so tests and the docs generator cannot drift from it. */
+export const CONFIG_SCHEMA = RawConfigSchema;
+
+/** The environment variables the API config reads. Kept next to the schema for the drift test. */
+export const CONFIG_VARIABLE_NAMES: readonly string[] = [
+  'PORT',
+  'ADAPTERS',
+  'BUILD_SHA',
+  'RENDER_GIT_COMMIT',
+  'DATABASE_PATH',
+  'ALLOWED_ORIGINS',
+  'RECEIPT_KEY_ID',
+  'RECEIPT_ED25519_PRIVATE_KEY',
+  'RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS',
+  'RECEIPT_HMAC_SECRET',
+  'STAFF_TOKENS',
+  'STAFF_PINS',
+  'FAKE_WEBHOOK_SECRET',
+  'GOOGLE_CLIENT_ID',
+  'WEBHOOK_SECRET_OVERLAP_MS',
+  'SUSPENDED_ALERT_AFTER_MS',
+  'AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX',
+  'AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX',
+  'AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX',
+  'AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX',
+  'AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX',
+  'AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX',
+  'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
+  'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
+  'SEED_DEMO_CATALOG',
+  'PWA_DIST_PATH',
+  'PEY_API_KEY',
+  'PEY_API_BASE_URL',
+  'PEY_WEBHOOK_SECRET',
+  'PEY_API_KEY_ID',
+  'INVOICING_PROVIDER',
+  'SECRETS_MASTER_KEY',
+  'SECRETS_MASTER_KEY_ID',
+  'SECRETS_PREVIOUS_MASTER_KEYS',
+];
+
+type RawConfig = z.infer<typeof RawConfigSchema>;
+
+/** The typed configuration the composition root consumes; `AppConfig` is the schema output. */
+interface Config {
+  readonly port: number;
+  readonly adapters: AdapterMode;
+  readonly build: string;
+  readonly databasePath: string;
+  readonly allowedOrigins: readonly string[];
+  readonly receiptSigning: ReceiptSigningConfig;
+  readonly staffTokens: readonly { storeId: string; token: string }[];
+  readonly staffPins: readonly { storeId: string; pin: string }[];
+  readonly fakeWebhookSecret: string;
+  readonly googleClientId: string | null;
+  readonly seedDemoCatalog: boolean;
+  readonly pey: PeyConfig | null;
+  readonly webhookSecretOverlapMs: number;
+  readonly suspendedAlertAfterMs: number;
+  readonly authThrottle: AuthThrottleLimits;
+  readonly pwaDistPath: string | null;
+  readonly secrets: SecretsConfig | null;
+  readonly invoicingProvider: InvoicingProvider;
+}
+
+/** Builds the typed configuration from the validated environment. Cross-field rules live here. */
+function buildConfig(env: RawConfig): Config {
+  const dev = env.ADAPTERS === 'fake';
+
+  const required = (name: string, value: string, fallback: string): string => {
     if (value) return value;
     if (dev) return fallback;
-    throw new Error(`${name} is required when ADAPTERS=${adapters}`);
+    throw new Error(`${name} is required when ADAPTERS=${env.ADAPTERS}`);
   };
 
+  const authLimit = (base: AuthThrottleLimits['merchantSignInEmail'], limit: number) => ({
+    ...base,
+    limit,
+  });
+
   return {
-    port,
-    adapters,
-    build: env['BUILD_SHA']?.trim() || env['RENDER_GIT_COMMIT']?.trim() || 'unknown',
-    databasePath: env['DATABASE_PATH']?.trim() || ':memory:',
-    allowedOrigins: (env['ALLOWED_ORIGINS'] ?? 'http://localhost:5173')
+    port: env.PORT,
+    adapters: env.ADAPTERS,
+    build: env.BUILD_SHA || env.RENDER_GIT_COMMIT || 'unknown',
+    databasePath: env.DATABASE_PATH || ':memory:',
+    allowedOrigins: (env.ALLOWED_ORIGINS || DEV_ALLOWED_ORIGINS)
       .split(',')
-      .map((o) => o.trim())
+      .map((origin) => origin.trim())
       .filter(Boolean),
     receiptSigning: receiptSigning(env, required),
-    staffTokens: parseStaffTokens(required('STAFF_TOKENS', DEV_DEFAULTS.staffTokens)),
-    staffPins: parseStaffPins(env['STAFF_PINS']?.trim() || DEV_DEFAULTS.staffPins),
-    fakeWebhookSecret: env['FAKE_WEBHOOK_SECRET']?.trim() || DEV_DEFAULTS.webhookSecret,
-    googleClientId: env['GOOGLE_CLIENT_ID']?.trim() || null,
-    webhookSecretOverlapMs: webhookSecretOverlapMs(env['WEBHOOK_SECRET_OVERLAP_MS']),
-    suspendedAlertAfterMs: suspendedAlertAfterMs(env['SUSPENDED_ALERT_AFTER_MS']),
-    authThrottle: authThrottle(env),
-    seedDemoCatalog: seedDemoCatalog(env, dev),
-    pwaDistPath: env['PWA_DIST_PATH']?.trim() || null,
+    staffTokens: parseStaffTokens(required('STAFF_TOKENS', env.STAFF_TOKENS, DEV_DEFAULTS.staffTokens)),
+    staffPins: parseStaffPins(env.STAFF_PINS || DEV_DEFAULTS.staffPins),
+    fakeWebhookSecret: env.FAKE_WEBHOOK_SECRET || DEV_DEFAULTS.webhookSecret,
+    googleClientId: env.GOOGLE_CLIENT_ID,
+    webhookSecretOverlapMs: env.WEBHOOK_SECRET_OVERLAP_MS,
+    suspendedAlertAfterMs: env.SUSPENDED_ALERT_AFTER_MS,
+    authThrottle: {
+      merchantSignInEmail: authLimit(
+        AUTH_THROTTLE_LIMITS.merchantSignInEmail,
+        env.AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX,
+      ),
+      merchantSignInIp: authLimit(
+        AUTH_THROTTLE_LIMITS.merchantSignInIp,
+        env.AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX,
+      ),
+      googleSignInIp: authLimit(AUTH_THROTTLE_LIMITS.googleSignInIp, env.AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX),
+      merchantSignUpIp: authLimit(
+        AUTH_THROTTLE_LIMITS.merchantSignUpIp,
+        env.AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX,
+      ),
+      staffSignInIp: authLimit(AUTH_THROTTLE_LIMITS.staffSignInIp, env.AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX),
+      staffSignInStore: authLimit(
+        AUTH_THROTTLE_LIMITS.staffSignInStore,
+        env.AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX,
+      ),
+      shopperSessionBurst: authLimit(
+        AUTH_THROTTLE_LIMITS.shopperSessionBurst,
+        env.AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX,
+      ),
+      shopperSessionHourly: authLimit(
+        AUTH_THROTTLE_LIMITS.shopperSessionHourly,
+        env.AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX,
+      ),
+    },
+    seedDemoCatalog: env.SEED_DEMO_CATALOG === SEED_DEFAULT ? dev : (env.SEED_DEMO_CATALOG as boolean),
+    pwaDistPath: env.PWA_DIST_PATH,
     pey: dev
       ? null
       : {
-          apiKey: required('PEY_API_KEY', ''),
-          baseUrl: peyBaseUrl(env['PEY_API_BASE_URL']),
-          webhookSecret: required('PEY_WEBHOOK_SECRET', ''),
-          apiKeyId: peyApiKeyId(env['PEY_API_KEY_ID']),
+          apiKey: required('PEY_API_KEY', env.PEY_API_KEY, ''),
+          baseUrl: env.PEY_API_BASE_URL,
+          webhookSecret: required('PEY_WEBHOOK_SECRET', env.PEY_WEBHOOK_SECRET, ''),
+          apiKeyId: env.PEY_API_KEY_ID,
         },
-    secrets,
-    invoicingProvider: invoicingProvider(env['INVOICING_PROVIDER'], adapters),
+    secrets: secretsConfig(env),
+    invoicingProvider: invoicingProvider(env.INVOICING_PROVIDER, env.ADAPTERS),
   };
 }
 
-function invoicingProvider(raw: string | undefined, adapters: AdapterMode): InvoicingProvider {
-  const value = (raw?.trim() || 'off') as InvoicingProvider;
-  if (!INVOICING_PROVIDERS.includes(value)) {
-    throw new Error(
-      `Invalid INVOICING_PROVIDER: "${raw}". Expected one of: ${INVOICING_PROVIDERS.join(', ')}`,
-    );
-  }
-  if (value === 'fake' && adapters !== 'fake') {
-    throw new Error('INVOICING_PROVIDER=fake is only allowed with ADAPTERS=fake');
-  }
-  return value;
-}
-
-const MASTER_KEY_ID = /^[A-Za-z0-9._-]{1,32}$/;
-const MASTER_KEY_HINT = '32 bytes encoded as base64 (generate one with: openssl rand -base64 32)';
+const ConfigSchema = z.pipe(
+  RawConfigSchema,
+  z.transform((env): Config => buildConfig(env)),
+);
 
 /**
- * `SECRETS_MASTER_KEY` (base64, 32 bytes) + `SECRETS_MASTER_KEY_ID` (default `k1`), plus
- * `SECRETS_PREVIOUS_MASTER_KEYS` as `kid=base64;kid=base64`. Optional: `null` when no key is set.
- * Error messages name the variable, never its value.
+ * `AppConfig` is the output type of the configuration schema (#193): the schema validates the
+ * environment and this type is what the composition root consumes.
  */
-function secretsConfig(env: NodeJS.ProcessEnv): SecretsConfig | null {
-  const rawKey = env['SECRETS_MASTER_KEY']?.trim();
-  const rawPrevious = env['SECRETS_PREVIOUS_MASTER_KEYS']?.trim();
-  if (!rawKey) {
-    if (rawPrevious) throw new Error('SECRETS_PREVIOUS_MASTER_KEYS requires SECRETS_MASTER_KEY');
+export type AppConfig = z.infer<typeof ConfigSchema>;
+
+/**
+ * Reads and validates configuration from environment variables through `ConfigSchema`.
+ * Fails fast naming the variable and its expected shape; secret values are never echoed.
+ */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const parsed = ConfigSchema.safeParse(env);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const variable = issue?.path.join('.') || 'configuration';
+    throw new Error(`Invalid ${variable}: ${issue?.message ?? 'invalid value'}`);
+  }
+  return parsed.data;
+}
+
+/**
+ * Generated documentation for every environment variable (#193). `.env.example` and the
+ * environment table in docs/OPERATIONS.md are rendered from this list by
+ * `npm run env:docs`; `npm run env:docs:check` fails when they drift.
+ */
+export interface EnvVariableDoc {
+  readonly name: string;
+  readonly group: string;
+  readonly description: string;
+  /** Shown as the value in `.env.example`; never a real secret. */
+  readonly example: string;
+  /** When the variable must be set, e.g. "ADAPTERS=production". */
+  readonly required?: string;
+  /** A secret's example is always empty and the docs warn not to commit it. */
+  readonly secret?: boolean;
+  /** Variables read by another package's build are documented but not part of API config. */
+  readonly consumer?: 'api' | 'pwa';
+}
+
+export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
+  {
+    name: 'ADAPTERS',
+    group: 'Adapters and deployment',
+    description:
+      'Adapter family wired by the composition root: fake, sandbox or production. pey has no test environment yet; sandbox is reserved and production is tested with real MXN 0.01 charges.',
+    example: 'fake',
+  },
+  {
+    name: 'PORT',
+    group: 'Adapters and deployment',
+    description: 'HTTP port the API listens on.',
+    example: '3000',
+  },
+  {
+    name: 'DATABASE_PATH',
+    group: 'Adapters and deployment',
+    description:
+      'SQLite file path. `:memory:` keeps everything in memory (lost on restart); production points at the persistent disk (/var/data/al-tiro.db, ADR-0007).',
+    example: ':memory:',
+  },
+  {
+    name: 'SEED_DEMO_CATALOG',
+    group: 'Adapters and deployment',
+    description:
+      'Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in.',
+    example: '',
+  },
+  {
+    name: 'PWA_DIST_PATH',
+    group: 'Adapters and deployment',
+    description:
+      'Directory of the built PWA to serve from the API (single-origin deployment). Empty = API only.',
+    example: '',
+  },
+  {
+    name: 'ALLOWED_ORIGINS',
+    group: 'Adapters and deployment',
+    description:
+      'Comma-separated browser origins allowed to call the API. Only needed when the PWA calls the API cross-origin.',
+    example: 'http://localhost:5173',
+  },
+  {
+    name: 'BUILD_SHA',
+    group: 'Adapters and deployment',
+    description:
+      'Commit SHA reported by /health. Optional: falls back to Render’s RENDER_GIT_COMMIT, then unknown.',
+    example: '',
+  },
+  {
+    name: 'RENDER_GIT_COMMIT',
+    group: 'Adapters and deployment',
+    description:
+      'Commit SHA Render injects on every deploy; the fallback for /health when BUILD_SHA is unset.',
+    example: '',
+  },
+  {
+    name: 'RECEIPT_KEY_ID',
+    group: 'Receipt signing',
+    description: 'Key id stored with every signed receipt (rotation-safe).',
+    example: 'k1',
+  },
+  {
+    name: 'RECEIPT_ED25519_PRIVATE_KEY',
+    group: 'Receipt signing',
+    description:
+      'PKCS#8 Ed25519 private key PEM with literal \\n newlines. Setting it switches receipt signing from HMAC to Ed25519.',
+    example: '',
+    secret: true,
+  },
+  {
+    name: 'RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS',
+    group: 'Receipt signing',
+    description:
+      'Previous signing keys still accepted while their receipts are live: kid=PUBLIC_PEM;kid=PUBLIC_PEM.',
+    example: '',
+  },
+  {
+    name: 'RECEIPT_HMAC_SECRET',
+    group: 'Receipt signing',
+    description:
+      'HMAC secret (at least 32 characters) used when no Ed25519 key is set. Required outside fake mode.',
+    example: '',
+    secret: true,
+    required: 'ADAPTERS != fake (without Ed25519)',
+  },
+  {
+    name: 'STAFF_TOKENS',
+    group: 'Staff credentials',
+    description:
+      'Deprecated bootstrap bearer tokens: store:token,store:token (token at least 12 characters). Runtime tokens issued with `npm run staff:tokens` (#191) take precedence; keep this only for the demo bootstrap.',
+    example: '',
+    required: 'ADAPTERS != fake',
+  },
+  {
+    name: 'STAFF_PINS',
+    group: 'Staff credentials',
+    description:
+      'Counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia.',
+    example: '',
+  },
+  {
+    name: 'FAKE_WEBHOOK_SECRET',
+    group: 'Payments (pey)',
+    description: 'Secret the simulated provider signs webhooks with (ADAPTERS=fake only).',
+    example: '',
+    secret: true,
+  },
+  {
+    name: 'PEY_API_KEY',
+    group: 'Payments (pey)',
+    description:
+      'The demonstration store’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every other live store uses its own key from the secret store.',
+    example: '',
+    required: 'ADAPTERS != fake',
+    secret: true,
+  },
+  {
+    name: 'PEY_API_BASE_URL',
+    group: 'Payments (pey)',
+    description: 'pey API base URL; must use HTTPS. Defaults to https://api.pey.mx.',
+    example: 'https://api.pey.mx',
+  },
+  {
+    name: 'PEY_WEBHOOK_SECRET',
+    group: 'Payments (pey)',
+    description: 'whsec_… secret that verifies pey webhook deliveries for the API key above.',
+    example: '',
+    required: 'ADAPTERS != fake',
+    secret: true,
+  },
+  {
+    name: 'PEY_API_KEY_ID',
+    group: 'Payments (pey)',
+    description:
+      'The key’s apiKeyId (not a secret; in every webhook). Optional: routes deliveries to the demonstration store whatever webhook URL the key uses.',
+    example: '',
+  },
+  {
+    name: 'WEBHOOK_SECRET_OVERLAP_MS',
+    group: 'Payments (pey)',
+    description:
+      'How long a retired webhook secret keeps authenticating deliveries after a rotation (ADR-0010). Default 86400000 (24 h); 0 disables the overlap.',
+    example: '',
+  },
+  {
+    name: 'SUSPENDED_ALERT_AFTER_MS',
+    group: 'Operations',
+    description:
+      'How long a store may stay suspended before maintenance logs a `store suspended for too long` error. Default 86400000 (24 h); 0 disables.',
+    example: '',
+  },
+  {
+    name: 'SECRETS_MASTER_KEY',
+    group: 'Operations',
+    description:
+      'Master key (32 bytes base64, `openssl rand -base64 32`) that encrypts per-store secrets at rest (ADR-0006). Required with ADAPTERS=production (#177); losing it makes every stored secret unreadable.',
+    example: '',
+    required: 'ADAPTERS=production',
+    secret: true,
+  },
+  {
+    name: 'SECRETS_MASTER_KEY_ID',
+    group: 'Operations',
+    description: 'Id stored with every encrypted value; change it when rotating the master key.',
+    example: 'k1',
+  },
+  {
+    name: 'SECRETS_PREVIOUS_MASTER_KEYS',
+    group: 'Operations',
+    description:
+      'Retired master keys still accepted for decryption after a rotation, as kid=base64;kid=base64.',
+    example: '',
+    secret: true,
+  },
+  {
+    name: 'INVOICING_PROVIDER',
+    group: 'Operations',
+    description:
+      'CFDI invoicing provider: off (default) or fake (in-memory PAC, refused outside ADAPTERS=fake). Real PACs arrive with #132.',
+    example: 'off',
+  },
+  {
+    name: 'GOOGLE_CLIENT_ID',
+    group: 'Sign in with Google',
+    description:
+      'Public Google OAuth web client id used to verify ID tokens (#117, ADR-0012). Optional: without it the PWA hides the Google button and the API answers 503.',
+    example: '',
+  },
+  ...AUTH_THROTTLE_VARIABLES(),
+  {
+    name: 'VITE_API_BASE_URL',
+    group: 'PWA build',
+    description: 'API origin baked into the PWA bundle at build time. Empty = same origin as the PWA.',
+    example: '',
+    consumer: 'pwa',
+  },
+  {
+    name: 'VITE_GOOGLE_CLIENT_ID',
+    group: 'PWA build',
+    description:
+      'Public Google client id inlined into the PWA at build time (same value as GOOGLE_CLIENT_ID).',
+    example: '',
+    consumer: 'pwa',
+  },
+];
+
+function AUTH_THROTTLE_VARIABLES(): EnvVariableDoc[] {
+  const buckets: readonly [string, string, number][] = [
+    [
+      'merchant-sign-in per email',
+      'AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX',
+      AUTH_THROTTLE_LIMITS.merchantSignInEmail.limit,
+    ],
+    [
+      'merchant sign-in per IP',
+      'AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX',
+      AUTH_THROTTLE_LIMITS.merchantSignInIp.limit,
+    ],
+    [
+      'Google sign-in per IP',
+      'AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX',
+      AUTH_THROTTLE_LIMITS.googleSignInIp.limit,
+    ],
+    [
+      'merchant sign-up per IP',
+      'AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX',
+      AUTH_THROTTLE_LIMITS.merchantSignUpIp.limit,
+    ],
+    ['staff sign-in per IP', 'AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.staffSignInIp.limit],
+    [
+      'staff sign-in per store',
+      'AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX',
+      AUTH_THROTTLE_LIMITS.staffSignInStore.limit,
+    ],
+    [
+      'shopper session burst',
+      'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
+      AUTH_THROTTLE_LIMITS.shopperSessionBurst.limit,
+    ],
+    [
+      'shopper session hourly',
+      'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
+      AUTH_THROTTLE_LIMITS.shopperSessionHourly.limit,
+    ],
+  ];
+  return buckets.map(([label, name, limit]) => ({
+    name,
+    group: 'Authentication rate limits',
+    description: `Overrides the ${label} limit (default ${limit}); the window stays policy. Keep unset in production.`,
+    example: String(limit),
+  }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cross-field / format parsers. They run on already-trimmed, schema-validated strings and name the
+// variable in every error; secret values are never included.
+// ---------------------------------------------------------------------------------------------
+
+function invoicingProvider(raw: InvoicingProvider, adapters: AdapterMode): InvoicingProvider {
+  if (raw === 'fake' && adapters !== 'fake') {
+    throw new Error('INVOICING_PROVIDER=fake is only allowed with ADAPTERS=fake');
+  }
+  return raw;
+}
+
+/** `SECRETS_MASTER_KEY` (base64, 32 bytes) + id + `SECRETS_PREVIOUS_MASTER_KEYS` (`kid=base64;…`). */
+function secretsConfig(env: RawConfig): SecretsConfig | null {
+  if (!env.SECRETS_MASTER_KEY) {
+    if (env.SECRETS_PREVIOUS_MASTER_KEYS) {
+      throw new Error('SECRETS_PREVIOUS_MASTER_KEYS requires SECRETS_MASTER_KEY');
+    }
+    if (env.ADAPTERS === 'production') throw new Error(MISSING_PRODUCTION_SECRETS_MESSAGE);
     return null;
   }
   const activeKey = {
-    id: masterKeyId(env['SECRETS_MASTER_KEY_ID']?.trim() || 'k1', 'SECRETS_MASTER_KEY_ID'),
-    key: masterKeyBytes(rawKey, 'SECRETS_MASTER_KEY'),
+    id: masterKeyId(env.SECRETS_MASTER_KEY_ID || 'k1', 'SECRETS_MASTER_KEY_ID'),
+    key: masterKeyBytes(env.SECRETS_MASTER_KEY, 'SECRETS_MASTER_KEY'),
   };
-  const previousKeys = (rawPrevious ?? '')
+  const previousKeys = (env.SECRETS_PREVIOUS_MASTER_KEYS || '')
     .split(';')
     .map((entry) => entry.trim())
     .filter(Boolean)
     .map((entry) => {
       const separator = entry.indexOf('=');
-      if (separator <= 0) throw new Error('Invalid SECRETS_PREVIOUS_MASTER_KEYS entry (expected kid=base64)');
+      if (separator <= 0) {
+        throw new Error('Invalid SECRETS_PREVIOUS_MASTER_KEYS entry (expected kid=base64)');
+      }
       const id = masterKeyId(entry.slice(0, separator), 'SECRETS_PREVIOUS_MASTER_KEYS');
-      return { id, key: masterKeyBytes(entry.slice(separator + 1), `SECRETS_PREVIOUS_MASTER_KEYS (${id})`) };
+      return {
+        id,
+        key: masterKeyBytes(entry.slice(separator + 1), `SECRETS_PREVIOUS_MASTER_KEYS (${id})`),
+      };
     });
-  const ids = [activeKey.id, ...previousKeys.map((k) => k.id)];
-  const duplicate = ids.find((id, i) => ids.indexOf(id) !== i);
+  const ids = [activeKey.id, ...previousKeys.map((key) => key.id)];
+  const duplicate = ids.find((id, index) => ids.indexOf(id) !== index);
   if (duplicate) throw new Error(`Duplicate secrets master key id "${duplicate}"`);
   return { activeKey, previousKeys };
 }
 
 function masterKeyId(id: string, name: string): string {
-  if (!MASTER_KEY_ID.test(id)) throw new Error(`${name}: key id must be 1 to 32 characters [A-Za-z0-9._-]`);
+  if (!MASTER_KEY_ID.test(id)) {
+    throw new Error(`${name}: key id must be 1 to 32 characters [A-Za-z0-9._-]`);
+  }
   return id;
 }
 
@@ -254,129 +749,17 @@ function masterKeyBytes(raw: string, name: string): Uint8Array {
   return bytes;
 }
 
-/**
- * Fake mode seeds the fictional demo store by default. Any other mode must ask for it
- * explicitly: the catalog is test data and a real deployment has to opt in.
- */
-function seedDemoCatalog(env: NodeJS.ProcessEnv, dev: boolean): boolean {
-  const flag = env['SEED_DEMO_CATALOG']?.trim().toLowerCase();
-  if (flag === 'true') return true;
-  if (flag === 'false') return false;
-  return dev;
-}
-
-/**
- * `WEBHOOK_SECRET_OVERLAP_MS`: how long a retired webhook secret stays accepted. Defaults to the
- * domain's 24 h overlap; `0` disables the window (every delivery must use the current secret).
- */
-function webhookSecretOverlapMs(raw: string | undefined): number {
-  const value = raw?.trim();
-  if (!value) return WEBHOOK_SECRET_OVERLAP_MS;
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    throw new Error('WEBHOOK_SECRET_OVERLAP_MS must be a non-negative integer (milliseconds)');
-  }
-  return parsed;
-}
-
-/**
- * `SUSPENDED_ALERT_AFTER_MS`: how long a store may stay suspended before the maintenance run
- * logs an alert (#115). Defaults to 24 h; `0` disables the alert.
- */
-/**
- * `AUTH_THROTTLE_*_MAX` override the limit of one bucket each, keeping the window. Values are
- * positive integers; an invalid one fails boot instead of silently disabling the limiter.
- */
-function authThrottle(env: NodeJS.ProcessEnv): AuthThrottleLimits {
-  const limit = (variable: string, fallback: number): number => {
-    const raw = env[variable]?.trim();
-    if (!raw) return fallback;
-    const parsed = Number(raw);
-    if (!Number.isInteger(parsed) || parsed < 1) {
-      throw new Error(`${variable} must be a positive integer (attempts)`);
-    }
-    return parsed;
-  };
-  return {
-    merchantSignInEmail: {
-      ...AUTH_THROTTLE_LIMITS.merchantSignInEmail,
-      limit: limit(
-        'AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX',
-        AUTH_THROTTLE_LIMITS.merchantSignInEmail.limit,
-      ),
-    },
-    merchantSignInIp: {
-      ...AUTH_THROTTLE_LIMITS.merchantSignInIp,
-      limit: limit('AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.merchantSignInIp.limit),
-    },
-    googleSignInIp: {
-      ...AUTH_THROTTLE_LIMITS.googleSignInIp,
-      limit: limit('AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.googleSignInIp.limit),
-    },
-    merchantSignUpIp: {
-      ...AUTH_THROTTLE_LIMITS.merchantSignUpIp,
-      limit: limit('AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX', AUTH_THROTTLE_LIMITS.merchantSignUpIp.limit),
-    },
-    staffSignInIp: {
-      ...AUTH_THROTTLE_LIMITS.staffSignInIp,
-      limit: limit('AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.staffSignInIp.limit),
-    },
-    staffSignInStore: {
-      ...AUTH_THROTTLE_LIMITS.staffSignInStore,
-      limit: limit('AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX', AUTH_THROTTLE_LIMITS.staffSignInStore.limit),
-    },
-    shopperSessionBurst: {
-      ...AUTH_THROTTLE_LIMITS.shopperSessionBurst,
-      limit: limit('AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX', AUTH_THROTTLE_LIMITS.shopperSessionBurst.limit),
-    },
-    shopperSessionHourly: {
-      ...AUTH_THROTTLE_LIMITS.shopperSessionHourly,
-      limit: limit(
-        'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
-        AUTH_THROTTLE_LIMITS.shopperSessionHourly.limit,
-      ),
-    },
-  };
-}
-
-function suspendedAlertAfterMs(raw: string | undefined): number {
-  const value = raw?.trim();
-  if (!value) return DEFAULT_SUSPENDED_ALERT_AFTER_MS;
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    throw new Error('SUSPENDED_ALERT_AFTER_MS must be a non-negative integer (milliseconds)');
-  }
-  return parsed;
-}
-
-function peyApiKeyId(raw: string | undefined): string | null {
-  const value = raw?.trim() || null;
-  if (value !== null && !isValidPaymentAccountId(value)) {
-    throw new Error('PEY_API_KEY_ID must be the key id pey sends as apiKeyId (letters, digits, _ or -)');
-  }
-  return value;
-}
-
-const PRODUCTION_PEY_BASE_URL = 'https://api.pey.mx';
-
-function peyBaseUrl(raw: string | undefined): string {
-  const value = raw?.trim() || PRODUCTION_PEY_BASE_URL;
-  if (!value.startsWith('https://')) throw new Error(`PEY_API_BASE_URL must use HTTPS: "${value}"`);
-  return value.replace(/\/+$/, '');
-}
-
 function receiptSigning(
-  env: NodeJS.ProcessEnv,
-  required: (name: string, fallback: string) => string,
+  env: RawConfig,
+  required: (name: string, value: string, fallback: string) => string,
 ): ReceiptSigningConfig {
-  const keyId = env['RECEIPT_KEY_ID']?.trim() || 'k1';
-  const privateKeyPem = env['RECEIPT_ED25519_PRIVATE_KEY']?.trim();
-  if (privateKeyPem) {
+  const keyId = env.RECEIPT_KEY_ID || 'k1';
+  if (env.RECEIPT_ED25519_PRIVATE_KEY) {
     return {
       kind: 'ed25519',
       keyId,
-      privateKeyPem: unescapePem(privateKeyPem),
-      previousPublicKeys: (env['RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS'] ?? '')
+      privateKeyPem: unescapePem(env.RECEIPT_ED25519_PRIVATE_KEY),
+      previousPublicKeys: (env.RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS || '')
         .split(';')
         .map((entry) => entry.trim())
         .filter(Boolean)
@@ -387,7 +770,7 @@ function receiptSigning(
         }),
     };
   }
-  const secret = required('RECEIPT_HMAC_SECRET', DEV_DEFAULTS.receiptSecret);
+  const secret = required('RECEIPT_HMAC_SECRET', env.RECEIPT_HMAC_SECRET, DEV_DEFAULTS.receiptSecret);
   if (secret.length < 32) throw new Error('RECEIPT_HMAC_SECRET must be at least 32 characters');
   return { kind: 'hmac', keyId, secret };
 }
@@ -402,8 +785,9 @@ function parseStaffTokens(raw: string): { storeId: string; token: string }[] {
       const separator = entry.indexOf(':');
       const storeId = entry.slice(0, separator);
       const token = entry.slice(separator + 1);
-      if (separator <= 0 || token.length < 12)
+      if (separator <= 0 || token.length < 12) {
         throw new Error('Invalid STAFF_TOKENS entry (store:token, token ≥ 12 chars)');
+      }
       return { storeId, token };
     });
 }

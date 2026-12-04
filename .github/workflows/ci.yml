@@ -32,6 +32,8 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
+      # #193: .env.example and the OPERATIONS table are generated from the config schema.
+      - run: npm run env:docs:check
 
   test:
     name: Tests and coverage
