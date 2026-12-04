@@ -131,6 +131,9 @@ npm run dev            # API on :3000, PWA on :5173
 | `npm run test:architecture` | Proves the import boundaries are enforced |
 | `npm run lint` / `npm run format:check` | ESLint (with architecture rules) / Prettier |
 | `npm run env:docs` / `env:docs:check` | Regenerates / verifies `.env.example` and the OPERATIONS env table from the config schema (#193) |
+| `npm run docs:check` | Documentation gate: generated docs, ADR numbering, links, diagram inventory, documented test counts and the EVALUATION_MAP reviewed marker |
+| `npm run docs:sync` | Regenerates OpenAPI and env docs, then runs `docs:check` |
+| `npm run docs:counts` / `docs:review` | Re-runs the suites and rewrites the documented counts / marks `docs/EVALUATION_MAP.md` reviewed (used by the docs-sync skill) |
 
 ## Local verification loop
 
@@ -149,6 +152,15 @@ npm test                        # all Vitest projects, as the final pre-push che
 coverage rises, never lower it to make a change pass. A few domain suites (money precision,
 Mexican time zones) are heavy and can time out when several agents share one machine; rerun one
 isolated (`npx vitest run packages/domain/src/money`) and trust CI for the full matrix.
+
+### Documentation
+
+Documentation is part of the Definition of Done (AGENTS.md §7). After every PR, run the
+**`docs-sync` skill** (`.claude/skills/docs-sync/SKILL.md`) — it maps the diff to the docs that must
+change, regenerates `docs/api/openapi.json`, `.env.example` and the OPERATIONS env table, re-measures
+the test counts, and keeps the five source-backed diagrams current. `npm run docs:check` is the CI
+gate; `npm run docs:sync` is the fast regeneration; `npm run docs:counts` and `npm run docs:review`
+are the two commands that re-date the evidence in `docs/EVALUATION_MAP.md`.
 
 Concurrency is covered by `apps/api/test/contracts/concurrency.test.ts` and
 `apps/api/test/integration/concurrency.test.ts`; new two-writer tests should use the

@@ -35,7 +35,11 @@
     "pwa:icons": "node scripts/generate-app-icons.mjs",
     "staff:tokens": "tsx --conditions=source scripts/staff-tokens.ts",
     "env:docs": "tsx --conditions=source scripts/generate-env-docs.ts",
-    "env:docs:check": "tsx --conditions=source scripts/generate-env-docs.ts --check"
+    "env:docs:check": "tsx --conditions=source scripts/generate-env-docs.ts --check",
+    "docs:check": "tsx --conditions=source scripts/docs-verify.ts",
+    "docs:sync": "npm run openapi && npm run env:docs && npm run docs:check",
+    "docs:counts": "tsx --conditions=source scripts/docs-verify.ts --counts --write",
+    "docs:review": "tsx --conditions=source scripts/docs-verify.ts --review --write"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
