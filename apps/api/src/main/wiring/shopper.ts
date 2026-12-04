@@ -2,7 +2,6 @@ import type { Router } from 'express';
 import { HashedStaffTokens } from '../../adapters/auth/hashed-staff-tokens.js';
 import { RepositoryStaffAuthenticator } from '../../adapters/auth/repository-staff-authenticator.js';
 import { StaticStaffAuthenticator } from '../../adapters/auth/static-staff-authenticator.js';
-import type { SimulatePayment, SimulateSessionPayment } from '../../adapters/http/dev-routes.js';
 import { shopperRoutes } from '../../adapters/http/shopper-routes.js';
 import { staffRoutes } from '../../adapters/http/staff-routes.js';
 import { RecordAuditCheck } from '../../application/use-cases/audit/record-audit-check.js';
@@ -67,7 +66,7 @@ export function shopperRouter({
       entryCode,
       paymentMode,
     })),
-    ...(overrides.sseHeartbeatMs === undefined ? {} : { sseHeartbeatMs: overrides.sseHeartbeatMs }),
+    ...(overrides.sseHeartbeatMs ? { sseHeartbeatMs: overrides.sseHeartbeatMs } : {}),
     sseClients: runtime.sseClients,
   });
 }
@@ -123,35 +122,4 @@ export function staffRouter({
     readStaffReceipt: new ReadStaffReceipt({ receipts: repos.receipts }),
     listNeedsReviewPayments: new ListNeedsReviewPayments({ checkouts: repos.checkouts, clock }),
   });
-}
-
-/** The scriptable stand-in for the shopper's bank: only a demo store may be told to settle. */
-export interface PaymentSimulation {
-  readonly simulatePayment: SimulatePayment;
-  readonly simulateSessionPayment: SimulateSessionPayment;
-}
-
-export function wirePaymentSimulation({
-  persistence,
-  payments,
-}: Pick<ShopperRouterDeps, 'persistence' | 'payments'>): PaymentSimulation {
-  const { checkouts } = persistence.repositories;
-  /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
-  const isDemoStore = async (id: Parameters<typeof payments.gateways.forStore>[0]): Promise<boolean> => {
-    const gateway = await payments.gateways.forStore(id);
-    return gateway.ok && gateway.value === payments.fakeGateway;
-  };
-  const simulatePayment: SimulatePayment = async (paymentRequestId, outcome) => {
-    const checkout = await checkouts.findByPaymentRequestId(paymentRequestId);
-    if (!checkout || !(await isDemoStore(checkout.storeId))) return null;
-    const webhook = payments.fakeGateway.settle(paymentRequestId, { type: outcome });
-    return payments.handleWebhook.execute(checkout.storeId, webhook);
-  };
-  return {
-    simulatePayment,
-    simulateSessionPayment: async (sessionId, outcome) => {
-      const checkout = await checkouts.findLatestBySessionId(sessionId);
-      return checkout?.paymentRequest ? simulatePayment(checkout.paymentRequest.id, outcome) : null;
-    },
-  };
 }

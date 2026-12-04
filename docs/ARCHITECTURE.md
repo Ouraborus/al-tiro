@@ -141,8 +141,9 @@ settlement, webhooks, reconciliation), `auth.ts` (staff and merchant credentials
 Google identity), `invoicing.ts` (PAC and global invoices), `maintenance.ts`,
 `merchant.ts`/`shopper.ts` (the dependencies of each router family), `http.ts` (the Express app)
 and `seeding.ts` (the demonstration stores). Each module takes typed inputs and returns a typed
-object, so one area can be built and tested without the rest (`wiring/wiring.test.ts`). No adapter
-is instantiated outside `apps/api/src/main/` (AGENTS.md §2.5).
+object, so one area can be built and exercised without the rest (`wiring/wiring.test.ts` does that
+for the runtime, persistence, invoicing and auth modules). No adapter is instantiated outside
+`apps/api/src/main/` (AGENTS.md §2.5).
 
 Readability is enforced, not aspirational: ESLint applies `complexity: 25` and
 `max-lines-per-function: 140` to `apps/*/src` (tests exempt) with a documented, intentionally

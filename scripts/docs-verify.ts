@@ -316,9 +316,16 @@ function playwrightTotals(): { tests: number; files: number } {
 /** The full Vitest case count needs a real run; only `--counts` pays for it. */
 function vitestTests(): number {
   const output = run('npx', ['vitest', 'run', '--reporter=dot']);
-  const totals = output.match(/Tests\s+(\d+) passed/);
+  // Never count a red suite: a timeout or a failed assertion must not write a partial number
+  // into the map (a wrong count is worse than no count, and it would look measured).
+  const summary = output
+    .split('\n')
+    .filter((line) => /^\s*Tests\s+/.test(line))
+    .join('\n');
+  if (/failed/.test(summary)) throw new Error(`the suite is not green: ${summary.trim()}`);
+  const totals = summary.match(/Tests\s+([\d,]+) passed/);
   if (totals === null) throw new Error('Could not parse the Vitest summary line.');
-  return Number(totals[1]);
+  return count(totals[1] ?? '0');
 }
 
 let actualFiles = 0;
@@ -350,9 +357,12 @@ try {
 }
 
 let actualTests = 0;
+/** Only overwrite the documented counts after a real, green measurement. */
+let countsMeasured = false;
 if (wantCounts) {
   try {
     actualTests = vitestTests();
+    countsMeasured = true;
     if (documented !== null && documented.tests !== actualTests) {
       fail(
         `docs/EVALUATION_MAP.md says ${documented.tests} Vitest tests, the suite has ${actualTests}. ` +
@@ -381,7 +391,7 @@ if (documented !== null && !isShallow()) {
 // 6. Optional rewrites (`--write`), used by the docs-sync skill through the npm scripts.
 // ---------------------------------------------------------------------------------------------
 if (write) {
-  if (wantCounts && documented !== null) {
+  if (wantCounts && countsMeasured && documented !== null) {
     const today = new Date().toISOString().slice(0, 10);
     const fingerprint = suiteFingerprint();
     let map = read(EVALUATION_MAP);

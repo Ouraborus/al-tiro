@@ -16,7 +16,7 @@ import { merchantRouter, storeRouter } from './merchant.js';
 import type { Payments } from './payments.js';
 import type { Persistence } from './persistence.js';
 import type { Runtime } from './runtime.js';
-import { shopperRouter, staffRouter, wirePaymentSimulation } from './shopper.js';
+import { shopperRouter, staffRouter } from './shopper.js';
 import type { CompositionOverrides } from './types.js';
 
 export interface HttpDeps {
@@ -28,13 +28,6 @@ export interface HttpDeps {
   readonly auth: Auth;
   readonly invoicing: Invoicing;
   readonly fixtures: readonly StoreProfile[];
-}
-
-/** The Express app plus the two scripted payment outcomes the dev routes can trigger. */
-export interface HttpLayer {
-  readonly app: Express;
-  readonly simulatePayment: SimulatePayment;
-  readonly simulateSessionPayment: SimulateSessionPayment;
 }
 
 /**
@@ -50,9 +43,9 @@ export function wireHttp({
   auth,
   invoicing,
   fixtures,
-}: HttpDeps): HttpLayer {
+}: HttpDeps): Express {
   const { clock, logger, counters } = runtime;
-  const simulation = wirePaymentSimulation({ persistence, payments });
+  const simulation = paymentSimulation(persistence, payments);
   const pwa = config.pwaDistPath !== null ? pwaDist(config.pwaDistPath, logger) : null;
   const app = createHttpApp({
     clock,
@@ -76,11 +69,43 @@ export function wireHttp({
       storeRouter({ runtime, persistence, payments, auth }),
     ],
   });
-  return { app, ...simulation };
+  return app;
 }
 
 function pwaDist(path: string, logger: Logger): { distPath: string } | null {
   if (existsSync(path)) return { distPath: path };
   logger.warn('PWA_DIST_PATH does not exist; the API will not serve the PWA', { path });
   return null;
+}
+
+/**
+ * The scriptable stand-in for the shopper's bank: only a demo store may be told to settle, so
+ * the dev routes cannot drive a real payment.
+ */
+function paymentSimulation(
+  persistence: Persistence,
+  payments: Payments,
+): {
+  readonly simulatePayment: SimulatePayment;
+  readonly simulateSessionPayment: SimulateSessionPayment;
+} {
+  const { checkouts } = persistence.repositories;
+  /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
+  const isDemoStore = async (id: Parameters<typeof payments.gateways.forStore>[0]): Promise<boolean> => {
+    const gateway = await payments.gateways.forStore(id);
+    return gateway.ok && gateway.value === payments.fakeGateway;
+  };
+  const simulatePayment: SimulatePayment = async (paymentRequestId, outcome) => {
+    const checkout = await checkouts.findByPaymentRequestId(paymentRequestId);
+    if (!checkout || !(await isDemoStore(checkout.storeId))) return null;
+    const webhook = payments.fakeGateway.settle(paymentRequestId, { type: outcome });
+    return payments.handleWebhook.execute(checkout.storeId, webhook);
+  };
+  return {
+    simulatePayment,
+    simulateSessionPayment: async (sessionId, outcome) => {
+      const checkout = await checkouts.findLatestBySessionId(sessionId);
+      return checkout?.paymentRequest ? simulatePayment(checkout.paymentRequest.id, outcome) : null;
+    },
+  };
 }

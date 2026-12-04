@@ -35,9 +35,9 @@ dependency can be swapped and tested in isolation. See `docs/ARCHITECTURE.md`.
    clock, ID generation, notifications/realtime, barcode decoding.
 4. **Every port has at least two adapters**: a real one and an in-memory/fake one.
    The fake adapter is a first-class citizen, not a test hack.
-5. **Composition happens in one place** (`apps/api/src/main/composition-root.ts`,
-   `apps/pwa/src/app/composition-root.ts`). No module creates its own
-   dependencies.
+5. **Composition happens in one place** (`apps/api/src/main/` — the composition
+   root plus its `wiring/` modules; `apps/pwa/src/app/composition-root.ts`).
+   No module creates its own dependencies.
 6. **Money is an integer number of centavos** (`Money` value object). No floats,
    ever. Converting, scaling or rounding an amount happens only inside `Money`
    (`parseDecimal`, `toDecimal`, `scale`, `allocate`, with a named rounding mode),

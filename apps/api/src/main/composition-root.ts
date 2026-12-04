@@ -36,7 +36,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const auth = wireAuth({ config, runtime, persistence });
   /** The two demonstration stores every deployment offers on its landing page. */
   const fixtures = fixtureStores({ realPayments: config.pey !== null });
-  const { app } = wireHttp({
+  const app = wireHttp({
     config,
     overrides,
     runtime,
