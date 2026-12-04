@@ -62,8 +62,12 @@ review that changes behaviour.
    stale evidence, then mark it reviewed:
 
    ```bash
-   npm run docs:review   # sets "Last reviewed: today, against main at <sha>"
+   npm run docs:review   # sets "Last reviewed: today, source tree <fingerprint>"
    ```
+
+   Stage the change first (`git add`): both fingerprints read the git index. The reviewed marker
+   records the blob hashes of `apps/` and `packages/`, not a commit, so a squash merge keeps the
+   review it just made valid and only a later source change invalidates it.
 
    Only run `docs:review` after actually reading the rows; it is a statement that you did.
 
