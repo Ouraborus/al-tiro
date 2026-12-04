@@ -241,8 +241,6 @@ for (const file of markdownFiles()) {
 // ---------------------------------------------------------------------------------------------
 const EVALUATION_MAP = 'docs/EVALUATION_MAP.md';
 const REVIEWED = /Last reviewed: (\d{4}-\d{2}-\d{2}), source tree `([0-9a-f]{12})`/;
-/** The pre-#250 commit marker: `docs:review` upgrades it in place, so this line is temporary. */
-const LEGACY_REVIEWED = /Last reviewed: (\d{4}-\d{2}-\d{2}), against `main` at `([0-9a-f]{7,40})`/;
 const COUNTS =
   /Counted on (\d{4}-\d{2}-\d{2}) \(suite fingerprint `([0-9a-f]{12})`\): \*\*([\d,]+) Vitest tests in ([\d,]+) files\*\*/;
 const PLAYWRIGHT = /and \*\*([\d,]+) Playwright tests in ([\d,]+) spec files\*\*/;
@@ -410,13 +408,12 @@ if (write) {
     const tree = sourceTreeFingerprint();
     const marker = `Last reviewed: ${today}, source tree \`${tree}\``;
     const map = read(EVALUATION_MAP);
-    let updated = map.replace(REVIEWED, marker);
-    // Migrate the pre-#250 commit marker in place, so this change needs no hand edit.
-    if (updated === map) updated = map.replace(LEGACY_REVIEWED, marker);
-    if (updated === map) {
+    // Test the marker, not whether the text changed: reviewing an already-current tree produces
+    // the same text, and that is a success, not a missing marker.
+    if (!REVIEWED.test(map)) {
       fail('docs/EVALUATION_MAP.md has no "Last reviewed" marker to update.');
     } else {
-      writeFileSync(join(root, EVALUATION_MAP), updated);
+      writeFileSync(join(root, EVALUATION_MAP), map.replace(REVIEWED, marker));
       console.log(`Marked ${EVALUATION_MAP} as reviewed against source tree ${tree}.`);
     }
   }
