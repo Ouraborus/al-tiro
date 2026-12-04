@@ -29,6 +29,11 @@ export interface MerchantMetrics {
   readonly checks: MetricsSample['checks'];
   /** checks ÷ receipts as an integer percentage (0–100), never a float. */
   readonly checkRate: number;
+  /**
+   * Whether this store's sales history is demonstration data (#108). The dashboard labels the
+   * numbers when it is true; real merchant stores are never affected.
+   */
+  readonly demoData: boolean;
 }
 
 export type GetMerchantMetricsError = 'store-not-found' | 'validation-failed';
@@ -88,6 +93,7 @@ export class GetMerchantMetrics {
           sample.transactions === 0
             ? 0
             : Math.min(100, Math.round((sample.checks.total / sample.transactions) * 100)),
+        demoData: store.value.hasDemoData,
       },
     };
   }

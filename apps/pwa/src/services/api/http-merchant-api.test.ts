@@ -59,6 +59,7 @@ const metrics = {
   })),
   checks: { total: 1, matched: 1, mismatch: 0 },
   checkRate: 50,
+  demoData: false,
 };
 
 const json = (status: number, body: unknown) =>

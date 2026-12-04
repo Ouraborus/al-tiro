@@ -43,6 +43,28 @@ Two demonstration stores are seeded at boot: `katia` (real CoDi into its own acc
 so a judge can try the real and the simulated path without a QR. A store registered at `/alta`
 is not listed and always starts simulated. On every boot their payment mode is reconciled with
 the fixture, so a database written before this split stops charging real money in `demo`.
+With `SEED_DEMO_SALES` on, the `demo` store also belongs to the published demo merchant (below),
+so a judge can open its dashboard; shoppers still enter it with the same `demo` code.
+
+### Demonstration data for the dashboard (#108)
+
+The public demo sets `SEED_DEMO_SALES=true`. On boot the API publishes one merchant account,
+**`demo@al-tiro.mx` / `al-tiro-demo`**, owns only the fictional `demo` store and, when that store
+has no seeded receipts yet, writes a deterministic week of paid checkouts with their receipts and
+a sample of exit checks (matched and mismatch). Identifiers are prefixed `demo-sales-`, so the
+seed recognises its own rows. A judge signs in with that credential and opens `/panel`: the week
+is labelled **"Datos de demostración"**.
+
+- **Idempotent**: a restart or a redeploy writes nothing twice; a database that already holds the
+  seeded receipts is left alone.
+- **Isolated**: it never touches a store registered by a real merchant. The demo store keeps
+  `paymentMode: demo`, has no pey credentials and is outside `LIVE_PAYMENT_STORES`, so it cannot
+  charge real money.
+- **Labelled, not evidence**: the data is fictional, exists only to demonstrate the dashboard and
+  must never be counted in the submission's impact numbers.
+- **Turning it off**: set `SEED_DEMO_SALES=false` in the Render dashboard (the blueprint marks it
+  `sync: false`, so a sync does not overwrite the dashboard value). No new data is seeded; the
+  existing rows stay until the retention job of #105 can purge them.
 
 Same origin means no CORS and a single URL to submit. `PWA_DIST_PATH=apps/pwa/dist` turns
 the static serving on; without it the API only answers `/v1` and `/health`.
@@ -58,6 +80,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `PORT` | No | `3000` | HTTP port the API listens on. |
 | `DATABASE_PATH` | No | `:memory:` | SQLite file path. `:memory:` keeps everything in memory (lost on restart); production points at the persistent disk (/var/data/al-tiro.db, ADR-0007). |
 | `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in. |
+| `SEED_DEMO_SALES` | No | — | Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant’s store, and the demo store stays simulated so it can never charge real money. |
 | `PWA_DIST_PATH` | No | — | Directory of the built PWA to serve from the API (single-origin deployment). Empty = API only. |
 | `ALLOWED_ORIGINS` | No | `http://localhost:5173` | Comma-separated browser origins allowed to call the API. Only needed when the PWA calls the API cross-origin. |
 | `BUILD_SHA` | No | — | Commit SHA reported by /health. Optional: falls back to Render’s RENDER_GIT_COMMIT, then unknown. |

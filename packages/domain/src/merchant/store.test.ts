@@ -92,6 +92,20 @@ describe('Store ownership', () => {
     expect(registered.value.paymentMode).toBe('demo');
     expect(Store.restore(live.toSnapshot()).paymentMode).toBe('live');
   });
+
+  it('marks demonstration data only when the seed wrote the store, and restores old snapshots as real', () => {
+    const registered = register();
+    if (!registered.ok) throw new Error('fixture');
+    // Every store registered by a merchant is real data.
+    expect(registered.value.hasDemoData).toBe(false);
+    const legacy: StoreSnapshot = { ...registered.value.toSnapshot() };
+    delete (legacy as { demoData?: unknown }).demoData;
+    expect(Store.restore(legacy).hasDemoData).toBe(false);
+
+    const seeded = Store.restore({ ...registered.value.toSnapshot(), demoData: true });
+    expect(seeded.hasDemoData).toBe(true);
+    expect(Store.restore(seeded.toSnapshot()).hasDemoData).toBe(true);
+  });
 });
 
 describe('Store payment account', () => {

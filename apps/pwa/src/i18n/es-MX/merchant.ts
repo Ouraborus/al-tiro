@@ -323,6 +323,14 @@ export const merchantMetrics = {
   storePicker: {
     label: 'Elige tu tienda',
   },
+  /**
+   * Demonstration data (#108): the seeded fictional store shows a made-up week. The banner labels
+   * the numbers below it; it never appears for a real merchant's store.
+   */
+  demoData: {
+    label: 'Datos de demostración',
+    body: 'Estas ventas, comprobantes y revisiones son de ejemplo y no cuentan como actividad real.',
+  },
   periods: {
     label: 'Periodo',
     today: 'Hoy',

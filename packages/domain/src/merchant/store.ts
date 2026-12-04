@@ -53,6 +53,13 @@ export interface StoreSnapshot {
    * restore; those are `null` (not configured).
    */
   readonly invoicing?: InvoicingSetup | null;
+  /**
+   * True only for the fictional store whose sales, receipts and exit checks were loaded by the
+   * demonstration seed (#108). It is a label about the data, never a payment mode: the screens
+   * must say the numbers are demonstration data, whichever merchant is looking. Optional so
+   * snapshots written before the seed existed restore; those are `false`.
+   */
+  readonly demoData?: boolean;
 }
 
 /** Where a store's provider credentials live in the secret store, unless the account says otherwise. */
@@ -82,6 +89,8 @@ export class Store {
       merchantId: snapshot.merchantId ?? null,
       // Stores saved before invoicing existed are not configured.
       invoicing: snapshot.invoicing ?? null,
+      // Only the demonstration seed marks a store; every other snapshot is real data.
+      demoData: snapshot.demoData ?? false,
       // Accounts saved before credentials were per store carry only the key ids.
       paymentAccount:
         account === null
@@ -159,6 +168,14 @@ export class Store {
   /** The merchant that owns this store; `null` for the seeded demonstration stores. */
   get merchantId(): MerchantId | null {
     return this.state.merchantId ?? null;
+  }
+
+  /**
+   * Whether this store's sales history is demonstration data (#108). Screens that show its
+   * metrics must label them as such; it says nothing about whether payments are simulated.
+   */
+  get hasDemoData(): boolean {
+    return this.state.demoData ?? false;
   }
 
   /** True only for the owning merchant: another merchant must see the store as not found. */

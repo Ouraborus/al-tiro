@@ -142,6 +142,7 @@ describe('merchant metrics schemas', () => {
     })),
     checks: { total: 1, matched: 1, mismatch: 0 },
     checkRate: 50,
+    demoData: false,
   };
 
   it('accepts a full metrics payload and requires the query window', () => {
@@ -165,6 +166,7 @@ describe('merchant metrics schemas', () => {
       false,
     );
     expect(StoreMetricsDto.safeParse({ ...metrics, checkRate: 101 }).success).toBe(false);
+    expect(StoreMetricsDto.safeParse({ ...metrics, demoData: 'yes' }).success).toBe(false);
     // The zone is part of the contract until stores can choose one.
     expect(StoreMetricsDto.safeParse({ ...metrics, timezone: 'UTC' }).success).toBe(false);
   });

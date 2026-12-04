@@ -10,6 +10,7 @@ each linked to the store's price — through onboarding (#33) and the MCP server
 |---|---|
 | `apps/api/src/main/seed/demo-catalog.json` | 55 packaged products + 7 weighed produce items. Loaded into each empty demonstration store when `SEED_DEMO_CATALOG=true` (`ADAPTERS=fake` sets it; the public demo sets it explicitly). Never loaded into a store registered at `/alta`. |
 | `docs/demo/barcodes.html` | Printable sheet with every barcode, including scale labels for 500 g and 1 kg of each produce item. Print it, or open it on a second screen and scan it with the PWA. |
+| `apps/api/src/main/seed/demo-sales.ts` | A deterministic week of demonstration sales, receipts and exit checks for the fictional `demo` store, loaded when `SEED_DEMO_SALES=true` (#108). It goes through the repositories so `/panel` reconciles, is idempotent, never touches a merchant's store, and is labelled "Datos de demostración" in the dashboard. It is demo data, never impact evidence. |
 
 ## Regenerate
 

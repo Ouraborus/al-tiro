@@ -415,8 +415,9 @@ token. The browser authenticates with an **HttpOnly session cookie** (`al_tiro_m
 mutations must also send `x-al-tiro-csrf: 1`, while API clients keep using
 `Authorization: Bearer <token>` ([ADR-0011](adr/0011-merchant-session-cookie.md)). Sign-out is a
 server call (`POST /v1/merchant/sessions/sign-out`) that revokes the session row and clears the
-cookie. A store records its owning `merchantId`; the seeded demonstration stores have none and
-belong to no merchant.
+cookie. A store records its owning `merchantId`; the seeded `katia` store has none and belongs to
+no merchant, while the fictional `demo` store belongs to the published demo merchant when the
+demonstration-data seed is on (#108), which is how a judge reaches its dashboard.
 
 Merchants can also sign in with **Google** ([ADR-0012](adr/0012-google-sign-in.md)): the PWA sends
 the Google ID token, the API verifies it against Google's JWKS (issuer, audience, expiry,
@@ -579,11 +580,16 @@ Sources and guarantees:
 - A repository consistency test proves, for the same window, `sum(receipts.total_centavos)`
   equals the sum of paid `checkouts.amount` and the counts match. A paid checkout always has
   exactly one receipt.
+- The response carries `demoData`, true only for the fictional store whose week was loaded by the
+  demonstration seed (`apps/api/src/main/seed/demo-sales.ts`, #108). It is stored on the `Store`
+  snapshot, so it survives restarts and flag changes instead of being inferred from deployment
+  state; the screen labels the numbers "Datos de demostración" and a real merchant's store can
+  never carry it.
 - MCP (#34) will call `GetMerchantMetrics`; the queries stay in one place.
 
 `apps/pwa/src/features/merchant-metrics/` is the screen: period selector (today, 7 and 30 local
-days), totals, a CSS-only bar chart with an on-demand data table, check results, and
-loading/empty/error/offline states.
+days), totals, a CSS-only bar chart with an on-demand data table, check results, the
+demonstration-data banner (#108), and loading/empty/error/offline states.
 
 ## Merchant integrations (MCP)
 

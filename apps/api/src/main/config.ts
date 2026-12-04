@@ -282,6 +282,7 @@ const RawConfigSchema = z.object({
     { min: 1, expected: 'a positive integer (attempts)' },
   ),
   SEED_DEMO_CATALOG: yesNo('SEED_DEMO_CATALOG'),
+  SEED_DEMO_SALES: yesNo('SEED_DEMO_SALES'),
   PWA_DIST_PATH: optionalText(),
   PEY_API_KEY: text(),
   PEY_API_BASE_URL: baseUrl(),
@@ -325,6 +326,7 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
   'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
   'SEED_DEMO_CATALOG',
+  'SEED_DEMO_SALES',
   'PWA_DIST_PATH',
   'PEY_API_KEY',
   'PEY_API_BASE_URL',
@@ -352,6 +354,12 @@ interface Config {
   readonly fakeWebhookSecret: string;
   readonly googleClientId: string | null;
   readonly seedDemoCatalog: boolean;
+  /**
+   * Loads the deterministic demonstration week of sales, receipts and exit checks into the seeded
+   * fictional store (#108), so `/panel` has something to show. Off by default; the public demo
+   * turns it on. It never touches a merchant's store and the seeded store stays simulated.
+   */
+  readonly seedDemoSales: boolean;
   readonly pey: PeyConfig | null;
   readonly webhookSecretOverlapMs: number;
   readonly suspendedAlertAfterMs: number;
@@ -436,6 +444,8 @@ function buildConfig(env: RawConfig): Config {
       ),
     },
     seedDemoCatalog: env.SEED_DEMO_CATALOG === SEED_DEFAULT ? dev : (env.SEED_DEMO_CATALOG as boolean),
+    // Off by default in every adapter mode: demonstration sales are opt-in, even in fake mode.
+    seedDemoSales: env.SEED_DEMO_SALES === true,
     pwaDistPath: env.PWA_DIST_PATH,
     pey: dev
       ? null
@@ -521,6 +531,13 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     group: 'Adapters and deployment',
     description:
       'Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in.',
+    example: '',
+  },
+  {
+    name: 'SEED_DEMO_SALES',
+    group: 'Adapters and deployment',
+    description:
+      'Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant\u2019s store, and the demo store stays simulated so it can never charge real money.',
     example: '',
   },
   {

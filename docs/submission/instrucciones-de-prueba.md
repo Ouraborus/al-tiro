@@ -11,7 +11,7 @@ pantalla de inicio (https://al-tiro.onrender.com) enlaza a las dos.
 | URL | https://al-tiro.onrender.com |
 | Navegador | Chrome o Safari en móvil; cámara con permiso |
 | Primera carga | El servicio queda despierto (plan Starter): no hay arranque en frío |
-| Credenciales | Código `katia` (real) o `demo` (simulada) · Personal, PIN `4822` o `4821` |
+| Credenciales | Código `katia` (real) o `demo` (simulada) · Personal, PIN `4822` o `4821` · Panel, `demo@al-tiro.mx` / `al-tiro-demo` |
 
 Si algo no responde, recarga una vez y avísanos: el servicio no duerme, así que una demora no es normal.
 
@@ -39,7 +39,7 @@ Si algo no responde, recarga una vez y avísanos: el servicio no duerme, así qu
    consulta el estado del cobro (hasta ~30 segundos). La pantalla cambia a **“¡Listo, al tiro!”**
    con el comprobante, el monto y un **QR que rota cada 15 segundos**.
 
-**Si no quieres mover dinero real**, usa la tienda **`/s/demo`** o salta a la sección 5: ahí el
+**Si no quieres mover dinero real**, usa la tienda **`/s/demo`** o salta a la sección 6: ahí el
 checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exactamente el mismo flujo.
 
 ## 2. Personal de la tienda (≈2 minutos)
@@ -70,7 +70,21 @@ checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exacta
 6. Vuelve a **“Abrir la entrada”**: la tienda nueva ya funciona con el catálogo de demostración
    copiado.
 
-## 4. Qué observar mientras pruebas
+## 4. Panel de ventas con datos de demostración (≈1 minuto)
+
+1. Abre **https://al-tiro.onrender.com/panel**.
+2. Entra con el comercio de demostración publicado: correo **`demo@al-tiro.mx`**, contraseña
+   **`al-tiro-demo`**.
+3. Verás la tienda **`demo`** con una semana de ventas, comprobantes y revisiones de salida, y
+   arriba el aviso **“Datos de demostración”**.
+4. Prueba los periodos **Hoy**, **7 días** y **30 días**, el gráfico por hora y la tabla
+   **“Ver los datos por hora”**.
+
+Esa semana es **ficticia**: existe para mostrar el panel sin cobrar nada y no debe contarse como
+evidencia de uso real. La tienda de demostración nunca cobra dinero real. Las métricas de una
+tienda que des de alta en `/alta` empiezan en cero y no muestran ese aviso.
+
+## 5. Qué observar mientras pruebas
 
 - El **QR del comprobante cambia cada 15 segundos**: una foto deja de servir.
 - El pago **solo** aparece cuando el webhook firmado confirma; no hay botón de “marcar como pagado”
@@ -79,7 +93,7 @@ checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exacta
   encuentra.
 - `https://al-tiro.onrender.com/health` muestra el modo de adaptadores y el estado del webhook.
 
-## 5. Correr todo en local, sin dinero
+## 6. Correr todo en local, sin dinero
 
 ```bash
 cp .env.example .env      # ADAPTERS=fake por defecto
@@ -99,7 +113,7 @@ npm test                  # 529 pruebas de unidad, integración y arquitectura
 npm run test:e2e          # 30 pruebas de navegador a 360×780
 ```
 
-## 6. Límites conocidos
+## 7. Límites conocidos
 
 - La base de datos de la demo vive en un **disco persistente**: las tiendas que des de alta y sus
   compras sobreviven reinicios y despliegues.
@@ -108,7 +122,7 @@ npm run test:e2e          # 30 pruebas de navegador a 360×780
 - La primera petición tras un rato sin uso tarda por el arranque en frío de la instancia gratuita.
 - El QR de entrada se imprime desde el navegador con el botón **“Imprimir el QR”**.
 
-## 7. Contacto
+## 8. Contacto
 
 Si algo falla durante la evaluación, escribe a **[pendiente: correo del equipo]** con la hora y la
 pantalla donde ocurrió; los registros del servicio permiten rastrear cada pago con su transacción de
