@@ -25,7 +25,8 @@ in English for contributors; examples are in Spanish.
 7. Accessibility: every icon-only control has an accessible name; status changes
    have a text announcement.
 8. No English leftovers, no lorem ipsum, no "TODO" in UI.
-9. Strings live in `apps/pwa/src/i18n/es-MX.ts`, grouped by feature.
+9. Strings live under `apps/pwa/src/i18n/es-MX/`, grouped by feature, and are imported only
+   through `apps/pwa/src/i18n/es-MX.ts` (the single import surface).
 
 ## Error states (ADR-0015)
 
