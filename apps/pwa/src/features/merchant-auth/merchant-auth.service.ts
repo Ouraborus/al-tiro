@@ -2,6 +2,7 @@ import type { MerchantSessionDto } from '@al-tiro/contracts';
 import { apiError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
 import type { ApiResult } from '../../services/api/shopper-api';
+import { clearMerchantState } from '../../services/merchant-state';
 import type { MerchantSession } from '../../services/merchant-session';
 import {
   emailProblem,
@@ -73,8 +74,7 @@ export class MerchantAuthService {
    * waits on the network; if the API call fails the HttpOnly cookie expires on its own.
    */
   signOut(): Promise<void> {
-    this.services.merchantSession.clear();
-    this.services.merchantStoreRecord.clear();
+    clearMerchantState(this.services);
     return this.services.merchantApi.signOut().then(
       () => undefined,
       () => undefined,

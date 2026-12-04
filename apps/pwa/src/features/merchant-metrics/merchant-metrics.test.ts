@@ -226,6 +226,9 @@ describe('MetricsService', () => {
     merchantApi.unauthorized = true;
     expect(await service.load('today', store.id)).toEqual({ ok: false, error: 'session' });
     expect(services.merchantSession.load()).toBeNull();
+    // A forced sign-out (401) also drops the merchant-specific store state (#195).
+    expect(services.merchantStoreRecord.load()).toBeNull();
+    expect(services.merchantStoreRecord.loadSelectedId()).toBeNull();
   });
 });
 

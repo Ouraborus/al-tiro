@@ -96,6 +96,51 @@ describe('ScanQueue', () => {
     expect(queue.pending()).toBe(1);
   });
 
+  it('drops the whole queue and reports the end when the API says the visit is gone', async () => {
+    const { api, queue, store, sessionId } = await setup(false);
+    await queue.scan(sessionId, BARCODES.ean13);
+    await queue.scan(sessionId, BARCODES.ean8);
+    const ended: string[] = [];
+    // The session expired while the phone was offline: the first flush call learns it.
+    const expired: ShopperApi = Object.assign(Object.create(api) as ShopperApi, {
+      scanItem: vi.fn(async () => failure<CartDto>('session-expired', 410)),
+    });
+    const flushing = new ScanQueue({
+      api: expired,
+      store,
+      connectivity: new ManualConnectivity(true),
+      onSessionEnded: (id) => ended.push(id),
+    });
+
+    const report = await flushing.flush();
+
+    expect(report.ended).toEqual([{ sessionId, code: 'session-expired', discarded: 2 }]);
+    expect(report.rejected.map((scan) => scan.code)).toEqual(['session-expired']);
+    // Nothing is retried against the dead session, and the app hears which visit died.
+    expect(flushing.pending()).toBe(0);
+    expect(ended).toEqual([sessionId]);
+  });
+
+  it('drops the queue when a direct scan finds the session gone', async () => {
+    const { api, store } = await setup();
+    const ended: string[] = [];
+    const gone: ShopperApi = Object.assign(Object.create(api) as ShopperApi, {
+      scanItem: vi.fn(async () => failure<CartDto>('session-not-found', 404)),
+    });
+    const queue = new ScanQueue({
+      api: gone,
+      store,
+      connectivity: new ManualConnectivity(true),
+      onSessionEnded: (id) => ended.push(id),
+    });
+
+    const outcome = await queue.scan('dead-session', BARCODES.ean13);
+
+    expect(outcome).toMatchObject({ status: 'rejected', rejection: { code: 'session-not-found' } });
+    expect(queue.pending()).toBe(0);
+    expect(ended).toEqual(['dead-session']);
+  });
+
   it('keeps the scan id across a lost response and a reload, so the retry applies once (#183)', async () => {
     const { api, sessionId, store } = await setup();
     const sent: (string | undefined)[] = [];

@@ -66,7 +66,11 @@ export class CheckoutService {
         this.services.session.saveCart(cart.value);
         return cart.value.lines.length === 0 ? { kind: 'empty' } : { kind: 'review', cart: cart.value };
       }
-      if (isEndedVisit(cart.error)) return { kind: 'expired-visit' };
+      if (isEndedVisit(cart.error)) {
+        // The visit ended: drop the scans that were waiting for it (#195).
+        this.services.scans.discard(session.sessionId);
+        return { kind: 'expired-visit' };
+      }
     }
     const saved = session.cart;
     return saved.lines.length === 0 ? { kind: 'empty' } : { kind: 'review', cart: saved };
@@ -98,7 +102,10 @@ export class CheckoutService {
       return { ok: true, state: await this.load() };
     }
     if (result.error === 'empty-cart') return { ok: false, failure: { kind: 'empty' } };
-    if (isEndedVisit(result.error)) return { ok: false, failure: { kind: 'expired-visit' } };
+    if (isEndedVisit(result.error)) {
+      this.services.scans.discard(session.sessionId);
+      return { ok: false, failure: { kind: 'expired-visit' } };
+    }
     return {
       ok: false,
       failure: {

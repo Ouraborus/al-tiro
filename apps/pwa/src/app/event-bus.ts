@@ -10,6 +10,8 @@ export interface AppEvents {
   'cart-changed': { readonly cart: CartDto };
   /** A scan sent later was refused (unknown product, expired session…). */
   'scan-rejected': { readonly barcode: string; readonly code: ApiErrorCode };
+  /** A queued scan found the visit gone: the session was cleared and screens should end it (#195). */
+  'session-ended': { readonly sessionId: string; readonly code: ApiErrorCode };
   'connectivity-changed': { readonly online: boolean };
   /** Whether an install button may be shown (see `InstallController`). */
   'install-availability-changed': { readonly available: boolean };

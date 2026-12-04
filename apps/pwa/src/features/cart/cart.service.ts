@@ -49,7 +49,11 @@ export class CartService {
       return { kind: 'ok', cart: result.value, stale: false };
     }
     const error = apiError(result.error, result.status, result);
-    if (error.kind === 'expired-visit') return { kind: 'expired' };
+    if (error.kind === 'expired-visit') {
+      // The visit ended: its queued scans will never apply, so stop retrying them (#195).
+      this.services.scans.discard(session.sessionId);
+      return { kind: 'expired' };
+    }
     // The shopper can still review the cart kept on the phone while the reason is shown.
     return { kind: 'failed', cart: this.session()?.cart ?? session.cart, error };
   }

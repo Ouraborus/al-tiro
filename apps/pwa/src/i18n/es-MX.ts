@@ -1180,6 +1180,11 @@ export const esMX = {
         count === 1
           ? 'Agregamos el producto que escaneaste sin conexión'
           : `Agregamos ${count} productos que escaneaste sin conexión`,
+      /** The visit ended while offline scans waited: they cannot reach a finished session (#195). */
+      sessionEnded: (count: number) =>
+        count === 1
+          ? 'Tu visita terminó y el producto que escaneaste sin conexión no se agregó. Escanea de nuevo el QR de la entrada.'
+          : `Tu visita terminó y ${count} productos que escaneaste sin conexión no se agregaron. Escanea de nuevo el QR de la entrada.`,
       /** A scan kept offline that the server refused when the connection returned (#157). */
       rejected: (count: number) =>
         count === 1
