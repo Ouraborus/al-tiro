@@ -168,6 +168,7 @@ describe('merchant metrics over HTTP', () => {
         storeId: storeIdValue,
         receiptId: 're-late',
         outcome: 'mismatch',
+        totalCentavos: 5_300,
         checkedAt: late,
       });
 

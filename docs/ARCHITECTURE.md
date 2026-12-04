@@ -258,6 +258,13 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    ([`OPERATIONS.md`](OPERATIONS.md#what-a-restart-does-to-open-shoppers-178), #178).
 5. Staff scan it → `POST /v1/staff/receipts/verify` → verdict + items (see below) →
    `AuditPolicy` decides "go" or "quick check" (#21).
+6. The staff home keeps the evidence for every difference the exit found (#85): amount, time and
+   receipt, newest first, under the counters. `GET /v1/staff/checks/recent` is store-scoped by the
+   staff credential, bounded (`limit`, default 20, max 50) and read inside the evidence retention
+   window (`AUDIT_EVIDENCE_RETENTION_DAYS`, 90 days by default); the panel opens the receipt behind
+   a row through `GET /v1/staff/receipts/{receiptId}`, which reuses the verify screen's line
+   renderer. The check persists the checkout amount when it is recorded, and no shopper
+   identifier is stored or returned.
 
 Fallback: `ReconcilePayments` runs every 15 s and asks the provider for the status of checkouts
 that have waited more than 20 s, applying the same `PaymentSettlement`. A rejected settlement

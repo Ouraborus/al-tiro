@@ -6,7 +6,10 @@ import {
   AuditSummaryDto,
   ReceiptDto,
   ReceiptQrDto,
+  RecentDifferencesDto,
+  RecentDifferencesQuery,
   RecordCheckRequest,
+  StaffReceiptDto,
   VerificationDto,
   VerifyReceiptRequest,
 } from './schemas/receipt.js';
@@ -411,6 +414,24 @@ export const ENDPOINTS = {
     audience: 'staff',
     response: AuditSummaryDto,
     errors: ['unauthorized'],
+  },
+  getRecentDifferences: {
+    method: 'GET',
+    path: '/v1/staff/checks/recent',
+    summary:
+      'The store’s last exit-check differences, newest first: receipt, amount, time and outcome, no shopper data (#85)',
+    audience: 'staff',
+    query: RecentDifferencesQuery,
+    response: RecentDifferencesDto,
+    errors: ['validation-failed', 'unauthorized'],
+  },
+  getStaffReceipt: {
+    method: 'GET',
+    path: '/v1/staff/receipts/{receiptId}',
+    summary: 'The basket lines of one of the store’s receipts, for the evidence behind a difference (#85)',
+    audience: 'staff',
+    response: StaffReceiptDto,
+    errors: ['unauthorized', 'receipt-not-found'],
   },
   staffNeedsReviewPayments: {
     method: 'GET',

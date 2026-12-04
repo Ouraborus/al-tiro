@@ -14,8 +14,10 @@
 
 .staff-shell__content {
   display: grid;
-  /* The form sits low: the primary button lands in the thumb zone, not mid-screen. */
-  align-content: end;
+  /* The form sits low: the primary button lands in the thumb zone, not mid-screen. `safe` keeps
+     the top of the home reachable once the evidence list makes the content taller than the
+     screen: an overflowing track falls back to start instead of being clipped above the viewport. */
+  align-content: safe end;
   gap: var(--space-5);
   padding: var(--space-6) var(--page-gutter) var(--space-8);
   padding-block-end: max(var(--space-8), var(--safe-bottom));
@@ -139,5 +141,164 @@
 @media (prefers-reduced-motion: no-preference) {
   .staff-shell__action {
     transition: filter var(--duration-fast) var(--ease-out);
+  }
+}
+
+/* ---------- Recent differences (#85) ---------- */
+.staff-shell__differences {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.staff-shell__differences-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+}
+
+.staff-shell__differences-body {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-ink-subtle);
+}
+
+.staff-shell__differences-content {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* The list is its own surface, one --nest gap around the 56 px rows (DESIGN.md, "Lists"). */
+.staff-shell__differences-list {
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  overflow: hidden;
+}
+
+/* The row is the button: the whole 56 px row is the target (same pattern as the app menu). */
+.staff-shell__difference {
+  inline-size: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.staff-shell__difference:active {
+  background: var(--color-sunken);
+}
+
+@media (hover: hover) {
+  .staff-shell__difference:hover {
+    background: var(--color-sunken);
+  }
+}
+
+/* The difference list is the one place the monte green marks "worth looking at". */
+.staff-shell__difference .at-row__title {
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-shell__differences-empty {
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+
+.staff-shell__differences-empty .at-empty__icon {
+  inline-size: 3rem;
+  block-size: 3rem;
+  --icon-size: 1.5rem;
+}
+
+.staff-shell__differences-note,
+.staff-shell__receipt-note {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.staff-shell__difference-skeletons,
+.staff-shell__differences-skeletons {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.staff-shell__skeleton-row {
+  block-size: calc(var(--tap-min) + 2 * var(--nest));
+  border-radius: var(--radius-row);
+}
+
+/* ---------- Receipt sheet ---------- */
+.staff-shell > at-bottom-sheet {
+  display: contents;
+}
+
+.staff-shell__receipt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-end: var(--space-3);
+}
+
+.staff-shell__receipt-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+  outline: none;
+}
+
+.staff-shell__receipt-body {
+  display: grid;
+  gap: var(--space-3);
+  max-block-size: 55dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.staff-shell__receipt-content {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.staff-shell__receipt-meta {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-ink-subtle);
+}
+
+.staff-shell__receipt-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-shell__receipt-total-label {
+  color: var(--color-ink-muted);
+}
+
+.staff-shell__receipt-total-value {
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-display);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .staff-shell__difference {
+    transition: none;
   }
 }

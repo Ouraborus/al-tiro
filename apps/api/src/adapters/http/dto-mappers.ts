@@ -9,7 +9,9 @@ import type {
   MerchantStoreDto,
   PaymentAccountDto,
   ReceiptDto,
+  RecentDifferencesDto,
   SessionDto,
+  StaffReceiptDto,
   StoreMetricsDto,
   VerificationDto,
 } from '@al-tiro/contracts';
@@ -28,6 +30,7 @@ import {
 import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { MerchantMetrics } from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type { ShopperContext } from '../../application/use-cases/shopping/session-access.js';
+import type { RecentDifferences } from '../../application/use-cases/audit/read-recent-differences.js';
 import type { NeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import type { VerifyReceiptOutput } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 
@@ -176,6 +179,27 @@ export const verificationToDto = (verification: VerifyReceiptOutput): Verificati
     required: verification.check.check,
     reason: verification.check.reason,
   },
+});
+
+/**
+ * The staff panel's evidence list (#85). Only the receipt id, the amount, the instant and the
+ * outcome travel: no shopper identifier exists in the model, so none can leak here.
+ */
+export const recentDifferencesToDto = (recent: RecentDifferences): RecentDifferencesDto => ({
+  storeId: recent.storeId,
+  differences: recent.differences.map((difference) => ({
+    receiptId: difference.receiptId,
+    totalCentavos: difference.totalCentavos,
+    checkedAt: difference.checkedAt.toISOString(),
+    outcome: difference.outcome,
+  })),
+});
+
+/** The basket lines behind one difference, the same shape the verify screen renders (#85). */
+export const staffReceiptToDto = (receipt: Receipt): StaffReceiptDto => ({
+  receiptId: receipt.id,
+  lines: receipt.lines.map(lineToDto),
+  totalCentavos: receipt.total.centavos,
 });
 
 /** The metrics use case works with Dates; the DTO travels as ISO instants, one level deep. */

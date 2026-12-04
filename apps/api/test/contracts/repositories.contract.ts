@@ -918,25 +918,29 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
     });
 
     describe('audit checks', () => {
+      const at = (iso: string) => new Date(iso);
+
       it('counts checks and mismatches inside the window, per store', async () => {
-        const at = (iso: string) => new Date(iso);
         const current = { storeId: storeId('store-a'), receiptId: 'r-1' };
         await repos.auditChecks.record({
           ...current,
           id: 'c-1',
           outcome: 'matched',
+          totalCentavos: 1_000,
           checkedAt: at('2026-12-01T10:00:00.000Z'),
         });
         await repos.auditChecks.record({
           ...current,
           id: 'c-2',
           outcome: 'mismatch',
+          totalCentavos: 2_650,
           checkedAt: at('2026-12-01T11:00:00.000Z'),
         });
         await repos.auditChecks.record({
           ...current,
           id: 'c-3',
           outcome: 'mismatch',
+          totalCentavos: 4_200,
           checkedAt: at('2026-11-01T11:00:00.000Z'),
         });
         await repos.auditChecks.record({
@@ -944,6 +948,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           receiptId: 'r-2',
           id: 'c-4',
           outcome: 'mismatch',
+          totalCentavos: 9_900,
           checkedAt: at('2026-12-01T11:00:00.000Z'),
         });
 
@@ -959,6 +964,119 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           checks: 0,
           mismatches: 0,
         });
+      });
+
+      it('lists the store’s evidence newest first with its amount, inside the window (#85)', async () => {
+        const current = { storeId: storeId('store-a'), receiptId: 'r-1' };
+        // Two checks at the same instant: the id breaks the tie, descending.
+        for (const check of [
+          { id: 'c-old', outcome: 'mismatch' as const, total: 100, iso: '2026-10-01T10:00:00.000Z' },
+          { id: 'c-matched', outcome: 'matched' as const, total: 300, iso: '2026-12-01T09:00:00.000Z' },
+          { id: 'c-a', outcome: 'mismatch' as const, total: 2_650, iso: '2026-12-01T11:00:00.000Z' },
+          { id: 'c-b', outcome: 'mismatch' as const, total: 4_200, iso: '2026-12-01T12:00:00.000Z' },
+          { id: 'c-c', outcome: 'mismatch' as const, total: 5_300, iso: '2026-12-01T12:00:00.000Z' },
+        ]) {
+          await repos.auditChecks.record({
+            ...current,
+            id: check.id,
+            outcome: check.outcome,
+            totalCentavos: check.total,
+            checkedAt: at(check.iso),
+          });
+        }
+        await repos.auditChecks.record({
+          storeId: storeId('store-b'),
+          receiptId: 'r-2',
+          id: 'c-other',
+          outcome: 'mismatch',
+          totalCentavos: 9_900,
+          checkedAt: at('2026-12-01T12:00:00.000Z'),
+        });
+
+        const since = at('2026-11-15T00:00:00.000Z');
+        const evidence = await repos.auditChecks.recent(storeId('store-a'), {
+          since,
+          limit: 10,
+          outcome: 'mismatch',
+        });
+        const mapped = evidence.map((check) => ({
+          receiptId: check.receiptId,
+          totalCentavos: check.totalCentavos,
+          outcome: check.outcome,
+          checkedAt: check.checkedAt.toISOString(),
+        }));
+        // `id` is not part of the read model; assert the public shape through the mapping.
+        expect(mapped).toEqual([
+          {
+            receiptId: 'r-1',
+            totalCentavos: 5_300,
+            outcome: 'mismatch',
+            checkedAt: '2026-12-01T12:00:00.000Z',
+          },
+          {
+            receiptId: 'r-1',
+            totalCentavos: 4_200,
+            outcome: 'mismatch',
+            checkedAt: '2026-12-01T12:00:00.000Z',
+          },
+          {
+            receiptId: 'r-1',
+            totalCentavos: 2_650,
+            outcome: 'mismatch',
+            checkedAt: '2026-12-01T11:00:00.000Z',
+          },
+        ]);
+
+        // The bound applies after ordering; the window excludes the October check.
+        expect(
+          (
+            await repos.auditChecks.recent(storeId('store-a'), {
+              since,
+              limit: 2,
+              outcome: 'mismatch',
+            })
+          ).map((check) => check.totalCentavos),
+        ).toEqual([5_300, 4_200]);
+        // Without an outcome the matched check is included too, newest first.
+        expect(
+          (await repos.auditChecks.recent(storeId('store-a'), { since, limit: 10 })).map(
+            (check) => check.outcome,
+          ),
+        ).toEqual(['mismatch', 'mismatch', 'mismatch', 'matched']);
+        // Store scoping: another store's evidence never leaks in.
+        expect(
+          (await repos.auditChecks.recent(storeId('store-b'), { since, limit: 10 })).map(
+            (check) => check.receiptId,
+          ),
+        ).toEqual(['r-2']);
+      });
+
+      it('deletes checks outside the retention window for every store (#85)', async () => {
+        const record = (id: string, store: ReturnType<typeof storeId>, iso: string) =>
+          repos.auditChecks.record({
+            id,
+            storeId: store,
+            receiptId: `r-${id}`,
+            outcome: 'mismatch',
+            totalCentavos: 1_000,
+            checkedAt: at(iso),
+          });
+        await record('c-a-old', storeId('store-a'), '2026-09-01T00:00:00.000Z');
+        await record('c-b-old', storeId('store-b'), '2026-09-01T00:00:00.000Z');
+        await record('c-a-new', storeId('store-a'), '2026-12-01T00:00:00.000Z');
+
+        const cutoff = at('2026-10-01T00:00:00.000Z');
+        expect(await repos.auditChecks.deleteOlderThan(cutoff)).toBe(2);
+        // Idempotent: a second sweep has nothing left to delete.
+        expect(await repos.auditChecks.deleteOlderThan(cutoff)).toBe(0);
+        expect(
+          (
+            await repos.auditChecks.recent(storeId('store-a'), {
+              since: at('2026-01-01T00:00:00.000Z'),
+              limit: 10,
+            })
+          ).map((check) => check.totalCentavos),
+        ).toEqual([1_000]);
       });
     });
 
@@ -1441,6 +1559,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           storeId: DEMO_STORE,
           receiptId: midnight.id,
           outcome: 'matched',
+          totalCentavos: 5_300,
           checkedAt: new Date('2026-12-02T20:00:00.000Z'),
         });
         await repos.auditChecks.record({
@@ -1448,6 +1567,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           storeId: DEMO_STORE,
           receiptId: noon.id,
           outcome: 'mismatch',
+          totalCentavos: 5_300,
           checkedAt: new Date('2026-12-02T21:00:00.000Z'),
         });
         await repos.auditChecks.record({
@@ -1455,6 +1575,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           storeId: DEMO_STORE,
           receiptId: noon.id,
           outcome: 'matched',
+          totalCentavos: 5_300,
           checkedAt: new Date('2026-12-03T06:00:00.000Z'),
         });
 

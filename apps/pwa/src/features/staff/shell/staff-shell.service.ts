@@ -1,6 +1,12 @@
+import type { StaffReceiptDto } from '@al-tiro/contracts';
 import type { AppServices } from '../../../app/composition-root';
 import type { StaffSession } from '../../../services/staff-session';
-import { signInFailure, type StaffError } from './staff-shell-state';
+import {
+  recentDifferencesState,
+  signInFailure,
+  type RecentDifferencesState,
+  type StaffError,
+} from './staff-shell-state';
 
 export type SignInResult =
   { readonly ok: true; readonly session: StaffSession } | { readonly ok: false; readonly error: StaffError };
@@ -32,6 +38,24 @@ export class StaffShellService {
     const session = this.session();
     if (!session) return null;
     const result = await this.services.staffApi.getAuditSummary(session.token);
+    return result.ok ? result.value : null;
+  }
+
+  /** The store's latest differences, with the amount behind each one (#85). */
+  async differences(): Promise<RecentDifferencesState> {
+    const session = this.session();
+    if (!session) return { kind: 'unavailable' };
+    return recentDifferencesState(await this.services.staffApi.getRecentDifferences(session.token));
+  }
+
+  /**
+   * The receipt behind one difference. `null` means it could not be read (offline, another
+   * store's receipt, or a receipt that retention removed); the sheet says so and offers a retry.
+   */
+  async receipt(receiptId: string): Promise<StaffReceiptDto | null> {
+    const session = this.session();
+    if (!session) return null;
+    const result = await this.services.staffApi.getReceipt(session.token, receiptId);
     return result.ok ? result.value : null;
   }
 }

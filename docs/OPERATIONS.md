@@ -76,6 +76,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `LIVE_PAYMENT_STORES` | No | `store-katia` | Stores that may use their merchant’s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Defaults to store-katia; a list with no store id stops the boot, and at boot and every maintenance pass a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`) and the credentials a third party left there are deleted: the stored API key and webhook secrets, and the pey key and bank account ids on the record (logged as `third-party payment credentials dropped from a store outside the allowlist`). Account webhooks for those stores are ignored. Every other store runs in hackathon demo mode. HACKATHON(#31): remove after Hackatón México 2026. |
 | `WEBHOOK_SECRET_OVERLAP_MS` | No | — | How long a retired webhook secret keeps authenticating deliveries after a rotation (ADR-0010). Default 86400000 (24 h); 0 disables the overlap. |
 | `SUSPENDED_ALERT_AFTER_MS` | No | — | How long a store may stay suspended before maintenance logs a `store suspended for too long` error. Default 86400000 (24 h); 0 disables. |
+| `AUDIT_EVIDENCE_RETENTION_DAYS` | No | — | Days the exit-check evidence is kept (#85): the staff panel lists the store’s differences (receipt, amount, time) inside this window and the hourly maintenance deletes checks older than it. Default 90; between 1 and 3650. No shopper identifier is stored with a check. |
 | `SECRETS_MASTER_KEY` | Yes (ADAPTERS=production) | — | Master key (32 bytes base64, `openssl rand -base64 32`) that encrypts per-store secrets at rest (ADR-0006). Required with ADAPTERS=production (#177); losing it makes every stored secret unreadable. Secret: never commit or log it. |
 | `SECRETS_MASTER_KEY_ID` | No | `k1` | Id stored with every encrypted value; change it when rotating the master key. |
 | `SECRETS_PREVIOUS_MASTER_KEYS` | No | — | Retired master keys still accepted for decryption after a rotation, as kid=base64;kid=base64. Secret: never commit or log it. |
@@ -219,10 +220,12 @@ Constraints that come with it:
   scaling needs Postgres and the shared event bus (#95).
 - **Deploys restart the process.** A checkout in flight settles by its webhook or by
   reconciliation, never by process memory.
-- **Retention is not implemented yet (#105).** The database keeps every session, cart and
-  checkout it receives. Do not put real shopper traffic through the demo beyond what the
-  evaluation needs, and do not treat the demo as a data store. #105 defines the purge windows
-  and updates the privacy notice.
+- **Exit-check evidence has a retention window (#85).** The staff panel lists the store's
+  differences (receipt id, amount, time, outcome) only inside `AUDIT_EVIDENCE_RETENTION_DAYS`
+  (90 by default), and the hourly maintenance deletes checks older than it. The rest of the
+  database still keeps every session, cart and checkout it receives: #105 defines those purge
+  windows and updates the privacy notice. Do not put real shopper traffic through the demo
+  beyond what the evaluation needs, and do not treat the demo as a data store.
 - **Metrics windows are capped at 366 days** (`GetMerchantMetrics`), at or below the 12-month
   receipt retention that #105 will implement. If that purge ships, receipts and their paid
   checkouts must stay for the full 12 months: shortening retention below the dashboard's largest
@@ -451,7 +454,11 @@ SIGINT/SIGTERM). One run does, in order:
 4. **Expired sessions** (#113): `DELETE FROM merchant_sessions WHERE expires_at <= now`.
 5. **Expired authentication attempts** (#113): deletes `auth_throttle` rows whose window closed.
    A valid session keeps working across a run; expiry is enforced on authentication anyway.
-6. **Global invoices** (#125, only when a PAC is configured): for every store in mode "Al Tiro
+6. **Exit-check evidence** (#85): deletes `audit_checks` rows older than
+   `AUDIT_EVIDENCE_RETENTION_DAYS` (90 days by default). The receipt id, amount and time of a
+   difference stay readable for the staff panel inside the window and stop existing outside it;
+   nothing about a shopper is stored, only the receipt reference.
+7. **Global invoices** (#125, only when a PAC is configured): for every store in mode "Al Tiro
    invoices", stamps the global CFDI to the general public for each of the last 7 closed daily
    periods (in each store's time zone, Mexico City by default, #146) that still owes one, and retries unfinished ones. Idempotent per
    `(store, period)`: a lease keeps two instances off the same period and the PAC call reuses
@@ -462,7 +469,7 @@ SIGINT/SIGTERM). One run does, in order:
 
 Counts are aggregated in one `maintenance run finished` info line (only when something happened):
 `retiredSecretsDeleted`, `orphanSecretsDeleted`, `sessionsDeleted`, `throttleRowsDeleted`,
-`longSuspendedStores`, `globalInvoicesStamped`, `globalInvoicesAtRisk`. Each step is isolated: an unavailable secret store or a failing repository
+`auditChecksDeleted`, `longSuspendedStores`, `globalInvoicesStamped`, `globalInvoicesAtRisk`. Each step is isolated: an unavailable secret store or a failing repository
 logs `… will retry` and the rest of the run continues. Every step is idempotent and safe with more
 than one instance; a missed run is repaired by the next one.
 

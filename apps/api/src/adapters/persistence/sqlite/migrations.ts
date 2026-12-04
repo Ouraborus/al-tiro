@@ -334,4 +334,24 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE audit_checks ADD COLUMN staff_token_id TEXT;
     `,
   },
+  {
+    version: 17,
+    name: 'audit evidence amounts',
+    // #85: the staff panel shows the amount behind each difference. The checkout total at record
+    // time is copied onto the check (integer centavos, never a float), so the evidence list needs
+    // no join and survives a receipt purge. Existing rows are backfilled from their receipt's
+    // JSON snapshot; a check whose receipt is already gone keeps NULL and is not listed as
+    // evidence (it would have no amount to show). The composite index serves the store-scoped,
+    // outcome-filtered, newest-first query; retention deletes use the (store_id, checked_at) index.
+    sql: `
+      ALTER TABLE audit_checks ADD COLUMN total_centavos INTEGER;
+      UPDATE audit_checks SET total_centavos = (
+        SELECT json_extract(r.data, '$.total."$money"')
+        FROM receipts r
+        WHERE r.id = audit_checks.receipt_id
+      );
+      CREATE INDEX audit_checks_store_outcome_time
+        ON audit_checks (store_id, outcome, checked_at);
+    `,
+  },
 ];

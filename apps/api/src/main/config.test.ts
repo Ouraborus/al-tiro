@@ -341,6 +341,16 @@ describe('configuration schema (#193)', () => {
     ).toEqual([...CONFIG_VARIABLE_NAMES].sort());
   });
 
+  it('keeps the exit-check evidence for 90 days by default and rejects an impossible window (#85)', () => {
+    expect(loadConfig({}).auditEvidenceRetentionDays).toBe(90);
+    expect(loadConfig({ AUDIT_EVIDENCE_RETENTION_DAYS: '30' }).auditEvidenceRetentionDays).toBe(30);
+    for (const value of ['0', '-1', 'abc', '3651']) {
+      expect(() => loadConfig({ AUDIT_EVIDENCE_RETENTION_DAYS: value })).toThrow(
+        /Invalid AUDIT_EVIDENCE_RETENTION_DAYS/,
+      );
+    }
+  });
+
   it('names the variable and expected shape without echoing a secret', () => {
     expect(() => loadConfig({ PORT: 'not-a-port' })).toThrow(/Invalid PORT: expected an integer/);
     expect(() => loadConfig({ ADAPTERS: 'mock' })).toThrow(/Invalid ADAPTERS: .*Expected one of/);

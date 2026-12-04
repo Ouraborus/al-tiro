@@ -49,6 +49,53 @@ export const AuditSummaryDto = z.object({
 });
 export type AuditSummaryDto = z.infer<typeof AuditSummaryDto>;
 
+/** How many recent differences the staff panel asks for by default, and the most it may ask. */
+export const RECENT_DIFFERENCES_DEFAULT_LIMIT = 20;
+export const RECENT_DIFFERENCES_MAX_LIMIT = 50;
+
+/**
+ * Query of `GET /v1/staff/checks/recent`. `limit` arrives as a string in the URL, so the schema
+ * coerces it; the use case applies the default when it is absent. Bounded by the max so one
+ * request cannot read an unbounded slice of the store's evidence.
+ */
+export const RecentDifferencesQuery = z.object({
+  limit: z.optional(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(RECENT_DIFFERENCES_MAX_LIMIT))),
+});
+export type RecentDifferencesQuery = z.infer<typeof RecentDifferencesQuery>;
+
+/**
+ * One exit-check difference (#85): the receipt it refers to, its total and when the check
+ * happened. This is evidence without identity: no shopper id, phone, name or passkey is stored or
+ * returned, and the receipt id is the only reference back to the purchase.
+ */
+export const RecentDifferenceDto = z.object({
+  receiptId: Id,
+  /** The checkout total at record time, as integer centavos. */
+  totalCentavos: Centavos,
+  checkedAt: Instant,
+  /** Kept on the wire even though the list filters to mismatches, so the shape is stable. */
+  outcome: AuditOutcomeDto,
+});
+export type RecentDifferenceDto = z.infer<typeof RecentDifferenceDto>;
+
+/** The store's last differences, newest first, for the staff panel (#85). */
+export const RecentDifferencesDto = z.object({
+  storeId: Id,
+  differences: z.array(RecentDifferenceDto),
+});
+export type RecentDifferencesDto = z.infer<typeof RecentDifferencesDto>;
+
+/**
+ * The receipt behind one difference, so the staff panel can show the same basket lines the
+ * verify screen shows. Store-scoped by the staff credential; it carries no shopper data.
+ */
+export const StaffReceiptDto = z.object({
+  receiptId: Id,
+  lines: z.array(CartLineDto),
+  totalCentavos: Centavos,
+});
+export type StaffReceiptDto = z.infer<typeof StaffReceiptDto>;
+
 export const VerificationDto = z.object({
   verdict: z.enum([
     'valid',

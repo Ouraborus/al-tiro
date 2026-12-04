@@ -1,4 +1,11 @@
-import { CheckoutDto, ReceiptQrDto, SessionDto, VerificationDto } from '@al-tiro/contracts';
+import {
+  CheckoutDto,
+  RecentDifferencesDto,
+  ReceiptQrDto,
+  SessionDto,
+  StaffReceiptDto,
+  VerificationDto,
+} from '@al-tiro/contracts';
 import { checkoutId, paymentRequestId } from '@al-tiro/domain';
 import { BARCODES } from '@al-tiro/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -61,6 +68,60 @@ describe('staff audit checks over HTTP', () => {
     );
 
     expect(res.status).toBe(404);
+  });
+
+  it('lists the last differences with their amount and time, newest first (#85)', async () => {
+    const receiptId = await aVerifiedReceipt();
+    await api.post('/v1/staff/checks', { receiptId, outcome: 'matched' }, STAFF);
+    server.clock.advance(60_000);
+    await api.post('/v1/staff/checks', { receiptId, outcome: 'mismatch' }, STAFF);
+    server.clock.advance(60_000);
+    await api.post('/v1/staff/checks', { receiptId, outcome: 'mismatch' }, STAFF);
+
+    const response = await api.get('/v1/staff/checks/recent', STAFF);
+    expect(response.status).toBe(200);
+    const body = RecentDifferencesDto.parse(response.body);
+    expect(body.storeId).toBe('store-demo');
+    expect(body.differences.map((difference) => difference.outcome)).toEqual(['mismatch', 'mismatch']);
+    expect(body.differences.map((difference) => difference.totalCentavos)).toEqual([2_650, 2_650]);
+    expect(body.differences.every((difference) => difference.receiptId === receiptId)).toBe(true);
+    // Newest first: the instant the second mismatch was recorded is the latest one.
+    expect(body.differences[0]?.checkedAt).toBe('2026-12-01T12:02:00.000Z');
+    expect(body.differences[1]?.checkedAt).toBe('2026-12-01T12:01:00.000Z');
+    // Evidence without identity: no phone, session, or other shopper data on the wire.
+    expect(JSON.stringify(response.body)).not.toContain('5512345678');
+
+    // The bound keeps one request from reading an unbounded slice of the store's evidence.
+    const limited = RecentDifferencesDto.parse(
+      (await api.get('/v1/staff/checks/recent?limit=1', STAFF)).body,
+    );
+    expect(limited.differences).toEqual([body.differences[0]]);
+  });
+
+  it('validates the recent list query and requires the staff credential (#85)', async () => {
+    expect((await api.get('/v1/staff/checks/recent')).status).toBe(401);
+    for (const query of ['limit=0', 'limit=51', 'limit=abc']) {
+      expect((await api.get(`/v1/staff/checks/recent?${query}`, STAFF)).status).toBe(400);
+    }
+  });
+
+  it('opens the receipt behind a difference, for the staff store only (#85)', async () => {
+    const receiptId = await aVerifiedReceipt();
+
+    const response = await api.get(`/v1/staff/receipts/${receiptId}`, STAFF);
+    expect(response.status).toBe(200);
+    const receipt = StaffReceiptDto.parse(response.body);
+    expect(receipt.receiptId).toBe(receiptId);
+    expect(receipt.totalCentavos).toBe(2_650);
+    expect(receipt.lines.map((line) => line.name)).toEqual(['Leche entera 1 L']);
+    expect(JSON.stringify(response.body)).not.toContain('5512345678');
+
+    // Unknown and another store's receipt answer the same 404: no existence leak.
+    expect((await api.get('/v1/staff/receipts/r-missing', STAFF)).status).toBe(404);
+    expect(
+      (await api.get(`/v1/staff/receipts/${receiptId}`, { authorization: 'Bearer demo-staff-token-katia' }))
+        .status,
+    ).toBe(404);
   });
 
   it('requires the staff credential and a valid body', async () => {

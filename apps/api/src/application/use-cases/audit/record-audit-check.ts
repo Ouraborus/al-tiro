@@ -43,6 +43,9 @@ export class RecordAuditCheck {
       storeId: staffStoreId,
       receiptId,
       outcome,
+      // The amount comes from the checkout at record time (#85): the evidence list shows it
+      // later even if the receipt is purged by retention, and never needs a join to read.
+      totalCentavos: receipt.total.centavos,
       checkedAt: this.deps.clock.now(),
       staffTokenId,
     });

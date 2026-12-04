@@ -1,15 +1,29 @@
-import { ENDPOINTS, RecordCheckRequest, StaffSignInRequest, VerifyReceiptRequest } from '@al-tiro/contracts';
+import {
+  ENDPOINTS,
+  RECENT_DIFFERENCES_DEFAULT_LIMIT,
+  RecentDifferencesQuery,
+  RecordCheckRequest,
+  StaffSignInRequest,
+  VerifyReceiptRequest,
+} from '@al-tiro/contracts';
 import { receiptId } from '@al-tiro/domain';
 import { Router, type Request } from 'express';
 import type { StaffAuthenticator } from '../../application/ports/staff-authenticator.js';
 import type { AuthThrottle } from '../../application/services/auth-throttle.js';
 import type { StaffSignIn } from '../../application/use-cases/staff/staff-sign-in.js';
 import type { ReadAuditSummary } from '../../application/use-cases/audit/read-audit-summary.js';
+import type { ReadRecentDifferences } from '../../application/use-cases/audit/read-recent-differences.js';
+import type { ReadStaffReceipt } from '../../application/use-cases/audit/read-staff-receipt.js';
 import type { RecordAuditCheck } from '../../application/use-cases/audit/record-audit-check.js';
 import type { ListNeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import type { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
-import { needsReviewPaymentsToDto, verificationToDto } from './dto-mappers.js';
-import { body, route, sendError, sendRateLimited } from './http-support.js';
+import {
+  needsReviewPaymentsToDto,
+  recentDifferencesToDto,
+  staffReceiptToDto,
+  verificationToDto,
+} from './dto-mappers.js';
+import { body, query, route, sendError, sendRateLimited } from './http-support.js';
 
 export interface StaffRoutesDependencies {
   readonly auth: StaffAuthenticator;
@@ -19,6 +33,10 @@ export interface StaffRoutesDependencies {
   readonly verifyReceipt: VerifyReceipt;
   readonly recordAuditCheck: RecordAuditCheck;
   readonly readAuditSummary: ReadAuditSummary;
+  /** The last differences of the store, with the amount behind each one (#85). */
+  readonly readRecentDifferences: ReadRecentDifferences;
+  /** The basket lines behind one difference, so the panel can show what the verify screen shows. */
+  readonly readStaffReceipt: ReadStaffReceipt;
   /** Rejected settlements of this store, for the operations surface (#180). */
   readonly listNeedsReviewPayments: ListNeedsReviewPayments;
 }
@@ -64,6 +82,37 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
     const staff = credential ? await deps.auth.authenticate(credential) : null;
     if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
     res.set('cache-control', 'no-store').json(await deps.readAuditSummary.execute(staff.storeId));
+  });
+
+  router.get(route(ENDPOINTS.getRecentDifferences), async (req, res) => {
+    const credential = bearer(req);
+    const staff = credential ? await deps.auth.authenticate(credential) : null;
+    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    const input = query(RecentDifferencesQuery, req, res);
+    if (!input) return;
+    // Store-scoped by the credential: one store's staff never sees another store's differences,
+    // and the query is bounded by the retention window inside the use case.
+    const recent = await deps.readRecentDifferences.execute(
+      staff.storeId,
+      input.limit ?? RECENT_DIFFERENCES_DEFAULT_LIMIT,
+    );
+    res.set('cache-control', 'no-store').json(recentDifferencesToDto(recent));
+  });
+
+  router.get(route(ENDPOINTS.getStaffReceipt), async (req, res) => {
+    const credential = bearer(req);
+    const staff = credential ? await deps.auth.authenticate(credential) : null;
+    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    let id: ReturnType<typeof receiptId>;
+    try {
+      id = receiptId(String(req.params['receiptId']));
+    } catch {
+      return sendError(res, 'receipt-not-found', 'Unknown receipt for this store');
+    }
+    // An unknown receipt and another store's receipt answer the same 404: no existence leak.
+    const receipt = await deps.readStaffReceipt.execute({ receiptId: id, staffStoreId: staff.storeId });
+    if (!receipt) return sendError(res, 'receipt-not-found', 'Unknown receipt for this store');
+    res.set('cache-control', 'no-store').json(staffReceiptToDto(receipt));
   });
 
   router.get(route(ENDPOINTS.staffNeedsReviewPayments), async (req, res) => {
