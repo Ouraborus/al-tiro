@@ -99,19 +99,39 @@ describe('merchant metrics state', () => {
   it('turns local days into the UTC window the API expects', () => {
     // 2026-12-03T05:30Z is 23:30 on 2026-12-02 in Mexico City (UTC−6 all year).
     const late = new Date('2026-12-03T05:30:00.000Z');
-    expect(localMidnight(late).toISOString()).toBe('2026-12-02T06:00:00.000Z');
+    expect(localMidnight(late, 'America/Mexico_City').toISOString()).toBe('2026-12-02T06:00:00.000Z');
 
-    const today = metricsWindow(late, 'today');
+    const today = metricsWindow(late, 'today', 'America/Mexico_City');
     expect(today.from.toISOString()).toBe('2026-12-02T06:00:00.000Z');
     expect(today.to.toISOString()).toBe('2026-12-03T06:00:00.000Z');
 
-    const week = metricsWindow(late, 'week');
+    const week = metricsWindow(late, 'week', 'America/Mexico_City');
     expect(week.from.toISOString()).toBe('2026-11-26T06:00:00.000Z');
     expect(week.to.toISOString()).toBe('2026-12-03T06:00:00.000Z');
 
     // Right at local midnight the day rolls over, never at 00:00 UTC.
     const midnight = new Date('2026-12-03T06:00:00.000Z');
-    expect(metricsWindow(midnight, 'today').from.toISOString()).toBe('2026-12-03T06:00:00.000Z');
+    expect(metricsWindow(midnight, 'today', 'America/Mexico_City').from.toISOString()).toBe(
+      '2026-12-03T06:00:00.000Z',
+    );
+  });
+
+  it('computes the window in the store zone, never a fixed Mexico City offset (#153)', () => {
+    // The same instant is 00:30 on Dec 3 in Cancún (UTC−5): its local day starts at 05:00Z.
+    const late = new Date('2026-12-03T05:30:00.000Z');
+    expect(localMidnight(late, 'America/Cancun').toISOString()).toBe('2026-12-03T05:00:00.000Z');
+    expect(metricsWindow(late, 'today', 'America/Cancun')).toEqual({
+      from: new Date('2026-12-03T05:00:00.000Z'),
+      to: new Date('2026-12-04T05:00:00.000Z'),
+    });
+
+    // US daylight saving starts on 2026-03-08 in Tijuana: that local day is 23 hours long, so the
+    // boundaries are the local midnights (08:00Z and 07:00Z), not a fixed 24 h step.
+    const springForward = new Date('2026-03-08T12:00:00.000Z');
+    expect(metricsWindow(springForward, 'today', 'America/Tijuana')).toEqual({
+      from: new Date('2026-03-08T08:00:00.000Z'),
+      to: new Date('2026-03-09T07:00:00.000Z'),
+    });
   });
 
   it('finds the busiest hour and formats hours the local way', () => {
@@ -141,6 +161,7 @@ describe('merchant metrics state', () => {
         suspendedAt: null,
         suspensionReason: null,
         livePaymentsAllowed: true,
+        timeZone: 'America/Mexico_City' as const,
       },
       {
         id: 'store-2',
@@ -153,6 +174,7 @@ describe('merchant metrics state', () => {
         suspendedAt: null,
         suspensionReason: null,
         livePaymentsAllowed: true,
+        timeZone: 'America/Mexico_City' as const,
       },
     ];
     expect(chooseStore(stores, 'store-2')?.id).toBe('store-2');
@@ -170,8 +192,12 @@ describe('MetricsService', () => {
     await signInTestMerchant(merchantApi, services);
     const store = await createStore(merchantApi, services);
     const service = new MetricsService(services, () => new Date('2026-12-03T05:30:00.000Z'));
+    const stores = await service.listStores();
+    if (!stores.ok) throw new Error('store list failed');
+    const merchantStore = stores.stores[0];
+    if (!merchantStore) throw new Error('no store');
 
-    const result = await service.load('week', store.id);
+    const result = await service.load('week', merchantStore);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.metrics.storeName).toBe(store.name);
@@ -185,6 +211,43 @@ describe('MetricsService', () => {
     ]);
   });
 
+  it('asks for the window of the store zone and rejects an answer bucketed elsewhere (#153)', async () => {
+    const merchantApi = new InMemoryMerchantApi({
+      metrics: METRICS,
+      timeZone: 'America/Cancun',
+    });
+    const { services } = testServices(true, 'granted', null, { merchantApi });
+    await signInTestMerchant(merchantApi, services);
+    await createStore(merchantApi, services);
+    const service = new MetricsService(services, () => new Date('2026-12-03T05:30:00.000Z'));
+    const stores = await service.listStores();
+    if (!stores.ok) throw new Error('store list failed');
+    const merchantStore = stores.stores[0];
+    if (!merchantStore) throw new Error('no store');
+    expect(merchantStore.timeZone).toBe('America/Cancun');
+
+    const result = await service.load('today', merchantStore);
+    expect(result.ok).toBe(true);
+    // 2026-12-03T05:30Z is 00:30 on Dec 3 in Cancún, whose local day starts at 05:00Z.
+    expect(merchantApi.metricsRequests.at(-1)).toEqual({
+      storeId: merchantStore.id,
+      from: '2026-12-03T05:00:00.000Z',
+      to: '2026-12-04T05:00:00.000Z',
+    });
+
+    // An API answer bucketed in another zone would shift every bar: treat it as a contract bug.
+    const real = merchantApi.getMetrics.bind(merchantApi);
+    merchantApi.getMetrics = async (window) => {
+      const answer = await real(window);
+      return answer.ok ? { ...answer, value: { ...answer.value, timezone: 'America/Mexico_City' } } : answer;
+    };
+    expect(await service.load('today', merchantStore)).toEqual({
+      ok: false,
+      error: 'failed',
+      failure: expect.objectContaining({ kind: 'bug', code: 'invalid-response' }),
+    });
+  });
+
   it('lists the stores from the API even when this device never created one', async () => {
     const merchantApi = new InMemoryMerchantApi({ metrics: METRICS });
     const { services } = testServices(true, 'granted', null, { merchantApi });
@@ -196,18 +259,24 @@ describe('MetricsService', () => {
     const stores = await service.listStores();
     expect(stores.ok && stores.stores.map((store) => store.name)).toEqual(['Abarrotes La Esquina']);
     if (!stores.ok) return;
-    expect((await service.load('week', stores.stores[0]?.id ?? '')).ok).toBe(true);
+    const merchantStore = stores.stores[0];
+    if (!merchantStore) throw new Error('no store');
+    expect((await service.load('week', merchantStore)).ok).toBe(true);
   });
 
   it('maps failures, and clears the session when the API rejects it', async () => {
     const merchantApi = new InMemoryMerchantApi({ metrics: METRICS });
     const { services } = testServices(true, 'granted', null, { merchantApi });
     await signInTestMerchant(merchantApi, services);
-    const store = await createStore(merchantApi, services);
+    await createStore(merchantApi, services);
     const service = new MetricsService(services);
+    const stores = await service.listStores();
+    if (!stores.ok) throw new Error('store list failed');
+    const merchantStore = stores.stores[0];
+    if (!merchantStore) throw new Error('no store');
 
     merchantApi.fail = 'network-unavailable';
-    expect(await service.load('today', store.id)).toEqual({
+    expect(await service.load('today', merchantStore)).toEqual({
       ok: false,
       error: 'failed',
       failure: expect.objectContaining({ kind: 'offline', code: 'network-unavailable' }),
@@ -218,7 +287,7 @@ describe('MetricsService', () => {
       failure: expect.objectContaining({ kind: 'offline' }),
     });
     merchantApi.fail = 'store-not-found';
-    expect(await service.load('today', store.id)).toEqual({
+    expect(await service.load('today', merchantStore)).toEqual({
       ok: false,
       error: 'failed',
       failure: expect.objectContaining({ kind: 'not-found', code: 'store-not-found' }),
@@ -226,7 +295,7 @@ describe('MetricsService', () => {
 
     merchantApi.fail = null;
     merchantApi.unauthorized = true;
-    expect(await service.load('today', store.id)).toEqual({ ok: false, error: 'session' });
+    expect(await service.load('today', merchantStore)).toEqual({ ok: false, error: 'session' });
     expect(services.merchantSession.load()).toBeNull();
     // A forced sign-out (401) also drops the merchant-specific store state (#195).
     expect(services.merchantStoreRecord.load()).toBeNull();

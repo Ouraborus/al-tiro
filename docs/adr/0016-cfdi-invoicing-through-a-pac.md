@@ -49,7 +49,8 @@ H5). Research in #120 established that:
    it to the PAC, because SAT takes a substitution folio for `01` only. A CFDI never replaces itself.
    Above MXN 1,000 and after 24 h a named receiver must accept (`pending-acceptance`); global invoices
    and generic RFCs never need acceptance. No cancellation after the month the annual return is due
-   (end of March for personas morales, April for personas físicas), counted in Mexico City time.
+   (end of March for personas morales, April for personas físicas), counted in the store's time zone
+   (#146, #153; `America/Mexico_City` for a draft that predates the zone).
 8. **Off by default.** `INVOICING_PROVIDER=off` wires no gateway, so no use case can invoice.
    `INVOICING_PROVIDER=fake` is refused unless `ADAPTERS=fake`: production can never hand a shopper a
    CFDI without fiscal validity.

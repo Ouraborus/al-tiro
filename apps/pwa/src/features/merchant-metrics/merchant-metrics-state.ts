@@ -1,4 +1,5 @@
 import type { HourlySalesDto, MerchantStoreDto, StoreMetricsDto } from '@al-tiro/contracts';
+import { localMidnight as localMidnightIn, utcOffsetMinutes, type MexicanTimeZone } from '@al-tiro/domain';
 import type { AppError } from '../../app/errors';
 
 /** The windows the dashboard offers, in local calendar days including today. */
@@ -10,31 +11,44 @@ export const PERIOD_DAYS: Readonly<Record<MetricsPeriod, number>> = {
   month: 30,
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * America/Mexico_City is UTC−6 all year (Mexico abolished DST in 2022), so the merchant's local
- * midnight is a fixed offset from UTC. Written down in the PWA too: the screen sends the window
- * as UTC instants while the merchant thinks in local days.
- */
-export const MEXICO_CITY_UTC_OFFSET_MS = -6 * 60 * 60 * 1000;
-
-/**
- * UTC instant of the merchant's local midnight for the day `now` falls on.
- * `2026-12-03T05:30:00Z` (23:30 on Dec 2 locally) → `2026-12-02T06:00:00Z`.
- */
-export function localMidnight(now: Date): Date {
-  const local = new Date(now.getTime() + MEXICO_CITY_UTC_OFFSET_MS);
-  const midnightUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
-  return new Date(midnightUtc - MEXICO_CITY_UTC_OFFSET_MS);
+/** The local calendar day `now` falls on in `zone`. */
+function localDayOf(
+  zone: MexicanTimeZone,
+  now: Date,
+): { readonly year: number; readonly monthIndex: number; readonly day: number } {
+  const local = new Date(now.getTime() + utcOffsetMinutes(zone, now) * 60_000);
+  return {
+    year: local.getUTCFullYear(),
+    monthIndex: local.getUTCMonth(),
+    day: local.getUTCDate(),
+  };
 }
 
-/** Half-open `[from, to)` window for a period, in UTC instants. */
-export function metricsWindow(now: Date, period: MetricsPeriod): { from: Date; to: Date } {
-  const startOfToday = localMidnight(now);
+/**
+ * UTC instant of the store's local midnight for the day `now` falls on (#153). The zone is the
+ * store's (`MerchantStoreDto.timeZone`, #146), never a fixed Mexico City offset: a Tijuana store
+ * changes offset with US daylight saving time.
+ * `2026-12-03T05:30:00Z` (23:30 on Dec 2 in Mexico City) → `2026-12-02T06:00:00Z`.
+ */
+export function localMidnight(now: Date, zone: MexicanTimeZone): Date {
+  const { year, monthIndex, day } = localDayOf(zone, now);
+  return localMidnightIn(zone, year, monthIndex, day);
+}
+
+/**
+ * Half-open `[from, to)` window for a period, in UTC instants, made of the store's local
+ * midnights: a border store's local day can be 23 or 25 hours long around a DST change, so the
+ * boundaries are computed per calendar day instead of subtracting a fixed number of milliseconds.
+ */
+export function metricsWindow(
+  now: Date,
+  period: MetricsPeriod,
+  zone: MexicanTimeZone,
+): { from: Date; to: Date } {
+  const { year, monthIndex, day } = localDayOf(zone, now);
   return {
-    from: new Date(startOfToday.getTime() - (PERIOD_DAYS[period] - 1) * DAY_MS),
-    to: new Date(startOfToday.getTime() + DAY_MS),
+    from: localMidnightIn(zone, year, monthIndex, day - (PERIOD_DAYS[period] - 1)),
+    to: localMidnightIn(zone, year, monthIndex, day + 1),
   };
 }
 

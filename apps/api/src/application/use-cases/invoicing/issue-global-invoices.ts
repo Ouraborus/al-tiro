@@ -505,6 +505,8 @@ export function toCfdiDraft(
     // code, first day and revision, unique per store.
     folio: `${GLOBAL_PERIODICITY_CODES[period.periodicity]}-${firstDay}${revision}`,
     issuedAt,
+    // The CFDI's local time (Fecha) and the cancellation deadline follow the store's zone (#153).
+    timeZone: period.timeZone,
     paymentForm: PAYMENT_FORM_TRANSFER,
     paymentMethod: 'PUE',
     lines: draft.concepts.map((concept) => ({

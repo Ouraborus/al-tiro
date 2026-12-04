@@ -8,6 +8,8 @@ import {
   paymentRequestId,
   receiptId,
   storeId,
+  type InvoicingSetup,
+  type MexicanTimeZone,
   type StoreId,
 } from '@al-tiro/domain';
 import { aPaidCheckout } from '@al-tiro/testing';
@@ -24,6 +26,20 @@ const LOCAL_DAY = {
   to: new Date('2026-12-03T06:00:00.000Z'),
 };
 
+/** The store's invoicing profile, which carries the zone global periods and metrics follow. */
+const invoicingIn = (timeZone: MexicanTimeZone): InvoicingSetup => ({
+  issuer: {
+    rfc: 'EKU9003173C9',
+    name: 'ESCUELA KEMPER URGATE',
+    regime: '601',
+    postalCode: '42501',
+  },
+  mode: 'al-tiro',
+  certificate: null,
+  timeZone,
+  updatedAt: new Date(0),
+});
+
 /** A store owned by a merchant, with the starting snapshot the domain expects. */
 const anOwnedStore = (id: StoreId, owner = OWNER) => ({
   id,
@@ -33,6 +49,7 @@ const anOwnedStore = (id: StoreId, owner = OWNER) => ({
   paymentMode: 'demo' as const,
   createdAt: new Date(0),
   merchantId: owner,
+  invoicing: null,
 });
 
 const checkoutWith = (id: string, paidAt: Date, amount: number, store = OWNED_STORE) => {
@@ -92,6 +109,23 @@ describe('GetMerchantMetrics', () => {
     });
     expect(result.value.byHour).toHaveLength(24);
     expect(result.value.byHour.every((bucket) => bucket.transactions === 0)).toBe(true);
+  });
+
+  it("buckets the hours and echoes the zone of the store's invoicing profile (#153)", async () => {
+    await repos.stores.save(
+      Store.restore({ ...anOwnedStore(OWNED_STORE), invoicing: invoicingIn('America/Cancun') }),
+    );
+    // 2026-12-03T05:30Z is 00:30 on Dec 3 in Cancún (UTC−5), not 23:30 on Dec 2 in Mexico City.
+    await seedSale('cancun', new Date('2026-12-03T05:30:00.000Z'), 5_300);
+    const result = await read({
+      from: new Date('2026-12-02T00:00:00.000Z'),
+      to: new Date('2026-12-04T00:00:00.000Z'),
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.timezone).toBe('America/Cancun');
+    expect(result.value.byHour[0]).toEqual({ hour: 0, transactions: 1, salesCentavos: 5_300 });
+    expect(result.value.byHour[23]?.transactions).toBe(0);
   });
 
   it('rounds the average ticket and turns the check ratio into an integer percentage', async () => {

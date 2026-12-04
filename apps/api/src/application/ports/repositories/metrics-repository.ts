@@ -1,4 +1,4 @@
-import type { StoreId } from '@al-tiro/domain';
+import type { MexicanTimeZone, StoreId } from '@al-tiro/domain';
 
 /**
  * Port: the merchant's sales and exit-check numbers over a window, computed from the persisted
@@ -16,9 +16,9 @@ export interface MetricsWindow {
   readonly to: Date;
 }
 
-/** Sales of one hour of the merchant's local day. */
+/** Sales of one hour of the store's local day. */
 export interface HourlySales {
-  /** Hour in America/Mexico_City (UTC−6 year-round), 0 = 00:00–00:59. */
+  /** Hour in the store's zone (0 = 00:00–00:59 local), never a fixed Mexico City hour (#153). */
   readonly hour: number;
   readonly transactions: number;
   readonly salesCentavos: number;
@@ -38,5 +38,10 @@ export interface MetricsSample {
 }
 
 export interface MetricsRepository {
-  read(storeId: StoreId, window: MetricsWindow): Promise<MetricsSample>;
+  /**
+   * Aggregates one store's window. `timeZone` is the store's zone (#146): adapters bucket each
+   * receipt by its local hour at `issuedAt`, so a border store's daylight-saving change is
+   * followed inside the window.
+   */
+  read(storeId: StoreId, window: MetricsWindow, timeZone: MexicanTimeZone): Promise<MetricsSample>;
 }

@@ -1,7 +1,13 @@
-import type { MerchantId, Result, StoreId } from '@al-tiro/domain';
+import {
+  invoicingTimeZone,
+  type MerchantId,
+  type MexicanTimeZone,
+  type Result,
+  type StoreId,
+} from '@al-tiro/domain';
 import type { MetricsRepository, MetricsSample } from '../../ports/repositories/metrics-repository.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
-import { MAX_METRICS_WINDOW_MS, MEXICO_CITY_TIMEZONE } from '../../services/metrics-window.js';
+import { MAX_METRICS_WINDOW_MS } from '../../services/metrics-window.js';
 import { findOwnedStore } from '../merchant/store-access.js';
 
 export interface GetMerchantMetricsInput {
@@ -21,7 +27,8 @@ export interface MerchantMetrics {
   /** Normalized window, half-open `[from, to)` and always in UTC instants. */
   readonly from: Date;
   readonly to: Date;
-  readonly timezone: typeof MEXICO_CITY_TIMEZONE;
+  /** The store's zone (#146), mirrored so the screen can validate and label the buckets. */
+  readonly timezone: MexicanTimeZone;
   readonly salesCentavos: number;
   readonly transactions: number;
   readonly averageTicketCentavos: number;
@@ -74,7 +81,8 @@ export class GetMerchantMetrics {
     const store = await findOwnedStore(this.deps.stores, input.merchantId, input.storeId);
     if (!store.ok) return store;
 
-    const sample = await this.deps.metrics.read(store.value.id, window);
+    const timezone = invoicingTimeZone(store.value.invoicing);
+    const sample = await this.deps.metrics.read(store.value.id, window, timezone);
     return {
       ok: true,
       value: {
@@ -82,7 +90,7 @@ export class GetMerchantMetrics {
         storeName: store.value.name,
         from: window.from,
         to: window.to,
-        timezone: MEXICO_CITY_TIMEZONE,
+        timezone,
         salesCentavos: sample.salesCentavos,
         transactions: sample.transactions,
         averageTicketCentavos:

@@ -103,7 +103,7 @@ describe('schema upgrades from the oldest migration (#186)', () => {
 
     // Migration 8 backfills the derived columns, so the read model (the app's metrics query)
     // sees the legacy sale without decoding every snapshot.
-    const metrics = await repos.metrics.read(DEMO_STORE, WINDOW);
+    const metrics = await repos.metrics.read(DEMO_STORE, WINDOW, 'America/Mexico_City');
     expect(metrics.transactions).toBe(1);
     expect(metrics.salesCentavos).toBe(5_300);
 

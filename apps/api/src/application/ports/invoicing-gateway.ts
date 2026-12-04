@@ -5,6 +5,7 @@ import {
   isValidRatePpm,
   isValidRfc,
   taxOn,
+  type MexicanTimeZone,
   type RatePpm,
   type Result,
   type StoreId,
@@ -152,6 +153,13 @@ export interface CfdiDraft {
   readonly series: string | null;
   readonly folio: string;
   readonly issuedAt: Date;
+  /**
+   * The store's local time zone (#146, #153). CFDI `Fecha` is the local time of the place of
+   * issue, so a real PAC (#132) sends it in this zone. Optional so drafts built before the zone
+   * existed keep the previous behaviour (`America/Mexico_City`); new drafts set it from the
+   * invoice's period.
+   */
+  readonly timeZone?: MexicanTimeZone;
   /** `c_FormaPago`: CoDi settles over SPEI, so `03` (transferencia electrónica de fondos). */
   readonly paymentForm: string;
   /** `PUE`: paid in a single payment, the only method a paid receipt can have. */

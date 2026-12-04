@@ -596,6 +596,23 @@ describe('toCfdiDraft', () => {
 
     const draft = toCfdiDraft(built.value, ISSUER, FIRST_RUN);
     expect(checkCfdiDraft(draft)).toBeNull();
+    // The draft carries the period's zone so a PAC can send Fecha in local time (#153).
+    expect(draft.timeZone).toBe(DAY.timeZone);
+
+    const cancunPeriod = globalPeriodContaining(
+      new Date('2026-12-02T18:00:00.000Z'),
+      'daily',
+      'America/Cancun',
+    );
+    const cancunBuilt = buildGlobalInvoice({
+      storeId: STORE,
+      period: cancunPeriod,
+      receipts: [receipt],
+      isNominativelyInvoiced: () => false,
+      taxFor: () => ({ productKey: '50202306', unitKey: 'H87', iva: 'rate-16' }),
+    });
+    if (!cancunBuilt.ok) throw new Error(cancunBuilt.error);
+    expect(toCfdiDraft(cancunBuilt.value, ISSUER, FIRST_RUN).timeZone).toBe('America/Cancun');
     expect(draft).toMatchObject({
       invoiceId: `global:${DAY.key}`,
       receiver: { kind: 'public-general', periodicity: '01', months: '12', year: 2026 },

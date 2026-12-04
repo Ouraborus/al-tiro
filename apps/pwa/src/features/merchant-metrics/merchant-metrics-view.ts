@@ -119,7 +119,7 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
     this.period = period;
     this.setState({ kind: 'loading' });
 
-    const result = await service.load(period, store.id);
+    const result = await service.load(period, store);
     if (!this.isConnected || request !== this.request) return;
     if (!result.ok) {
       if (result.error === 'session') {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CartDto, ScanItemRequest, UpdateQuantityRequest } from './cart.js';
 import { CheckoutDto, CreateCheckoutRequest } from './checkout.js';
 import { ErrorDto } from './errors.js';
-import { MERCHANT_METRICS_TIMEZONE, MerchantMetricsQuery, StoreMetricsDto } from './metrics.js';
+import { MerchantMetricsQuery, StoreMetricsDto } from './metrics.js';
 import {
   RECENT_DIFFERENCES_MAX_LIMIT,
   RecentDifferencesDto,
@@ -131,7 +131,7 @@ describe('merchant metrics schemas', () => {
     storeName: 'Abarrotes de Katia',
     from: '2026-12-02T06:00:00.000Z',
     to: '2026-12-03T06:00:00.000Z',
-    timezone: MERCHANT_METRICS_TIMEZONE,
+    timezone: 'America/Mexico_City',
     salesCentavos: 10_600,
     transactions: 2,
     averageTicketCentavos: 5_300,
@@ -167,7 +167,8 @@ describe('merchant metrics schemas', () => {
     );
     expect(StoreMetricsDto.safeParse({ ...metrics, checkRate: 101 }).success).toBe(false);
     expect(StoreMetricsDto.safeParse({ ...metrics, demoData: 'yes' }).success).toBe(false);
-    // The zone is part of the contract until stores can choose one.
+    // The zone is one of Mexico's, never an arbitrary IANA name (#146, #153).
+    expect(StoreMetricsDto.safeParse({ ...metrics, timezone: 'America/Cancun' }).success).toBe(true);
     expect(StoreMetricsDto.safeParse({ ...metrics, timezone: 'UTC' }).success).toBe(false);
   });
 });

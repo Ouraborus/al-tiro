@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { MexicanTimeZoneDto } from './invoicing.js';
 import { Id, Instant } from './primitives.js';
 import { PaymentModeDto } from './store.js';
 
@@ -118,6 +119,12 @@ export const MerchantStoreDto = z.object({
   branch: z.nullable(z.string()),
   entryCode: z.string(),
   paymentMode: PaymentModeDto,
+  /**
+   * The store's time zone (#146, #153): the local day of the dashboard window,
+   * the hourly buckets and the CFDI's local time follow it. `America/Mexico_City` when the
+   * store never chose one, which was the fixed zone of every store before #146.
+   */
+  timeZone: MexicanTimeZoneDto,
   /** A pey account is stored for this store (it may still be waiting for CoDi activation). */
   connected: z.boolean(),
   codiStatus: z.nullable(CodiStatusDto),

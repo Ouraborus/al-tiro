@@ -1,10 +1,10 @@
-import type { StoreId } from '@al-tiro/domain';
+import type { MexicanTimeZone, StoreId } from '@al-tiro/domain';
 import type {
   MetricsRepository,
   MetricsSample,
   MetricsWindow,
 } from '../../../application/ports/repositories/metrics-repository.js';
-import { mexicoCityHourOfDay } from '../../../application/services/metrics-window.js';
+import { localHourOfDay } from '../../../application/services/metrics-window.js';
 import type { InMemoryAuditCheckRepository } from './in-memory-audit-check-repository.js';
 import type { InMemoryReceiptRepository } from './in-memory-receipt-repository.js';
 
@@ -12,7 +12,8 @@ import type { InMemoryReceiptRepository } from './in-memory-receipt-repository.j
  * Adapter: the metrics query over the in-memory repositories, for `ADAPTERS=fake` and tests.
  * It reads the same receipt and audit-check objects those repositories hold, so a sale recorded
  * through any use case shows up here exactly as it does in SQLite; only the aggregation differs
- * (a scan instead of SQL). The SQL implementation is the production one and is what the
+ * (a scan instead of SQL). The buckets follow the store's zone per receipt (#153), the same rule
+ * as the SQL adapter. The SQL implementation is the production one and is what the
  * `EXPLAIN QUERY PLAN` test covers.
  */
 export class InMemoryMetricsRepository implements MetricsRepository {
@@ -23,7 +24,7 @@ export class InMemoryMetricsRepository implements MetricsRepository {
     },
   ) {}
 
-  async read(storeId: StoreId, window: MetricsWindow): Promise<MetricsSample> {
+  async read(storeId: StoreId, window: MetricsWindow, timeZone: MexicanTimeZone): Promise<MetricsSample> {
     const inWindow = (instant: Date): boolean =>
       instant.getTime() >= window.from.getTime() && instant.getTime() < window.to.getTime();
 
@@ -39,7 +40,7 @@ export class InMemoryMetricsRepository implements MetricsRepository {
       const centavos = receipt.total.centavos;
       salesCentavos += centavos;
       transactions += 1;
-      const bucket = byHour[mexicoCityHourOfDay(receipt.issuedAt)];
+      const bucket = byHour[localHourOfDay(timeZone, receipt.issuedAt)];
       if (!bucket) continue;
       bucket.transactions += 1;
       bucket.salesCentavos += centavos;

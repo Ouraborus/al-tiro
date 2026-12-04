@@ -1,6 +1,7 @@
 import {
   Checkout,
   DEFAULT_RECEIPT_TTL_MS,
+  DEFAULT_TIME_ZONE,
   Merchant,
   Money,
   Receipt,
@@ -8,6 +9,8 @@ import {
   cartId,
   checkoutId,
   merchantId,
+  localDate,
+  localMidnight,
   normalizeMerchantEmail,
   paymentRequestId,
   productId,
@@ -19,7 +22,6 @@ import {
   type MerchantPassword,
   type StoreId,
 } from '@al-tiro/domain';
-import { MEXICO_CITY_UTC_OFFSET_HOURS } from '../../application/services/metrics-window.js';
 import type { PasswordHasher } from '../../application/ports/password-hasher.js';
 import type { Repositories } from '../../application/ports/repositories/index.js';
 import { DEMO_STORE } from '../demo-store.js';
@@ -49,7 +51,6 @@ export const DEMO_MERCHANT_PASSWORD = 'al-tiro-demo';
 export const DEMO_SALES_STORE_ID: StoreId = DEMO_STORE.id;
 
 const SEED_PREFIX = 'demo-sales';
-const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 /** How long before the payment the shopper opened the checkout. */
 const CHECKOUT_LEAD_MS = 6 * MINUTE_MS;
@@ -154,13 +155,15 @@ interface PlannedSale {
   readonly paidAt: Date;
 }
 
-/** The instant of a local America/Mexico_City wall-clock time, `daysAgo` days before `now`. */
+/**
+ * The instant of a local America/Mexico_City wall-clock time, `daysAgo` days before `now`. The
+ * demo store is in Mexico City (#146); the domain table gives its exact local midnight, so this
+ * does not depend on the metrics service or on any other store's zone.
+ */
 export function demoLocalInstant(now: Date, daysAgo: number, hour: number, minute: number): Date {
-  const offsetMs = MEXICO_CITY_UTC_OFFSET_HOURS * 60 * MINUTE_MS;
-  const local = new Date(now.getTime() + offsetMs);
-  const localMidnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
-  const localMillis = localMidnight - daysAgo * DAY_MS + (hour * 60 + minute) * MINUTE_MS;
-  return new Date(localMillis - offsetMs);
+  const { year, monthIndex, day } = localDate(DEFAULT_TIME_ZONE, now);
+  const midnight = localMidnight(DEFAULT_TIME_ZONE, year, monthIndex, day - daysAgo);
+  return new Date(midnight.getTime() + (hour * 60 + minute) * MINUTE_MS);
 }
 
 const productIdFor = (key: ProductKey) => productId(`${SEED_PREFIX}-${key}`);

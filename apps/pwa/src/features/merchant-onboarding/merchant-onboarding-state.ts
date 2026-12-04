@@ -1,4 +1,5 @@
 import type { MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
+import { DEFAULT_TIME_ZONE } from '@al-tiro/domain';
 import type { AppError } from '../../app/errors';
 
 /** What the form can tell the merchant: a local field, or a classified API failure (ADR-0015). */
@@ -91,6 +92,9 @@ export const storeFromRecord = (record: StoreProfileDto): MerchantStoreDto => ({
   branch: record.branch,
   entryCode: record.entryCode,
   paymentMode: record.paymentMode,
+  // The device record predates the zone (#153); the offline row is not used for a metrics
+  // window, so the historical default is the honest value until the API is reachable again.
+  timeZone: DEFAULT_TIME_ZONE,
   connected: record.paymentMode === 'live',
   codiStatus: null,
   suspendedAt: null,
