@@ -47,7 +47,9 @@ pending, and what is deliberately not claimed.
 - Update the "What is deliberately not claimed" list: remove a bullet only when it is no longer
   true, add one when a claim would now be overstated.
 - Re-measure the counts (`npm run docs:counts`) and re-date the reviewed marker
-  (`npm run docs:review`) **after** the rows are correct.
+  (`npm run docs:review`) **after** the rows are correct. The marker is a source-tree fingerprint
+  (`apps/` + `packages/` blob hashes, not a commit), so it survives squash merges; stage the change
+  before running either command.
 - Never cite a file, test or metric you did not verify; pending items cite the issue number.
 
 ## `docs/PERFORMANCE.md`

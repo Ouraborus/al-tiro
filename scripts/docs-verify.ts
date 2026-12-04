@@ -5,11 +5,11 @@
  *
  *   npm run docs:check        # CI gate: what is generated/checked must match the code
  *   npm run docs:counts       # re-runs the suites and rewrites the documented counts
- *   npm run docs:review       # marks docs/EVALUATION_MAP.md as reviewed at HEAD
+ *   npm run docs:review       # marks docs/EVALUATION_MAP.md as reviewed against the current source tree
  *
  * `docs:check` never writes: it is safe in CI and in a dirty worktree. Errors fail the
  * command; warnings are guidance for the reviewer (e.g. the diagram provenance commit is
- * behind, or the evaluation map predates source changes).
+ * behind, or apps/packages changed since the evaluation map was reviewed).
  *
  * The checks are intentionally narrow and mechanical. Prose quality, row-by-row accuracy of
  * EVALUATION_MAP.md and diagram content are the job of the docs-sync skill, not of this script.
@@ -54,16 +54,16 @@ const hasCommit = (sha: string): boolean => {
   }
 };
 /**
- * An ancestor of the branch that survives a squash/rebase merge: the fork point with `main`.
- * A branch commit would be discarded by a squash merge and the cited sha would dangle on main.
+ * The identity of the reviewed source: the blob hashes of every tracked file under `apps` and
+ * `packages`. Like the suite fingerprint it survives a squash/rebase merge, so a merged PR does
+ * not invalidate the review it just made, and it changes exactly when shipped code changes.
+ * It reads the index, so stage the change first (same as `docs:counts`) or the marker will not
+ * match the commit.
  */
-const baselineCommit = (): string => {
-  try {
-    return git('merge-base', 'HEAD', 'origin/main').trim();
-  } catch {
-    return git('rev-parse', 'HEAD').trim();
-  }
-};
+function sourceTreeFingerprint(): string {
+  const listing = git('ls-files', '-s', '--', 'apps', 'packages');
+  return createHash('sha256').update(listing).digest('hex').slice(0, 12);
+}
 /**
  * The identity of the test suite: the blob hashes of every tracked test file. Unlike a commit
  * sha, it survives squash/rebase merges and changes exactly when a test file changes.
@@ -240,7 +240,9 @@ for (const file of markdownFiles()) {
 // 5. Documented counts: measured from the suites, never hand-waved.
 // ---------------------------------------------------------------------------------------------
 const EVALUATION_MAP = 'docs/EVALUATION_MAP.md';
-const REVIEWED = /Last reviewed: (\d{4}-\d{2}-\d{2}), against `main` at `([0-9a-f]{7,40})`/;
+const REVIEWED = /Last reviewed: (\d{4}-\d{2}-\d{2}), source tree `([0-9a-f]{12})`/;
+/** The pre-#250 commit marker: `docs:review` upgrades it in place, so this line is temporary. */
+const LEGACY_REVIEWED = /Last reviewed: (\d{4}-\d{2}-\d{2}), against `main` at `([0-9a-f]{7,40})`/;
 const COUNTS =
   /Counted on (\d{4}-\d{2}-\d{2}) \(suite fingerprint `([0-9a-f]{12})`\): \*\*([\d,]+) Vitest tests in ([\d,]+) files\*\*/;
 const PLAYWRIGHT = /and \*\*([\d,]+) Playwright tests in ([\d,]+) spec files\*\*/;
@@ -251,29 +253,18 @@ let documentedPlaywright: { tests: number; files: number } | null = null;
   const map = read(EVALUATION_MAP);
   const review = REVIEWED.exec(map);
   if (review === null) {
-    fail('docs/EVALUATION_MAP.md must say "Last reviewed: YYYY-MM-DD, against `main` at `<sha>`".');
+    fail('docs/EVALUATION_MAP.md must say "Last reviewed: YYYY-MM-DD, source tree `<fingerprint>`".');
   } else {
-    const sha = review[2] ?? '';
-    if (!hasCommit(sha)) {
-      if (!isShallow()) {
-        fail(`docs/EVALUATION_MAP.md cites reviewed commit ${sha}, which is not in this repository.`);
-      }
-    }
-    try {
-      const changed = git('diff', '--name-only', sha, 'HEAD', '--', 'apps', 'packages')
-        .trim()
-        .split('\n')
-        .filter(Boolean).length;
-      if (changed > 0) {
-        warn(
-          `docs/EVALUATION_MAP.md was last reviewed at ${sha.slice(0, 7)}; ${changed} source files ` +
-            'changed since. Re-read the rows, update any stale evidence, then run `npm run docs:review`.',
-        );
-      }
-    } catch {
-      if (!isShallow()) {
-        fail(`docs/EVALUATION_MAP.md cites reviewed commit ${sha}, which is not in this repository.`);
-      }
+    const reviewedTree = review[2] ?? '';
+    const currentTree = sourceTreeFingerprint();
+    // The tree, not a commit: the same source content has the same fingerprint before and after a
+    // squash merge, so a merged PR does not warn about the change it just reviewed (#250).
+    if (reviewedTree !== currentTree) {
+      warn(
+        `docs/EVALUATION_MAP.md was last reviewed against source tree ${reviewedTree}; ` +
+          `apps/packages are now ${currentTree}. Re-read the rows, update any stale evidence, ` +
+          'then stage the change and run `npm run docs:review`.',
+      );
     }
   }
 
@@ -408,13 +399,26 @@ if (write) {
   }
   if (wantReview) {
     const today = new Date().toISOString().slice(0, 10);
-    const baseline = baselineCommit();
-    const map = read(EVALUATION_MAP).replace(
-      REVIEWED,
-      `Last reviewed: ${today}, against \`main\` at \`${baseline}\``,
-    );
-    writeFileSync(join(root, EVALUATION_MAP), map);
-    console.log(`Marked ${EVALUATION_MAP} as reviewed against main at ${baseline.slice(0, 7)}.`);
+    // The marker is written from the index: unstaged source edits would produce a fingerprint no
+    // commit ever has, so surface that instead of silently recording the wrong tree.
+    if (git('diff', '--name-only', '--', 'apps', 'packages').trim() !== '') {
+      warn(
+        'apps/packages have unstaged changes; stage them before `npm run docs:review`, or the ' +
+          'reviewed source-tree fingerprint will not match the commit.',
+      );
+    }
+    const tree = sourceTreeFingerprint();
+    const marker = `Last reviewed: ${today}, source tree \`${tree}\``;
+    const map = read(EVALUATION_MAP);
+    let updated = map.replace(REVIEWED, marker);
+    // Migrate the pre-#250 commit marker in place, so this change needs no hand edit.
+    if (updated === map) updated = map.replace(LEGACY_REVIEWED, marker);
+    if (updated === map) {
+      fail('docs/EVALUATION_MAP.md has no "Last reviewed" marker to update.');
+    } else {
+      writeFileSync(join(root, EVALUATION_MAP), updated);
+      console.log(`Marked ${EVALUATION_MAP} as reviewed against source tree ${tree}.`);
+    }
   }
 }
 
