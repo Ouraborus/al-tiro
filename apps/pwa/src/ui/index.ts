@@ -16,6 +16,7 @@ import './components/content.css';
 import './components/feedback.css';
 import './forms.css';
 import { AtBottomSheet } from './elements/bottom-sheet';
+import { AtDemoNotice } from './elements/demo-notice';
 import { AtErrorState } from './elements/error-state';
 import { AtPrice } from './elements/price';
 import { AtQuantityStepper } from './elements/quantity-stepper';
@@ -29,7 +30,8 @@ export { createField } from './field';
 export type { FieldOptions, FieldParts, FieldPartsWithError } from './field';
 export { logoMarkSvg } from './brand/logo-mark';
 export { renderQrSvg } from './qr';
-export { AtBottomSheet, AtErrorState, AtPrice, AtQuantityStepper, AtToastRegion };
+export { AtBottomSheet, AtDemoNotice, AtErrorState, AtPrice, AtQuantityStepper, AtToastRegion };
+export { DEMO_NOTICE_TOGGLE, type DemoNoticeToggleDetail } from './elements/demo-notice';
 export type { ErrorStateHeadingLevel, ErrorStateTone } from './elements/error-state';
 export type { ToastOptions, ToastTone } from './elements/toast-region';
 
@@ -39,6 +41,7 @@ const ELEMENTS: Record<string, CustomElementConstructor> = {
   'at-bottom-sheet': AtBottomSheet,
   'at-toast-region': AtToastRegion,
   'at-error-state': AtErrorState,
+  'at-demo-notice': AtDemoNotice,
 };
 
 /** Registers every custom element once (safe to call more than once). */
@@ -55,5 +58,6 @@ declare global {
     'at-bottom-sheet': AtBottomSheet;
     'at-toast-region': AtToastRegion;
     'at-error-state': AtErrorState;
+    'at-demo-notice': AtDemoNotice;
   }
 }

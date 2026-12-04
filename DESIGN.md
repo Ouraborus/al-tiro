@@ -239,6 +239,7 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 | Skeleton | `.at-skeleton` sized like the content | Shimmer stops with reduced motion |
 | Bottom sheet | `<at-bottom-sheet><dialog aria-labelledby>` | Native modal dialog, light dismiss, slides from the bottom, safe-area padding |
 | Toasts | `<at-toast-region>` + `region.show(text, { tone })` | Top of screen (thumb zone stays free), polite live region, danger = `role="alert"`, max 2 |
+| Demo notice | `<at-demo-notice heading body chip-label collapse-label expand-label [collapsed]>` | Says the app is in demo mode (no real payments). Floats just below the band's top row, so back, store chip and menu stay reachable. Expanded: a compact ink card, collapse button one `--nest` gap from its corner (radius `--radius-row`). Collapsed: a 44 px chip at the end of that line, so it stays discoverable. Never in the thumb zone; layer `--layer-notice` (above the dock, under toasts). Announced politely without moving focus; emits `at-demo-notice-toggle`, the app decides how long a collapse lasts |
 
 **UI owns no copy.** Labels arrive from `src/i18n/es-MX.ts` through attributes and slots
 (`docs/UX_WRITING.md`).

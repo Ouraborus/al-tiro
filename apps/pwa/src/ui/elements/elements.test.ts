@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { defineElements } from '../index';
+import { DEMO_NOTICE_TOGGLE, defineElements, type DemoNoticeToggleDetail } from '../index';
 
 beforeAll(() => defineElements());
 afterEach(() => {
@@ -256,6 +256,124 @@ describe('<at-error-state>', () => {
 
     state.removeAttribute('body');
     expect(state.querySelector('.at-error__body')).toBeNull();
+  });
+});
+
+describe('<at-demo-notice>', () => {
+  const NOTICE =
+    '<at-demo-notice heading="Estás en una demostración" body="No se cobra nada." chip-label="Demo" ' +
+    'collapse-label="Entendido" expand-label="Ver aviso"></at-demo-notice>';
+
+  const parts = (notice: HTMLElement) => ({
+    card: notice.querySelector<HTMLElement>('.at-demo-notice__card'),
+    chip: notice.querySelector<HTMLButtonElement>('.at-demo-notice__chip'),
+    collapse: notice.querySelector<HTMLButtonElement>('.at-demo-notice__collapse'),
+    live: notice.querySelector<HTMLElement>('[role="status"]'),
+  });
+
+  it('renders the copy it receives as an expanded, labelled card and hides the chip', () => {
+    const notice = mount<HTMLElementTagNameMap['at-demo-notice']>(NOTICE);
+    const { card, chip, collapse } = parts(notice);
+
+    expect(card?.hidden).toBe(false);
+    expect(card?.querySelector('.at-demo-notice__heading')?.textContent).toBe('Estás en una demostración');
+    expect(card?.querySelector('.at-demo-notice__body')?.textContent).toBe('No se cobra nada.');
+    const labelledBy = card?.getAttribute('aria-labelledby') ?? '';
+    expect(notice.querySelector(`#${labelledBy}`)?.textContent).toBe('Estás en una demostración');
+    expect(collapse?.textContent).toBe('Entendido');
+    expect(collapse?.type).toBe('button');
+    expect(chip?.hidden).toBe(true);
+    // The visible word leads the chip's accessible name; the hint says what it does.
+    expect(chip?.textContent).toBe('Demo. Ver aviso');
+    expect(chip?.getAttribute('aria-controls')).toBe(card?.id);
+  });
+
+  it('announces its text politely once shown, without moving focus', () => {
+    vi.useFakeTimers();
+    const before = document.createElement('button');
+    document.body.append(before);
+    before.focus();
+    const notice = document.createElement('at-demo-notice');
+    for (const [name, value] of Object.entries({ heading: 'Demostración', body: 'Sin cobros reales.' })) {
+      notice.setAttribute(name, value);
+    }
+    document.body.append(notice);
+    const { live } = parts(notice);
+
+    expect(live?.getAttribute('aria-live')).toBe('polite');
+    expect(live?.textContent).toBe('');
+    vi.advanceTimersByTime(100);
+    expect(live?.textContent).toBe('Demostración. Sin cobros reales.');
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('does not announce when it starts collapsed or hidden', () => {
+    vi.useFakeTimers();
+    const collapsed = mount<HTMLElement>(NOTICE.replace('<at-demo-notice ', '<at-demo-notice collapsed '));
+    vi.advanceTimersByTime(100);
+    expect(parts(collapsed).live?.textContent).toBe('');
+    expect(parts(collapsed).card?.hidden).toBe(true);
+    expect(parts(collapsed).chip?.hidden).toBe(false);
+    expect(parts(collapsed).chip?.getAttribute('aria-expanded')).toBe('false');
+
+    const hidden = mount<HTMLElement>(NOTICE.replace('<at-demo-notice ', '<at-demo-notice hidden '));
+    vi.advanceTimersByTime(100);
+    expect(parts(hidden).live?.textContent).toBe('');
+  });
+
+  it('collapses to the chip, keeps focus on it and reports the change', () => {
+    const notice = mount<HTMLElementTagNameMap['at-demo-notice']>(NOTICE);
+    const events: boolean[] = [];
+    document.body.addEventListener(DEMO_NOTICE_TOGGLE, (event) =>
+      events.push((event as CustomEvent<DemoNoticeToggleDetail>).detail.collapsed),
+    );
+    const { card, chip, collapse } = parts(notice);
+    collapse?.focus();
+    collapse?.click();
+
+    expect(notice.collapsed).toBe(true);
+    expect(notice.hasAttribute('collapsed')).toBe(true);
+    expect(card?.hidden).toBe(true);
+    expect(chip?.hidden).toBe(false);
+    expect(document.activeElement).toBe(chip);
+    expect(events).toEqual([true]);
+
+    chip?.click();
+    expect(notice.collapsed).toBe(false);
+    expect(card?.hidden).toBe(false);
+    expect(chip?.hidden).toBe(true);
+    expect(document.activeElement).toBe(collapse);
+    expect(events).toEqual([true, false]);
+
+    // Programmatic state (the app restoring a session choice) emits nothing.
+    notice.collapsed = true;
+    expect(card?.hidden).toBe(true);
+    expect(events).toEqual([true, false]);
+    notice.collapse();
+    expect(events).toEqual([true, false]);
+  });
+
+  it('updates its copy in place and re-announces on request', () => {
+    vi.useFakeTimers();
+    const notice = mount<HTMLElementTagNameMap['at-demo-notice']>(NOTICE);
+    notice.setAttribute('heading', 'Modo demostración');
+    notice.setAttribute('collapse-label', 'Ocultar');
+    const { card, collapse, live } = parts(notice);
+    expect(card?.querySelector('.at-demo-notice__heading')?.textContent).toBe('Modo demostración');
+    expect(collapse?.textContent).toBe('Ocultar');
+
+    notice.announce();
+    expect(live?.textContent).toBe('');
+    vi.advanceTimersByTime(100);
+    expect(live?.textContent).toBe('Modo demostración. No se cobra nada.');
+  });
+
+  it('builds its parts once across reconnects', () => {
+    const notice = mount<HTMLElement>(NOTICE);
+    notice.remove();
+    document.body.append(notice);
+    expect(notice.querySelectorAll('.at-demo-notice__card')).toHaveLength(1);
+    expect(notice.querySelectorAll('.at-demo-notice__chip')).toHaveLength(1);
   });
 });
 
