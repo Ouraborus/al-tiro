@@ -1,0 +1,198 @@
+{
+  "screen": "cart",
+  "name": "Carrito",
+  "path": "/carrito",
+  "measuredAt": "2026-12-04T19:15:40.130Z",
+  "url": "http://localhost:3000/carrito",
+  "title": "Carrito · Al Tiro",
+  "lang": "es-MX",
+  "feature": "cart",
+  "h1": ["Tu carrito"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Tu carrito"
+    },
+    {
+      "level": 2,
+      "text": "Tu carrito está vacío"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 1,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": null,
+      "text": ""
+    },
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": "Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "h1",
+    "text": "Tu carrito"
+  },
+  "targets": [
+    {
+      "selector": "a.at-icon-button",
+      "role": "link",
+      "name": "Seguir escaneando",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-icon-button",
+      "role": "button",
+      "name": "Quitar uno",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-icon-button",
+      "role": "button",
+      "name": "Agregar uno",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-icon-button.cart-line__remove",
+      "role": "button",
+      "name": "Quitar Leche deslactosada alpura 1 L",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-icon-button",
+      "role": "button",
+      "name": "Quitar uno",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-icon-button",
+      "role": "button",
+      "name": "Agregar uno",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-icon-button.cart-line__remove",
+      "role": "button",
+      "name": "Quitar Leche deslactosada Semidescremada Santa Clara 1 L",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "a.at-scan-button.cart__scan",
+      "role": "link",
+      "name": "Seguir escaneando",
+      "width": 64,
+      "height": 64,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-button.at-button--ink.cart__pay",
+      "role": "button",
+      "name": "Pagar $59.50",
+      "width": 114.1,
+      "height": 64,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-demo-notice__collapse",
+      "role": "button",
+      "name": "Entendido",
+      "width": 118.3,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    }
+  ],
+  "targetSummary": {
+    "total": 11,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 0
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 395,
+      "innerWidth": 395,
+      "overflows": false,
+      "overflowingElements": [
+        "main.",
+        "div.app-view",
+        "at-cart.cart at-screen",
+        "div.cart__content",
+        "ul.at-list at-surface cart__lines",
+        "li.at-row cart-line",
+        "span.at-row__body",
+        "span.at-visually-hidden",
+        "li.at-row cart-line",
+        "span.at-row__body"
+      ]
+    }
+  },
+  "ariaSnapshot": "- main:\n  - link \"Seguir escaneando\":\n    - /url: /escanear\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Tu carrito\" [level=1]\n  - list \"Tu carrito\":\n    - listitem:\n      - text: Leche deslactosada alpura 1 L $28.50 c/u\n      - group \"Cantidad de Leche deslactosada alpura 1 L\":\n        - button \"Quitar uno\" [disabled]\n        - status: \"1\"\n        - button \"Agregar uno\"\n      - text: $28.50\n      - button \"Quitar Leche deslactosada alpura 1 L\"\n    - listitem:\n      - text: Leche deslactosada Semidescremada Santa Clara 1 L $31.00 c/u\n      - group \"Cantidad de Leche deslactosada Semidescremada Santa Clara 1 L\":\n        - button \"Quitar uno\" [disabled]\n        - status: \"1\"\n        - button \"Agregar uno\"\n      - text: $31.00\n      - button \"Quitar Leche deslactosada Semidescremada Santa Clara 1 L\"\n  - complementary:\n    - strong: ¿Llevas fruta o verdura?\n    - text: Pésala en el área de empaque antes de pagar. El personal de apoyo le pone la etiqueta.\n  - navigation \"Tu carrito\":\n    - link \"Seguir escaneando\":\n      - /url: /escanear\n    - text: 2 productos $59.50\n    - button \"Pagar $59.50\": Pagar\n  - status\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+}

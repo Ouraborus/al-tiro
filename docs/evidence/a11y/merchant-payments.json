@@ -1,0 +1,186 @@
+{
+  "screen": "merchant-payments",
+  "name": "Alta · conectar pey (sesión de comerciante)",
+  "path": "/alta/pagos/store-demo",
+  "measuredAt": "2026-12-04T19:15:25.710Z",
+  "url": "http://localhost:3000/alta/pagos/store-demo",
+  "title": "Conecta tus cobros · Al Tiro",
+  "lang": "es-MX",
+  "feature": "merchant-payments",
+  "h1": ["Conecta tu cuenta de pey"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Conecta tu cuenta de pey"
+    },
+    {
+      "level": 2,
+      "text": "Pega esta URL en pey"
+    },
+    {
+      "level": 2,
+      "text": "Esto es una demo del Hackatón México 2026"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 0,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "span#merchant-payments-copy-feedback.merchant-payments__copy-feedback",
+      "role": "status",
+      "live": null,
+      "text": ""
+    },
+    {
+      "selector": "p.merchant-payments__error",
+      "role": "status",
+      "live": null,
+      "text": ""
+    },
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": "Estás en modo demostración. Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda."
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "body",
+    "text": "Al TiroConecta tu cuenta de peyLos pagos CoDi llegan a tu propia cuenta. Al Tiro nunca toc"
+  },
+  "targets": [
+    {
+      "selector": "a.at-icon-button.merchant-payments__back",
+      "role": "link",
+      "name": "Volver al alta",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-button.at-button--secondary.merchant-payments__copy",
+      "role": "button",
+      "name": "Copiar la URL",
+      "width": 141,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "input#merchant-payments-api-key.at-input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "input#merchant-payments-webhook-secret.at-input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "input#merchant-payments-api-key-id.at-input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "input#merchant-payments-bank-account-id.at-input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-button.at-button--primary.at-button--block.merchant-payments__submit",
+      "role": "button",
+      "name": "Probar la conexión",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 17
+    },
+    {
+      "selector": "button.at-demo-notice__collapse",
+      "role": "button",
+      "name": "Entendido",
+      "width": 118.3,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    }
+  ],
+  "targetSummary": {
+    "total": 9,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 4
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false,
+      "overflowingElements": [
+        "header.at-band merchant-payments__band",
+        "at-demo-notice.",
+        "section.at-demo-notice__card",
+        "div.at-demo-notice__text",
+        "button.at-demo-notice__collapse",
+        "p.at-visually-hidden"
+      ]
+    }
+  },
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - link \"Volver al alta\":\n    - /url: /alta\n  - button \"Abrir el menú\"\n  - heading \"Conecta tu cuenta de pey\" [level=1]\n  - paragraph: Los pagos CoDi llegan a tu propia cuenta. Al Tiro nunca toca tu dinero.\n  - heading \"Pega esta URL en pey\" [level=2]\n  - paragraph: \"En pey abre Developer, elige tu llave y toca el engrane para configurar el webhook. Pega ahí esta URL:\"\n  - code: http://localhost:3000/v1/webhooks/payments/store-demo\n  - button \"Copiar la URL\"\n  - status\n  - heading \"Esto es una demo del Hackatón México 2026\" [level=2]\n  - paragraph: \"Puedes probar todo el alta. Tus llaves no se envían a pey ni se guardan, y Al Tiro todavía no procesa pagos reales: tus clientes pagan en modo simulado.\"\n  - text: Llave de API de pey\n  - paragraph: Está en Developer, dentro de tu llave de producción. No la volvemos a mostrar.\n  - textbox \"Llave de API de pey\"\n  - text: Secreto del webhook\n  - paragraph: Empieza con whsec_ y aparece al configurar el webhook en pey. No lo volvemos a mostrar.\n  - textbox \"Secreto del webhook\"\n  - text: ID de la llave (opcional)\n  - paragraph: El identificador que pey manda en cada webhook. Si no lo tienes, déjalo vacío.\n  - textbox \"ID de la llave (opcional)\"\n  - text: Cuenta CoDi (opcional)\n  - paragraph: El ID de tu cuenta CoDi en pey (empieza con 01…). Sin él no podemos confirmar la activación y tu tienda sigue en modo simulado.\n  - textbox \"Cuenta CoDi (opcional)\"\n  - button \"Probar la conexión\"\n- status\n- region \"Estás en modo demostración\":\n  - paragraph: Estás en modo demostración\n  - paragraph: \"Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda.\"\n  - button \"Entendido\"\n- status: \"Estás en modo demostración. Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda.\""
+}

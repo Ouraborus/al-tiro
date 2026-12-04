@@ -1,0 +1,115 @@
+{
+  "screen": "staff-verify-signedout",
+  "name": "Verificar · sesión terminada",
+  "path": "/staff/verificar",
+  "measuredAt": "2026-12-04T19:15:31.235Z",
+  "url": "http://localhost:3000/staff/verificar",
+  "title": "Verificar comprobante · Al Tiro",
+  "lang": "es-MX",
+  "feature": "staff-verify-pass",
+  "h1": ["Verificar comprobante"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Verificar comprobante"
+    },
+    {
+      "level": 2,
+      "text": "Tu sesión terminó"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 0,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "at-error-state",
+      "role": "alert",
+      "live": null,
+      "text": "Tu sesión terminóEntra de nuevo con tu código de tienda y tu PIN.Entrar"
+    },
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "h1",
+    "text": "Verificar comprobante"
+  },
+  "targets": [
+    {
+      "selector": "a.staff-verify__back",
+      "role": "link",
+      "name": "Volver",
+      "width": 67.6,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 14
+    },
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "a.at-button.at-button--primary",
+      "role": "link",
+      "name": "Entrar",
+      "width": 272,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 17
+    }
+  ],
+  "targetSummary": {
+    "total": 3,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 0
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 405,
+      "innerWidth": 405,
+      "overflows": false,
+      "overflowingElements": ["main.", "div.app-view", "at-staff-verify-pass.staff-verify at-screen"]
+    }
+  },
+  "ariaSnapshot": "- main:\n  - link \"Volver\":\n    - /url: /staff\n  - button \"Abrir el menú\"\n  - heading \"Verificar comprobante\" [level=1]\n  - alert:\n    - heading \"Tu sesión terminó\" [level=2]\n    - paragraph: Entra de nuevo con tu código de tienda y tu PIN.\n    - link \"Entrar\":\n      - /url: /staff\n- status"
+}

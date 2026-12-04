@@ -1,0 +1,151 @@
+{
+  "screen": "checkout-waiting",
+  "name": "Pagar con CoDi (esperando al banco)",
+  "path": "/pagar",
+  "measuredAt": "2026-12-04T19:15:55.854Z",
+  "url": "http://localhost:3000/pagar",
+  "title": "Pagar · Al Tiro",
+  "lang": "es-MX",
+  "feature": "checkout",
+  "h1": ["Acepta el cobro en tu banco"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Acepta el cobro en tu banco"
+    },
+    {
+      "level": 2,
+      "text": "Banco simulado"
+    },
+    {
+      "level": 2,
+      "text": "¿No te llegó el cobro?"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 0,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": "Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "h1",
+    "text": "Acepta el cobro en tu banco"
+  },
+  "targets": [
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-button.at-button--secondary",
+      "role": "button",
+      "name": "Aprobar pago",
+      "width": 143.8,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-button.at-button--ghost",
+      "role": "button",
+      "name": "Rechazar",
+      "width": 109.5,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-button.at-button--ghost",
+      "role": "button",
+      "name": "Dejar vencer",
+      "width": 134.8,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-button.at-button--ghost.at-button--block",
+      "role": "button",
+      "name": "¿No te llegó el cobro?",
+      "width": 320,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-demo-notice__collapse",
+      "role": "button",
+      "name": "Entendido",
+      "width": 118.3,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    }
+  ],
+  "targetSummary": {
+    "total": 6,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 0
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 373,
+      "innerWidth": 373,
+      "overflows": false,
+      "overflowingElements": [
+        "main.",
+        "div.app-view",
+        "at-checkout.checkout at-screen",
+        "article.at-ticket",
+        "span.at-visually-hidden",
+        "div.at-ticket__part",
+        "ol.checkout__steps",
+        "li.checkout__step",
+        "span.checkout__step-text",
+        "at-demo-notice."
+      ]
+    }
+  },
+  "ariaSnapshot": "- main:\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Acepta el cobro en tu banco\" [level=1]\n  - article \"Total a pagar\":\n    - text: Total a pagar $59.50 Súper Al Tiro Demo Esperando tu pago\n    - list:\n      - listitem:\n        - strong: Abre la app de tu banco\n        - text: La que usas para CoDi en este celular.\n      - listitem:\n        - strong: Busca el cobro CoDi\n        - text: Es de Súper Al Tiro Demo por $59.50.\n      - listitem:\n        - strong: Acéptalo\n        - text: Aquí lo confirmamos al instante, sin que hagas nada más.\n    - timer: El cobro vence en 5:59\n  - heading \"Banco simulado\" [level=2]\n  - paragraph: Responde tú por el banco de esta tienda de demostración.\n  - button \"Aprobar pago\"\n  - button \"Rechazar\"\n  - button \"Dejar vencer\"\n  - button \"¿No te llegó el cobro?\"\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+}

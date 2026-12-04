@@ -1,0 +1,58 @@
+{
+  "screen": "merchant-metrics",
+  "name": "Panel de métricas (sesión de comerciante)",
+  "path": "/panel?tienda=store-demo",
+  "measuredAt": "2026-12-04T19:15:27.977Z",
+  "reachedExpected": true,
+  "url": "http://localhost:3000/panel?tienda=store-demo",
+  "title": "Mis métricas · Al Tiro",
+  "axe": {
+    "engine": "4.14.1",
+    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "tags": [
+          "cat.color",
+          "wcag2aa",
+          "wcag143",
+          "TTv5",
+          "TT13.c",
+          "EN-301-549",
+          "EN-9.1.4.3",
+          "ACT",
+          "RGAAv4",
+          "RGAA-3.2.1"
+        ],
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
+        "nodes": [
+          {
+            "target": [".at-wordmark"],
+            "html": "<span class=\"at-wordmark\">",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": [".merchant-metrics__store"],
+            "html": "<p class=\"merchant-metrics__store\">Súper Al Tiro Demo</p>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": ["h1"],
+            "html": "<h1 class=\"at-display\" tabindex=\"-1\">Cómo va tu tienda</h1>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          },
+          {
+            "target": [".at-band__lede"],
+            "html": "<p class=\"at-band__lede\">Tus ventas, tus horas más fuertes y las revisiones de salida, sin hojas de cálculo.</p>",
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
+          }
+        ],
+        "nodeCount": 4
+      }
+    ],
+    "passCount": 36
+  }
+}

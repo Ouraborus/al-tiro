@@ -1,0 +1,319 @@
+{
+  "measuredAt": "2026-12-04T19:27:22.777Z",
+  "baseUrl": "http://localhost:3000",
+  "keyboard": {
+    "tabOrderHome": {
+      "tabOrder": [
+        {
+          "tag": "a",
+          "id": null,
+          "role": null,
+          "label": "Súper Al Tiro DemoPagos simulados",
+          "href": "/s/demo"
+        },
+        {
+          "tag": "a",
+          "id": null,
+          "role": null,
+          "label": "Tienda de KatiaPagos simulados",
+          "href": "/s/katia"
+        },
+        {
+          "tag": "a",
+          "id": null,
+          "role": null,
+          "label": "¿Tienes una tienda? Da de alta Al Tiro",
+          "href": "/alta"
+        },
+        {
+          "tag": "a",
+          "id": null,
+          "role": null,
+          "label": "Aviso de privacidad",
+          "href": "/privacidad"
+        },
+        {
+          "tag": "body"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "role": null,
+          "label": "Abrir el menú",
+          "href": null
+        },
+        {
+          "tag": "a",
+          "id": null,
+          "role": null,
+          "label": "Súper Al Tiro DemoPagos simulados",
+          "href": "/s/demo"
+        },
+        {
+          "tag": "a",
+          "id": null,
+          "role": null,
+          "label": "Tienda de KatiaPagos simulados",
+          "href": "/s/katia"
+        }
+      ],
+      "firstFocusRing": {
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(18, 120, 74)",
+        "boxShadow": "rgba(21, 40, 31, 0.06) 0px 1px 2px 0px, rgba(21, 40, 31, 0.05) 0px 2px 10px 0px"
+      },
+      "skipLinks": []
+    },
+    "focusAfterLoadHome": {
+      "tag": "a",
+      "id": null,
+      "role": null,
+      "label": "Tienda de KatiaPagos simulados",
+      "href": "/s/katia"
+    },
+    "appMenu": {
+      "opened": {
+        "open": true,
+        "activeInside": true,
+        "active": "button",
+        "activeLabel": "Cerrar el menú",
+        "focusableInside": 4
+      },
+      "tabsInside": [
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "InicioVer las tiendas y empezar una compra"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "Para comerciosDa de alta tu tienda y cobra con CoDi"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "Personal de apoyoEntra para verificar comprobantes"
+        },
+        {
+          "insideDialog": false,
+          "outsideIsBrowserUi": true,
+          "label": "Al TiroEscanea, paga y sal.Escanea el QR de la entradaEstá e"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "Cerrar el menú"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "InicioVer las tiendas y empezar una compra"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "Para comerciosDa de alta tu tienda y cobra con CoDi"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "Personal de apoyoEntra para verificar comprobantes"
+        }
+      ],
+      "closed": {
+        "openDialogs": 0,
+        "focusReturned": "Abrir el menú"
+      },
+      "stopsOutsideDialog": 1,
+      "stopsOutsideToPageContent": 0
+    },
+    "focusAfterNavigation": {
+      "url": "http://localhost:3000/staff",
+      "titleBefore": "Escanea el QR de la entrada · Al Tiro",
+      "titleAfter": "Entrar como personal · Al Tiro",
+      "active": {
+        "tag": "h1",
+        "id": null,
+        "role": null,
+        "label": "Entra como personal",
+        "href": null
+      },
+      "activeIsH1": true
+    },
+    "checkoutHelpSheet": {
+      "activeOnOpen": {
+        "insideDialog": true,
+        "label": "Entendido",
+        "focusableInside": 1
+      },
+      "tabsInside": [
+        {
+          "insideDialog": false,
+          "outsideIsBrowserUi": true,
+          "label": "Súper Al Tiro DemoAcepta el cobro en tu bancoTotal a pagar$5"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "Entendido"
+        },
+        {
+          "insideDialog": false,
+          "outsideIsBrowserUi": true,
+          "label": "Súper Al Tiro DemoAcepta el cobro en tu bancoTotal a pagar$5"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "Entendido"
+        },
+        {
+          "insideDialog": false,
+          "outsideIsBrowserUi": true,
+          "label": "Súper Al Tiro DemoAcepta el cobro en tu bancoTotal a pagar$5"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "Entendido"
+        },
+        {
+          "insideDialog": false,
+          "outsideIsBrowserUi": true,
+          "label": "Súper Al Tiro DemoAcepta el cobro en tu bancoTotal a pagar$5"
+        },
+        {
+          "insideDialog": true,
+          "outsideIsBrowserUi": false,
+          "label": "Entendido"
+        }
+      ],
+      "stopsOutsideDialog": 4,
+      "stopsOutsideToPageContent": 0,
+      "closed": {
+        "openDialogs": 0,
+        "active": "¿No te llegó el cobro?"
+      }
+    }
+  },
+  "installability": {
+    "manifestUrl": "http://localhost:3000/manifest.webmanifest",
+    "manifestStatus": 200,
+    "manifest": {
+      "id": "/",
+      "name": "Al Tiro",
+      "short_name": "Al Tiro",
+      "description": "Escanea tus productos, paga con CoDi y sal sin hacer fila.",
+      "lang": "es-MX",
+      "dir": "ltr",
+      "start_url": "/",
+      "scope": "/",
+      "display": "standalone",
+      "orientation": "portrait",
+      "theme_color": "#0f3d29",
+      "background_color": "#f3f5f0",
+      "categories": ["shopping", "finance"],
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        },
+        {
+          "src": "/icons/icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png",
+          "purpose": "any"
+        },
+        {
+          "src": "/icons/maskable-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "maskable"
+        },
+        {
+          "src": "/icons/maskable-512.png",
+          "sizes": "512x512",
+          "type": "image/png",
+          "purpose": "maskable"
+        },
+        {
+          "src": "/icons/favicon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml",
+          "purpose": "any"
+        }
+      ]
+    },
+    "manifestChecks": {
+      "hasName": true,
+      "hasShortName": true,
+      "hasStartUrl": true,
+      "displayStandalone": true,
+      "scope": "/",
+      "hasThemeColor": true,
+      "hasBackgroundColor": true,
+      "lang": "es-MX",
+      "description": true,
+      "any192": true,
+      "any512": true,
+      "maskable512": true
+    },
+    "iconChecks": [
+      {
+        "src": "/icons/icon-192.png",
+        "purpose": "any",
+        "sizes": "192x192",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 4420
+      },
+      {
+        "src": "/icons/icon-512.png",
+        "purpose": "any",
+        "sizes": "512x512",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 12567
+      },
+      {
+        "src": "/icons/maskable-192.png",
+        "purpose": "maskable",
+        "sizes": "192x192",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 2388
+      },
+      {
+        "src": "/icons/maskable-512.png",
+        "purpose": "maskable",
+        "sizes": "512x512",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 7000
+      },
+      {
+        "src": "/icons/favicon.svg",
+        "purpose": "any",
+        "sizes": "any",
+        "status": 200,
+        "contentType": "image/svg+xml",
+        "bytes": 457
+      }
+    ],
+    "serviceWorker": {
+      "supported": true,
+      "scope": "http://localhost:3000/",
+      "activeState": "activated",
+      "scriptUrl": "http://localhost:3000/sw.js",
+      "controller": true
+    },
+    "offlineShell": {
+      "h1": ["Aviso de privacidad"],
+      "bodyLength": 4179
+    }
+  }
+}

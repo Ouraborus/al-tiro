@@ -1,0 +1,178 @@
+{
+  "screen": "merchant-onboarding",
+  "name": "Alta · tu tienda (sesión de comerciante)",
+  "path": "/alta",
+  "measuredAt": "2026-12-04T19:15:22.850Z",
+  "url": "http://localhost:3000/alta",
+  "title": "Alta de tienda · Al Tiro",
+  "lang": "es-MX",
+  "feature": "merchant-onboarding",
+  "h1": ["Da de alta tu tienda"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Da de alta tu tienda"
+    },
+    {
+      "level": 2,
+      "text": "Tus tiendas"
+    },
+    {
+      "level": 3,
+      "text": "Súper Al Tiro Demo"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 0,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "p.onboarding__error",
+      "role": "status",
+      "live": null,
+      "text": ""
+    },
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": "Estás en modo demostración. Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda."
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "h1",
+    "text": "Da de alta tu tienda"
+  },
+  "targets": [
+    {
+      "selector": "button.at-button.at-button--ghost.at-button--small",
+      "role": "button",
+      "name": "Cerrar sesión",
+      "width": 119.8,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 14
+    },
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "a.at-button.at-button--secondary.onboarding__store-action",
+      "role": "link",
+      "name": "Conectar mis cobros",
+      "width": 136,
+      "height": 54.4,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "a.at-button.at-button--ghost.onboarding__store-action",
+      "role": "link",
+      "name": "Abrir la entrada",
+      "width": 136,
+      "height": 54.4,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "a.at-button.at-button--ghost.onboarding__store-action",
+      "role": "link",
+      "name": "Ver mis métricas",
+      "width": 280,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "input#onboarding-name.at-input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 22
+    },
+    {
+      "selector": "input#onboarding-branch.at-input",
+      "role": "input",
+      "name": "",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 22
+    },
+    {
+      "selector": "button.at-button.at-button--primary.at-button--block",
+      "role": "button",
+      "name": "Crear mi tienda",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 17
+    },
+    {
+      "selector": "button.at-demo-notice__collapse",
+      "role": "button",
+      "name": "Entendido",
+      "width": 118.3,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    }
+  ],
+  "targetSummary": {
+    "total": 9,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 2
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 429,
+      "innerWidth": 429,
+      "overflows": false,
+      "overflowingElements": [
+        "main.",
+        "div.app-view",
+        "at-merchant-onboarding.onboarding at-screen",
+        "p.at-visually-hidden"
+      ]
+    }
+  },
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Cerrar sesión\"\n  - button \"Abrir el menú\"\n  - heading \"Da de alta tu tienda\" [level=1]\n  - paragraph: En dos minutos tienes tu QR de entrada y tus clientes pueden comprar solos.\n  - region \"Tus tiendas\":\n    - heading \"Tus tiendas\" [level=2]\n    - list:\n      - listitem:\n        - heading \"Súper Al Tiro Demo\" [level=3]\n        - text: Modo demostración\n        - link \"Conectar mis cobros\":\n          - /url: /alta/pagos/store-demo\n        - link \"Abrir la entrada\":\n          - /url: /s/demo\n        - link \"Ver mis métricas\":\n          - /url: /panel?tienda=store-demo\n  - text: Nombre de la tienda\n  - paragraph: \"Como aparece en tu fachada. Por ejemplo: Abarrotes La Esquina\"\n  - textbox \"Nombre de la tienda\"\n  - text: Sucursal (opcional)\n  - paragraph: Solo si tienes varias del mismo negocio\n  - textbox \"Sucursal (opcional)\"\n  - button \"Crear mi tienda\"\n- status\n- region \"Estás en modo demostración\":\n  - paragraph: Estás en modo demostración\n  - paragraph: \"Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda.\"\n  - button \"Entendido\"\n- status: \"Estás en modo demostración. Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda.\""
+}

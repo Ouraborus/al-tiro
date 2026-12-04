@@ -1,0 +1,149 @@
+{
+  "screen": "scanner",
+  "name": "Escáner",
+  "path": "/escanear",
+  "measuredAt": "2026-12-04T19:15:33.398Z",
+  "url": "http://localhost:3000/escanear",
+  "title": "Escanear · Al Tiro",
+  "lang": "es-MX",
+  "feature": "scanner",
+  "h1": ["Escanea tus productos"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Escanea tus productos"
+    },
+    {
+      "level": 2,
+      "text": "Escribe el código"
+    },
+    {
+      "level": 2,
+      "text": "¿Llevas fruta o verdura?"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 1,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": null,
+      "text": ""
+    },
+    {
+      "selector": "p#scanner-manual-error.scanner__field-error",
+      "role": null,
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": "Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "h1",
+    "text": "Escanea tus productos"
+  },
+  "targets": [
+    {
+      "selector": "button.at-icon-button.app-menu-trigger.scanner__menu",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.scanner__produce",
+      "role": "button",
+      "name": "¿Llevas fruta o verdura?",
+      "width": 214.6,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 14
+    },
+    {
+      "selector": "button.scanner__manual-button",
+      "role": "button",
+      "name": "Escribir código",
+      "width": 64,
+      "height": 64,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "a.at-button.at-button--ink",
+      "role": "link",
+      "name": "Ver carrito",
+      "width": 146.9,
+      "height": 64,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-demo-notice__collapse",
+      "role": "button",
+      "name": "Entendido",
+      "width": 118.3,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    }
+  ],
+  "targetSummary": {
+    "total": 5,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 0
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 530,
+      "innerWidth": 530,
+      "overflows": false,
+      "overflowingElements": [
+        "main.",
+        "div.app-view",
+        "at-scanner.scanner",
+        "span.at-visually-hidden",
+        "p.at-visually-hidden"
+      ]
+    }
+  },
+  "ariaSnapshot": "- main:\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Escanea tus productos\" [level=1]\n  - paragraph: Apunta al código de barras\n  - status\n  - button \"¿Llevas fruta o verdura?\"\n  - navigation \"Ver carrito\":\n    - button \"Escribir código\"\n    - text: Carrito vacío $0.00\n    - link \"Ver carrito\":\n      - /url: /carrito\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+}

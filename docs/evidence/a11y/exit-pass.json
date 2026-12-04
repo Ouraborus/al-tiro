@@ -1,0 +1,125 @@
+{
+  "screen": "exit-pass",
+  "name": "Comprobante pagado (QR en vivo)",
+  "path": "/comprobante",
+  "measuredAt": "2026-12-04T19:16:07.963Z",
+  "url": "http://localhost:3000/comprobante",
+  "title": "Comprobante de compra · Al Tiro",
+  "lang": "es-MX",
+  "feature": "exit-pass",
+  "h1": ["¡Listo, al tiro!"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "¡Listo, al tiro!"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 0,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": "Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "h1",
+    "text": "¡Listo, al tiro!"
+  },
+  "targets": [
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "summary.exit-pass__lines-toggle",
+      "role": "summary",
+      "name": "Ver lo que compraste (2)",
+      "width": 280,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "a.at-button.at-button--ghost",
+      "role": "link",
+      "name": "Volver al inicio",
+      "width": 320,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-demo-notice__collapse",
+      "role": "button",
+      "name": "Entendido",
+      "width": 118.3,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    }
+  ],
+  "targetSummary": {
+    "total": 4,
+    "under44": 0,
+    "under24": 0,
+    "smallTextUnder12px": 0,
+    "unnamed": 0
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 405,
+      "innerWidth": 405,
+      "overflows": false,
+      "overflowingElements": [
+        "main.",
+        "div.app-view",
+        "at-exit-pass.exit-pass at-screen",
+        "section.exit-pass__card",
+        "div.exit-pass__core",
+        "span.at-visually-hidden",
+        "ul.exit-pass__line-list",
+        "li.exit-pass__line",
+        "at-price.",
+        "span.at-price__visual"
+      ]
+    }
+  },
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"¡Listo, al tiro!\" [level=1]\n  - paragraph: Muéstralo al personal de apoyo en la salida. Lo escanean y listo.\n  - region \"Tu comprobante de compra\":\n    - img \"Código QR de tu comprobante de compra por $59.50\"\n    - text: En vivo $59.50\n    - paragraph: Súper Al Tiro Demo\n  - term: Pagado\n  - definition: 1:16 p.m.\n  - term: Referencia\n  - definition: FAKE-SPEI-2\n  - term: Válido hasta\n  - definition: 1:46 p.m.\n  - group: Ver lo que compraste (2)\n  - list:\n    - listitem: Sube el brillo de tu pantalla para que lo lean más rápido.\n    - listitem: \"El código cambia cada 15 segundos: una captura de pantalla no sirve.\"\n  - link \"Volver al inicio\":\n    - /url: /\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+}

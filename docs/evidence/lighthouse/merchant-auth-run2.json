@@ -1,0 +1,2634 @@
+{
+  "lighthouseVersion": "12.8.2",
+  "requestedUrl": "http://localhost:3000/alta/acceso",
+  "finalDisplayedUrl": "http://localhost:3000/alta/acceso",
+  "fetchTime": "2026-12-04T19:59:30.098Z",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "environment": {
+    "networkUserAgent": "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36",
+    "hostUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "benchmarkIndex": 1099,
+    "credits": {
+      "axe-core": "4.14.1"
+    }
+  },
+  "configSettings": {
+    "output": "json",
+    "maxWaitForFcp": 30000,
+    "maxWaitForLoad": 60000,
+    "pauseAfterFcpMs": 1000,
+    "pauseAfterLoadMs": 1000,
+    "networkQuietThresholdMs": 1000,
+    "cpuQuietThresholdMs": 1000,
+    "formFactor": "mobile",
+    "throttling": {
+      "rttMs": 150,
+      "throughputKbps": 1638.4,
+      "requestLatencyMs": 562.5,
+      "downloadThroughputKbps": 1474.5600000000002,
+      "uploadThroughputKbps": 675,
+      "cpuSlowdownMultiplier": 4
+    },
+    "throttlingMethod": "simulate",
+    "screenEmulation": {
+      "mobile": true,
+      "width": 412,
+      "height": 823,
+      "deviceScaleFactor": 1.75,
+      "disabled": false
+    },
+    "emulatedUserAgent": "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36",
+    "auditMode": false,
+    "gatherMode": false,
+    "clearStorageTypes": ["file_systems", "shader_cache", "service_workers", "cache_storage"],
+    "disableStorageReset": true,
+    "debugNavigation": false,
+    "channel": "node",
+    "usePassiveGathering": false,
+    "disableFullPageScreenshot": false,
+    "skipAboutBlank": false,
+    "blankPage": "about:blank",
+    "ignoreStatusCode": false,
+    "locale": "en-US",
+    "blockedUrlPatterns": null,
+    "additionalTraceCategories": null,
+    "extraHeaders": null,
+    "precomputedLanternData": null,
+    "onlyAudits": null,
+    "onlyCategories": ["performance", "accessibility", "best-practices"],
+    "skipAudits": null
+  },
+  "categories": {
+    "performance": {
+      "title": "Performance",
+      "supportedModes": ["navigation", "timespan", "snapshot"],
+      "auditRefs": [
+        {
+          "id": "first-contentful-paint",
+          "weight": 10,
+          "group": "metrics",
+          "acronym": "FCP"
+        },
+        {
+          "id": "largest-contentful-paint",
+          "weight": 25,
+          "group": "metrics",
+          "acronym": "LCP"
+        },
+        {
+          "id": "total-blocking-time",
+          "weight": 30,
+          "group": "metrics",
+          "acronym": "TBT"
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "weight": 25,
+          "group": "metrics",
+          "acronym": "CLS"
+        },
+        {
+          "id": "speed-index",
+          "weight": 10,
+          "group": "metrics",
+          "acronym": "SI"
+        },
+        {
+          "id": "cache-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "cls-culprits-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "document-latency-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "dom-size-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "duplicated-javascript-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "font-display-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "forced-reflow-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "image-delivery-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "inp-breakdown-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "lcp-breakdown-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "lcp-discovery-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "legacy-javascript-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "modern-http-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "network-dependency-tree-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "render-blocking-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "third-parties-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "viewport-insight",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "interactive",
+          "weight": 0,
+          "group": "hidden",
+          "acronym": "TTI"
+        },
+        {
+          "id": "max-potential-fid",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "first-meaningful-paint",
+          "weight": 0,
+          "acronym": "FMP",
+          "group": "hidden"
+        },
+        {
+          "id": "render-blocking-resources",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "uses-responsive-images",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "offscreen-images",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "unminified-css",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "unminified-javascript",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "unused-css-rules",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "unused-javascript",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "uses-optimized-images",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "modern-image-formats",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "uses-text-compression",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "uses-rel-preconnect",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "server-response-time",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "redirects",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "uses-http2",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "efficient-animated-content",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "duplicated-javascript",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "legacy-javascript",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "prioritize-lcp-image",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "total-byte-weight",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "uses-long-cache-ttl",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "dom-size",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "critical-request-chains",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "user-timings",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "bootup-time",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "mainthread-work-breakdown",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "font-display",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "third-party-summary",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "third-party-facades",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "largest-contentful-paint-element",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "lcp-lazy-loaded",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "layout-shifts",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "uses-passive-event-listeners",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "no-document-write",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "long-tasks",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "non-composited-animations",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "unsized-images",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "viewport",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "bf-cache",
+          "weight": 0,
+          "group": "diagnostics"
+        },
+        {
+          "id": "network-requests",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "network-rtt",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "network-server-latency",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "main-thread-tasks",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "diagnostics",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "metrics",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "screenshot-thumbnails",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "final-screenshot",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "script-treemap-data",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "resource-summary",
+          "weight": 0,
+          "group": "hidden"
+        }
+      ],
+      "id": "performance",
+      "score": 0.99
+    },
+    "accessibility": {
+      "title": "Accessibility",
+      "description": "These checks highlight opportunities to [improve the accessibility of your web app](https://developer.chrome.com/docs/lighthouse/accessibility/). Automatic detection can only detect a subset of issues and does not guarantee the accessibility of your web app, so [manual testing](https://web.dev/articles/how-to-review) is also encouraged.",
+      "manualDescription": "These items address areas which an automated testing tool cannot cover. Learn more in our guide on [conducting an accessibility review](https://web.dev/articles/how-to-review).",
+      "supportedModes": ["navigation", "snapshot"],
+      "auditRefs": [
+        {
+          "id": "accesskeys",
+          "weight": 0,
+          "group": "a11y-navigation"
+        },
+        {
+          "id": "aria-allowed-attr",
+          "weight": 10,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-allowed-role",
+          "weight": 1,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-command-name",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-conditional-attr",
+          "weight": 7,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-deprecated-role",
+          "weight": 1,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-dialog-name",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-hidden-body",
+          "weight": 10,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-hidden-focus",
+          "weight": 7,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-input-field-name",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-meter-name",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-progressbar-name",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-prohibited-attr",
+          "weight": 7,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-required-attr",
+          "weight": 10,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-required-children",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-required-parent",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-roles",
+          "weight": 7,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-text",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-toggle-field-name",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-tooltip-name",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-treeitem-name",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-valid-attr-value",
+          "weight": 10,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "aria-valid-attr",
+          "weight": 10,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "button-name",
+          "weight": 10,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "bypass",
+          "weight": 0,
+          "group": "a11y-navigation"
+        },
+        {
+          "id": "color-contrast",
+          "weight": 7,
+          "group": "a11y-color-contrast"
+        },
+        {
+          "id": "definition-list",
+          "weight": 0,
+          "group": "a11y-tables-lists"
+        },
+        {
+          "id": "dlitem",
+          "weight": 0,
+          "group": "a11y-tables-lists"
+        },
+        {
+          "id": "document-title",
+          "weight": 7,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "duplicate-id-aria",
+          "weight": 0,
+          "group": "a11y-aria"
+        },
+        {
+          "id": "form-field-multiple-labels",
+          "weight": 0,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "frame-title",
+          "weight": 0,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "heading-order",
+          "weight": 3,
+          "group": "a11y-navigation"
+        },
+        {
+          "id": "html-has-lang",
+          "weight": 7,
+          "group": "a11y-language"
+        },
+        {
+          "id": "html-lang-valid",
+          "weight": 7,
+          "group": "a11y-language"
+        },
+        {
+          "id": "html-xml-lang-mismatch",
+          "weight": 0,
+          "group": "a11y-language"
+        },
+        {
+          "id": "image-alt",
+          "weight": 0,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "image-redundant-alt",
+          "weight": 0,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "input-button-name",
+          "weight": 0,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "input-image-alt",
+          "weight": 0,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "label",
+          "weight": 7,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "link-in-text-block",
+          "weight": 0,
+          "group": "a11y-color-contrast"
+        },
+        {
+          "id": "link-name",
+          "weight": 7,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "list",
+          "weight": 0,
+          "group": "a11y-tables-lists"
+        },
+        {
+          "id": "listitem",
+          "weight": 0,
+          "group": "a11y-tables-lists"
+        },
+        {
+          "id": "meta-refresh",
+          "weight": 0,
+          "group": "a11y-best-practices"
+        },
+        {
+          "id": "meta-viewport",
+          "weight": 10,
+          "group": "a11y-best-practices"
+        },
+        {
+          "id": "object-alt",
+          "weight": 0,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "select-name",
+          "weight": 0,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "skip-link",
+          "weight": 0,
+          "group": "a11y-names-labels"
+        },
+        {
+          "id": "tabindex",
+          "weight": 7,
+          "group": "a11y-navigation"
+        },
+        {
+          "id": "table-duplicate-name",
+          "weight": 0,
+          "group": "a11y-tables-lists"
+        },
+        {
+          "id": "target-size",
+          "weight": 7,
+          "group": "a11y-best-practices"
+        },
+        {
+          "id": "td-headers-attr",
+          "weight": 0,
+          "group": "a11y-tables-lists"
+        },
+        {
+          "id": "th-has-data-cells",
+          "weight": 0,
+          "group": "a11y-tables-lists"
+        },
+        {
+          "id": "valid-lang",
+          "weight": 0,
+          "group": "a11y-language"
+        },
+        {
+          "id": "video-caption",
+          "weight": 0,
+          "group": "a11y-audio-video"
+        },
+        {
+          "id": "focusable-controls",
+          "weight": 0
+        },
+        {
+          "id": "interactive-element-affordance",
+          "weight": 0
+        },
+        {
+          "id": "logical-tab-order",
+          "weight": 0
+        },
+        {
+          "id": "visual-order-follows-dom",
+          "weight": 0
+        },
+        {
+          "id": "focus-traps",
+          "weight": 0
+        },
+        {
+          "id": "managed-focus",
+          "weight": 0
+        },
+        {
+          "id": "use-landmarks",
+          "weight": 0
+        },
+        {
+          "id": "offscreen-content-hidden",
+          "weight": 0
+        },
+        {
+          "id": "custom-controls-labels",
+          "weight": 0
+        },
+        {
+          "id": "custom-controls-roles",
+          "weight": 0
+        },
+        {
+          "id": "empty-heading",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "identical-links-same-purpose",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "landmark-one-main",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "table-fake-caption",
+          "weight": 0,
+          "group": "hidden"
+        },
+        {
+          "id": "td-has-header",
+          "weight": 0,
+          "group": "hidden"
+        }
+      ],
+      "id": "accessibility",
+      "score": 1
+    },
+    "best-practices": {
+      "title": "Best Practices",
+      "supportedModes": ["navigation", "timespan", "snapshot"],
+      "auditRefs": [
+        {
+          "id": "is-on-https",
+          "weight": 5,
+          "group": "best-practices-trust-safety"
+        },
+        {
+          "id": "redirects-http",
+          "weight": 0,
+          "group": "best-practices-trust-safety"
+        },
+        {
+          "id": "geolocation-on-start",
+          "weight": 1,
+          "group": "best-practices-trust-safety"
+        },
+        {
+          "id": "notification-on-start",
+          "weight": 1,
+          "group": "best-practices-trust-safety"
+        },
+        {
+          "id": "csp-xss",
+          "weight": 0,
+          "group": "best-practices-trust-safety"
+        },
+        {
+          "id": "has-hsts",
+          "weight": 0,
+          "group": "best-practices-trust-safety"
+        },
+        {
+          "id": "origin-isolation",
+          "weight": 0,
+          "group": "best-practices-trust-safety"
+        },
+        {
+          "id": "clickjacking-mitigation",
+          "weight": 0,
+          "group": "best-practices-trust-safety"
+        },
+        {
+          "id": "trusted-types-xss",
+          "weight": 0,
+          "group": "best-practices-trust-safety"
+        },
+        {
+          "id": "paste-preventing-inputs",
+          "weight": 3,
+          "group": "best-practices-ux"
+        },
+        {
+          "id": "image-aspect-ratio",
+          "weight": 1,
+          "group": "best-practices-ux"
+        },
+        {
+          "id": "image-size-responsive",
+          "weight": 1,
+          "group": "best-practices-ux"
+        },
+        {
+          "id": "viewport",
+          "weight": 1,
+          "group": "best-practices-ux"
+        },
+        {
+          "id": "font-size",
+          "weight": 1,
+          "group": "best-practices-ux"
+        },
+        {
+          "id": "doctype",
+          "weight": 1,
+          "group": "best-practices-browser-compat"
+        },
+        {
+          "id": "charset",
+          "weight": 1,
+          "group": "best-practices-browser-compat"
+        },
+        {
+          "id": "js-libraries",
+          "weight": 0,
+          "group": "best-practices-general"
+        },
+        {
+          "id": "deprecations",
+          "weight": 5,
+          "group": "best-practices-general"
+        },
+        {
+          "id": "third-party-cookies",
+          "weight": 5,
+          "group": "best-practices-general"
+        },
+        {
+          "id": "errors-in-console",
+          "weight": 1,
+          "group": "best-practices-general"
+        },
+        {
+          "id": "valid-source-maps",
+          "weight": 0,
+          "group": "best-practices-general"
+        },
+        {
+          "id": "inspector-issues",
+          "weight": 1,
+          "group": "best-practices-general"
+        }
+      ],
+      "id": "best-practices",
+      "score": 1
+    }
+  },
+  "runWarnings": [],
+  "audits": {
+    "is-on-https": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Uses HTTPS"
+    },
+    "redirects-http": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Redirects HTTP traffic to HTTPS"
+    },
+    "viewport": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Has a `<meta name=\"viewport\">` tag with `width` or `initial-scale`"
+    },
+    "first-contentful-paint": {
+      "score": 0.9,
+      "scoreDisplayMode": "numeric",
+      "title": "First Contentful Paint",
+      "displayValue": "1.8 s",
+      "numericValue": 1779.40285,
+      "numericUnit": "millisecond"
+    },
+    "largest-contentful-paint": {
+      "score": 0.98,
+      "scoreDisplayMode": "numeric",
+      "title": "Largest Contentful Paint",
+      "displayValue": "1.9 s",
+      "numericValue": 1922.40285,
+      "numericUnit": "millisecond"
+    },
+    "first-meaningful-paint": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "First Meaningful Paint"
+    },
+    "speed-index": {
+      "score": 1,
+      "scoreDisplayMode": "numeric",
+      "title": "Speed Index",
+      "displayValue": "1.8 s",
+      "numericValue": 1779.40285,
+      "numericUnit": "millisecond"
+    },
+    "screenshot-thumbnails": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Screenshot Thumbnails"
+    },
+    "final-screenshot": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Final Screenshot"
+    },
+    "total-blocking-time": {
+      "score": 1,
+      "scoreDisplayMode": "numeric",
+      "title": "Total Blocking Time",
+      "displayValue": "20 ms",
+      "numericValue": 17.84952499999997,
+      "numericUnit": "millisecond"
+    },
+    "max-potential-fid": {
+      "score": 0.92,
+      "scoreDisplayMode": "numeric",
+      "title": "Max Potential First Input Delay",
+      "displayValue": "120 ms",
+      "numericValue": 119.5,
+      "numericUnit": "millisecond"
+    },
+    "cumulative-layout-shift": {
+      "score": 1,
+      "scoreDisplayMode": "numeric",
+      "title": "Cumulative Layout Shift",
+      "displayValue": "0",
+      "numericValue": 0,
+      "numericUnit": "unitless",
+      "details": {
+        "type": "debugdata",
+        "items": [
+          {
+            "cumulativeLayoutShiftMainFrame": 0,
+            "newEngineResult": {
+              "cumulativeLayoutShift": 0,
+              "cumulativeLayoutShiftMainFrame": 0
+            },
+            "newEngineResultDiffered": false
+          }
+        ]
+      }
+    },
+    "errors-in-console": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "No browser errors logged to the console"
+    },
+    "server-response-time": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Initial server response time was short",
+      "displayValue": "Root document took 0 ms",
+      "numericValue": 1.628,
+      "numericUnit": "millisecond"
+    },
+    "interactive": {
+      "score": 1,
+      "scoreDisplayMode": "numeric",
+      "title": "Time to Interactive",
+      "displayValue": "1.9 s",
+      "numericValue": 1924.75285,
+      "numericUnit": "millisecond"
+    },
+    "user-timings": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "User Timing marks and measures"
+    },
+    "critical-request-chains": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Avoid chaining critical requests",
+      "displayValue": "4 chains found"
+    },
+    "redirects": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Avoid multiple page redirects",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "image-aspect-ratio": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Displays images with correct aspect ratio"
+    },
+    "image-size-responsive": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Serves images with appropriate resolution"
+    },
+    "deprecations": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Avoids deprecated APIs"
+    },
+    "third-party-cookies": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Avoids third-party cookies"
+    },
+    "mainthread-work-breakdown": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Minimizes main-thread work",
+      "displayValue": "0.7 s",
+      "numericValue": 679.7560000000005,
+      "numericUnit": "millisecond",
+      "details": {
+        "type": "table",
+        "headings": [
+          {
+            "key": "groupLabel",
+            "valueType": "text",
+            "label": "Category"
+          },
+          {
+            "key": "duration",
+            "valueType": "ms",
+            "granularity": 1,
+            "label": "Time Spent"
+          }
+        ],
+        "items": [
+          {
+            "group": "styleLayout",
+            "groupLabel": "Style & Layout",
+            "duration": 226.084
+          },
+          {
+            "group": "scriptEvaluation",
+            "groupLabel": "Script Evaluation",
+            "duration": 212.3200000000001
+          },
+          {
+            "group": "other",
+            "groupLabel": "Other",
+            "duration": 210.5640000000005
+          },
+          {
+            "group": "paintCompositeRender",
+            "groupLabel": "Rendering",
+            "duration": 14.048000000000002
+          },
+          {
+            "group": "parseHTML",
+            "groupLabel": "Parse HTML & CSS",
+            "duration": 8.623999999999999
+          },
+          {
+            "group": "garbageCollection",
+            "groupLabel": "Garbage Collection",
+            "duration": 4.447999999999999
+          },
+          {
+            "group": "scriptParseCompile",
+            "groupLabel": "Script Parsing & Compilation",
+            "duration": 3.668
+          }
+        ],
+        "sortedBy": ["duration"]
+      }
+    },
+    "bootup-time": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "JavaScript execution time",
+      "displayValue": "0.2 s",
+      "numericValue": 200.64399999999995,
+      "numericUnit": "millisecond",
+      "details": {
+        "type": "table",
+        "headings": [
+          {
+            "key": "url",
+            "valueType": "url",
+            "label": "URL"
+          },
+          {
+            "key": "total",
+            "granularity": 1,
+            "valueType": "ms",
+            "label": "Total CPU Time"
+          },
+          {
+            "key": "scripting",
+            "granularity": 1,
+            "valueType": "ms",
+            "label": "Script Evaluation"
+          },
+          {
+            "key": "scriptParseCompile",
+            "granularity": 1,
+            "valueType": "ms",
+            "label": "Script Parse"
+          }
+        ],
+        "items": [
+          {
+            "url": "http://localhost:3000/alta/acceso",
+            "total": 392.972,
+            "scripting": 185.93199999999996,
+            "scriptParseCompile": 1.8519999999999999
+          },
+          {
+            "url": "Unattributable",
+            "total": 161.81600000000014,
+            "scripting": 4.856,
+            "scriptParseCompile": 0
+          },
+          {
+            "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
+            "total": 94.3,
+            "scripting": 6.363999999999999,
+            "scriptParseCompile": 1.64
+          }
+        ],
+        "summary": {
+          "wastedMs": 200.64399999999995
+        },
+        "sortedBy": ["total"]
+      }
+    },
+    "uses-rel-preconnect": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Preconnect to required origins",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "font-display": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "All text remains visible during webfont loads"
+    },
+    "diagnostics": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Diagnostics"
+    },
+    "network-requests": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Network Requests",
+      "details": {
+        "type": "table",
+        "headings": [
+          {
+            "key": "url",
+            "valueType": "url",
+            "label": "URL"
+          },
+          {
+            "key": "protocol",
+            "valueType": "text",
+            "label": "Protocol"
+          },
+          {
+            "key": "networkRequestTime",
+            "valueType": "ms",
+            "granularity": 1,
+            "label": "Network Request Time"
+          },
+          {
+            "key": "networkEndTime",
+            "valueType": "ms",
+            "granularity": 1,
+            "label": "Network End Time"
+          },
+          {
+            "key": "transferSize",
+            "valueType": "bytes",
+            "displayUnit": "kb",
+            "granularity": 1,
+            "label": "Transfer Size"
+          },
+          {
+            "key": "resourceSize",
+            "valueType": "bytes",
+            "displayUnit": "kb",
+            "granularity": 1,
+            "label": "Resource Size"
+          },
+          {
+            "key": "statusCode",
+            "valueType": "text",
+            "label": "Status Code"
+          },
+          {
+            "key": "mimeType",
+            "valueType": "text",
+            "label": "MIME Type"
+          },
+          {
+            "key": "resourceType",
+            "valueType": "text",
+            "label": "Resource Type"
+          }
+        ],
+        "items": [
+          {
+            "url": "http://localhost:3000/alta/acceso",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 0,
+            "networkRequestTime": 1.4920000061392784,
+            "networkEndTime": 5.225000001490116,
+            "finished": true,
+            "transferSize": 1483,
+            "resourceSize": 1203,
+            "statusCode": 200,
+            "mimeType": "text/html",
+            "resourceType": "Document",
+            "priority": "VeryHigh",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 24.038000002503395,
+            "networkRequestTime": 35.7850000038743,
+            "networkEndTime": 48.04100000113249,
+            "finished": true,
+            "transferSize": 44770,
+            "resourceSize": 142883,
+            "statusCode": 200,
+            "mimeType": "text/javascript",
+            "resourceType": "Script",
+            "priority": "High",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 24.565999999642372,
+            "networkRequestTime": 36.15300000458956,
+            "networkEndTime": 41.64900000393391,
+            "finished": true,
+            "transferSize": 12939,
+            "resourceSize": 50102,
+            "statusCode": 200,
+            "mimeType": "text/css",
+            "resourceType": "Stylesheet",
+            "priority": "VeryHigh",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/manifest.webmanifest",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 43.891000002622604,
+            "networkRequestTime": 44.28700000792742,
+            "networkEndTime": 49.6710000038147,
+            "finished": true,
+            "transferSize": 1834,
+            "resourceSize": 891,
+            "statusCode": 200,
+            "mimeType": "application/manifest+json",
+            "resourceType": "Manifest",
+            "priority": "Medium",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/assets/merchant-auth-view-CHwmxJzy.js",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 104.36300000548363,
+            "networkRequestTime": 105.03999999910593,
+            "networkEndTime": 120.30800000578165,
+            "finished": true,
+            "transferSize": 4657,
+            "resourceSize": 11235,
+            "statusCode": 200,
+            "mimeType": "text/javascript",
+            "resourceType": "Script",
+            "priority": "High",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/assets/patterns-Ctt7nL4p.js",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 104.83600000292063,
+            "networkRequestTime": 105.456000007689,
+            "networkEndTime": 119.24000000208616,
+            "finished": true,
+            "transferSize": 1522,
+            "resourceSize": 1182,
+            "statusCode": 200,
+            "mimeType": "text/javascript",
+            "resourceType": "Script",
+            "priority": "High",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/assets/field-aP5pyaKD.js",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 105.11600000411272,
+            "networkRequestTime": 105.65900000184774,
+            "networkEndTime": 119.42300000041723,
+            "finished": true,
+            "transferSize": 1511,
+            "resourceSize": 1210,
+            "statusCode": 200,
+            "mimeType": "text/javascript",
+            "resourceType": "Script",
+            "priority": "High",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/assets/merchant-auth-FEXgxh9d.css",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 105.63200000673532,
+            "networkRequestTime": 106.35800000280142,
+            "networkEndTime": 119.00599999725819,
+            "finished": true,
+            "transferSize": 1536,
+            "resourceSize": 1844,
+            "statusCode": 200,
+            "mimeType": "text/css",
+            "resourceType": "Stylesheet",
+            "priority": "VeryHigh",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 132.00000000745058,
+            "networkRequestTime": 140.4130000025034,
+            "networkEndTime": 143.2529999986291,
+            "finished": true,
+            "transferSize": 31012,
+            "resourceSize": 30092,
+            "statusCode": 200,
+            "mimeType": "font/woff2",
+            "resourceType": "Font",
+            "priority": "VeryHigh",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='currentCol…",
+            "sessionTargetType": "page",
+            "protocol": "data",
+            "rendererStartTime": 149.3260000050068,
+            "networkRequestTime": 149.3260000050068,
+            "networkEndTime": 149.4340000078082,
+            "finished": true,
+            "transferSize": 0,
+            "resourceSize": 253,
+            "statusCode": 200,
+            "mimeType": "image/svg+xml",
+            "resourceType": "Image",
+            "priority": "Low",
+            "experimentalFromMainFrame": true
+          },
+          {
+            "url": "http://localhost:3000/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 150.2580000013113,
+            "networkRequestTime": 167.30200000107288,
+            "networkEndTime": 213.07200000435114,
+            "finished": true,
+            "transferSize": 42264,
+            "resourceSize": 41344,
+            "statusCode": 200,
+            "mimeType": "font/woff2",
+            "resourceType": "Font",
+            "priority": "VeryHigh",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/icons/favicon.svg",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 237.64299999922514,
+            "networkRequestTime": 238.10900000482798,
+            "networkEndTime": 249.19200000166893,
+            "finished": true,
+            "transferSize": 1373,
+            "resourceSize": 457,
+            "statusCode": 200,
+            "mimeType": "image/svg+xml",
+            "resourceType": "Other",
+            "priority": "High",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3000/icons/favicon.svg",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 237.85500000417233,
+            "networkRequestTime": 238.65399999916553,
+            "networkEndTime": 285.5980000048876,
+            "finished": true,
+            "transferSize": 853,
+            "resourceSize": 457,
+            "statusCode": 200,
+            "mimeType": "image/svg+xml",
+            "resourceType": "Other",
+            "priority": "High",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          }
+        ],
+        "debugData": {
+          "type": "debugdata",
+          "networkStartTimeTs": 59390490083,
+          "initiators": [
+            {
+              "type": "parser",
+              "url": "http://localhost:3000/alta/acceso",
+              "lineNumber": 15,
+              "columnNumber": 69
+            },
+            {
+              "type": "parser",
+              "url": "http://localhost:3000/alta/acceso",
+              "lineNumber": 16,
+              "columnNumber": 72
+            },
+            {
+              "type": "parser",
+              "url": "http://localhost:3000/alta/acceso",
+              "lineNumber": 24,
+              "columnNumber": 1
+            },
+            {
+              "type": "script",
+              "url": "about:client",
+              "lineNumber": 0,
+              "columnNumber": 0
+            },
+            {
+              "type": "script",
+              "url": "about:client",
+              "lineNumber": 0,
+              "columnNumber": 0
+            },
+            {
+              "type": "script",
+              "url": "about:client",
+              "lineNumber": 0,
+              "columnNumber": 0
+            },
+            {
+              "type": "parser",
+              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+            },
+            {
+              "type": "parser",
+              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+            },
+            {
+              "type": "parser",
+              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+            }
+          ]
+        }
+      }
+    },
+    "network-rtt": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Network Round Trip Times",
+      "displayValue": "0 ms",
+      "numericValue": 0.15405,
+      "numericUnit": "millisecond"
+    },
+    "network-server-latency": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Server Backend Latencies",
+      "displayValue": "0 ms",
+      "numericValue": 3.3009499999999994,
+      "numericUnit": "millisecond"
+    },
+    "main-thread-tasks": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Tasks"
+    },
+    "metrics": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Metrics",
+      "numericValue": 1925,
+      "numericUnit": "millisecond"
+    },
+    "resource-summary": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Resources Summary"
+    },
+    "third-party-summary": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Minimize third-party usage"
+    },
+    "third-party-facades": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Lazy load third-party resources with facades"
+    },
+    "largest-contentful-paint-element": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Largest Contentful Paint element",
+      "displayValue": "1,920 ms",
+      "details": {
+        "type": "list",
+        "items": [
+          {
+            "type": "table",
+            "headings": [
+              {
+                "key": "node",
+                "valueType": "node",
+                "label": "Element"
+              }
+            ],
+            "items": [
+              {
+                "node": {
+                  "type": "node",
+                  "lhId": "page-0-P",
+                  "path": "1,HTML,1,BODY,0,MAIN,0,DIV,0,AT-MERCHANT-AUTH,0,HEADER,1,DIV,1,P",
+                  "selector": "at-merchant-auth.merchant-auth > header.at-band > div.at-band__body > p.at-band__lede",
+                  "boundingRect": {
+                    "top": 133,
+                    "bottom": 181,
+                    "left": 20,
+                    "right": 361,
+                    "width": 341,
+                    "height": 48
+                  },
+                  "snippet": "<p class=\"at-band__lede\">",
+                  "nodeLabel": "Administra tus tiendas y conecta tus cobros con CoDi."
+                }
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "headings": [
+              {
+                "key": "phase",
+                "valueType": "text",
+                "label": "Phase"
+              },
+              {
+                "key": "percent",
+                "valueType": "text",
+                "label": "% of LCP"
+              },
+              {
+                "key": "timing",
+                "valueType": "ms",
+                "label": "Timing"
+              }
+            ],
+            "items": [
+              {
+                "phase": "TTFB",
+                "timing": 453.30095,
+                "percent": "24%"
+              },
+              {
+                "phase": "Load Delay",
+                "timing": 0,
+                "percent": "0%"
+              },
+              {
+                "phase": "Load Time",
+                "timing": 0,
+                "percent": "0%"
+              },
+              {
+                "phase": "Render Delay",
+                "timing": 1469.1019,
+                "percent": "76%"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "lcp-lazy-loaded": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Largest Contentful Paint image was not lazily loaded"
+    },
+    "layout-shifts": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Avoid large layout shifts"
+    },
+    "long-tasks": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Avoid long main-thread tasks",
+      "displayValue": "2 long tasks found"
+    },
+    "non-composited-animations": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Avoid non-composited animations"
+    },
+    "unsized-images": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Image elements have explicit `width` and `height`"
+    },
+    "valid-source-maps": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Page has valid source maps"
+    },
+    "prioritize-lcp-image": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Preload Largest Contentful Paint image"
+    },
+    "csp-xss": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Ensure CSP is effective against XSS attacks"
+    },
+    "has-hsts": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Use a strong HSTS policy"
+    },
+    "origin-isolation": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Ensure proper origin isolation with COOP"
+    },
+    "clickjacking-mitigation": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Mitigate clickjacking with XFO or CSP"
+    },
+    "trusted-types-xss": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Mitigate DOM-based XSS with Trusted Types"
+    },
+    "script-treemap-data": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "Script Treemap Data"
+    },
+    "accesskeys": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`[accesskey]` values are unique"
+    },
+    "aria-allowed-attr": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`[aria-*]` attributes match their roles"
+    },
+    "aria-allowed-role": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Uses ARIA roles only on compatible elements"
+    },
+    "aria-command-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`button`, `link`, and `menuitem` elements have accessible names"
+    },
+    "aria-conditional-attr": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "ARIA attributes are used as specified for the element's role"
+    },
+    "aria-deprecated-role": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Deprecated ARIA roles were not used"
+    },
+    "aria-dialog-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Elements with `role=\"dialog\"` or `role=\"alertdialog\"` have accessible names."
+    },
+    "aria-hidden-body": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`[aria-hidden=\"true\"]` is not present on the document `<body>`"
+    },
+    "aria-hidden-focus": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`[aria-hidden=\"true\"]` elements do not contain focusable descendents"
+    },
+    "aria-input-field-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "ARIA input fields have accessible names"
+    },
+    "aria-meter-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "ARIA `meter` elements have accessible names"
+    },
+    "aria-progressbar-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "ARIA `progressbar` elements have accessible names"
+    },
+    "aria-prohibited-attr": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Elements use only permitted ARIA attributes"
+    },
+    "aria-required-attr": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`[role]`s have all required `[aria-*]` attributes"
+    },
+    "aria-required-children": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Elements with an ARIA `[role]` that require children to contain a specific `[role]` have all required children."
+    },
+    "aria-required-parent": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`[role]`s are contained by their required parent element"
+    },
+    "aria-roles": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`[role]` values are valid"
+    },
+    "aria-text": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Elements with the `role=text` attribute do not have focusable descendents."
+    },
+    "aria-toggle-field-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "ARIA toggle fields have accessible names"
+    },
+    "aria-tooltip-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "ARIA `tooltip` elements have accessible names"
+    },
+    "aria-treeitem-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "ARIA `treeitem` elements have accessible names"
+    },
+    "aria-valid-attr-value": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`[aria-*]` attributes have valid values"
+    },
+    "aria-valid-attr": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`[aria-*]` attributes are valid and not misspelled"
+    },
+    "button-name": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Buttons have an accessible name"
+    },
+    "bypass": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "The page contains a heading, skip link, or landmark region"
+    },
+    "color-contrast": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Background and foreground colors have a sufficient contrast ratio"
+    },
+    "definition-list": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`<dl>`'s contain only properly-ordered `<dt>` and `<dd>` groups, `<script>`, `<template>` or `<div>` elements."
+    },
+    "dlitem": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Definition list items are wrapped in `<dl>` elements"
+    },
+    "document-title": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Document has a `<title>` element",
+      "details": {
+        "type": "table",
+        "headings": [
+          {
+            "key": "node",
+            "valueType": "node",
+            "subItemsHeading": {
+              "key": "relatedNode",
+              "valueType": "node"
+            },
+            "label": "Failing Elements"
+          }
+        ],
+        "items": []
+      }
+    },
+    "duplicate-id-aria": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "ARIA IDs are unique"
+    },
+    "empty-heading": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "All heading elements contain content."
+    },
+    "form-field-multiple-labels": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "No form fields have multiple labels"
+    },
+    "frame-title": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`<frame>` or `<iframe>` elements have a title"
+    },
+    "heading-order": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Heading elements appear in a sequentially-descending order"
+    },
+    "html-has-lang": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`<html>` element has a `[lang]` attribute",
+      "details": {
+        "type": "table",
+        "headings": [
+          {
+            "key": "node",
+            "valueType": "node",
+            "subItemsHeading": {
+              "key": "relatedNode",
+              "valueType": "node"
+            },
+            "label": "Failing Elements"
+          }
+        ],
+        "items": []
+      }
+    },
+    "html-lang-valid": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`<html>` element has a valid value for its `[lang]` attribute"
+    },
+    "html-xml-lang-mismatch": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`<html>` element has an `[xml:lang]` attribute with the same base language as the `[lang]` attribute."
+    },
+    "identical-links-same-purpose": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Identical links have the same purpose."
+    },
+    "image-alt": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Image elements have `[alt]` attributes"
+    },
+    "image-redundant-alt": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Image elements do not have `[alt]` attributes that are redundant text."
+    },
+    "input-button-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Input buttons have discernible text."
+    },
+    "input-image-alt": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`<input type=\"image\">` elements have `[alt]` text"
+    },
+    "label-content-name-mismatch": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Elements with visible text labels have matching accessible names."
+    },
+    "label": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Form elements have associated labels"
+    },
+    "landmark-one-main": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Document has a main landmark."
+    },
+    "link-name": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Links have a discernible name"
+    },
+    "link-in-text-block": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Links are distinguishable without relying on color."
+    },
+    "list": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Lists contain only `<li>` elements and script supporting elements (`<script>` and `<template>`)."
+    },
+    "listitem": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "List items (`<li>`) are contained within `<ul>`, `<ol>` or `<menu>` parent elements"
+    },
+    "meta-refresh": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "The document does not use `<meta http-equiv=\"refresh\">`"
+    },
+    "meta-viewport": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "`[user-scalable=\"no\"]` is not used in the `<meta name=\"viewport\">` element and the `[maximum-scale]` attribute is not less than 5."
+    },
+    "object-alt": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`<object>` elements have alternate text"
+    },
+    "select-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Select elements have associated label elements."
+    },
+    "skip-link": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Skip links are focusable."
+    },
+    "tabindex": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "No element has a `[tabindex]` value greater than 0"
+    },
+    "table-duplicate-name": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Tables have different content in the summary attribute and `<caption>`."
+    },
+    "table-fake-caption": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Tables use `<caption>` instead of cells with the `[colspan]` attribute to indicate a caption."
+    },
+    "target-size": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Touch targets have sufficient size and spacing."
+    },
+    "td-has-header": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`<td>` elements in a large `<table>` have one or more table headers."
+    },
+    "td-headers-attr": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Cells in a `<table>` element that use the `[headers]` attribute refer to table cells within the same table."
+    },
+    "th-has-data-cells": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`<th>` elements and elements with `[role=\"columnheader\"/\"rowheader\"]` have data cells they describe."
+    },
+    "valid-lang": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`[lang]` attributes have a valid value"
+    },
+    "video-caption": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "`<video>` elements contain a `<track>` element with `[kind=\"captions\"]`"
+    },
+    "custom-controls-labels": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "Custom controls have associated labels"
+    },
+    "custom-controls-roles": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "Custom controls have ARIA roles"
+    },
+    "focus-traps": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "User focus is not accidentally trapped in a region"
+    },
+    "focusable-controls": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "Interactive controls are keyboard focusable"
+    },
+    "interactive-element-affordance": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "Interactive elements indicate their purpose and state"
+    },
+    "logical-tab-order": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "The page has a logical tab order"
+    },
+    "managed-focus": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "The user's focus is directed to new content added to the page"
+    },
+    "offscreen-content-hidden": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "Offscreen content is hidden from assistive technology"
+    },
+    "use-landmarks": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "HTML5 landmark elements are used to improve navigation"
+    },
+    "visual-order-follows-dom": {
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "Visual order on the page follows DOM order"
+    },
+    "uses-long-cache-ttl": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Uses efficient cache policy on static assets",
+      "displayValue": "0 resources found",
+      "numericValue": 0,
+      "numericUnit": "byte"
+    },
+    "total-byte-weight": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Avoids enormous network payloads",
+      "displayValue": "Total size was 142 KiB",
+      "numericValue": 145754,
+      "numericUnit": "byte",
+      "details": {
+        "type": "table",
+        "headings": [
+          {
+            "key": "url",
+            "valueType": "url",
+            "label": "URL"
+          },
+          {
+            "key": "totalBytes",
+            "valueType": "bytes",
+            "label": "Transfer Size"
+          }
+        ],
+        "items": [
+          {
+            "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
+            "totalBytes": 44770
+          },
+          {
+            "url": "http://localhost:3000/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+            "totalBytes": 42264
+          },
+          {
+            "url": "http://localhost:3000/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+            "totalBytes": 31012
+          },
+          {
+            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
+            "totalBytes": 12939
+          },
+          {
+            "url": "http://localhost:3000/assets/merchant-auth-view-CHwmxJzy.js",
+            "totalBytes": 4657
+          },
+          {
+            "url": "http://localhost:3000/manifest.webmanifest",
+            "totalBytes": 1834
+          },
+          {
+            "url": "http://localhost:3000/assets/merchant-auth-FEXgxh9d.css",
+            "totalBytes": 1536
+          },
+          {
+            "url": "http://localhost:3000/assets/patterns-Ctt7nL4p.js",
+            "totalBytes": 1522
+          },
+          {
+            "url": "http://localhost:3000/assets/field-aP5pyaKD.js",
+            "totalBytes": 1511
+          },
+          {
+            "url": "http://localhost:3000/alta/acceso",
+            "totalBytes": 1483
+          }
+        ],
+        "sortedBy": ["totalBytes"]
+      }
+    },
+    "offscreen-images": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Defer offscreen images",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "render-blocking-resources": {
+      "score": 0,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Eliminate render-blocking resources",
+      "displayValue": "Est savings of 560 ms",
+      "numericValue": 556,
+      "numericUnit": "millisecond",
+      "details": {
+        "type": "opportunity",
+        "headings": [
+          {
+            "key": "url",
+            "valueType": "url",
+            "label": "URL"
+          },
+          {
+            "key": "totalBytes",
+            "valueType": "bytes",
+            "label": "Transfer Size"
+          },
+          {
+            "key": "wastedMs",
+            "valueType": "timespanMs",
+            "label": "Duration"
+          }
+        ],
+        "items": [
+          {
+            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
+            "totalBytes": 12939,
+            "wastedMs": 153
+          }
+        ],
+        "overallSavingsMs": 556
+      }
+    },
+    "unminified-css": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Minify CSS",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "unminified-javascript": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Minify JavaScript",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "unused-css-rules": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Reduce unused CSS",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "unused-javascript": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Reduce unused JavaScript",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "modern-image-formats": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Serve images in next-gen formats",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "uses-optimized-images": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Efficiently encode images",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "uses-text-compression": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Enable text compression",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "uses-responsive-images": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Properly size images",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "efficient-animated-content": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Use video formats for animated content",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "duplicated-javascript": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Remove duplicate modules in JavaScript bundles",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "legacy-javascript": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Avoid serving legacy JavaScript to modern browsers",
+      "displayValue": "",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "doctype": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Page has the HTML doctype"
+    },
+    "charset": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Properly defines charset"
+    },
+    "dom-size": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Avoids an excessive DOM size",
+      "displayValue": "47 elements",
+      "numericValue": 47,
+      "numericUnit": "element"
+    },
+    "geolocation-on-start": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Avoids requesting the geolocation permission on page load"
+    },
+    "inspector-issues": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "No issues in the `Issues` panel in Chrome Devtools"
+    },
+    "no-document-write": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Avoids `document.write()`"
+    },
+    "js-libraries": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "Detected JavaScript libraries"
+    },
+    "notification-on-start": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Avoids requesting the notification permission on page load"
+    },
+    "paste-preventing-inputs": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Allows users to paste into input fields"
+    },
+    "uses-http2": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Use HTTP/2",
+      "numericValue": 0,
+      "numericUnit": "millisecond"
+    },
+    "uses-passive-event-listeners": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Uses passive listeners to improve scrolling performance"
+    },
+    "font-size": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Document uses legible font sizes",
+      "displayValue": "100% legible text"
+    },
+    "bf-cache": {
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "Page didn't prevent back/forward cache restoration"
+    },
+    "cache-insight": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Use efficient cache lifetimes"
+    },
+    "cls-culprits-insight": {
+      "score": 1,
+      "scoreDisplayMode": "numeric",
+      "title": "Layout shift culprits"
+    },
+    "document-latency-insight": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Document request latency"
+    },
+    "dom-size-insight": {
+      "score": 1,
+      "scoreDisplayMode": "numeric",
+      "title": "Optimize DOM size"
+    },
+    "duplicated-javascript-insight": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Duplicated JavaScript"
+    },
+    "font-display-insight": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Font display"
+    },
+    "forced-reflow-insight": {
+      "score": 1,
+      "scoreDisplayMode": "numeric",
+      "title": "Forced reflow"
+    },
+    "image-delivery-insight": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Improve image delivery"
+    },
+    "inp-breakdown-insight": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "INP breakdown"
+    },
+    "lcp-breakdown-insight": {
+      "score": 1,
+      "scoreDisplayMode": "informative",
+      "title": "LCP breakdown"
+    },
+    "lcp-discovery-insight": {
+      "score": null,
+      "scoreDisplayMode": "notApplicable",
+      "title": "LCP request discovery"
+    },
+    "legacy-javascript-insight": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Legacy JavaScript"
+    },
+    "modern-http-insight": {
+      "score": 1,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Modern HTTP"
+    },
+    "network-dependency-tree-insight": {
+      "score": 0,
+      "scoreDisplayMode": "numeric",
+      "title": "Network dependency tree",
+      "details": {
+        "type": "list",
+        "items": [
+          {
+            "type": "list-section",
+            "value": {
+              "type": "network-tree",
+              "chains": {
+                "1322EEB31C769661400CC26297402823": {
+                  "url": "http://localhost:3000/alta/acceso",
+                  "navStartToEndTime": 29,
+                  "transferSize": 1483,
+                  "isLongest": true,
+                  "children": {
+                    "12154.3": {
+                      "url": "http://localhost:3000/assets/main-drfjeU0R.css",
+                      "navStartToEndTime": 43,
+                      "transferSize": 12939,
+                      "isLongest": true,
+                      "children": {
+                        "12154.9": {
+                          "url": "http://localhost:3000/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+                          "navStartToEndTime": 215,
+                          "transferSize": 42264,
+                          "isLongest": true,
+                          "children": {}
+                        },
+                        "12154.11": {
+                          "url": "http://localhost:3000/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+                          "navStartToEndTime": 167,
+                          "transferSize": 31012,
+                          "children": {}
+                        }
+                      }
+                    },
+                    "12154.2": {
+                      "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
+                      "navStartToEndTime": 58,
+                      "transferSize": 44770,
+                      "children": {
+                        "12154.12": {
+                          "url": "http://localhost:3000/assets/merchant-auth-view-CHwmxJzy.js",
+                          "navStartToEndTime": 141,
+                          "transferSize": 4657,
+                          "children": {}
+                        },
+                        "12154.14": {
+                          "url": "http://localhost:3000/assets/field-aP5pyaKD.js",
+                          "navStartToEndTime": 141,
+                          "transferSize": 1511,
+                          "children": {}
+                        },
+                        "12154.13": {
+                          "url": "http://localhost:3000/assets/patterns-Ctt7nL4p.js",
+                          "navStartToEndTime": 141,
+                          "transferSize": 1522,
+                          "children": {}
+                        },
+                        "12154.15": {
+                          "url": "http://localhost:3000/assets/merchant-auth-FEXgxh9d.css",
+                          "navStartToEndTime": 140,
+                          "transferSize": 1536,
+                          "children": {}
+                        }
+                      }
+                    },
+                    "12154.6": {
+                      "url": "http://localhost:3000/manifest.webmanifest",
+                      "navStartToEndTime": 50,
+                      "transferSize": 1834,
+                      "children": {}
+                    }
+                  }
+                }
+              },
+              "longestChain": {
+                "duration": 215
+              }
+            }
+          },
+          {
+            "type": "list-section",
+            "title": "Preconnected origins",
+            "description": "[preconnect](https://developer.chrome.com/docs/lighthouse/performance/uses-rel-preconnect/) hints help the browser establish a connection earlier in the page load, saving time when the first request for that origin is made. The following are the origins that the page preconnected to.",
+            "value": {
+              "type": "text",
+              "value": "no origins were preconnected"
+            }
+          },
+          {
+            "type": "list-section",
+            "title": "Preconnect candidates",
+            "description": "Add [preconnect](https://developer.chrome.com/docs/lighthouse/performance/uses-rel-preconnect/) hints to your most important origins, but try to use no more than 4.",
+            "value": {
+              "type": "text",
+              "value": "No additional origins are good candidates for preconnecting"
+            }
+          }
+        ]
+      }
+    },
+    "render-blocking-insight": {
+      "score": 0,
+      "scoreDisplayMode": "metricSavings",
+      "title": "Render blocking requests",
+      "displayValue": "Est savings of 560 ms",
+      "details": {
+        "type": "table",
+        "headings": [
+          {
+            "key": "url",
+            "valueType": "url",
+            "label": "URL"
+          },
+          {
+            "key": "totalBytes",
+            "valueType": "bytes",
+            "label": "Transfer Size"
+          },
+          {
+            "key": "wastedMs",
+            "valueType": "timespanMs",
+            "label": "Duration"
+          }
+        ],
+        "items": [
+          {
+            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
+            "totalBytes": 12939,
+            "wastedMs": 152
+          }
+        ]
+      }
+    },
+    "third-parties-insight": {
+      "score": 1,
+      "scoreDisplayMode": "numeric",
+      "title": "3rd parties"
+    },
+    "viewport-insight": {
+      "score": 1,
+      "scoreDisplayMode": "numeric",
+      "title": "Optimize viewport for mobile"
+    }
+  }
+}

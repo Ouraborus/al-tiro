@@ -1,0 +1,148 @@
+{
+  "screen": "checkout",
+  "name": "Pagar con CoDi (formulario)",
+  "path": "/pagar",
+  "measuredAt": "2026-12-04T19:15:47.556Z",
+  "url": "http://localhost:3000/pagar",
+  "title": "Pagar · Al Tiro",
+  "lang": "es-MX",
+  "feature": "checkout",
+  "h1": ["Paga con CoDi"],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Paga con CoDi"
+    }
+  ],
+  "headingSkips": [],
+  "landmarks": {
+    "main": 1,
+    "header": 1,
+    "footer": 0,
+    "nav": 0,
+    "mainLabelled": null
+  },
+  "liveRegions": [
+    {
+      "selector": "p#checkout-phone-error.at-field__error",
+      "role": null,
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "at-toast-region",
+      "role": "status",
+      "live": "polite",
+      "text": ""
+    },
+    {
+      "selector": "p.at-visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "text": "Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+    }
+  ],
+  "menuButton": "Abrir el menú",
+  "focusAfterLoad": {
+    "tag": "body",
+    "text": "Súper Al Tiro DemoPaga con CoDiTe llega un cobro a la app de tu banco. Lo aceptas ahí y el"
+  },
+  "targets": [
+    {
+      "selector": "button.at-icon-button.app-menu-trigger",
+      "role": "button",
+      "name": "Abrir el menú",
+      "width": 44,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "input#checkout-phone.at-input",
+      "role": "input",
+      "name": "",
+      "width": 272,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 22
+    },
+    {
+      "selector": "input",
+      "role": "input",
+      "name": "",
+      "width": 20,
+      "height": 20,
+      "inlineTextLink": false,
+      "fontSize": 14
+    },
+    {
+      "selector": "button.at-button.at-button--primary.at-button--block.checkout__pay",
+      "role": "button",
+      "name": "Pagar $59.50 con CoDi",
+      "width": 320,
+      "height": 56,
+      "inlineTextLink": false,
+      "fontSize": 17
+    },
+    {
+      "selector": "a.at-button.at-button--ghost.at-button--block",
+      "role": "link",
+      "name": "Volver al carrito",
+      "width": 320,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    },
+    {
+      "selector": "button.at-demo-notice__collapse",
+      "role": "button",
+      "name": "Entendido",
+      "width": 118.3,
+      "height": 44,
+      "inlineTextLink": false,
+      "fontSize": 16
+    }
+  ],
+  "targetSummary": {
+    "total": 6,
+    "under44": 1,
+    "under24": 1,
+    "smallTextUnder12px": 0,
+    "unnamed": 2
+  },
+  "viewport360": {
+    "scrollWidth": 360,
+    "innerWidth": 360,
+    "overflows": false
+  },
+  "reflow": {
+    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "at360": {
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "overflows": false
+    },
+    "at320": {
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflows": false
+    },
+    "text200": {
+      "scrollWidth": 366,
+      "innerWidth": 366,
+      "overflows": false,
+      "overflowingElements": [
+        "main.",
+        "div.app-view",
+        "at-checkout.checkout at-screen",
+        "span.at-visually-hidden",
+        "at-demo-notice.",
+        "section.at-demo-notice__card",
+        "div.at-demo-notice__text",
+        "button.at-demo-notice__collapse",
+        "p.at-visually-hidden"
+      ]
+    }
+  },
+  "ariaSnapshot": "- main:\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Paga con CoDi\" [level=1]\n  - paragraph: Te llega un cobro a la app de tu banco. Lo aceptas ahí y el dinero va directo a la tienda.\n  - article \"Total a pagar\":\n    - text: Total a pagar $59.50 2 productos Tu número celular\n    - paragraph: El que tienes registrado en CoDi en la app de tu banco. 10 dígitos.\n    - textbox \"Tu número celular\"\n    - checkbox \"Recordar en este teléfono\" [checked]\n    - text: Recordar en este teléfono\n  - button \"Pagar $59.50 con CoDi\"\n  - link \"Volver al carrito\":\n    - /url: /carrito\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+}
