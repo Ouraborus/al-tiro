@@ -18,7 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Full history: `docs:check` verifies the commits cited by docs/diagrams/README.md and
+      # docs/EVALUATION_MAP.md and diffs them against HEAD.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
@@ -34,6 +38,9 @@ jobs:
       - run: npm run typecheck
       # #193: .env.example and the OPERATIONS table are generated from the config schema.
       - run: npm run env:docs:check
+      # Docs-sync gate: generated docs in sync, ADR numbering, links, diagram inventory,
+      # documented test counts and the EVALUATION_MAP reviewed marker (AGENTS.md §7).
+      - run: npm run docs:check
 
   test:
     name: Tests and coverage

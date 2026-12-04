@@ -1,0 +1,419 @@
+/**
+ * Documentation drift checker for Al Tiro (`.claude/skills/docs-sync`).
+ *
+ * Run after every PR, from the repository root:
+ *
+ *   npm run docs:check        # CI gate: what is generated/checked must match the code
+ *   npm run docs:counts       # re-runs the suites and rewrites the documented counts
+ *   npm run docs:review       # marks docs/EVALUATION_MAP.md as reviewed at HEAD
+ *
+ * `docs:check` never writes: it is safe in CI and in a dirty worktree. Errors fail the
+ * command; warnings are guidance for the reviewer (e.g. the diagram provenance commit is
+ * behind, or the evaluation map predates source changes).
+ *
+ * The checks are intentionally narrow and mechanical. Prose quality, row-by-row accuracy of
+ * EVALUATION_MAP.md and diagram content are the job of the docs-sync skill, not of this script.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildOpenApiDocument } from '@al-tiro/contracts';
+import {
+  renderEnvExample,
+  renderOperationsTable,
+  replaceEnvDocsBlock,
+} from '../apps/api/src/main/env-docs.js';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const argv = process.argv.slice(2);
+const wantCounts = argv.includes('--counts');
+const wantReview = argv.includes('--review');
+const write = argv.includes('--write');
+
+const errors: string[] = [];
+const warnings: string[] = [];
+const fail = (message: string): void => void errors.push(message);
+const warn = (message: string): void => void warnings.push(message);
+
+const read = (path: string): string => readFileSync(join(root, path), 'utf8');
+const git = (...args: string[]): string =>
+  execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const run = (command: string, args: readonly string[]): string =>
+  execFileSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const count = (value: string): number => Number(value.replaceAll(',', ''));
+/** CI checkouts are shallow by default: a cited commit may simply not be fetched. */
+const isShallow = (): boolean => git('rev-parse', '--is-shallow-repository').trim() === 'true';
+const hasCommit = (sha: string): boolean => {
+  try {
+    git('cat-file', '-e', `${sha}^{commit}`);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// ---------------------------------------------------------------------------------------------
+// 1. Generated documentation: OpenAPI and environment docs must match their source of truth.
+// ---------------------------------------------------------------------------------------------
+{
+  const expectedOpenApi = `${JSON.stringify(buildOpenApiDocument(), null, 2)}\n`;
+  if (read('docs/api/openapi.json') !== expectedOpenApi) {
+    fail('docs/api/openapi.json is stale. Run `npm run openapi` (it is generated from packages/contracts).');
+  }
+}
+
+{
+  const expectedEnv = renderEnvExample();
+  if (read('.env.example') !== expectedEnv) {
+    fail('.env.example is stale. Run `npm run env:docs` (it is generated from the config schema).');
+  }
+  const operations = read('docs/OPERATIONS.md');
+  const expectedOperations = replaceEnvDocsBlock(operations, renderOperationsTable());
+  if (expectedOperations === null) {
+    fail('docs/OPERATIONS.md is missing the <!-- env-docs:start --> / <!-- env-docs:end --> markers.');
+  } else if (operations !== expectedOperations) {
+    fail('docs/OPERATIONS.md environment table is stale. Run `npm run env:docs`.');
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2. ADRs: numbered files, unique numbers, titles that agree, and references that resolve.
+// ---------------------------------------------------------------------------------------------
+const adrDir = join(root, 'docs/adr');
+const adrFiles = readdirSync(adrDir).filter((file) => file.endsWith('.md'));
+const adrNumbers = new Map<string, string>();
+for (const file of adrFiles) {
+  const match = /^(\d{4})-[a-z0-9-]+\.md$/.exec(file);
+  if (!match) {
+    fail(`docs/adr/${file} must be named NNNN-title.md.`);
+    continue;
+  }
+  const number = match[1];
+  if (adrNumbers.has(number)) {
+    fail(`ADR number ${number} is duplicated: docs/adr/${adrNumbers.get(number)} and docs/adr/${file}.`);
+  }
+  adrNumbers.set(number, file);
+  const title = /^# ADR-(\d{4})\b/.exec(read(`docs/adr/${file}`));
+  if (title === null) {
+    fail(`docs/adr/${file} must start with "# ADR-${number} — <title>".`);
+  } else if (title[1] !== number) {
+    fail(`docs/adr/${file} is titled ADR-${title[1]} but its filename says ${number}.`);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 3. Markdown links resolve, both in docs and in the READMEs.
+// ---------------------------------------------------------------------------------------------
+function markdownFiles(): string[] {
+  const files = new Set<string>(['README.md', 'AGENTS.md', 'DESIGN.md']);
+  for (const app of readdirSync(join(root, 'apps'))) {
+    const path = `apps/${app}/README.md`;
+    if (existsSync(join(root, path))) files.add(path);
+  }
+  for (const pkg of readdirSync(join(root, 'packages'))) {
+    const path = `packages/${pkg}/README.md`;
+    if (existsSync(join(root, path))) files.add(path);
+  }
+  const walk = (relative: string): void => {
+    for (const entry of readdirSync(join(root, relative), { withFileTypes: true })) {
+      const path = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('.md')) files.add(path);
+    }
+  };
+  walk('docs');
+  return [...files];
+}
+
+const LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+for (const file of markdownFiles()) {
+  const lines = read(file).split('\n');
+  let fenced = false;
+  lines.forEach((line, index) => {
+    if (line.trimStart().startsWith('```')) fenced = !fenced;
+    if (fenced || line.includes('docs:ignore-link')) return;
+    for (const match of line.matchAll(LINK)) {
+      const raw = match[1]?.replace(/^<|>$/g, '') ?? '';
+      if (raw === '' || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(raw)) continue;
+      const target = raw.split('#')[0];
+      if (target === '' || target.includes('<') || target.includes('{{')) continue;
+      const resolved = resolve(dirname(join(root, file)), decodeURIComponent(target));
+      if (!existsSync(resolved)) {
+        fail(`${file}:${index + 1} links to a missing path: ${raw}`);
+      }
+    }
+  });
+}
+
+// References to ADRs from prose: "ADR-0015" and links to adr/NNNN-*.md must resolve.
+for (const file of markdownFiles()) {
+  const text = read(file);
+  for (const match of text.matchAll(/adr\/(\d{4}-[a-z0-9-]+\.md)/g)) {
+    if (!existsSync(join(adrDir, match[1] ?? ''))) {
+      fail(`${file} links to a missing ADR: docs/adr/${match[1]}`);
+    }
+  }
+  for (const match of text.matchAll(/\bADR-(\d{4})\b/g)) {
+    if (!adrNumbers.has(match[1] ?? '')) {
+      fail(`${file} mentions ADR-${match[1]} but docs/adr has no such decision record.`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 4. Diagrams: the README lists what exists, and its provenance commit exists.
+// ---------------------------------------------------------------------------------------------
+{
+  const diagramsDir = join(root, 'docs/diagrams');
+  const readme = read('docs/diagrams/README.md');
+  const listed = new Set<string>();
+  for (const match of readme.matchAll(/\]\(([a-z0-9-]+\.html)\)/g)) listed.add(match[1] ?? '');
+  const present = readdirSync(diagramsDir).filter((file) => file.endsWith('.html'));
+  for (const file of present) {
+    if (!listed.has(file)) fail(`docs/diagrams/${file} is not listed in docs/diagrams/README.md.`);
+  }
+  for (const file of listed) {
+    if (!existsSync(join(diagramsDir, file)))
+      fail(`docs/diagrams/README.md lists a missing diagram: ${file}`);
+  }
+  const provenance = /commit `([0-9a-f]{7,40})`/.exec(readme)?.[1];
+  if (provenance === undefined) {
+    warn('docs/diagrams/README.md does not state the commit the diagrams were generated from.');
+  } else {
+    if (!hasCommit(provenance)) {
+      if (isShallow()) {
+        warn(
+          `diagrams were generated at ${provenance.slice(0, 7)}; this is a shallow clone, so the ` +
+            'provenance freshness cannot be checked here (CI fetches the full history).',
+        );
+      } else {
+        fail(`docs/diagrams/README.md cites commit ${provenance}, which is not in this repository.`);
+      }
+    }
+    try {
+      const behind = Number(git('rev-list', '--count', `${provenance}..HEAD`).trim());
+      if (behind > 0) {
+        const changed = git('diff', '--name-only', provenance, 'HEAD', '--', 'apps', 'packages')
+          .trim()
+          .split('\n')
+          .filter(Boolean).length;
+        warn(
+          `diagrams were generated at ${provenance.slice(0, 7)}, ${behind} commits behind HEAD ` +
+            `(${changed} source files changed): review whether the topology/flow/ERD changed; ` +
+            'regenerate with the archify skill and update the provenance line.',
+        );
+      }
+    } catch {
+      if (!isShallow()) {
+        fail(`docs/diagrams/README.md cites commit ${provenance}, which is not in this repository.`);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 5. Documented counts: measured from the suites, never hand-waved.
+// ---------------------------------------------------------------------------------------------
+const EVALUATION_MAP = 'docs/EVALUATION_MAP.md';
+const REVIEWED = /Last reviewed: (\d{4}-\d{2}-\d{2}), against `main` at `([0-9a-f]{7,40})`/;
+const COUNTS =
+  /Counted on (\d{4}-\d{2}-\d{2}) at `([0-9a-f]{7,40})`: \*\*([\d,]+) Vitest tests in ([\d,]+) files\*\*/;
+const PLAYWRIGHT = /and \*\*([\d,]+) Playwright tests in ([\d,]+) spec files\*\*/;
+
+let documented: { date: string; sha: string; tests: number; files: number } | null = null;
+let documentedPlaywright: { tests: number; files: number } | null = null;
+{
+  const map = read(EVALUATION_MAP);
+  const review = REVIEWED.exec(map);
+  if (review === null) {
+    fail('docs/EVALUATION_MAP.md must say "Last reviewed: YYYY-MM-DD, against `main` at `<sha>`".');
+  } else {
+    const sha = review[2] ?? '';
+    if (!hasCommit(sha)) {
+      if (!isShallow()) {
+        fail(`docs/EVALUATION_MAP.md cites reviewed commit ${sha}, which is not in this repository.`);
+      }
+    }
+    try {
+      const changed = git('diff', '--name-only', sha, 'HEAD', '--', 'apps', 'packages')
+        .trim()
+        .split('\n')
+        .filter(Boolean).length;
+      if (changed > 0) {
+        warn(
+          `docs/EVALUATION_MAP.md was last reviewed at ${sha.slice(0, 7)}; ${changed} source files ` +
+            'changed since. Re-read the rows, update any stale evidence, then run `npm run docs:review`.',
+        );
+      }
+    } catch {
+      if (!isShallow()) {
+        fail(`docs/EVALUATION_MAP.md cites reviewed commit ${sha}, which is not in this repository.`);
+      }
+    }
+  }
+
+  const counts = COUNTS.exec(map);
+  const playwright = PLAYWRIGHT.exec(map);
+  if (counts === null) {
+    fail('docs/EVALUATION_MAP.md is missing the "Counted on ... **N Vitest tests in M files**" sentence.');
+  } else {
+    documented = {
+      date: counts[1] ?? '',
+      sha: counts[2] ?? '',
+      tests: count(counts[3] ?? '0'),
+      files: count(counts[4] ?? '0'),
+    };
+  }
+  if (playwright === null) {
+    fail('docs/EVALUATION_MAP.md is missing the "**N Playwright tests in M spec files**" sentence.');
+  } else {
+    documentedPlaywright = {
+      tests: count(playwright[1] ?? '0'),
+      files: count(playwright[2] ?? '0'),
+    };
+  }
+}
+
+/** Vitest files come from `vitest list --filesOnly`, which never needs a full run. */
+function vitestFiles(): number {
+  const output = run('npx', ['vitest', 'list', '--filesOnly']);
+  return output.split('\n').filter((line) => line.trim() !== '').length;
+}
+
+/** Playwright prints one "Total: N tests in M files" line, no browser needed. */
+function playwrightTotals(): { tests: number; files: number } {
+  const output = run('npx', ['playwright', 'test', '--list']);
+  const totals = output.match(/Total: (\d+) tests? in (\d+) files?/);
+  if (totals === null) throw new Error('Could not parse `playwright test --list` output.');
+  return { tests: Number(totals[1]), files: Number(totals[2]) };
+}
+
+/** The full Vitest case count needs a real run; only `--counts` pays for it. */
+function vitestTests(): number {
+  const output = run('npx', ['vitest', 'run', '--reporter=dot']);
+  const totals = output.match(/Tests\s+(\d+) passed/);
+  if (totals === null) throw new Error('Could not parse the Vitest summary line.');
+  return Number(totals[1]);
+}
+
+let actualFiles = 0;
+let actualPlaywright: { tests: number; files: number } = { tests: 0, files: 0 };
+try {
+  actualFiles = vitestFiles();
+  actualPlaywright = playwrightTotals();
+  if (documented !== null && documented.files !== actualFiles) {
+    fail(
+      `docs/EVALUATION_MAP.md says ${documented.files} Vitest files, the suite has ${actualFiles}. ` +
+        'Run `npm run docs:counts`.',
+    );
+  }
+  if (documentedPlaywright !== null) {
+    if (
+      documentedPlaywright.files !== actualPlaywright.files ||
+      documentedPlaywright.tests !== actualPlaywright.tests
+    ) {
+      fail(
+        `docs/EVALUATION_MAP.md says ${documentedPlaywright.tests} Playwright tests in ` +
+          `${documentedPlaywright.files} spec files; ` +
+          `\`playwright test --list\` reports ${actualPlaywright.tests} in ${actualPlaywright.files}. ` +
+          'Run `npm run docs:counts`.',
+      );
+    }
+  }
+} catch (error) {
+  fail(`Could not measure the suites: ${(error as Error).message}`);
+}
+
+let actualTests = 0;
+if (wantCounts) {
+  try {
+    actualTests = vitestTests();
+    if (documented !== null && documented.tests !== actualTests) {
+      fail(
+        `docs/EVALUATION_MAP.md says ${documented.tests} Vitest tests, the suite has ${actualTests}. ` +
+          'Run `npm run docs:counts`.',
+      );
+    }
+  } catch (error) {
+    fail(`Could not count the Vitest tests: ${(error as Error).message}`);
+  }
+}
+
+// A change to the suites invalidates the documented counts even when the numbers happen to match:
+// the evidence sentence must be re-measured, and the commit it cites must be the new baseline.
+if (documented !== null) {
+  try {
+    const changed = git(
+      'diff',
+      '--name-only',
+      documented.sha,
+      'HEAD',
+      '--',
+      '*.test.ts',
+      '*.test.tsx',
+      'e2e/*.spec.ts',
+    )
+      .trim()
+      .split('\n')
+      .filter(Boolean);
+    if (changed.length > 0) {
+      fail(
+        `The test suites changed since the documented count (${documented.sha.slice(0, 7)}): ` +
+          `${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ', …' : ''}. ` +
+          'Run `npm run docs:counts` (it re-runs the suites and rewrites the sentence).',
+      );
+    }
+  } catch {
+    if (!isShallow()) {
+      fail(`docs/EVALUATION_MAP.md cites count commit ${documented.sha}, which is not in this repository.`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 6. Optional rewrites (`--write`), used by the docs-sync skill through the npm scripts.
+// ---------------------------------------------------------------------------------------------
+if (write) {
+  if (wantCounts && documented !== null) {
+    const today = new Date().toISOString().slice(0, 10);
+    const head = git('rev-parse', 'HEAD').trim();
+    let map = read(EVALUATION_MAP);
+    map = map.replace(
+      COUNTS,
+      `Counted on ${today} at \`${head}\`: **${actualTests.toLocaleString('en-US')} Vitest tests in ${actualFiles} files**`,
+    );
+    map = map.replace(
+      PLAYWRIGHT,
+      `and **${actualPlaywright.tests} Playwright tests in ${actualPlaywright.files} spec files**`,
+    );
+    writeFileSync(join(root, EVALUATION_MAP), map);
+    console.log(`Updated the documented counts in ${EVALUATION_MAP}.`);
+  }
+  if (wantReview) {
+    const today = new Date().toISOString().slice(0, 10);
+    const head = git('rev-parse', 'HEAD').trim();
+    const map = read(EVALUATION_MAP).replace(
+      REVIEWED,
+      `Last reviewed: ${today}, against \`main\` at \`${head}\``,
+    );
+    writeFileSync(join(root, EVALUATION_MAP), map);
+    console.log(`Marked ${EVALUATION_MAP} as reviewed at ${head.slice(0, 7)}.`);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Report
+// ---------------------------------------------------------------------------------------------
+for (const warning of warnings) console.warn(`warning: ${warning}`);
+if (errors.length > 0) {
+  console.error('\nDocumentation is out of date:');
+  for (const error of errors) console.error(`  - ${error}`);
+  console.error('\nFix the generated files with `npm run docs:sync`, then follow .claude/skills/docs-sync.');
+  process.exit(1);
+}
+console.log(
+  warnings.length === 0
+    ? 'Documentation checks passed.'
+    : `Documentation checks passed with ${warnings.length} warning(s).`,
+);

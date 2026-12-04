@@ -133,6 +133,10 @@ Every visible string is written on purpose. See `docs/UX_WRITING.md`.
   from or checked against `packages/contracts`.
 - Every port documents its contract (inputs, outputs, errors, idempotency).
 - When behaviour changes, docs change in the same PR.
+- Run the **`docs-sync` skill** (`.claude/skills/docs-sync`) after every PR and before requesting
+  review: `npm run docs:sync`, update the affected prose rows, `npm run docs:counts`, read
+  `docs/EVALUATION_MAP.md` and run `npm run docs:review`, regenerate affected diagrams with
+  `archify`. `npm run docs:check` is the CI gate and must pass.
 
 ## 8. Reviewer legibility (human and AI reviewers)
 
@@ -162,8 +166,8 @@ information leads to disqualification).
 3. Read the issue's "Skills to use" and "Files in scope" sections. Stay inside
    the files in scope; anything else becomes a new issue.
 4. Small PRs, one issue each, Conventional Commits (`feat(pwa): ...`).
-5. Definition of Done: acceptance criteria met, tests green, docs updated, copy
-   reviewed, mobile screenshots attached for UI changes.
+5. Definition of Done: acceptance criteria met, tests green, docs updated through the
+   `docs-sync` skill, copy reviewed, mobile screenshots attached for UI changes.
 
 ## 10. Security and secrets
 
