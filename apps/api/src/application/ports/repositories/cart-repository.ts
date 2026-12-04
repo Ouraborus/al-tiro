@@ -1,4 +1,4 @@
-import type { Cart, CartId, SessionId } from '@al-tiro/domain';
+import type { Cart, CartId, SessionId, StoreId } from '@al-tiro/domain';
 import type { SaveOutcome } from './save-result.js';
 
 /** Port: carts. A shopping session has at most one cart. */
@@ -14,4 +14,10 @@ export interface CartRepository {
    * unversioned write and is only allowed outside the money path during the migration.
    */
   save(cart: Cart, expectedVersion?: number): Promise<SaveOutcome>;
+  /**
+   * Deletes up to `limit` carts of one store whose session expired before `cutoff`, and returns
+   * how many rows went (#105). A cart has no clock of its own: its retention is its session's
+   * expiry, so this runs before the session sweep and the session row still dates the cart.
+   */
+  deleteExpiredBefore(storeId: StoreId, cutoff: Date, limit: number): Promise<number>;
 }

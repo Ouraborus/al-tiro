@@ -1,11 +1,20 @@
 import {
+  Cart,
+  Checkout,
   EntryCode,
   MerchantSession,
+  Receipt,
+  ShoppingSession,
   Store,
   WEBHOOK_SECRET_OVERLAP_MS,
+  cartId,
+  checkoutId,
   err,
   merchantId,
   paymentAccount,
+  paymentRequestId,
+  receiptId,
+  sessionId,
   storeId,
   type MerchantId,
   type PaymentMode,
@@ -13,7 +22,7 @@ import {
   type StoreId,
   type SuspensionReason,
 } from '@al-tiro/domain';
-import { FixedClock } from '@al-tiro/testing';
+import { FixedClock, aPaidCheckout, aRequestedCheckout } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { gate } from '../../support/concurrency.js';
@@ -21,14 +30,22 @@ import type { InMemoryAuthAttemptStore } from '../../../src/adapters/persistence
 import { InMemorySecretStore } from '../../../src/adapters/secrets/in-memory-secret-store.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
 import type { AuditCheckRepository } from '../../../src/application/ports/repositories/audit-check-repository.js';
+import type { CartRepository } from '../../../src/application/ports/repositories/cart-repository.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import type { MerchantSessionRepository } from '../../../src/application/ports/repositories/merchant-session-repository.js';
+import type { SessionRepository } from '../../../src/application/ports/repositories/session-repository.js';
 import type {
   SecretReadError,
   SecretStore,
   SecretWriteError,
 } from '../../../src/application/ports/secret-store.js';
 import { AUDIT_EVIDENCE_RETENTION_DAYS } from '../../../src/application/services/audit-window.js';
+import {
+  RETENTION_BATCH_SIZE,
+  RETENTION_RECEIPT_DAYS,
+  RETENTION_SESSION_CART_HOURS,
+  RETENTION_UNPAID_CHECKOUT_DAYS,
+} from '../../../src/application/services/retention-policy.js';
 import { CleanupRetiredWebhookSecrets } from '../../../src/application/use-cases/merchant/cleanup-retired-webhook-secrets.js';
 import type { EnforceLivePaymentsPolicy } from '../../../src/application/use-cases/payments/enforce-live-payments-policy.js';
 import type { IssueGlobalInvoices } from '../../../src/application/use-cases/invoicing/issue-global-invoices.js';
@@ -95,6 +112,15 @@ describe('RunMaintenance', () => {
       merchantSessions: repos.merchantSessions,
       authAttempts: repos.authAttempts,
       auditChecks: repos.auditChecks,
+      shoppingSessions: repos.sessions,
+      carts: repos.carts,
+      checkouts: repos.checkouts,
+      receipts: repos.receipts,
+      retention: {
+        sessionCartHours: RETENTION_SESSION_CART_HOURS,
+        unpaidCheckoutDays: RETENTION_UNPAID_CHECKOUT_DAYS,
+        receiptDays: RETENTION_RECEIPT_DAYS,
+      },
       clock,
       logger,
       suspendedAlertAfterMs: DAY,
@@ -171,7 +197,7 @@ describe('RunMaintenance', () => {
 
     const counts = await maintenance.execute();
 
-    expect(counts.sessionsDeleted).toBe(1);
+    expect(counts.merchantSessionsDeleted).toBe(1);
     expect(counts.throttleRowsDeleted).toBe(1);
     expect(await repos.merchantSessions.findByTokenHash('a'.repeat(64))).toBeNull();
     expect(await repos.merchantSessions.findByTokenHash('b'.repeat(64))).not.toBeNull();
@@ -185,9 +211,13 @@ describe('RunMaintenance', () => {
         context: {
           retiredSecretsDeleted: 0,
           orphanSecretsDeleted: 0,
-          sessionsDeleted: 1,
+          merchantSessionsDeleted: 1,
           throttleRowsDeleted: 1,
           auditChecksDeleted: 0,
+          shoppingSessionsDeleted: 0,
+          shoppingCartsDeleted: 0,
+          unpaidCheckoutsDeleted: 0,
+          receiptsDeleted: 0,
           longSuspendedStores: 0,
           globalInvoicesStamped: 0,
           globalInvoicesAtRisk: 0,
@@ -272,7 +302,7 @@ describe('RunMaintenance', () => {
 
     expect(counts).toMatchObject({
       orphanSecretsDeleted: 0,
-      sessionsDeleted: 1,
+      merchantSessionsDeleted: 1,
       throttleRowsDeleted: 1,
     });
     expect(storeLogs('could not probe an orphan retired webhook secret; will retry')).toHaveLength(1);
@@ -322,7 +352,7 @@ describe('RunMaintenance', () => {
     await inner.save(live);
     resumeCleanup.open();
 
-    expect(await run).toMatchObject({ sessionsDeleted: 1 });
+    expect(await run).toMatchObject({ merchantSessionsDeleted: 1 });
     expect(await inner.findByTokenHash('c'.repeat(64))).toBeNull();
     expect(await inner.findByTokenHash('d'.repeat(64))).not.toBeNull();
   });
@@ -407,8 +437,12 @@ describe('RunMaintenance', () => {
     expect(await maintenance.execute()).toMatchObject({
       retiredSecretsDeleted: 1,
       orphanSecretsDeleted: 1,
-      sessionsDeleted: 1,
+      merchantSessionsDeleted: 1,
       throttleRowsDeleted: 1,
+      shoppingSessionsDeleted: 0,
+      shoppingCartsDeleted: 0,
+      unpaidCheckoutsDeleted: 0,
+      receiptsDeleted: 0,
       longSuspendedStores: 0,
       globalInvoicesStamped: 0,
       globalInvoicesAtRisk: 0,
@@ -418,8 +452,12 @@ describe('RunMaintenance', () => {
     expect(await maintenance.execute()).toMatchObject({
       retiredSecretsDeleted: 0,
       orphanSecretsDeleted: 0,
-      sessionsDeleted: 0,
+      merchantSessionsDeleted: 0,
       throttleRowsDeleted: 0,
+      shoppingSessionsDeleted: 0,
+      shoppingCartsDeleted: 0,
+      unpaidCheckoutsDeleted: 0,
+      receiptsDeleted: 0,
       longSuspendedStores: 0,
       globalInvoicesStamped: 0,
       globalInvoicesAtRisk: 0,
@@ -441,7 +479,7 @@ describe('RunMaintenance', () => {
 
     const counts = await maintenanceWith({ merchantSessions: failingSessions }).execute();
 
-    expect(counts.sessionsDeleted).toBe(0);
+    expect(counts.merchantSessionsDeleted).toBe(0);
     expect(counts.throttleRowsDeleted).toBe(1);
     const failure = storeLogs('could not purge expired rows; will retry');
     expect(failure).toHaveLength(1);
@@ -485,10 +523,304 @@ describe('RunMaintenance', () => {
     const counts = await maintenanceWith({ auditChecks: failingChecks }).execute();
 
     expect(counts.auditChecksDeleted).toBe(0);
-    expect(counts.sessionsDeleted).toBe(1);
+    expect(counts.merchantSessionsDeleted).toBe(1);
     expect(
       logs.find((l) => l.message === 'could not purge old exit-check evidence; will retry')?.context,
     ).toEqual({ reason: 'database is locked' });
+  });
+
+  describe('shopper purchase-data retention (#105)', () => {
+    const SHOPPER_STORE = storeId('store-a');
+    const OTHER = storeId('store-b');
+    const daysBefore = (days: number) => new Date(BASE.getTime() - days * DAY);
+
+    const sessionOf = (id: string, store: StoreId, expiresAt: Date): ShoppingSession =>
+      ShoppingSession.restore({
+        id: sessionId(id),
+        storeId: store,
+        startedAt: new Date(expiresAt.getTime() - 2 * HOUR),
+        expiresAt,
+        status: 'active',
+      });
+
+    const cartOf = (id: string, store: StoreId, session: string): Cart =>
+      Cart.open({ id: cartId(id), storeId: store, sessionId: sessionId(session) });
+
+    /** A checkout with the age, store and session the test needs; the builders fix both. */
+    const checkoutOf = (options: {
+      id: string;
+      store?: StoreId;
+      session: string;
+      request: string;
+      createdDaysAgo: number;
+      paid?: boolean;
+    }): Checkout => {
+      const snapshot = (options.paid ? aPaidCheckout() : aRequestedCheckout()).toSnapshot();
+      return Checkout.restore({
+        ...snapshot,
+        id: checkoutId(options.id),
+        storeId: options.store ?? SHOPPER_STORE,
+        sessionId: sessionId(options.session),
+        createdAt: daysBefore(options.createdDaysAgo),
+        paymentRequest: snapshot.paymentRequest
+          ? { ...snapshot.paymentRequest, id: paymentRequestId(options.request) }
+          : null,
+      });
+    };
+
+    const receiptOf = (id: string, checkout: Checkout, issuedAt: Date): Receipt => {
+      const issued = Receipt.issue({ id: receiptId(id), checkout, now: issuedAt });
+      if (!issued.ok) throw new Error(`fixture: ${issued.error}`);
+      return issued.value.receipt;
+    };
+
+    it('deletes a session and its cart after the window, and keeps a fresh pair', async () => {
+      await seedStore({ id: SHOPPER_STORE });
+      // The cutoff is BASE - 24 h: expired 25 h ago leaves, expired 23 h ago stays.
+      await repos.sessions.save(sessionOf('s-old', SHOPPER_STORE, new Date(BASE.getTime() - 25 * HOUR)));
+      await repos.carts.save(cartOf('cart-old', SHOPPER_STORE, 's-old'));
+      await repos.sessions.save(sessionOf('s-fresh', SHOPPER_STORE, new Date(BASE.getTime() - 23 * HOUR)));
+      await repos.carts.save(cartOf('cart-fresh', SHOPPER_STORE, 's-fresh'));
+
+      const counts = await maintenance.execute();
+
+      expect(counts).toMatchObject({ shoppingSessionsDeleted: 1, shoppingCartsDeleted: 1 });
+      expect(await repos.sessions.findById(sessionId('s-old'))).toBeNull();
+      expect(await repos.carts.findById(cartId('cart-old'))).toBeNull();
+      expect(await repos.sessions.findById(sessionId('s-fresh'))).not.toBeNull();
+      expect(await repos.carts.findById(cartId('cart-fresh'))).not.toBeNull();
+      // Counts are logged per store, never the rows themselves.
+      expect(storeLogs('shopper data retention sweep')).toEqual([
+        {
+          level: 'info',
+          message: 'shopper data retention sweep',
+          context: {
+            storeId: 'store-a',
+            cartsDeleted: 1,
+            sessionsDeleted: 1,
+            unpaidCheckoutsDeleted: 0,
+            receiptsDeleted: 0,
+          },
+        },
+      ]);
+      expect(JSON.stringify(logs)).not.toContain('cart-old');
+    });
+
+    it('deletes an unpaid checkout after 7 days and keeps a paid one with its receipt', async () => {
+      await seedStore({ id: SHOPPER_STORE });
+      const oldUnpaid = checkoutOf({
+        id: 'co-unpaid',
+        session: 's-unpaid',
+        request: 'pr-unpaid',
+        createdDaysAgo: RETENTION_UNPAID_CHECKOUT_DAYS + 1,
+      });
+      await repos.checkouts.save(oldUnpaid);
+      const paid = checkoutOf({
+        id: 'co-paid',
+        session: 's-paid',
+        request: 'pr-paid',
+        createdDaysAgo: RETENTION_UNPAID_CHECKOUT_DAYS + 1,
+        paid: true,
+      });
+      await repos.checkouts.save(paid);
+      await repos.receipts.save(receiptOf('r-paid', paid, BASE));
+      const recent = checkoutOf({
+        id: 'co-recent',
+        session: 's-recent',
+        request: 'pr-recent',
+        createdDaysAgo: RETENTION_UNPAID_CHECKOUT_DAYS - 1,
+      });
+      await repos.checkouts.save(recent);
+
+      const counts = await maintenance.execute();
+
+      expect(counts).toMatchObject({ unpaidCheckoutsDeleted: 1, receiptsDeleted: 0 });
+      expect(await repos.checkouts.findById(checkoutId('co-unpaid'))).toBeNull();
+      // A receipt inside its window protects its checkout: the unpaid sweep never orphans it.
+      expect(await repos.checkouts.findById(checkoutId('co-paid'))).not.toBeNull();
+      expect(await repos.receipts.findById(receiptId('r-paid'))).not.toBeNull();
+      expect(await repos.checkouts.findById(checkoutId('co-recent'))).not.toBeNull();
+    });
+
+    it('deletes an old receipt together with its paid checkout, keeping a newer pair', async () => {
+      await seedStore({ id: SHOPPER_STORE });
+      const old = checkoutOf({
+        id: 'co-old-paid',
+        session: 's-old-paid',
+        request: 'pr-old-paid',
+        createdDaysAgo: RETENTION_RECEIPT_DAYS + 1,
+        paid: true,
+      });
+      await repos.checkouts.save(old);
+      await repos.receipts.save(receiptOf('r-old', old, daysBefore(RETENTION_RECEIPT_DAYS + 1)));
+
+      const recent = checkoutOf({
+        id: 'co-new-paid',
+        session: 's-new-paid',
+        request: 'pr-new-paid',
+        createdDaysAgo: 30,
+        paid: true,
+      });
+      await repos.checkouts.save(recent);
+      await repos.receipts.save(receiptOf('r-new', recent, daysBefore(30)));
+
+      const counts = await maintenance.execute();
+
+      expect(counts.receiptsDeleted).toBe(1);
+      // The pair leaves together: neither the receipt nor its paid checkout survives alone.
+      expect(await repos.receipts.findById(receiptId('r-old'))).toBeNull();
+      expect(await repos.checkouts.findById(checkoutId('co-old-paid'))).toBeNull();
+      expect(await repos.receipts.findById(receiptId('r-new'))).not.toBeNull();
+      expect(await repos.checkouts.findById(checkoutId('co-new-paid'))).not.toBeNull();
+    });
+
+    it('leaves the dashboard metrics of a sale inside the receipt window unchanged', async () => {
+      await seedStore({ id: SHOPPER_STORE });
+      const paid = checkoutOf({
+        id: 'co-sale',
+        session: 's-sale',
+        request: 'pr-sale',
+        createdDaysAgo: 30,
+        paid: true,
+      });
+      await repos.checkouts.save(paid);
+      await repos.receipts.save(receiptOf('r-sale', paid, daysBefore(30)));
+      const window = { from: daysBefore(31), to: daysBefore(29) };
+      const before = await repos.metrics.read(SHOPPER_STORE, window);
+      expect(before.transactions).toBe(1);
+
+      await maintenance.execute();
+
+      // Receipts and their paid checkouts inside the window are money-path evidence: untouched.
+      expect(await repos.metrics.read(SHOPPER_STORE, window)).toEqual(before);
+      expect(await repos.checkouts.findById(checkoutId('co-sale'))).not.toBeNull();
+      expect(await repos.receipts.findById(receiptId('r-sale'))).not.toBeNull();
+    });
+
+    it('sweeps the stores the store repository lists and nothing outside the window', async () => {
+      await seedStore({ id: SHOPPER_STORE });
+      await seedStore({ id: OTHER });
+      // store-a has old rows: they go.
+      await repos.sessions.save(
+        sessionOf('s-old-store-a', SHOPPER_STORE, new Date(BASE.getTime() - 25 * HOUR)),
+      );
+      await repos.carts.save(cartOf('cart-old-store-a', SHOPPER_STORE, 's-old-store-a'));
+      await repos.checkouts.save(
+        checkoutOf({
+          id: 'co-unpaid-store-a',
+          session: 's-unpaid-store-a',
+          request: 'pr-unpaid-a',
+          createdDaysAgo: 8,
+        }),
+      );
+      // store-b is listed but has only fresh rows: the same sweep must leave them alone.
+      await repos.sessions.save(sessionOf('s-fresh-store-b', OTHER, new Date(BASE.getTime() + HOUR)));
+      await repos.carts.save(cartOf('cart-fresh-store-b', OTHER, 's-fresh-store-b'));
+      await repos.checkouts.save(
+        checkoutOf({
+          id: 'co-recent-store-b',
+          store: OTHER,
+          session: 's-recent-store-b',
+          request: 'pr-recent-b',
+          createdDaysAgo: 1,
+        }),
+      );
+      // A store with rows but no entry in the store repository is never visited (#101 owns removal).
+      await repos.sessions.save(
+        sessionOf('s-orphan-store', storeId('store-gone'), new Date(BASE.getTime() - 25 * HOUR)),
+      );
+
+      const counts = await maintenance.execute();
+
+      expect(counts).toMatchObject({
+        shoppingSessionsDeleted: 1,
+        shoppingCartsDeleted: 1,
+        unpaidCheckoutsDeleted: 1,
+      });
+      expect(await repos.sessions.findById(sessionId('s-old-store-a'))).toBeNull();
+      expect(await repos.sessions.findById(sessionId('s-fresh-store-b'))).not.toBeNull();
+      expect(await repos.carts.findById(cartId('cart-fresh-store-b'))).not.toBeNull();
+      expect(await repos.checkouts.findById(checkoutId('co-recent-store-b'))).not.toBeNull();
+      expect(await repos.sessions.findById(sessionId('s-orphan-store'))).not.toBeNull();
+      // Only the store it purged is logged, with counts and no row contents.
+      expect(storeLogs('shopper data retention sweep').map((entry) => entry.context['storeId'])).toEqual([
+        'store-a',
+      ]);
+    });
+
+    it('is idempotent: a second run has nothing left to delete', async () => {
+      await seedStore({ id: SHOPPER_STORE });
+      await repos.sessions.save(sessionOf('s-old', SHOPPER_STORE, new Date(BASE.getTime() - 25 * HOUR)));
+      await repos.carts.save(cartOf('cart-old', SHOPPER_STORE, 's-old'));
+      await repos.checkouts.save(
+        checkoutOf({ id: 'co-unpaid', session: 's-unpaid', request: 'pr-unpaid', createdDaysAgo: 8 }),
+      );
+
+      expect(await maintenance.execute()).toMatchObject({
+        shoppingSessionsDeleted: 1,
+        shoppingCartsDeleted: 1,
+        unpaidCheckoutsDeleted: 1,
+      });
+      expect(await maintenance.execute()).toMatchObject({
+        shoppingSessionsDeleted: 0,
+        shoppingCartsDeleted: 0,
+        unpaidCheckoutsDeleted: 0,
+        receiptsDeleted: 0,
+      });
+    });
+
+    it('deletes in bounded batches instead of one long write', async () => {
+      await seedStore({ id: SHOPPER_STORE });
+      const expired = new Date(BASE.getTime() - 25 * HOUR);
+      for (let index = 0; index < RETENTION_BATCH_SIZE + 1; index += 1) {
+        await repos.sessions.save(sessionOf(`s-batch-${index}`, SHOPPER_STORE, expired));
+      }
+      const limits: number[] = [];
+      const batchedSessions: SessionRepository = {
+        findById: (id) => repos.sessions.findById(id),
+        save: (sessionToSave, expectedVersion) => repos.sessions.save(sessionToSave, expectedVersion),
+        deleteExpiredBefore: (store, cutoff, limit) => {
+          limits.push(limit);
+          return repos.sessions.deleteExpiredBefore(store, cutoff, limit);
+        },
+      };
+
+      const counts = await maintenanceWith({ shoppingSessions: batchedSessions }).execute();
+
+      expect(counts.shoppingSessionsDeleted).toBe(RETENTION_BATCH_SIZE + 1);
+      // 500 rows, then the last one: two bounded calls, never one unbounded delete.
+      expect(limits).toEqual([RETENTION_BATCH_SIZE, RETENTION_BATCH_SIZE]);
+    });
+
+    it('keeps the other buckets going when one store bucket fails', async () => {
+      await seedStore({ id: SHOPPER_STORE });
+      await repos.sessions.save(sessionOf('s-old', SHOPPER_STORE, new Date(BASE.getTime() - 25 * HOUR)));
+      await repos.carts.save(cartOf('cart-old', SHOPPER_STORE, 's-old'));
+      await repos.checkouts.save(
+        checkoutOf({ id: 'co-unpaid', session: 's-unpaid', request: 'pr-unpaid', createdDaysAgo: 8 }),
+      );
+      const failingCarts: CartRepository = {
+        findById: (id) => repos.carts.findById(id),
+        findBySessionId: (id) => repos.carts.findBySessionId(id),
+        save: (cartToSave, expectedVersion) => repos.carts.save(cartToSave, expectedVersion),
+        deleteExpiredBefore: () => Promise.reject(new Error('database is locked')),
+      };
+
+      const counts = await maintenanceWith({ carts: failingCarts }).execute();
+
+      expect(counts).toMatchObject({
+        shoppingCartsDeleted: 0,
+        shoppingSessionsDeleted: 1,
+        unpaidCheckoutsDeleted: 1,
+      });
+      expect(storeLogs('could not purge shopper purchase data; will retry')).toEqual([
+        {
+          level: 'error',
+          message: 'could not purge shopper purchase data; will retry',
+          context: { storeId: 'store-a', bucket: 'carts', reason: 'database is locked' },
+        },
+      ]);
+    });
   });
 
   describe('global invoices (#125)', () => {
@@ -519,7 +851,7 @@ describe('RunMaintenance', () => {
       };
       const run = maintenanceWith({ enforceLivePayments: job as unknown as EnforceLivePaymentsPolicy });
       expect(await run.execute()).toMatchObject({
-        sessionsDeleted: 1,
+        merchantSessionsDeleted: 1,
         storesDemoted: 0,
         credentialsPurged: 0,
       });
@@ -538,7 +870,7 @@ describe('RunMaintenance', () => {
       };
       const run = maintenanceWith({ issueGlobalInvoices: job as unknown as IssueGlobalInvoices });
       expect(await run.execute()).toMatchObject({
-        sessionsDeleted: 1,
+        merchantSessionsDeleted: 1,
         globalInvoicesStamped: 0,
         globalInvoicesAtRisk: 0,
       });

@@ -42,6 +42,12 @@ export function wireMaintenance({
     authAttempts: persistence.repositories.authAttempts,
     // Exit-check evidence retention and the staff panel's window (#85).
     auditChecks: persistence.repositories.auditChecks,
+    // Shopper purchase-data retention: sessions, carts, checkouts and receipts (#105).
+    shoppingSessions: persistence.repositories.sessions,
+    carts: persistence.repositories.carts,
+    checkouts: persistence.repositories.checkouts,
+    receipts: persistence.repositories.receipts,
+    retention: config.retention,
     clock,
     logger,
     suspendedAlertAfterMs: config.suspendedAlertAfterMs,

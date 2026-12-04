@@ -1,13 +1,33 @@
-import { paymentAccountSecretRefs, type Clock, type Store } from '@al-tiro/domain';
+import { paymentAccountSecretRefs, type Clock, type Store, type StoreId } from '@al-tiro/domain';
 import type { AuthAttemptStore } from '../../ports/auth-attempt-store.js';
 import type { Logger } from '../../ports/logger.js';
 import type { AuditCheckRepository } from '../../ports/repositories/audit-check-repository.js';
+import type { CartRepository } from '../../ports/repositories/cart-repository.js';
+import type { CheckoutRepository } from '../../ports/repositories/checkout-repository.js';
 import type { MerchantSessionRepository } from '../../ports/repositories/merchant-session-repository.js';
+import type { ReceiptRepository } from '../../ports/repositories/receipt-repository.js';
+import type { SessionRepository } from '../../ports/repositories/session-repository.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
 import type { SecretStore } from '../../ports/secret-store.js';
 import type { IssueGlobalInvoices } from '../invoicing/issue-global-invoices.js';
 import type { EnforceLivePaymentsPolicy } from '../payments/enforce-live-payments-policy.js';
 import type { CleanupRetiredWebhookSecrets } from '../merchant/cleanup-retired-webhook-secrets.js';
+import {
+  RETENTION_BATCH_SIZE,
+  RETENTION_MAX_BATCHES_PER_SWEEP,
+  type RetentionWindows,
+} from '../../services/retention-policy.js';
+
+/** Which retention bucket a failed batch belongs to; logged instead of a table or row. */
+type RetentionBucket = 'sessions' | 'carts' | 'unpaid-checkouts' | 'receipts';
+
+/** Shopper rows removed by the retention sweep (#105), summed over every store. */
+interface ShopperRetentionCounts {
+  readonly sessionsDeleted: number;
+  readonly cartsDeleted: number;
+  readonly unpaidCheckoutsDeleted: number;
+  readonly receiptsDeleted: number;
+}
 
 export interface RunMaintenanceDependencies {
   /** The rotation clean-up of #109/ADR-0010: it owns the retired-secret window logic. */
@@ -18,6 +38,16 @@ export interface RunMaintenanceDependencies {
   readonly authAttempts: AuthAttemptStore;
   /** Exit-check evidence (#85): the retention sweep deletes the checks older than the window. */
   readonly auditChecks: AuditCheckRepository;
+  /** Shopper purchase data (#105): the sweep deletes expired sessions, carts and old rows. */
+  readonly shoppingSessions: SessionRepository;
+  readonly carts: CartRepository;
+  readonly checkouts: CheckoutRepository;
+  readonly receipts: ReceiptRepository;
+  /**
+   * The operator's windows for the shopper purchase-data sweep (#105). Defaults live in
+   * `application/services/retention-policy.ts`; the runbook is `docs/OPERATIONS.md`.
+   */
+  readonly retention: RetentionWindows;
   readonly clock: Clock;
   readonly logger?: Logger;
   /**
@@ -47,11 +77,19 @@ export interface MaintenanceCounts {
   /** Retired webhook refs deleted because no ownership window exists (#114). */
   readonly orphanSecretsDeleted: number;
   /** Expired `merchant_sessions` rows deleted (#113). */
-  readonly sessionsDeleted: number;
+  readonly merchantSessionsDeleted: number;
   /** Expired `auth_throttle` rows deleted (#113). */
   readonly throttleRowsDeleted: number;
   /** Exit checks deleted because they fell outside the evidence retention window (#85). */
   readonly auditChecksDeleted: number;
+  /** Shopping sessions deleted after their retention window (#105). */
+  readonly shoppingSessionsDeleted: number;
+  /** Carts deleted with the expired session that owned them (#105). */
+  readonly shoppingCartsDeleted: number;
+  /** Checkouts that never produced a receipt, deleted after the retention window (#105). */
+  readonly unpaidCheckoutsDeleted: number;
+  /** Receipts deleted together with their paid checkout after the receipt window (#105). */
+  readonly receiptsDeleted: number;
   /** Stores suspended for at least `suspendedAlertAfterMs` that were alerted on (#115). */
   readonly longSuspendedStores: number;
   /** Global invoices stamped in this run (#125). */
@@ -82,6 +120,11 @@ export interface MaintenanceCounts {
  * - **Exit-check evidence retention** (#85): checks older than `AUDIT_EVIDENCE_RETENTION_DAYS`
  *   (90 by default) are deleted. The receipt id and amount of a difference stay available for the
  *   staff panel inside the window and stop existing outside it; no shopper data is involved.
+ * - **Shopper purchase-data retention** (#105): the persistent database keeps visits, baskets and
+ *   purchases until this sweep deletes them, store by store and in bounded batches. Cart and
+ *   session rows go 24 h after the session expired, checkouts that never produced a receipt after
+ *   7 days, and receipts (with the paid checkouts they certify) after 12 months. Logged per store
+ *   as counts, never row contents.
  * - **Global invoices** (#125): stamps each store's global CFDI for the last closed period and
  *   retries unfinished ones (`IssueGlobalInvoices`, idempotent and leased per period).
  * - **Long-suspended stores** (#115): logs one stable `error` line per store and run so Render's
@@ -104,7 +147,8 @@ export class RunMaintenance {
     const stores = await this.listStores();
     const orphanSecretsDeleted = await this.sweepOrphanWebhookSecrets(stores);
     const longSuspendedStores = this.alertLongSuspendedStores(stores, now);
-    const sessionsDeleted = await this.purgeExpiredRows('merchant_sessions', () =>
+    const retention = await this.purgeShopperPurchaseData(stores, now);
+    const merchantSessionsDeleted = await this.purgeExpiredRows('merchant_sessions', () =>
       this.deps.merchantSessions.deleteExpired(now),
     );
     const throttleRowsDeleted = await this.purgeExpiredRows('auth_throttle', () =>
@@ -117,9 +161,13 @@ export class RunMaintenance {
     const counts: MaintenanceCounts = {
       retiredSecretsDeleted,
       orphanSecretsDeleted,
-      sessionsDeleted,
+      merchantSessionsDeleted,
       throttleRowsDeleted,
       auditChecksDeleted,
+      shoppingSessionsDeleted: retention.sessionsDeleted,
+      shoppingCartsDeleted: retention.cartsDeleted,
+      unpaidCheckoutsDeleted: retention.unpaidCheckoutsDeleted,
+      receiptsDeleted: retention.receiptsDeleted,
       longSuspendedStores,
       globalInvoicesStamped: globalInvoices.stamped,
       globalInvoicesAtRisk: globalInvoices.atRisk,
@@ -156,6 +204,105 @@ export class RunMaintenance {
       });
       return 0;
     }
+  }
+
+  /**
+   * The persistent-database retention sweep (#105). Every store is visited separately, so one
+   * store's purge can never touch another store's rows, and every delete is bounded to
+   * `RETENTION_BATCH_SIZE` so the single SQLite writer is released between batches instead of
+   * being locked for the whole catch-up.
+   *
+   * Order matters: carts before sessions (a cart is dated by its session's expiry, so the session
+   * row must still exist), unpaid checkouts next (a checkout referenced by a receipt is skipped
+   * there and leaves with the receipt), and finally receipts, which delete their paid checkout in
+   * the same adapter operation. Idempotent: a second run finds nothing to delete.
+   */
+  private async purgeShopperPurchaseData(
+    stores: readonly Store[],
+    now: Date,
+  ): Promise<ShopperRetentionCounts> {
+    const cutoffs = {
+      sessions: new Date(now.getTime() - this.deps.retention.sessionCartHours * 60 * 60 * 1_000),
+      checkouts: new Date(now.getTime() - this.deps.retention.unpaidCheckoutDays * 24 * 60 * 60 * 1_000),
+      receipts: new Date(now.getTime() - this.deps.retention.receiptDays * 24 * 60 * 60 * 1_000),
+    };
+    const totals: Record<RetentionBucket, number> = {
+      sessions: 0,
+      carts: 0,
+      'unpaid-checkouts': 0,
+      receipts: 0,
+    };
+
+    for (const store of stores) {
+      const cartsDeleted = await this.drainSweep(store.id, 'carts', (limit) =>
+        this.deps.carts.deleteExpiredBefore(store.id, cutoffs.sessions, limit),
+      );
+      const sessionsDeleted = await this.drainSweep(store.id, 'sessions', (limit) =>
+        this.deps.shoppingSessions.deleteExpiredBefore(store.id, cutoffs.sessions, limit),
+      );
+      const unpaidCheckoutsDeleted = await this.drainSweep(store.id, 'unpaid-checkouts', (limit) =>
+        this.deps.checkouts.deleteUnpaidBefore(store.id, cutoffs.checkouts, limit),
+      );
+      const receiptsDeleted = await this.drainSweep(store.id, 'receipts', (limit) =>
+        this.deps.receipts.deleteIssuedBefore(store.id, cutoffs.receipts, limit),
+      );
+
+      totals.carts += cartsDeleted;
+      totals.sessions += sessionsDeleted;
+      totals['unpaid-checkouts'] += unpaidCheckoutsDeleted;
+      totals.receipts += receiptsDeleted;
+      // One line per store and run with counts only: retention must never log who bought what.
+      if (cartsDeleted + sessionsDeleted + unpaidCheckoutsDeleted + receiptsDeleted > 0) {
+        this.deps.logger?.info('shopper data retention sweep', {
+          storeId: store.id,
+          cartsDeleted,
+          sessionsDeleted,
+          unpaidCheckoutsDeleted,
+          receiptsDeleted,
+        });
+      }
+    }
+
+    return {
+      sessionsDeleted: totals.sessions,
+      cartsDeleted: totals.carts,
+      unpaidCheckoutsDeleted: totals['unpaid-checkouts'],
+      receiptsDeleted: totals.receipts,
+    };
+  }
+
+  /**
+   * Repeats one bounded delete until a batch comes back short, so a large catch-up purge never
+   * holds the writer for long. A failing bucket is logged (store and bucket, never a row) and
+   * skipped; the other buckets and stores still run, and the next hourly pass retries. The batch
+   * cap only guards against an adapter that never shrinks its set.
+   */
+  private async drainSweep(
+    storeId: StoreId,
+    bucket: RetentionBucket,
+    remove: (limit: number) => Promise<number>,
+  ): Promise<number> {
+    let deleted = 0;
+    for (let batch = 0; batch < RETENTION_MAX_BATCHES_PER_SWEEP; batch += 1) {
+      let removed: number;
+      try {
+        removed = await remove(RETENTION_BATCH_SIZE);
+      } catch (error) {
+        this.deps.logger?.error('could not purge shopper purchase data; will retry', {
+          storeId,
+          bucket,
+          reason: describeError(error),
+        });
+        return deleted;
+      }
+      deleted += removed;
+      if (removed < RETENTION_BATCH_SIZE) return deleted;
+    }
+    this.deps.logger?.warn('retention sweep hit its batch cap; it resumes next run', {
+      storeId,
+      bucket,
+    });
+    return deleted;
   }
 
   private async deleteRetiredWebhookSecrets(): Promise<number> {

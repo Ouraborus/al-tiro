@@ -23,4 +23,12 @@ export interface ReceiptRepository {
    * of the same payment outcome cannot both win (and cannot throw).
    */
   save(receipt: Receipt, expectedVersion?: number): Promise<ReceiptSaveResult>;
+  /**
+   * Deletes up to `limit` receipts of one store issued before `cutoff` and, in the same adapter
+   * operation, the paid checkouts that belong to them (#105); returns how many receipts went.
+   *
+   * Never one without the other: a receipt only exists to certify its checkout, so the pair
+   * leaves together or not at all. Receipts inside the window, and their checkouts, are untouched.
+   */
+  deleteIssuedBefore(storeId: StoreId, cutoff: Date, limit: number): Promise<number>;
 }

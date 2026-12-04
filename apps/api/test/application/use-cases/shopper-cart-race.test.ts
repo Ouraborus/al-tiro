@@ -72,6 +72,7 @@ describe('ShopperCart concurrent edits (#174)', () => {
       },
       // Forward the version the use case loaded, like the real adapters require.
       save: (cart: Cart, expectedVersion?: number) => repos.carts.save(cart, expectedVersion),
+      deleteExpiredBefore: (store, cutoff, limit) => repos.carts.deleteExpiredBefore(store, cutoff, limit),
     };
     const cart = new ShopperCart({
       repos: { ...repos, carts: racingCarts },

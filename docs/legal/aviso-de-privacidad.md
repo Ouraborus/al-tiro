@@ -1,6 +1,6 @@
 # Aviso de privacidad — Al Tiro
 
-> **Borrador.** Versión 0.3, 2 de diciembre de 2026. Pendiente de revisión por un abogado y de
+> **Borrador.** Versión 0.4, 4 de diciembre de 2026. Pendiente de revisión por un abogado y de
 > completar los datos del responsable. **No usar en producción hasta entonces.**
 >
 > **El aviso vigente está publicado en [`/privacidad`](https://al-tiro.onrender.com/privacidad)**
@@ -10,6 +10,8 @@
 >
 > Este texto es el que vería el cliente. La explicación técnica está en
 > [`docs/adr/0005-customer-identity-and-records.md`](../adr/0005-customer-identity-and-records.md).
+> Los plazos de conservación de la sección 6 son los que el sistema aplica hoy (#105); la
+> verificación técnica está en [`docs/OPERATIONS.md`](../OPERATIONS.md#data-retention-105).
 
 ## 1. Quién es el responsable
 
@@ -72,13 +74,31 @@ negarlo sin dejar de usar el servicio.
 
 ## 6. Cuánto tiempo los conservamos
 
+La base de datos de Al Tiro es persistente: **no se borra al reiniciar**. Para no guardar de más,
+un proceso automático revisa cada hora los datos de compra de cada tienda y elimina los que ya
+cumplieron su plazo. Los plazos con los que opera el sistema hoy son:
+
 | Dato | Plazo |
 |---|---|
-| El identificador derivado de tu celular | **90 días** desde la última compra registrada |
-| Comprobantes de compra | **[pendiente: plazo contable del comercio]**, o antes si ejerces tu derecho de cancelación |
+| Tu visita a la tienda (sesión) y el contenido de tu carrito | **24 horas** después de que la visita expira |
+| Un intento de pago que no llegó a producir comprobante | **7 días** desde que se intentó |
+| Tu comprobante de compra y el registro del pago que lo respalda | **12 meses** desde que se emitió; se eliminan juntos, nunca uno sin el otro |
+| La revisión de salida, si la hubo (monto y resultado; sin tu identidad) | **90 días** desde la revisión |
+| El identificador derivado de tu celular (propuesto, aún no implementado) | **90 días** desde la última compra registrada |
 | Datos fiscales | Solo mientras exista la factura y el plazo fiscal aplicable |
 
-Cumplido el plazo, los datos se eliminan o se anonimizan de forma irreversible.
+Cumplido el plazo, los datos se eliminan de la base de datos. Las copias de respaldo siguen la
+misma política: se conservan pocos días y nunca más tiempo que el plazo del comprobante.
+
+> **Nota para revisión legal:** los plazos de esta tabla son la configuración predeterminada del
+> software (`RETENTION_*`, ver [`docs/OPERATIONS.md`](../OPERATIONS.md#data-retention-105)), no una
+> decisión jurídica. Antes de publicar, el responsable debe confirmar el plazo contable y fiscal que
+> la ley exija para los comprobantes y ajustar la configuración si es mayor; si la ley pide
+> conservarlos más tiempo, el sistema puede configurarse así.
+
+Nunca guardamos en la base de datos tu número de celular, tu CLABE ni datos de tarjeta: el número
+solo se envía a pey y a tu banco para hacer el cobro CoDi, y el comprobante guarda la referencia
+del pago, no la cuenta.
 
 ## 7. Con quién se comparten
 
@@ -128,5 +148,5 @@ acuerdo, puedes pagar en la caja de la tienda, que sigue disponible.
 
 ---
 
-**Contacto:** [pendiente: privacidad@…] · **Versión:** 0.3 · **Última actualización:** 2 de diciembre
+**Contacto:** [pendiente: privacidad@…] · **Versión:** 0.4 · **Última actualización:** 4 de diciembre
 de 2026.

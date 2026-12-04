@@ -47,7 +47,6 @@ export interface CheckoutRepository {
    */
   listExpiredSince(since: Date): Promise<readonly Checkout[]>;
   /**
-  /**
    * Checkouts of one store whose last provider outcome could not be applied, oldest first (#180).
    * Store-scoped on purpose: this is an operations read, never a cross-tenant one.
    */
@@ -78,4 +77,13 @@ export interface CheckoutRepository {
    * On refusal the canonical row is returned in `stored`; the caller re-reads from it.
    */
   save(checkout: Checkout, expectedVersion?: number): Promise<CheckoutSaveResult>;
+  /**
+   * Deletes up to `limit` checkouts of one store created before `cutoff` that never settled and
+   * have no receipt (#105), oldest first; returns how many rows went.
+   *
+   * A checkout referenced by an existing receipt is skipped, never cascaded: that pair belongs to
+   * the receipt retention sweep, which deletes the receipt and this checkout together. This guard
+   * means an unpaid sweep can never orphan a receipt.
+   */
+  deleteUnpaidBefore(storeId: StoreId, cutoff: Date, limit: number): Promise<number>;
 }

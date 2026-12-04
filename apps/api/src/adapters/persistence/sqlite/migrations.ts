@@ -354,4 +354,21 @@ export const MIGRATIONS: readonly Migration[] = [
         ON audit_checks (store_id, outcome, checked_at);
     `,
   },
+  {
+    version: 18,
+    name: 'retention lookups',
+    // #105: the persistent database keeps shopper purchase data until the hourly retention sweep
+    // deletes it. The sweep is store-scoped and batched, so it needs indexed columns: a session's
+    // own expiry (a copy of its snapshot instant, like `receipts.issued_at`) lets the session and
+    // cart sweeps find old rows without decoding every JSON snapshot, and `(store_id, created_at)`
+    // serves the 7-day unpaid-checkout sweep. Existing rows are backfilled from their snapshots;
+    // the adapters write both on every save, so no data rewrite is needed beyond this backfill.
+    sql: `
+      ALTER TABLE sessions ADD COLUMN expires_at TEXT;
+      UPDATE sessions SET expires_at = json_extract(data, '$.expiresAt."$date"');
+      CREATE INDEX sessions_store_expires ON sessions (store_id, expires_at);
+
+      CREATE INDEX checkouts_store_created ON checkouts (store_id, created_at);
+    `,
+  },
 ];

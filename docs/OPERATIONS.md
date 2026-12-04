@@ -64,7 +64,8 @@ is labelled **"Datos de demostración"**.
   must never be counted in the submission's impact numbers.
 - **Turning it off**: set `SEED_DEMO_SALES=false` in the Render dashboard (the blueprint marks it
   `sync: false`, so a sync does not overwrite the dashboard value). No new data is seeded; the
-  existing rows stay until the retention job of #105 can purge them.
+  seeded rows are receipts and paid checkouts, so the retention sweep keeps them for the receipt
+  window (`RETENTION_RECEIPT_DAYS`, 366 days) and then deletes each receipt with its checkout.
 
 Same origin means no CORS and a single URL to submit. `PWA_DIST_PATH=apps/pwa/dist` turns
 the static serving on; without it the API only answers `/v1` and `/health`.
@@ -100,6 +101,9 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `WEBHOOK_SECRET_OVERLAP_MS` | No | — | How long a retired webhook secret keeps authenticating deliveries after a rotation (ADR-0010). Default 86400000 (24 h); 0 disables the overlap. |
 | `SUSPENDED_ALERT_AFTER_MS` | No | — | How long a store may stay suspended before maintenance logs a `store suspended for too long` error. Default 86400000 (24 h); 0 disables. |
 | `AUDIT_EVIDENCE_RETENTION_DAYS` | No | — | Days the exit-check evidence is kept (#85): the staff panel lists the store’s differences (receipt, amount, time) inside this window and the hourly maintenance deletes checks older than it. Default 90; between 1 and 3650. No shopper identifier is stored with a check. |
+| `RETENTION_SESSION_CART_HOURS` | No | — | Hours a shopping session and its cart are kept after the session expiry (#105): the hourly maintenance deletes older rows in store-scoped batches. Default 24; between 1 and 8760. A cart cannot outlive its session, so both windows are the same. |
+| `RETENTION_UNPAID_CHECKOUT_DAYS` | No | — | Days a checkout that never produced a receipt is kept (#105). Default 7; between 1 and 3650. A paid checkout referenced by a receipt is never deleted by this sweep: it leaves with its receipt after `RETENTION_RECEIPT_DAYS`. |
+| `RETENTION_RECEIPT_DAYS` | No | — | Days a receipt is kept (#105). Default 366; between 366 and 3650. The floor is the dashboard’s largest window (366 days); a shorter value would delete receipts it can still request and silently truncate the numbers. The receipt and its paid checkout are deleted together, never one without the other. |
 | `SECRETS_MASTER_KEY` | Yes (ADAPTERS=production) | — | Master key (32 bytes base64, `openssl rand -base64 32`) that encrypts per-store secrets at rest (ADR-0006). Required with ADAPTERS=production (#177); losing it makes every stored secret unreadable. Secret: never commit or log it. |
 | `SECRETS_MASTER_KEY_ID` | No | `k1` | Id stored with every encrypted value; change it when rotating the master key. |
 | `SECRETS_PREVIOUS_MASTER_KEYS` | No | — | Retired master keys still accepted for decryption after a rotation, as kid=base64;kid=base64. Secret: never commit or log it. |
@@ -243,19 +247,25 @@ Constraints that come with it:
   scaling needs Postgres and the shared event bus (#95).
 - **Deploys restart the process.** A checkout in flight settles by its webhook or by
   reconciliation, never by process memory.
-- **Exit-check evidence has a retention window (#85).** The staff panel lists the store's
+- **Shopper purchase data has a retention window (#105).** Sessions and their carts are deleted
+  24 h after the session expires, checkouts that never produced a receipt after 7 days, and
+  receipts together with their paid checkouts after 12 months (`RETENTION_*`; runbook in
+  "Data retention" below). The hourly maintenance sweeps every store's rows in bounded batches
+  and logs counts per store, never contents. Inside their windows, receipts, paid checkouts and
+  the metrics built from them are untouched.
+- **Exit-check evidence has its own window (#85).** The staff panel lists the store's
   differences (receipt id, amount, time, outcome) only inside `AUDIT_EVIDENCE_RETENTION_DAYS`
-  (90 by default), and the hourly maintenance deletes checks older than it. The rest of the
-  database still keeps every session, cart and checkout it receives: #105 defines those purge
-  windows and updates the privacy notice. Do not put real shopper traffic through the demo
-  beyond what the evaluation needs, and do not treat the demo as a data store.
-- **Metrics windows are capped at 366 days** (`GetMerchantMetrics`), at or below the 12-month
-  receipt retention that #105 will implement. If that purge ships, receipts and their paid
-  checkouts must stay for the full 12 months: shortening retention below the dashboard's largest
-  window would silently truncate the numbers. The derived columns from migration 8
-  (`receipts.issued_at`, `receipts.total_centavos`, `checkouts.paid_at`) are copies of values
-  already in the snapshots, so they need no separate backup and no analytics store exists to
-  restore.
+  (90 by default), and the hourly maintenance deletes checks older than it. It is independent of
+  the receipt purge on purpose: the amount survives its receipt. No shopper identifier is stored
+  with a check. Do not put real shopper traffic through the demo beyond what the evaluation
+  needs, and do not treat the demo as a data store.
+- **Metrics windows are capped at 366 days** (`GetMerchantMetrics`), the same floor as the
+  receipt retention that #105 implements: `RETENTION_RECEIPT_DAYS` cannot be set below 366,
+  because a shorter window would delete receipts the dashboard can still ask for and silently
+  truncate the numbers. The
+  derived columns from migration 8 (`receipts.issued_at`, `receipts.total_centavos`,
+  `checkouts.paid_at`) are copies of values already in the snapshots, so they need no separate
+  backup and no analytics store exists to restore.
 - **Disk loss is data loss.** Backups below are the only answer; the secrets master key is part
   of the backup set.
 
@@ -474,14 +484,17 @@ SIGINT/SIGTERM). One run does, in order:
    that crashed between the copy and the save).
 3. **Long-suspended stores** (#115): one `error` line per store and run when
    `suspendedAt` is older than `SUSPENDED_ALERT_AFTER_MS` (24 h by default, `0` disables).
-4. **Expired sessions** (#113): `DELETE FROM merchant_sessions WHERE expires_at <= now`.
-5. **Expired authentication attempts** (#113): deletes `auth_throttle` rows whose window closed.
+4. **Shopper purchase data** (#105): deletes each store's expired sessions and carts, unpaid
+   checkouts and old receipts (with their paid checkouts) in bounded batches. See
+   "Data retention" below for the windows and the safety rules.
+5. **Expired sessions** (#113): `DELETE FROM merchant_sessions WHERE expires_at <= now`.
+6. **Expired authentication attempts** (#113): deletes `auth_throttle` rows whose window closed.
    A valid session keeps working across a run; expiry is enforced on authentication anyway.
-6. **Exit-check evidence** (#85): deletes `audit_checks` rows older than
+7. **Exit-check evidence** (#85): deletes `audit_checks` rows older than
    `AUDIT_EVIDENCE_RETENTION_DAYS` (90 days by default). The receipt id, amount and time of a
    difference stay readable for the staff panel inside the window and stop existing outside it;
    nothing about a shopper is stored, only the receipt reference.
-7. **Global invoices** (#125, only when a PAC is configured): for every store in mode "Al Tiro
+8. **Global invoices** (#125, only when a PAC is configured): for every store in mode "Al Tiro
    invoices", stamps the global CFDI to the general public for each of the last 7 closed daily
    periods (in each store's time zone, Mexico City by default, #146) that still owes one, and retries unfinished ones. Idempotent per
    `(store, period)`: a lease keeps two instances off the same period and the PAC call reuses
@@ -491,10 +504,52 @@ SIGINT/SIGTERM). One run does, in order:
    `listen`, so a PAC outage never delays startup, and runs never overlap on one instance.
 
 Counts are aggregated in one `maintenance run finished` info line (only when something happened):
-`retiredSecretsDeleted`, `orphanSecretsDeleted`, `sessionsDeleted`, `throttleRowsDeleted`,
-`auditChecksDeleted`, `longSuspendedStores`, `globalInvoicesStamped`, `globalInvoicesAtRisk`. Each step is isolated: an unavailable secret store or a failing repository
-logs `… will retry` and the rest of the run continues. Every step is idempotent and safe with more
-than one instance; a missed run is repaired by the next one.
+`retiredSecretsDeleted`, `orphanSecretsDeleted`, `merchantSessionsDeleted`, `throttleRowsDeleted`,
+`auditChecksDeleted`, `shoppingSessionsDeleted`, `shoppingCartsDeleted`, `unpaidCheckoutsDeleted`,
+`receiptsDeleted`, `longSuspendedStores`, `globalInvoicesStamped`, `globalInvoicesAtRisk`. Each
+step is isolated: an unavailable secret store or a failing repository logs `… will retry` and the
+rest of the run continues. Every step is idempotent and safe with more than one instance; a missed
+run is repaired by the next one.
+
+### Data retention (#105)
+
+The demo database lives on a persistent disk ([ADR-0007](adr/0007-persistent-demo-database.md)), so
+without a sweep every visit, basket and purchase would be kept forever. `RunMaintenance` deletes
+shopper purchase data after these windows:
+
+| Data | Window | Variable | Default |
+|---|---|---|---|
+| Shopping sessions and their carts | 24 h after the session expires | `RETENTION_SESSION_CART_HOURS` | `24` |
+| Checkouts that never produced a receipt | 7 days after creation | `RETENTION_UNPAID_CHECKOUT_DAYS` | `7` |
+| Receipts and their paid checkouts | 366 days after issue (the dashboard's largest window) | `RETENTION_RECEIPT_DAYS` | `366` |
+
+Rules the sweep follows, and why:
+
+- **Store-scoped.** It lists the stores from the store repository and calls each store's scoped
+  delete, so one store's purge can never touch another store's rows. A store with no row in
+  `stores` is not visited; removing a store and its rows is offboarding (#101), not this sweep.
+- **Bounded batches.** Every delete removes at most 500 rows per call (a catch-up runs 500, then
+  500, … until a short batch). SQLite has one writer, so this keeps a large purge from blocking
+  payments for long. A run that hits the 1,000-batch cap finishes next hour instead of stalling.
+- **A receipt and its paid checkout leave together.** The receipt sweep deletes both in one
+  adapter transaction, never one without the other. The unpaid-checkout sweep skips any checkout
+  referenced by a receipt, so it can never orphan one. Deletion is retention hygiene only:
+  nothing in the money path reads an old receipt or checkout.
+- **Carts are dated by their session.** A cart is removed only after the session that owns it
+  expired, and carts are swept first so the session row still dates them. A `paid` checkout is
+  never swept as "unpaid": money evidence is not deleted by the 7-day window.
+- **Idempotent and logged.** A second run deletes nothing. Counts are logged per store
+  (`shopper data retention sweep`, with `storeId` and the four counts) and aggregated in the
+  `maintenance run finished` line; no row contents, receipt ids or shopper data are logged.
+- **Not covered here.** `audit_checks` keeps its own window (#85). Merchant secrets are deleted
+  only when the store is offboarded (#101); retention never touches `secret_records`.
+
+**Backups inherit the policy.** A snapshot is a copy of the database and must not outlive the
+data it contains: the portable snapshots kept by `npm run db:backup` are pruned to the last
+`BACKUP_KEEP` (14 by default, taken at most daily, so ≤ 14 days), and Render's automatic disk
+snapshots are kept 7 days. Never keep a copy of the database offsite longer than the receipt
+window; if a snapshot is archived for an incident, it is subject to the same deletion duty as the
+live database.
 
 ## Payment reconciliation
 

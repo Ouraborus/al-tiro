@@ -62,7 +62,7 @@ describe('concurrent requests through the composition root (#186)', () => {
     );
 
     expect(signUp.status).toBe(200);
-    expect(report.sessionsDeleted).toBeGreaterThanOrEqual(1);
+    expect(report.merchantSessionsDeleted).toBeGreaterThanOrEqual(1);
     // The maintenance run skipped the live row the sign-up was writing.
     expect(await server.repositories.merchantSessions.findByTokenHash('c'.repeat(64))).toBeNull();
     const token = present((signUp.body as { token?: string }).token, 'merchant session token');
@@ -87,7 +87,7 @@ describe('concurrent requests through the composition root (#186)', () => {
       () => server.maintenance.execute(),
     );
 
-    expect(first.sessionsDeleted + second.sessionsDeleted).toBe(2);
+    expect(first.merchantSessionsDeleted + second.merchantSessionsDeleted).toBe(2);
     expect(await server.repositories.merchantSessions.findByTokenHash('d'.repeat(64))).toBeNull();
     expect(await server.repositories.merchantSessions.findByTokenHash('e'.repeat(64))).toBeNull();
   });

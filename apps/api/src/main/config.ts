@@ -3,6 +3,12 @@ import { WEBHOOK_SECRET_OVERLAP_MS, isValidPaymentAccountId, storeId, type Store
 import * as z from 'zod/mini';
 import { AUDIT_EVIDENCE_RETENTION_DAYS } from '../application/services/audit-window.js';
 import { AUTH_THROTTLE_LIMITS, type AuthThrottleLimits } from '../application/services/auth-throttle.js';
+import {
+  RETENTION_RECEIPT_DAYS,
+  RETENTION_SESSION_CART_HOURS,
+  RETENTION_UNPAID_CHECKOUT_DAYS,
+  type RetentionWindows,
+} from '../application/services/retention-policy.js';
 
 /** Which adapter family the composition root wires. See docs/ARCHITECTURE.md. */
 export const ADAPTER_MODES = ['fake', 'sandbox', 'production'] as const;
@@ -241,6 +247,23 @@ const RawConfigSchema = z.object({
     max: 3650,
     expected: 'a positive integer of days between 1 and 3650',
   }),
+  RETENTION_SESSION_CART_HOURS: integer('RETENTION_SESSION_CART_HOURS', RETENTION_SESSION_CART_HOURS, {
+    min: 1,
+    max: 8760,
+    expected: 'a positive integer of hours between 1 and 8760',
+  }),
+  RETENTION_UNPAID_CHECKOUT_DAYS: integer('RETENTION_UNPAID_CHECKOUT_DAYS', RETENTION_UNPAID_CHECKOUT_DAYS, {
+    min: 1,
+    max: 3650,
+    expected: 'a positive integer of days between 1 and 3650',
+  }),
+  RETENTION_RECEIPT_DAYS: integer('RETENTION_RECEIPT_DAYS', RETENTION_RECEIPT_DAYS, {
+    // Never shorter than the largest metrics window (366 days): it would delete receipts the
+    // dashboard can still request and silently truncate the numbers (#105).
+    min: 366,
+    max: 3650,
+    expected: 'an integer of days between 366 and 3650',
+  }),
   AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX: integer(
     'AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX',
     AUTH_THROTTLE_LIMITS.merchantSignInEmail.limit,
@@ -317,6 +340,9 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'WEBHOOK_SECRET_OVERLAP_MS',
   'SUSPENDED_ALERT_AFTER_MS',
   'AUDIT_EVIDENCE_RETENTION_DAYS',
+  'RETENTION_SESSION_CART_HOURS',
+  'RETENTION_UNPAID_CHECKOUT_DAYS',
+  'RETENTION_RECEIPT_DAYS',
   'AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX',
   'AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX',
   'AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX',
@@ -365,6 +391,12 @@ interface Config {
   readonly suspendedAlertAfterMs: number;
   /** Days the exit-check evidence (receipt, amount, time) is kept and listed (#85). */
   readonly auditEvidenceRetentionDays: number;
+  /**
+   * Windows of the shopper purchase-data sweep (#105): sessions and carts after expiry, unpaid
+   * checkouts after creation, and receipts (with their paid checkouts) after issue. Defaults in
+   * `RETENTION_*`; the runbook is `docs/OPERATIONS.md`.
+   */
+  readonly retention: RetentionWindows;
   readonly authThrottle: AuthThrottleLimits;
   readonly pwaDistPath: string | null;
   readonly secrets: SecretsConfig | null;
@@ -415,6 +447,11 @@ function buildConfig(env: RawConfig): Config {
     webhookSecretOverlapMs: env.WEBHOOK_SECRET_OVERLAP_MS,
     suspendedAlertAfterMs: env.SUSPENDED_ALERT_AFTER_MS,
     auditEvidenceRetentionDays: env.AUDIT_EVIDENCE_RETENTION_DAYS,
+    retention: {
+      sessionCartHours: env.RETENTION_SESSION_CART_HOURS,
+      unpaidCheckoutDays: env.RETENTION_UNPAID_CHECKOUT_DAYS,
+      receiptDays: env.RETENTION_RECEIPT_DAYS,
+    },
     authThrottle: {
       merchantSignInEmail: authLimit(
         AUTH_THROTTLE_LIMITS.merchantSignInEmail,
@@ -677,6 +714,27 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     group: 'Operations',
     description:
       'Days the exit-check evidence is kept (#85): the staff panel lists the store’s differences (receipt, amount, time) inside this window and the hourly maintenance deletes checks older than it. Default 90; between 1 and 3650. No shopper identifier is stored with a check.',
+    example: '',
+  },
+  {
+    name: 'RETENTION_SESSION_CART_HOURS',
+    group: 'Operations',
+    description:
+      'Hours a shopping session and its cart are kept after the session expiry (#105): the hourly maintenance deletes older rows in store-scoped batches. Default 24; between 1 and 8760. A cart cannot outlive its session, so both windows are the same.',
+    example: '',
+  },
+  {
+    name: 'RETENTION_UNPAID_CHECKOUT_DAYS',
+    group: 'Operations',
+    description:
+      'Days a checkout that never produced a receipt is kept (#105). Default 7; between 1 and 3650. A paid checkout referenced by a receipt is never deleted by this sweep: it leaves with its receipt after `RETENTION_RECEIPT_DAYS`.',
+    example: '',
+  },
+  {
+    name: 'RETENTION_RECEIPT_DAYS',
+    group: 'Operations',
+    description:
+      'Days a receipt is kept (#105). Default 366; between 366 and 3650. The floor is the dashboard’s largest window (366 days); a shorter value would delete receipts it can still request and silently truncate the numbers. The receipt and its paid checkout are deleted together, never one without the other.',
     example: '',
   },
   {

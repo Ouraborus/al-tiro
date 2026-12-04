@@ -150,12 +150,36 @@ export class SqliteSessionRepository implements SessionRepository {
     const expected = expectedVersion ?? null;
     const result = this.db
       .prepare(
-        `INSERT INTO sessions (id, store_id, version, data) VALUES (?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET data = excluded.data, version = excluded.version
+        `INSERT INTO sessions (id, store_id, expires_at, version, data) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET data = excluded.data, expires_at = excluded.expires_at,
+           version = excluded.version
          WHERE ? IS NULL OR sessions.version = ?`,
       )
-      .run(session.id, session.storeId, session.version, encode(session.toSnapshot()), expected, expected);
+      .run(
+        session.id,
+        session.storeId,
+        session.expiresAt.toISOString(),
+        session.version,
+        encode(session.toSnapshot()),
+        expected,
+        expected,
+      );
     return Number(result.changes) === 0 ? 'stale' : 'saved';
+  }
+
+  /** Bounded by `limit` (migration 18's index): oldest expiries first, one store only. */
+  async deleteExpiredBefore(storeId: StoreId, cutoff: Date, limit: number): Promise<number> {
+    const result = this.db
+      .prepare(
+        `DELETE FROM sessions WHERE id IN (
+           SELECT id FROM sessions
+           WHERE store_id = ? AND expires_at IS NOT NULL AND expires_at < ?
+           ORDER BY expires_at, id
+           LIMIT ?
+         )`,
+      )
+      .run(storeId, cutoff.toISOString(), limit);
+    return Number(result.changes);
   }
 }
 
@@ -193,6 +217,26 @@ export class SqliteCartRepository implements CartRepository {
         expected,
       );
     return Number(result.changes) === 0 ? 'stale' : 'saved';
+  }
+
+  /**
+   * A cart is dated by its session (its retention is the session's expiry), so the delete joins
+   * `sessions.expires_at` (migration 18). The sweep runs carts before sessions, so the session row
+   * is still there to read.
+   */
+  async deleteExpiredBefore(storeId: StoreId, cutoff: Date, limit: number): Promise<number> {
+    const result = this.db
+      .prepare(
+        `DELETE FROM carts WHERE id IN (
+           SELECT c.id FROM carts c
+           JOIN sessions s ON s.id = c.session_id AND s.store_id = c.store_id
+           WHERE c.store_id = ? AND s.expires_at IS NOT NULL AND s.expires_at < ?
+           ORDER BY s.expires_at, c.id
+           LIMIT ?
+         )`,
+      )
+      .run(storeId, cutoff.toISOString(), limit);
+    return Number(result.changes);
   }
 }
 
@@ -344,6 +388,27 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
       throw error;
     }
   }
+
+  /**
+   * The NOT EXISTS is the "refuse to orphan a receipt" rule (#105): a checkout referenced by a
+   * receipt is skipped here and leaves with that receipt in the receipt sweep. `paid` checkouts are
+   * never old-but-unsettled evidence, so they are skipped too.
+   */
+  async deleteUnpaidBefore(storeId: StoreId, cutoff: Date, limit: number): Promise<number> {
+    const result = this.db
+      .prepare(
+        `DELETE FROM checkouts WHERE id IN (
+           SELECT c.id FROM checkouts c
+           WHERE c.store_id = ? AND c.status <> 'paid'
+             AND c.created_at IS NOT NULL AND c.created_at < ?
+             AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.checkout_id = c.id)
+           ORDER BY c.created_at, c.id
+           LIMIT ?
+         )`,
+      )
+      .run(storeId, cutoff.toISOString(), limit);
+    return Number(result.changes);
+  }
 }
 
 export class SqliteReceiptRepository implements ReceiptRepository {
@@ -401,6 +466,36 @@ export class SqliteReceiptRepository implements ReceiptRepository {
     if (Number(result.changes) > 0) return 'saved';
     // Nothing was written: a version mismatch on an existing receipt, or a duplicate checkout.
     return (await this.findById(receipt.id)) === null ? 'duplicate' : 'stale';
+  }
+
+  /**
+   * One transaction, so the receipt and its paid checkout leave together or not at all (#105):
+   * a crash between the two deletes rolls both back and the next run retries. `limit` bounds the
+   * batch; `receipts_store_issued` (migration 8) serves the lookup.
+   */
+  async deleteIssuedBefore(storeId: StoreId, cutoff: Date, limit: number): Promise<number> {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const expired = this.db
+        .prepare(
+          `SELECT id, checkout_id FROM receipts
+           WHERE store_id = ? AND issued_at IS NOT NULL AND issued_at < ?
+           ORDER BY issued_at, id
+           LIMIT ?`,
+        )
+        .all(storeId, cutoff.toISOString(), limit) as { id: string; checkout_id: string }[];
+      const deleteCheckout = this.db.prepare('DELETE FROM checkouts WHERE id = ?');
+      const deleteReceipt = this.db.prepare('DELETE FROM receipts WHERE id = ?');
+      for (const receipt of expired) {
+        deleteCheckout.run(receipt.checkout_id);
+        deleteReceipt.run(receipt.id);
+      }
+      this.db.exec('COMMIT');
+      return expired.length;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 }
 
