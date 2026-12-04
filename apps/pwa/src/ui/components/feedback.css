@@ -234,3 +234,152 @@ at-toast-region {
   color: var(--color-ink-subtle);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Demo-mode notice (<at-demo-notice>) ----------
+ * Floats just below the band's top row, so the band's controls (back, store chip, menu) stay
+ * reachable: expanded, a compact ink card; collapsed, a 44 px chip at the end of that line.
+ * Nothing here reaches the bottom thumb zone or the dock. */
+at-demo-notice {
+  position: fixed;
+  z-index: var(--layer-notice);
+  /* The band's top row: its top padding, then one 44 px control, then a small gap. */
+  inset-block-start: calc(var(--safe-top) + var(--space-4) + var(--tap-min) + var(--space-2));
+  inset-inline: max(var(--page-gutter), var(--safe-left)) max(var(--page-gutter), var(--safe-right));
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+at-demo-notice[hidden] {
+  display: none;
+}
+
+.at-demo-notice__chip,
+.at-demo-notice__card {
+  color: var(--color-canvas);
+  background: var(--color-ink);
+  box-shadow: var(--shadow-2);
+  pointer-events: auto;
+  transition:
+    display var(--duration-base),
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-spring);
+  transition-behavior: allow-discrete;
+}
+
+.at-demo-notice__chip {
+  grid-area: 1 / 1;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap-min);
+  min-inline-size: var(--tap-min);
+  padding-inline: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+.at-demo-notice__chip:active {
+  transform: scale(0.98);
+}
+
+/* Concentric: the collapse pill sits one --nest gap from the card's bottom and end edges, so the
+ * card's radius is the control radius plus that gap (--radius-row). */
+.at-demo-notice__card {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-3);
+  row-gap: var(--space-2);
+  inline-size: 100%;
+  max-inline-size: 24rem;
+  padding: var(--space-4) var(--nest) var(--nest) var(--space-4);
+  border-radius: var(--radius-row);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.98);
+  }
+}
+
+.at-demo-notice__card[hidden],
+.at-demo-notice__chip[hidden] {
+  display: none;
+  opacity: 0;
+}
+
+.at-demo-notice__icon {
+  color: var(--color-inverse-success);
+}
+
+.at-demo-notice__card > .at-demo-notice__icon {
+  margin-block-start: 0.15em;
+}
+
+.at-demo-notice__text {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline-end: var(--space-3);
+}
+
+.at-demo-notice__heading {
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  text-wrap: balance;
+}
+
+.at-demo-notice__body {
+  color: color-mix(in srgb, var(--color-canvas) 82%, var(--color-ink));
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+.at-demo-notice__collapse {
+  grid-column: 1 / -1;
+  justify-self: end;
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--color-canvas);
+  background: color-mix(in srgb, var(--color-canvas) 14%, transparent);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast) var(--ease-spring),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+.at-demo-notice__collapse:active {
+  transform: scale(0.98);
+}
+
+.at-demo-notice__chip:focus-visible,
+.at-demo-notice__collapse:focus-visible {
+  outline: 3px solid var(--color-inverse-success);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .at-demo-notice__chip,
+  .at-demo-notice__card {
+    @starting-style {
+      transform: none;
+    }
+  }
+  .at-demo-notice__chip:active,
+  .at-demo-notice__collapse:active {
+    transform: none;
+  }
+}
