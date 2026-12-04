@@ -24,6 +24,7 @@ const merchantStore = {
   branch: null,
   entryCode: 'abarrotes-la-esquina',
   paymentMode: 'demo' as const,
+  timeZone: 'America/Mexico_City' as const,
   connected: false,
   codiStatus: null,
   suspendedAt: null,

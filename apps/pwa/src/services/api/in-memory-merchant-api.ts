@@ -7,6 +7,7 @@ import type {
   MerchantSignedOutResponse,
   MerchantStoreDto,
   MerchantStoresResponse,
+  MexicanTimeZoneDto,
   PaymentAccountDto,
   StoreMetricsDto,
   StoreProfileDto,
@@ -75,6 +76,11 @@ export interface InMemoryMerchantApiOptions {
   readonly sessionHours?: number;
   /** The metrics every owned store reports. Defaults to a store without sales. */
   readonly metrics?: InMemoryMetricsScript;
+  /**
+   * The zone the fake stores report (in the list and in their metrics), `America/Mexico_City` by
+   * default. Scripting it lets the dashboard tests exercise a store outside Mexico City (#153).
+   */
+  readonly timeZone?: MexicanTimeZoneDto;
   /**
    * Scripted Google identities: ID token → the verified account Google would assert. A token that
    * is not in the script answers `401 invalid-credentials`, like a forged token at the API.
@@ -462,7 +468,7 @@ export class InMemoryMerchantApi implements MerchantApi {
           storeName: store.name,
           from: window.from,
           to: window.to,
-          timezone: 'America/Mexico_City',
+          timezone: this.storeTimeZone(),
           salesCentavos: script?.salesCentavos ?? 0,
           transactions: script?.transactions ?? 0,
           averageTicketCentavos: script?.averageTicketCentavos ?? 0,
@@ -496,6 +502,7 @@ export class InMemoryMerchantApi implements MerchantApi {
       branch: store.branch,
       entryCode: store.entryCode,
       paymentMode: account.paymentMode,
+      timeZone: this.storeTimeZone(),
       connected: account.connected,
       codiStatus: account.codiStatus,
       suspendedAt: account.suspendedAt,
@@ -543,6 +550,11 @@ export class InMemoryMerchantApi implements MerchantApi {
         previousWebhookSecretExpiresAt: null,
       }
     );
+  }
+
+  /** The store zone the fake reports; the real API reads it from the store's invoicing profile. */
+  private storeTimeZone(): MexicanTimeZoneDto {
+    return this.options.timeZone ?? 'America/Mexico_City';
   }
 
   private get livePaymentsAllowed(): boolean {

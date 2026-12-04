@@ -2,6 +2,7 @@ import {
   Barcode,
   Cart,
   Checkout,
+  DEFAULT_TIME_ZONE,
   EntryCode,
   GOOGLE_IDENTITY_PROVIDER,
   Merchant,
@@ -1705,7 +1706,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
       }));
 
       it('answers zeros and 24 empty hour buckets for a store without sales', async () => {
-        expect(await repos.metrics.read(DEMO_STORE, WINDOW)).toEqual({
+        expect(await repos.metrics.read(DEMO_STORE, WINDOW, DEFAULT_TIME_ZONE)).toEqual({
           salesCentavos: 0,
           transactions: 0,
           byHour: emptyHours,
@@ -1769,7 +1770,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           checkedAt: new Date('2026-12-03T06:00:00.000Z'),
         });
 
-        const sample = await repos.metrics.read(DEMO_STORE, WINDOW);
+        const sample = await repos.metrics.read(DEMO_STORE, WINDOW, DEFAULT_TIME_ZONE);
         expect(sample.transactions).toBe(3);
         expect(sample.salesCentavos).toBe(5_300 * 3);
         expect(sample.byHour[23]).toEqual({ hour: 23, transactions: 1, salesCentavos: 5_300 });
@@ -1784,7 +1785,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         await repos.checkouts.save(checkout);
         await repos.receipts.save(receiptFor(checkout, 're-reconcile', new Date('2026-12-02T18:10:00.000Z')));
 
-        const sample = await repos.metrics.read(DEMO_STORE, WINDOW);
+        const sample = await repos.metrics.read(DEMO_STORE, WINDOW, DEFAULT_TIME_ZONE);
         const stored = await repos.checkouts.findById(checkout.id);
         expect(stored?.status).toBe('paid');
         expect(sample.transactions).toBe(1);

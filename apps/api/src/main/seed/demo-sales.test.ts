@@ -94,7 +94,7 @@ describe('demo sales seed (#108)', () => {
     // The #35 consistency invariant, now for seeded data too.
     expect(receiptsCentavos).toBe(checkoutsCentavos);
 
-    const sample = await repos.metrics.read(DEMO_SALES_STORE_ID, { from, to });
+    const sample = await repos.metrics.read(DEMO_SALES_STORE_ID, { from, to }, 'America/Mexico_City');
     expect(sample.transactions).toBe(sales.length);
     expect(sample.salesCentavos).toBe(receiptsCentavos);
     expect(sample.checks).toEqual({ total: 7, matched: 5, mismatch: 2 });
@@ -112,13 +112,15 @@ describe('demo sales seed (#108)', () => {
     const repos = inMemoryRepositories();
     await repos.stores.save(fixtureStore());
     await seedDemoSales(seedDeps(repos));
-    const first = await repos.metrics.read(DEMO_SALES_STORE_ID, metricsWindow());
+    const first = await repos.metrics.read(DEMO_SALES_STORE_ID, metricsWindow(), 'America/Mexico_City');
 
     const second = await seedDemoSales(seedDeps(repos));
     expect(second.skipped).toBe('already-seeded');
     expect(second.receipts).toBe(0);
     expect(second.checks).toBe(0);
-    expect(await repos.metrics.read(DEMO_SALES_STORE_ID, metricsWindow())).toEqual(first);
+    expect(await repos.metrics.read(DEMO_SALES_STORE_ID, metricsWindow(), 'America/Mexico_City')).toEqual(
+      first,
+    );
   });
 
   it('never touches a store created by a real merchant', async () => {
@@ -140,7 +142,7 @@ describe('demo sales seed (#108)', () => {
 
     expect((await repos.stores.findById(realStore.id))?.toSnapshot()).toEqual(before);
     expect((await repos.stores.findById(realStore.id))?.hasDemoData).toBe(false);
-    const sample = await repos.metrics.read(realStore.id, metricsWindow());
+    const sample = await repos.metrics.read(realStore.id, metricsWindow(), 'America/Mexico_City');
     expect(sample.transactions).toBe(0);
     expect(sample.checks.total).toBe(0);
   });
@@ -174,6 +176,8 @@ describe('demo sales seed (#108)', () => {
 
     expect(result.skipped).toBe('email-taken');
     expect((await repos.stores.findById(DEMO_SALES_STORE_ID))?.merchantId).toBeNull();
-    expect((await repos.metrics.read(DEMO_SALES_STORE_ID, metricsWindow())).transactions).toBe(0);
+    expect(
+      (await repos.metrics.read(DEMO_SALES_STORE_ID, metricsWindow(), 'America/Mexico_City')).transactions,
+    ).toBe(0);
   });
 });

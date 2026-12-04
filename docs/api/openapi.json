@@ -2475,6 +2475,19 @@
                               "demo"
                             ]
                           },
+                          "timeZone": {
+                            "type": "string",
+                            "enum": [
+                              "America/Mexico_City",
+                              "America/Cancun",
+                              "America/Mazatlan",
+                              "America/Hermosillo",
+                              "America/Tijuana",
+                              "America/Ciudad_Juarez",
+                              "America/Ojinaga",
+                              "America/Matamoros"
+                            ]
+                          },
                           "connected": {
                             "type": "boolean"
                           },
@@ -2531,6 +2544,7 @@
                           "branch",
                           "entryCode",
                           "paymentMode",
+                          "timeZone",
                           "connected",
                           "codiStatus",
                           "suspendedAt",
@@ -3947,7 +3961,16 @@
                     },
                     "timezone": {
                       "type": "string",
-                      "const": "America/Mexico_City"
+                      "enum": [
+                        "America/Mexico_City",
+                        "America/Cancun",
+                        "America/Mazatlan",
+                        "America/Hermosillo",
+                        "America/Tijuana",
+                        "America/Ciudad_Juarez",
+                        "America/Ojinaga",
+                        "America/Matamoros"
+                      ]
                     },
                     "salesCentavos": {
                       "type": "integer",

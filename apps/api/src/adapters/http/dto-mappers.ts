@@ -82,6 +82,8 @@ export const paymentAccountToDto = (
 /**
  * One store as `/alta` and `/panel` list it: the payment-account summary is what lets the screen
  * say which step is next. The credentials never leave the secret store, so they cannot leak here.
+ * `timeZone` is the store's invoicing zone (#146), the source of truth for the dashboard window
+ * and its hourly buckets (#153).
  */
 // HACKATHON(#31): remove after Hackatón México 2026 (the `livePaymentsAllowed` parameter)
 export const merchantStoreToDto = (store: Store, livePaymentsAllowed: boolean): MerchantStoreDto => ({
@@ -90,6 +92,7 @@ export const merchantStoreToDto = (store: Store, livePaymentsAllowed: boolean): 
   branch: store.branch,
   entryCode: store.entryCode,
   paymentMode: store.paymentMode,
+  timeZone: invoicingTimeZone(store.invoicing),
   connected: store.paymentAccount !== null,
   codiStatus: store.paymentAccount?.codiStatus ?? null,
   suspendedAt: store.paymentAccount?.suspendedAt?.toISOString() ?? null,

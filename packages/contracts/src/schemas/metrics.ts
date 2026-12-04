@@ -1,16 +1,16 @@
 import * as z from 'zod/mini';
+import { MexicanTimeZoneDto } from './invoicing.js';
 import { Centavos, Id, Instant } from './primitives.js';
 
 /**
  * Merchant metrics are computed from the persisted receipts at request time (issue #35): a
  * receipt exists only for a paid purchase, so its totals are the merchant's sales. Every number
- * is an integer — centavos or counts — and time is bucketed in the merchant's own zone.
+ * is an integer — centavos or counts — and time is bucketed in the store's own zone (#153).
  */
-export const MERCHANT_METRICS_TIMEZONE = 'America/Mexico_City' as const;
 
 /**
- * One hour of the merchant's local day, `hour` 0 being 00:00–00:59 in America/Mexico_City
- * (UTC−6 all year: Mexico abolished DST in 2022). `byHour` always has 24 buckets, in order.
+ * One hour of the store's local day, `hour` 0 being 00:00–00:59 in the zone the response echoes
+ * in `timezone`. `byHour` always has 24 buckets, in order.
  */
 export const HourlySalesDto = z.object({
   hour: z.int().check(z.minimum(0), z.maximum(23)),
@@ -50,13 +50,13 @@ export const StoreMetricsDto = z.object({
   /** Echo of the normalized window: ISO instants in UTC, half-open `[from, to)`. */
   from: Instant,
   to: Instant,
-  /** The zone the hours are bucketed in. Fixed for now: Al Tiro has no per-store timezone yet. */
-  timezone: z.literal(MERCHANT_METRICS_TIMEZONE),
+  /** The store's zone (#146), which the hours are bucketed in. */
+  timezone: MexicanTimeZoneDto,
   salesCentavos: Centavos,
   transactions: z.int().check(z.nonnegative()),
   /** `salesCentavos ÷ transactions`, rounded to the nearest centavo; 0 without sales. */
   averageTicketCentavos: Centavos,
-  /** 24 buckets, index 0 = 00:00–00:59 America/Mexico_City. */
+  /** 24 buckets in the store's zone, index 0 = 00:00–00:59 local. */
   byHour: z.array(HourlySalesDto).check(z.length(24)),
   checks: MetricsChecksDto,
   /**

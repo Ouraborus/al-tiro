@@ -29,8 +29,9 @@ export type MetricsResult =
  * per device as a view preference only (see `MerchantStoreRecord`), and it is always validated
  * against the API list before a metrics request uses its id.
  *
- * The dashboard window is always the merchant's local calendar days in America/Mexico_City, sent
- * as UTC instants; the API buckets the hours in the same zone.
+ * The dashboard window is the store's local calendar days in the store's own zone (#146, #153),
+ * sent as UTC instants; the API buckets the hours in the zone it echoes back, and a mismatch is
+ * a contract bug, not a number to show.
  */
 export class MetricsService {
   constructor(
@@ -66,13 +67,16 @@ export class MetricsService {
     this.services.merchantStoreRecord.saveSelectedId(storeId);
   }
 
-  /** The metrics of one store over a local-day window. The id must come from `listStores`. */
-  async load(period: MetricsPeriod, storeId: string): Promise<MetricsResult> {
+  /** The metrics of one store over a local-day window. The store must come from `listStores`. */
+  async load(
+    period: MetricsPeriod,
+    store: Pick<MerchantStoreDto, 'id' | 'timeZone'>,
+  ): Promise<MetricsResult> {
     if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
-    const window = metricsWindow(this.now(), period);
+    const window = metricsWindow(this.now(), period, store.timeZone);
     const result = await this.services.merchantApi.getMetrics({
-      storeId,
+      storeId: store.id,
       from: window.from.toISOString(),
       to: window.to.toISOString(),
     });
@@ -82,6 +86,14 @@ export class MetricsService {
         return { ok: false, error: 'session' };
       }
       return { ok: false, error: 'failed', failure: apiError(result.error, result.status, result) };
+    }
+    // The window was computed in the store's zone, so the answer must be bucketed in it.
+    if (result.value.timezone !== store.timeZone) {
+      return {
+        ok: false,
+        error: 'failed',
+        failure: apiError('invalid-response', result.status, result),
+      };
     }
     return {
       ok: true,

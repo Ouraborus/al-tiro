@@ -24,6 +24,7 @@ const STORE_KEYS = [
   'paymentMode',
   'suspendedAt',
   'suspensionReason',
+  'timeZone',
 ];
 
 type HttpClient = ReturnType<typeof client>;
@@ -116,6 +117,7 @@ describe('merchant stores over HTTP', () => {
         suspendedAt: null,
         suspensionReason: null,
         livePaymentsAllowed: true,
+        timeZone: 'America/Mexico_City',
       });
       expect(stores[1]).toEqual({
         id: second.id,
@@ -128,6 +130,7 @@ describe('merchant stores over HTTP', () => {
         suspendedAt: null,
         suspensionReason: null,
         livePaymentsAllowed: true,
+        timeZone: 'America/Mexico_City',
       });
       // The payment-account summary is the whole payment state: no credentials, no extra fields.
       expect(Object.keys(stores[0] ?? {}).sort()).toEqual(STORE_KEYS);

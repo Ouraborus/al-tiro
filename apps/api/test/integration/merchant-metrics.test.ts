@@ -57,6 +57,8 @@ const LOCAL_DAY_2 = {
   to: new Date('2026-12-03T06:00:00.000Z'),
 };
 
+const ISSUER = { rfc: 'EKU9003173C9', name: 'ESCUELA KEMPER URGATE', regime: '601', postalCode: '42501' };
+
 const metricsPath = (storeId: string, from: Date, to: Date): string =>
   `/v1/merchant/metrics?storeId=${encodeURIComponent(storeId)}` +
   `&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`;
@@ -195,6 +197,47 @@ describe('merchant metrics over HTTP', () => {
       expect(day3.transactions).toBe(0);
       expect(day3.salesCentavos).toBe(0);
       expect(day3.checks).toEqual({ total: 0, matched: 0, mismatch: 0 });
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it('echoes the zone configured on the store and buckets its hours there (#146, #153)', async () => {
+    const server = await startMetricsServer();
+    try {
+      const http = client(server.baseUrl);
+      const { merchant, store } = await setupMerchantWithStore(http);
+      const configured = await http.patch(
+        `/v1/merchant/stores/${store.id}/invoicing`,
+        { ...ISSUER, mode: 'al-tiro', timeZone: 'America/Cancun' },
+        authorization(merchant.token),
+      );
+      expect(configured.status).toBe(200);
+
+      // 2026-12-03T05:30Z is 00:30 on Dec 3 in Cancún (UTC−5), not 23:30 on Dec 2 in Mexico City.
+      const at = new Date('2026-12-03T05:30:00.000Z');
+      const base = aPaidCheckout(at).toSnapshot();
+      const requestId = paymentRequestId('pr-zone');
+      const checkout = Checkout.restore({
+        ...base,
+        id: checkoutId('co-zone'),
+        storeId: toStoreId(store.id),
+        paymentRequest: base.paymentRequest ? { ...base.paymentRequest, id: requestId } : null,
+        payment: base.payment ? { ...base.payment, paymentRequestId: requestId } : null,
+      });
+      const issued = Receipt.issue({ id: receiptId('re-zone'), checkout, now: at });
+      if (!issued.ok) throw new Error(issued.error);
+      await server.composed.repositories.receipts.save(issued.value.receipt);
+
+      const response = await http.get(
+        metricsPath(store.id, new Date('2026-12-02T00:00:00.000Z'), new Date('2026-12-04T00:00:00.000Z')),
+        authorization(merchant.token),
+      );
+      expect(response.status).toBe(200);
+      const metrics = StoreMetricsDto.parse(response.body);
+      expect(metrics.timezone).toBe('America/Cancun');
+      expect(metrics.byHour[0]).toEqual({ hour: 0, transactions: 1, salesCentavos: 5_300 });
+      expect(metrics.byHour[23]?.transactions).toBe(0);
     } finally {
       await server.stop();
     }
