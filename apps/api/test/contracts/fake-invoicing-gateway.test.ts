@@ -201,7 +201,7 @@ describe('FakeInvoicingGateway scripting and edge cases', () => {
     expect(() => gateway.resolvePendingCancellation(a.value.uuid, true)).toThrow();
   });
 
-  it('puts the cancellation deadline at the end of March (moral) or April (física) of the next year, Mexico City time', () => {
+  it("puts the cancellation deadline at the end of March (moral) or April (física) of the next year in the draft's zone, Mexico City by default", () => {
     const base = draft(new Date('2026-06-15T12:00:00Z'));
     expect(cancellationDeadline(base).toISOString()).toBe('2027-04-01T05:59:59.999Z');
     expect(cancellationDeadline({ ...base, issuer: { ...ISSUER, rfc: 'GODE561231GR8' } }).toISOString()).toBe(
@@ -210,6 +210,28 @@ describe('FakeInvoicingGateway scripting and edge cases', () => {
     // Dec 31, 21:00 in Mexico City is already Jan 1 in UTC; the fiscal year is still 2026.
     const newYearsEve = draft(new Date('2027-01-01T03:00:00Z'));
     expect(cancellationDeadline(newYearsEve).toISOString()).toBe('2027-04-01T05:59:59.999Z');
+  });
+
+  it("reads the cancellation deadline in the draft's store zone (#153)", () => {
+    // 2026-12-31T10:00Z is still Dec 31 in both zones; the month ends the fiscal year in each.
+    const base = draft(new Date('2026-12-31T10:00:00Z'));
+    // A moral (12-character RFC) cancels by 31 March. Mexico City midnight on 1 April is 06:00Z;
+    // Tijuana's is 07:00Z because US daylight saving time is already in force, so the store's
+    // deadline is one hour later even though both are the same calendar year.
+    expect(cancellationDeadline(base).toISOString()).toBe('2027-04-01T05:59:59.999Z');
+    expect(cancellationDeadline({ ...base, timeZone: 'America/Tijuana' }).toISOString()).toBe(
+      '2027-04-01T06:59:59.999Z',
+    );
+  });
+
+  it("reads the fiscal year in the draft's zone at the year boundary (#153)", () => {
+    // 2027-01-01T07:30Z is 2027-01-01 01:30 in Mexico City but 2026-12-31 23:30 in Tijuana, so
+    // the zone decides which fiscal year's deadline applies: 2028 vs next year's 2027.
+    const base = draft(new Date('2027-01-01T07:30:00Z'));
+    expect(cancellationDeadline(base).toISOString()).toBe('2028-04-01T05:59:59.999Z');
+    expect(cancellationDeadline({ ...base, timeZone: 'America/Tijuana' }).toISOString()).toBe(
+      '2027-04-01T06:59:59.999Z',
+    );
   });
 
   it('produces an XML that says it is fake and escapes the folio', async () => {

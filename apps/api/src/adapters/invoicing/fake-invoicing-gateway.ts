@@ -237,12 +237,13 @@ export class FakeInvoicingGateway implements InvoicingGateway {
 }
 
 /**
- * Last instant a CFDI can be cancelled (art. 29-A CFF), from the domain rule. The draft carries no
- * time zone, so the fake reads it in Mexico City time; a real PAC derives it from the place of
- * issue (#153).
+ * Last instant a CFDI can be cancelled (art. 29-A CFF), from the domain rule, read in the store's
+ * zone the draft carries (#153): a Tijuana store around the year boundary gets a different
+ * deadline than a Mexico City one. Drafts without a zone keep the historical Mexico City default.
+ * A real PAC (#132) must send the CFDI `Fecha` in the same store zone, not assume Mexico City.
  */
 export function cancellationDeadline(draft: CfdiDraft): Date {
-  return cfdiCancellationDeadline(draft.issuedAt, draft.issuer.rfc);
+  return cfdiCancellationDeadline(draft.issuedAt, draft.issuer.rfc, draft.timeZone);
 }
 
 function normalizeName(name: string): string {
