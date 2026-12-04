@@ -1,11 +1,36 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { Router } from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Logger } from '../../application/ports/logger.js';
 import { createHttpApp } from './create-http-app.js';
+
+interface RawResponse {
+  readonly status: number;
+  readonly headers: Record<string, string | string[] | undefined>;
+  readonly body: Buffer;
+}
+
+/**
+ * A raw HTTP GET: `fetch` transparently decompresses and hides the encoding, so the compression
+ * tests need the bytes and headers exactly as they travel.
+ */
+const rawGet = (url: string, headers: Record<string, string> = {}): Promise<RawResponse> =>
+  new Promise((resolve, reject) => {
+    httpRequest(url, { headers }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk: Buffer) => chunks.push(chunk));
+      response.on('end', () =>
+        resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks) }),
+      );
+    })
+      .on('error', reject)
+      .end();
+  });
 
 describe('createHttpApp', () => {
   const entries: { level: string; message: string; context: Record<string, unknown> }[] = [];
@@ -34,6 +59,18 @@ describe('createHttpApp', () => {
     })
     .post('/echo', (_req, res) => {
       res.json({ ok: true });
+    })
+    .get('/big', (_req, res) => {
+      res.json({ blob: 'x'.repeat(4_096) });
+    })
+    .get('/v1/events', (_req, res) => {
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+      });
+      // Large enough that the size threshold alone cannot explain why it is not compressed.
+      res.write(`event: ping\ndata: {"pad":"${'x'.repeat(8_192)}"}\n\n`);
+      res.end();
     });
   const app = createHttpApp({
     clock: { now: () => new Date(0) },
@@ -185,13 +222,45 @@ describe('createHttpApp', () => {
     const plain = await fetch(`${base}/health`, { headers: { 'x-forwarded-proto': 'http' } });
     expect(plain.headers.get('strict-transport-security')).toBeNull();
   });
+
+  it('compresses large JSON bodies when the client accepts gzip', async () => {
+    const compressed = await rawGet(`${base}/big`, { 'accept-encoding': 'gzip' });
+    expect(compressed.status).toBe(200);
+    expect(compressed.headers['content-encoding']).toBe('gzip');
+    expect(String(compressed.headers['vary'])).toContain('Accept-Encoding');
+    const decoded = JSON.parse(gunzipSync(compressed.body).toString('utf8')) as { blob: string };
+    expect(decoded.blob).toHaveLength(4_096);
+
+    // No negotiation: the same body travels uncompressed.
+    const plain = await rawGet(`${base}/big`);
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    expect(JSON.parse(plain.body.toString('utf8'))).toMatchObject({ blob: expect.any(String) });
+  });
+
+  it('leaves tiny bodies uncompressed (the 1 KB threshold)', async () => {
+    const health = await rawGet(`${base}/health`, { 'accept-encoding': 'gzip' });
+    expect(health.status).toBe(200);
+    expect(health.headers['content-encoding']).toBeUndefined();
+  });
+
+  it('never compresses a Server-Sent Events stream, even when large and accepted', async () => {
+    const events = await rawGet(`${base}/v1/events`, { 'accept-encoding': 'gzip' });
+    expect(events.status).toBe(200);
+    expect(events.headers['content-type']).toContain('text/event-stream');
+    // Compression would buffer the stream and break live updates: no encoding at all.
+    expect(events.headers['content-encoding']).toBeUndefined();
+    expect(events.body.toString('utf8')).toContain('event: ping');
+  });
 });
 
 describe('createHttpApp serving the built PWA', () => {
   const distPath = mkdtempSync(join(tmpdir(), 'al-tiro-pwa-'));
   mkdirSync(join(distPath, 'assets'));
   writeFileSync(join(distPath, 'index.html'), '<!doctype html><title>Al Tiro</title>');
-  writeFileSync(join(distPath, 'assets', 'app-abc123.js'), 'console.log("hola")');
+  writeFileSync(
+    join(distPath, 'assets', 'app-abc123.js'),
+    `console.log("hola");\n${'// pad\n'.repeat(1_000)}`,
+  );
 
   const logger: Logger = { info: () => undefined, warn: () => undefined, error: () => undefined };
   const app = createHttpApp({
@@ -224,6 +293,17 @@ describe('createHttpApp serving the built PWA', () => {
     const response = await fetch(`${base}/assets/app-abc123.js`);
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+  });
+
+  it('compresses static assets when the client accepts gzip', async () => {
+    const asset = await rawGet(`${base}/assets/app-abc123.js`, { 'accept-encoding': 'gzip' });
+    expect(asset.status).toBe(200);
+    expect(asset.headers['content-encoding']).toBe('gzip');
+    expect(String(asset.headers['vary'])).toContain('Accept-Encoding');
+    expect(gunzipSync(asset.body).toString('utf8')).toContain('console.log("hola")');
+
+    const plain = await rawGet(`${base}/assets/app-abc123.js`);
+    expect(plain.headers['content-encoding']).toBeUndefined();
   });
 
   it('accepts a relative dist path, as written in the deploy config', async () => {

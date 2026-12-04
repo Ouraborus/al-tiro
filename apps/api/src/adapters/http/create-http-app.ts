@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import compression from 'compression';
 import express, { type ErrorRequestHandler, type Express, type Router } from 'express';
 import type { Logger } from '../../application/ports/logger.js';
 import { healthRoutes, type HealthRoutesDependencies } from './health-routes.js';
@@ -98,6 +99,24 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
     }
     next();
   });
+
+  // Compression (#190): the PWA's HTML/JS/CSS and the JSON API are text and shrink about three
+  // times on the wire, which is the dominant cost on a throttled phone. `compression` negotiates
+  // gzip/brotli from `Accept-Encoding` and skips bodies under 1 KB (the default threshold).
+  // Server-Sent Events must never be compressed: zlib buffers, so the live checkout updates would
+  // stall until the stream ends. The SSE route already sets `Cache-Control: no-transform` (which
+  // the middleware honours); the explicit type check keeps the guarantee if a future stream
+  // forgets that header.
+  app.use(
+    compression({
+      filter: (req, res) => {
+        const type = res.getHeader('content-type');
+        const contentType = Array.isArray(type) ? type.join(',') : String(type ?? '');
+        if (contentType.startsWith('text/event-stream')) return false;
+        return compression.filter(req, res);
+      },
+    }),
+  );
 
   app.use(healthRoutes(deps));
   for (const router of deps.rawRouters ?? []) app.use(router);
