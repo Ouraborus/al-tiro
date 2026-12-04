@@ -139,6 +139,33 @@ describe('merchant auth service', () => {
     expect(await merchantApi.me()).toMatchObject({ ok: false, error: 'unauthorized' });
   });
 
+  it('signing out clears the merchant device state so the next merchant starts clean', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = testServices(true, 'granted', null, { merchantApi });
+    const service = new MerchantAuthService(setup.services);
+    await service.signUp('Katia López', 'katia@ejemplo.mx', 'frijoles con pan');
+    setup.services.merchantStoreRecord.save({
+      id: 'store-x',
+      name: 'Abarrotes X',
+      branch: null,
+      entryCode: 'x',
+      paymentMode: 'demo',
+      entryPath: '/s/x',
+      copiedProducts: 0,
+    });
+    setup.services.merchantStoreRecord.saveSelectedId('store-x');
+
+    await service.signOut();
+
+    expect(setup.services.merchantStoreRecord.load()).toBeNull();
+    expect(setup.services.merchantStoreRecord.loadSelectedId()).toBeNull();
+    // A different merchant signs in on the same phone: no trace of the previous store (#195).
+    expect(await service.signUp('Otra Persona', 'otra@ejemplo.mx', 'frijoles con pan')).toMatchObject({
+      ok: true,
+    });
+    expect(setup.services.merchantStoreRecord.load()).toBeNull();
+  });
+
   it('does not call the API for a short password or bad email', async () => {
     const merchantApi = new InMemoryMerchantApi();
     const service = new MerchantAuthService(testServices(true, 'granted', null, { merchantApi }).services);

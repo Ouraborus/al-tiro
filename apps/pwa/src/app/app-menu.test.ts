@@ -83,6 +83,36 @@ describe('the app menu', () => {
     expect(navigate).toHaveBeenCalledWith('/alta/acceso', { replace: true });
   });
 
+  it('signing out leaves no merchant state behind and keeps the shopper visit', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setupServices = testServices(true, 'granted', null, { merchantApi });
+    await signInTestMerchant(merchantApi, setupServices.services);
+    setupServices.services.merchantStoreRecord.save({
+      id: 'store-x',
+      name: 'Abarrotes X',
+      branch: null,
+      entryCode: 'x',
+      paymentMode: 'demo',
+      entryPath: '/s/x',
+      copiedProducts: 0,
+    });
+    setupServices.services.merchantStoreRecord.saveSelectedId('store-x');
+    const shopper = await setupServices.api.startSession('demo');
+    if (!shopper.ok) throw new Error(shopper.error);
+    setupServices.services.session.save(shopper.value, 'demo');
+
+    const { menu, services } = setup(setupServices.services);
+    open(menu);
+    (rows(menu)[rows(menu).length - 1] as HTMLButtonElement).click();
+
+    expect(services.merchantSession.load()).toBeNull();
+    // The store record and the panel's selected store are merchant-specific: both must go (#195).
+    expect(services.merchantStoreRecord.load()).toBeNull();
+    expect(services.merchantStoreRecord.loadSelectedId()).toBeNull();
+    // The shopper's visit is a different session and stays exactly as it was.
+    expect(services.session.load()?.sessionId).toBe(shopper.value.sessionId);
+  });
+
   it('closes on the close button, on a link tap and on browser back', () => {
     const { menu, navigate } = setup();
     const sheet = menu.element as AtBottomSheet;

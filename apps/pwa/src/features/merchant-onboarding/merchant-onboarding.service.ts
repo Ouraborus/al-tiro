@@ -1,6 +1,7 @@
 import type { MerchantStoreDto, StoreProfileDto } from '@al-tiro/contracts';
 import { apiError, type AppError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
+import { clearMerchantState } from '../../services/merchant-state';
 import { isSessionInvalid, type MerchantSession } from '../../services/merchant-session';
 import { nameProblem, type OnboardingFailure } from './merchant-onboarding-state';
 
@@ -42,7 +43,7 @@ export class OnboardingService {
     const result = await this.services.merchantApi.listStores();
     if (!result.ok) {
       if (isSessionInvalid(result.error)) {
-        this.services.merchantSession.clear();
+        clearMerchantState(this.services);
         return { ok: false, error: 'session' };
       }
       if (result.error === 'network-unavailable') {
@@ -69,7 +70,7 @@ export class OnboardingService {
     });
     if (!result.ok) {
       if (isSessionInvalid(result.error)) {
-        this.services.merchantSession.clear();
+        clearMerchantState(this.services);
         return { ok: false, error: 'session' };
       }
       // `validation-failed`, `invalid-entry-code` and `entry-code-taken` are the server refusing
@@ -94,8 +95,7 @@ export class OnboardingService {
    * the network; if the call fails the API's HttpOnly cookie expires on its own.
    */
   signOut(): Promise<void> {
-    this.services.merchantSession.clear();
-    this.services.merchantStoreRecord.clear();
+    clearMerchantState(this.services);
     return this.services.merchantApi.signOut().then(
       () => undefined,
       () => undefined,

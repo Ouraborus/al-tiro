@@ -90,6 +90,37 @@ describe('App shell', () => {
     shell.stop();
   });
 
+  it('announces an ended visit when sending offline scans and forgets the dead visit', async () => {
+    const { services, connectivity, api } = testServices(false);
+    const session = await api.startSession('demo');
+    if (!session.ok) throw new Error(session.error);
+    const id = session.value.sessionId;
+    services.session.save(session.value, 'demo');
+    await services.scans.scan(id, BARCODES.ean13);
+    await services.scans.scan(id, BARCODES.ean8);
+    // The visit expired while the scans waited; the first flush learns it.
+    vi.spyOn(api, 'scanItem').mockResolvedValue({ ok: false, error: 'session-expired', status: 410 });
+
+    const shell = startShell({
+      root: document.getElementById('app') as HTMLElement,
+      strings: esMX,
+      services,
+      features: [],
+    });
+    const show = vi.spyOn(shell.toasts, 'show');
+    const ended: string[] = [];
+    services.bus.on('session-ended', ({ sessionId }) => ended.push(sessionId));
+
+    connectivity.set(true);
+
+    await vi.waitFor(() => expect(ended).toEqual([id]));
+    expect(show).toHaveBeenCalledWith(esMX.shell.scanQueue.sessionEnded(2), { tone: 'danger' });
+    // A dead visit is not kept as the current one: the next entry starts fresh.
+    expect(services.session.load()).toBeNull();
+    expect(services.scans.pending()).toBe(0);
+    shell.stop();
+  });
+
   it('replaces the app with the last-resort screen when an unexpected error escapes', async () => {
     const root = document.getElementById('app') as HTMLElement;
     const shell = startShell({ root, strings: esMX, services: testServices().services, features: [] });

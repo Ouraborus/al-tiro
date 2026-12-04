@@ -1,6 +1,7 @@
 import type { MerchantStoreDto, StoreMetricsDto } from '@al-tiro/contracts';
 import { apiError, type AppError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
+import { clearMerchantState } from '../../services/merchant-state';
 import { isSessionInvalid } from '../../services/merchant-session';
 import { metricsWindow, type MetricsPeriod } from './merchant-metrics-state';
 
@@ -48,7 +49,7 @@ export class MetricsService {
     const result = await this.services.merchantApi.listStores();
     if (!result.ok) {
       if (isSessionInvalid(result.error)) {
-        this.services.merchantSession.clear();
+        clearMerchantState(this.services);
         return { ok: false, error: 'session' };
       }
       return { ok: false, error: 'failed', failure: apiError(result.error, result.status, result) };
@@ -77,7 +78,7 @@ export class MetricsService {
     });
     if (!result.ok) {
       if (isSessionInvalid(result.error)) {
-        this.services.merchantSession.clear();
+        clearMerchantState(this.services);
         return { ok: false, error: 'session' };
       }
       return { ok: false, error: 'failed', failure: apiError(result.error, result.status, result) };

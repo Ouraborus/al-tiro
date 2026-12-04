@@ -2,6 +2,7 @@ import type { PaymentAccountDto, StoreProfileDto } from '@al-tiro/contracts';
 import { apiError, type AppError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
 import type { ApiErrorCode } from '../../services/api/shopper-api';
+import { clearMerchantState } from '../../services/merchant-state';
 import { isSessionInvalid, type MerchantSession } from '../../services/merchant-session';
 import {
   connectError,
@@ -41,7 +42,7 @@ export class PaymentsService {
     const result = await this.services.merchantApi.getPaymentAccount(storeId);
     if (!result.ok) {
       if (isSessionInvalid(result.error)) {
-        this.services.merchantSession.clear();
+        clearMerchantState(this.services);
         return { ok: false, error: 'session' };
       }
       return { ok: false, error: 'failed', failure: apiError(result.error, result.status, result) };
@@ -118,7 +119,7 @@ export class PaymentsService {
 
   private failure(code: ApiErrorCode, map: (code: ApiErrorCode) => PaymentsError): PaymentsResult {
     if (isSessionInvalid(code)) {
-      this.services.merchantSession.clear();
+      clearMerchantState(this.services);
       return { ok: false, error: 'session' };
     }
     return { ok: false, error: map(code) };

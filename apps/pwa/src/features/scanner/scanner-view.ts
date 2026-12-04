@@ -1,5 +1,6 @@
 import type { CartDto, CartLineDto } from '@al-tiro/contracts';
 import {
+  apiError,
   cameraError,
   presentError,
   renderErrorState,
@@ -81,6 +82,11 @@ export class ScannerView extends HTMLElement implements FeatureView {
     this.cleanups.push(
       () => document.removeEventListener('visibilitychange', onVisibility),
       context.services.bus.on('cart-changed', ({ cart }) => this.updateDock(cart)),
+      // A queued scan found the visit gone (#195): stop scanning and offer the way back in.
+      context.services.bus.on('session-ended', () => {
+        this.stopCamera();
+        if (this.problemSheet) this.showProblem(copy, apiError('session-expired'));
+      }),
     );
     void this.startCamera();
   }

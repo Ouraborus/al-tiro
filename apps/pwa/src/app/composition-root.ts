@@ -106,17 +106,31 @@ export function createAppServices(
   const staffStore = overrides.staffStore ?? LocalStorageStore.fromSession(win);
   const connectivity = overrides.connectivity ?? new BrowserConnectivity(win);
   const bus = new EventBus();
+  // Built before `scans` so a dead visit the queue discovers clears the right session (#195).
+  const merchantSession = new MerchantSessionStore(store, now);
+  const merchantStoreRecord = new MerchantStoreRecord(store);
+  const shopperSession = new ShopperSessionStore(store, now);
+  const scans = new ScanQueue({
+    api,
+    store,
+    connectivity,
+    now,
+    // The API said the visit is over: forget it, so the next entry starts a fresh session.
+    onSessionEnded: (sessionId) => {
+      if (shopperSession.load()?.sessionId === sessionId) shopperSession.clear();
+    },
+  });
 
   return {
     api,
     staffApi,
     merchantApi,
     googleSignIn,
-    merchantSession: new MerchantSessionStore(store, now),
-    merchantStoreRecord: new MerchantStoreRecord(store),
+    merchantSession,
+    merchantStoreRecord,
     staffSession: new StaffSessionStore(staffStore),
-    session: new ShopperSessionStore(store, now),
-    scans: new ScanQueue({ api, store, connectivity, now }),
+    session: shopperSession,
+    scans,
     connectivity,
     camera: overrides.camera ?? new BrowserCameraPermission(win.navigator),
     scanner: overrides.scanner ?? new CameraBarcodeScanner(win),

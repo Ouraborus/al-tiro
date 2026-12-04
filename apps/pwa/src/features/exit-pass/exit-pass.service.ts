@@ -21,7 +21,10 @@ export class ExitPassService {
     const session = this.session();
     if (!session) return { kind: 'no-session' };
     const result = await this.services.api.getReceipt(session.sessionId);
-    return result.ok ? stateForReceipt(result.value, this.now()) : stateForError(result.error, result.status);
+    if (!result.ok) return stateForError(result.error, result.status);
+    // The receipt exists: the visit is over, so scans still waiting offline will never apply.
+    this.services.scans.discard(session.sessionId);
+    return stateForReceipt(result.value, this.now());
   }
 
   async qr(): Promise<ReceiptQrDto | null> {

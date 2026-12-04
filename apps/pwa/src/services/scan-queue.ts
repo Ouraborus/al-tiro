@@ -24,6 +24,14 @@ export type ScanOutcome =
   | { readonly status: 'queued'; readonly pending: number }
   | { readonly status: 'rejected'; readonly rejection: ScanRejection };
 
+export interface EndedSession {
+  readonly sessionId: string;
+  /** What the API answered: `session-expired` or `session-not-found`. */
+  readonly code: ApiErrorCode;
+  /** Queued scans dropped, including the one the flush was sending. */
+  readonly discarded: number;
+}
+
 export interface FlushReport {
   /** Scans the API accepted, in order. */
   readonly synced: number;
@@ -33,6 +41,8 @@ export interface FlushReport {
   readonly cart: CartDto | null;
   /** Scans still waiting because the connection dropped again. */
   readonly remaining: number;
+  /** Visits the API reported gone: their queues were dropped instead of retried (#195). */
+  readonly ended: readonly EndedSession[];
 }
 
 export interface ScanQueueDependencies {
@@ -41,6 +51,8 @@ export interface ScanQueueDependencies {
   readonly connectivity: Connectivity;
   readonly now?: () => Date;
   readonly newId?: () => string;
+  /** Called when the API says a visit is over, so the app can forget the dead session (#195). */
+  readonly onSessionEnded?: (sessionId: string) => void;
 }
 
 /**
@@ -80,6 +92,8 @@ export class ScanQueue {
     // A transient failure keeps the entry for the retry that will carry the same id.
     if (isTransient(result.error)) return { status: 'queued', pending: this.pending(sessionId) };
     this.remove(scanId);
+    // A dead session never revives: drop what waited behind it and let the app forget the visit.
+    if (isSessionGone(result.error)) this.endSession(sessionId);
     return {
       status: 'rejected',
       rejection: {
@@ -125,10 +139,17 @@ export class ScanQueue {
     this.write(this.read().filter((s) => s.sessionId !== sessionId));
   }
 
+  /** Drops a visit the API declared gone and tells the app, so no scan is retried forever (#195). */
+  private endSession(sessionId: string): void {
+    this.discard(sessionId);
+    this.deps.onSessionEnded?.(sessionId);
+  }
+
   private async drain(): Promise<FlushReport> {
     let synced = 0;
     let cart: CartDto | null = null;
     const rejected: ({ barcode: string } & ScanRejection)[] = [];
+    const ended: EndedSession[] = [];
 
     for (;;) {
       const queue = this.read();
@@ -148,9 +169,15 @@ export class ScanQueue {
           requestId: result.requestId ?? null,
           retryAfterSeconds: result.retryAfterSeconds ?? null,
         });
+        if (isSessionGone(result.error)) {
+          // The visit died while scans waited: drop the rest of its queue, not one item per run.
+          const waiting = this.pending(next.sessionId);
+          this.endSession(next.sessionId);
+          ended.push({ sessionId: next.sessionId, code: result.error, discarded: waiting + 1 });
+        }
       }
     }
-    return { synced, rejected, cart, remaining: this.pending() };
+    return { synced, rejected, cart, remaining: this.pending(), ended };
   }
 
   /** Drops one queued scan once its outcome is definitive (accepted or rejected for good). */
@@ -186,6 +213,10 @@ export class ScanQueue {
     else this.deps.store.write(KEY, queue);
   }
 }
+
+/** Session failures the API will never recover from: retrying them only burns the queue. */
+const isSessionGone = (code: ApiErrorCode): boolean =>
+  code === 'session-expired' || code === 'session-not-found';
 
 /** The contract requires a UUID v4 for `scanId` (#183). */
 const SCAN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

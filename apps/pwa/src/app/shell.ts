@@ -66,7 +66,13 @@ export function startShell({ root, strings, services, features, win = window }: 
     if (report.synced > 0) region.show(strings.shell.scanQueue.synced(report.synced), { tone: 'success' });
     // A scan kept while offline that the server refuses on flush used to vanish silently: the
     // shopper believed it was in the cart. It is announced now, not just emitted.
-    if (report.rejected.length > 0) {
+    const ended = report.ended.at(-1);
+    if (ended) {
+      // The visit is over (#195): say it once, with the way forward, instead of asking the shopper
+      // to rescan into a session that no longer exists.
+      services.bus.emit('session-ended', { sessionId: ended.sessionId, code: ended.code });
+      region.show(strings.shell.scanQueue.sessionEnded(ended.discarded), { tone: 'danger' });
+    } else if (report.rejected.length > 0) {
       region.show(strings.shell.scanQueue.rejected(report.rejected.length), { tone: 'danger' });
     }
   });

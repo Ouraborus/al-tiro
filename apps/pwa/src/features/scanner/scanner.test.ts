@@ -90,6 +90,23 @@ describe('scanner service', () => {
     expect(new ScannerService(none.services).pending()).toBe(0);
   });
 
+  it('ends the visit on the device when the server says it expired', async () => {
+    const { services, api, sessionId } = await withVisit();
+    vi.spyOn(api, 'scanItem').mockResolvedValue({
+      ok: false,
+      error: 'session-expired',
+      status: 410,
+    });
+    const service = new ScannerService(services);
+
+    const result = await service.add(MILK, 'manual');
+
+    expect(result).toMatchObject({ kind: 'problem', error: { kind: 'expired-visit' } });
+    // No queued scan is retried forever against the dead session, and a re-entry starts fresh.
+    expect(services.scans.pending(sessionId)).toBe(0);
+    expect(services.session.load()).toBeNull();
+  });
+
   it('finds the changed line', () => {
     const line: CartLineDto = {
       kind: 'unit',

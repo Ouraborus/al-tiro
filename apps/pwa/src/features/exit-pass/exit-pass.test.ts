@@ -114,6 +114,18 @@ describe('exit pass service', () => {
     const later = new ExitPassService(paid.services, () => new Date(Date.now() + 3 * 3_600_000));
     expect(await later.load()).toMatchObject({ kind: 'expired' });
   });
+
+  it('forgets the scan queue of a visit whose receipt exists (the visit is over)', async () => {
+    const paid = await paidVisit();
+    paid.connectivity.set(false);
+    await paid.services.scans.scan(paid.sessionId, BARCODES.ean8);
+    expect(paid.services.scans.pending(paid.sessionId)).toBe(1);
+    paid.connectivity.set(true);
+
+    expect(await new ExitPassService(paid.services).load()).toMatchObject({ kind: 'ready' });
+
+    expect(paid.services.scans.pending(paid.sessionId)).toBe(0);
+  });
 });
 
 describe('exit pass screen', () => {

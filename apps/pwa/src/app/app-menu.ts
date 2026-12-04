@@ -1,6 +1,7 @@
 import type { Strings } from '../i18n/es-MX';
 import type { AppServices } from './composition-root';
 import type { NavigateOptions } from './feature';
+import { clearMerchantState } from '../services/merchant-state';
 import { PATHS } from './paths';
 import { el, icon, type AtBottomSheet } from '../ui';
 
@@ -149,7 +150,7 @@ export function createAppMenu({ strings, services, navigate, win = window }: App
     button.append(leadIcon('sign-out'), text(copy.signOut, copy.signOutHint), trail('caret-right', false));
     button.addEventListener('click', () => {
       close();
-      services.merchantSession.clear();
+      clearMerchantState(services);
       void services.merchantApi.signOut();
       void navigate(PATHS.merchantAuth, { replace: true });
     });
