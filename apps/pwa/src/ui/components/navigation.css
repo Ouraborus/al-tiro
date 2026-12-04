@@ -1,0 +1,207 @@
+/* ---------- Store band (top of the shopper screens) ----------
+ * Deep green "monte" band with a faint barcode texture: the screen says where you are (store)
+ * and what to do, in the brand's own colour. Text on it uses --color-on-band (AA checked).
+ */
+.at-band {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: var(--space-6);
+  padding: calc(var(--safe-top) + var(--space-4)) var(--page-gutter) var(--space-8);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+  background:
+    radial-gradient(
+      120% 90% at 100% 0%,
+      color-mix(in oklab, var(--color-band-brand) 22%, transparent),
+      transparent 60%
+    ),
+    var(--color-band);
+  color: var(--color-on-band);
+  overflow: hidden;
+  --mark-bg: var(--color-band-brand);
+  --mark-fg: var(--color-band);
+  --color-focus: var(--color-on-band);
+}
+
+/* Barcode texture: thin and thick bars, faded towards the text so it never fights it. */
+.at-band::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 45%;
+  z-index: -1;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 2px,
+    transparent 2px 6px,
+    currentColor 6px 7px,
+    transparent 7px 10px,
+    currentColor 10px 14px,
+    transparent 14px 19px
+  );
+  opacity: 0.07;
+  mask-image: linear-gradient(200deg, #000 0%, transparent 65%);
+  pointer-events: none;
+}
+
+.at-band__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Trailing controls of the top row (a status chip, the app menu) keep their own gap. */
+.at-band__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+  min-inline-size: 0;
+}
+
+.at-band .at-wordmark {
+  color: var(--color-on-band);
+}
+
+.at-band__body {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.at-band__eyebrow {
+  color: var(--color-on-band-muted);
+}
+
+.at-band__lede {
+  max-inline-size: 32ch;
+  color: var(--color-on-band-muted);
+}
+
+.at-band .at-icon-button {
+  color: var(--color-on-band);
+  background: color-mix(in srgb, var(--color-on-band) 10%, transparent);
+}
+
+/* Chip on the band (store name, lane). */
+.at-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-block-size: 2rem;
+  padding-inline: 0.5rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-on-band) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-on-band) 16%, transparent);
+  color: var(--color-on-band);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  --icon-size: 1.1em;
+}
+
+.at-chip .at-icon {
+  color: var(--color-band-brand);
+}
+
+/* The chip is context, not a control: inside the band body it hugs its content instead of
+   stretching to the grid width, which would read as a full-width button. */
+.at-band__body > .at-chip {
+  max-inline-size: 100%;
+  margin-block-end: var(--space-1);
+}
+
+/* Placeholder while the store name arrives: same footprint as the chip, no content. */
+.at-band__chip-skeleton {
+  inline-size: 11rem;
+  block-size: 2rem;
+  border-radius: var(--radius-pill);
+  opacity: 0.25;
+}
+
+/* ---------- Scan button (the hero action of the cart) ---------- */
+.at-scan-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 4rem;
+  block-size: 4rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--color-brand) 82%, white),
+    var(--color-brand) 55%
+  );
+  color: var(--color-on-brand);
+  box-shadow:
+    var(--highlight-inset),
+    0 0 0 0.25rem color-mix(in srgb, var(--color-brand) 16%, transparent),
+    0 10px 24px -8px color-mix(in srgb, var(--color-brand) 60%, transparent);
+  --icon-size: 1.75rem;
+  touch-action: manipulation;
+  transition: transform var(--duration-fast) var(--ease-spring);
+}
+
+.at-scan-button:active {
+  transform: scale(0.95);
+}
+
+/* ---------- Dock (floating island with the cart summary and actions) ----------
+ * Fixed to the thumb zone. The only blurred element in the app (fixed, so it stays cheap).
+ */
+.at-dock {
+  position: fixed;
+  z-index: var(--layer-dock);
+  inset-inline: var(--space-3);
+  inset-block-end: calc(var(--safe-bottom) + var(--space-3));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  max-inline-size: 30rem;
+  margin-inline: auto;
+  /* One equal gap on every side and controls of one height: the pill is concentric with the
+     scan circle and the "Pagar" pill it holds. */
+  padding: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-line) 80%, transparent),
+    var(--shadow-3);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .at-dock {
+    background: var(--color-surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .at-dock {
+    background: var(--color-surface);
+    backdrop-filter: none;
+  }
+}
+
+.at-dock__summary {
+  display: grid;
+  gap: 0.0625rem;
+  line-height: 1.15;
+}
+
+.at-dock__count {
+  font-size: var(--text-caption);
+  color: var(--color-ink-subtle);
+}
+
+.at-dock__summary at-price {
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+}
+
+.at-dock .at-button {
+  min-block-size: 4rem;
+}

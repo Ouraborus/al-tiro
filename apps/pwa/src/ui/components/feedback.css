@@ -1,0 +1,236 @@
+/* ---------- Bottom sheet (<at-bottom-sheet> wraps a <dialog>) ---------- */
+at-bottom-sheet dialog {
+  position: fixed;
+  inset: auto 0 0;
+  inline-size: 100%;
+  max-inline-size: 32rem;
+  max-block-size: min(88dvh, 44rem);
+  margin: auto auto 0;
+  padding: var(--space-8) var(--page-gutter) calc(var(--space-6) + var(--safe-bottom));
+  border: 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-2);
+  overflow: auto;
+  overscroll-behavior: contain;
+  transform: translateY(100%);
+  transition-property: transform, display, overlay;
+  transition-duration: var(--duration-slow);
+  transition-timing-function: var(--ease-spring);
+  transition-behavior: allow-discrete;
+}
+
+at-bottom-sheet dialog::before {
+  content: '';
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: 2.5rem;
+  block-size: 0.3rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-line-strong);
+  opacity: 0.6;
+}
+
+at-bottom-sheet dialog[open] {
+  transform: translateY(0);
+
+  @starting-style {
+    transform: translateY(100%);
+  }
+}
+
+at-bottom-sheet dialog::backdrop {
+  background: transparent;
+  transition-property: background-color, display, overlay;
+  transition-duration: var(--duration-slow);
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+at-bottom-sheet dialog[open]::backdrop {
+  background: var(--color-scrim);
+
+  @starting-style {
+    background: transparent;
+  }
+}
+
+/* ---------- Toasts (<at-toast-region>) ---------- */
+at-toast-region {
+  position: fixed;
+  z-index: var(--layer-toast);
+  inset-block-start: calc(var(--safe-top) + var(--space-3));
+  inset-inline: var(--page-gutter);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.at-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-inline-size: 28rem;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-canvas);
+  box-shadow: var(--shadow-2);
+  font-weight: var(--weight-medium);
+  pointer-events: auto;
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.98);
+  }
+}
+
+.at-toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(-0.5rem);
+}
+
+.at-toast--success .at-icon {
+  color: var(--color-inverse-success);
+}
+
+.at-toast--danger .at-icon {
+  color: var(--color-inverse-danger);
+}
+
+/* ---------- Wordmark ---------- */
+.at-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--wordmark-size, 1.5rem);
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.at-wordmark__mark {
+  inline-size: 1.15em;
+  block-size: 1.15em;
+  flex: none;
+}
+
+/* ---------- Reduced motion: keep fades, drop movement ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .at-button[aria-busy='true']::after,
+  .at-skeleton,
+  .at-badge--live::before {
+    animation: none;
+  }
+  .at-row--new {
+    animation-name: at-row-new-fade;
+  }
+  at-bottom-sheet dialog,
+  at-bottom-sheet dialog[open] {
+    transform: none;
+  }
+}
+
+@keyframes at-row-new-fade {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------- Error state (<at-error-state>) ----------
+ * The one presentational primitive for failures: the heading says what happened, the body what
+ * to do next, and the caller appends the actions and support reference into `extra`. It owns no
+ * copy and no behaviour beyond the `retry` event. Centred like the empty state; the tone lives in
+ * the icon tile, never in a gradient or a second accent. role="alert" is set by the element.
+ */
+.at-error {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+}
+
+.at-error--danger .at-error__icon {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.at-error--warning .at-error__icon {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+.at-error--info .at-error__icon {
+  background: var(--color-sunken);
+  color: var(--color-ink-muted);
+}
+
+.at-error__heading {
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  letter-spacing: var(--tracking-title);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.at-error__body {
+  max-inline-size: 32ch;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+}
+
+.at-error__extra {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+}
+
+/* The app's action stack: full-width buttons with the primary action first (DOM order). */
+.at-error__actions {
+  display: grid;
+  gap: var(--space-2);
+  inline-size: min(100%, 22rem);
+}
+
+.at-error__actions .at-button {
+  inline-size: 100%;
+}
+
+/* The real wait of a rate limit, from the API's Retry-After (#171). */
+.at-error__wait {
+  margin: 0;
+  max-inline-size: 32ch;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+/* The app's support block: the reference code and "Copiar detalles". */
+.at-error__support {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+}
+
+.at-error__reference {
+  font-size: var(--text-caption);
+  color: var(--color-ink-subtle);
+  font-variant-numeric: tabular-nums;
+}
