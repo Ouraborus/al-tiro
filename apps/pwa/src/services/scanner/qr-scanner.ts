@@ -11,8 +11,9 @@ export const QR_FORMATS = ['qr_code'] as const;
  */
 export interface QrScanner {
   /**
-   * `onFrame` runs for every frame with the text of the first QR in view, or `null` when there is
-   * none. The `null` is what tells callers that a code left the view.
+   * `onFrame` runs after each decode the adapter performs, at a bounded rate and never for every
+   * camera frame, with the text of the first QR in view, or `null` when there is none. The `null`
+   * is what tells callers that a code left the view.
    */
   start(
     video: HTMLVideoElement,

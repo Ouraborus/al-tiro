@@ -24,6 +24,9 @@ type Copy = ViewContext['strings']['scanner'];
 /** How long the "added" card stays, with its undo button. */
 const CARD_MS = 6_000;
 
+/** How long the layout is left alone after the phone turns, before reading frames again. */
+const ORIENTATION_SETTLE_MS = 300;
+
 function iconButton(name: string, label: string, className: string): HTMLButtonElement {
   const button = el('button', className);
   button.type = 'button';
@@ -44,6 +47,11 @@ export class ScannerView extends HTMLElement implements FeatureView {
   private cameraState: CameraState = 'starting';
   private torchOn = false;
   private cardTimer: ReturnType<typeof setTimeout> | undefined;
+  private orientationTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The window lost focus: another app or an overlay is in front. */
+  private unfocused = false;
+  /** The phone is turning; frames read mid-rotation are stale and the layout is moving. */
+  private orientationSettling = false;
   private cleanups: (() => void)[] = [];
 
   // Parts updated in place (the video must never be re-created while scanning).
@@ -74,13 +82,40 @@ export class ScannerView extends HTMLElement implements FeatureView {
     this.renderScreen(copy);
     this.updateDock(this.service.cart());
 
+    // Hidden tab: close the camera (privacy, battery) and reopen it on return. Everything else
+    // that makes a read useless — lost focus, a sheet on top, the phone turning — only pauses
+    // decoding so the stream is not renegotiated (#257).
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') this.stopCamera();
-      else if (!this.camera) void this.startCamera();
+      if (document.visibilityState === 'hidden') {
+        this.stopCamera();
+        return;
+      }
+      if (!this.camera) void this.startCamera();
+      else this.syncDecoding();
     };
+    const onBlur = () => {
+      this.unfocused = true;
+      this.syncDecoding();
+    };
+    const onFocus = () => {
+      this.unfocused = false;
+      this.syncDecoding();
+    };
+    const orientation = globalThis.screen?.orientation;
+    const onOrientation = () => this.settleAfterOrientation();
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    if (orientation) orientation.addEventListener('change', onOrientation);
+    else window.addEventListener('orientationchange', onOrientation);
     this.cleanups.push(
       () => document.removeEventListener('visibilitychange', onVisibility),
+      () => window.removeEventListener('blur', onBlur),
+      () => window.removeEventListener('focus', onFocus),
+      () => {
+        if (orientation) orientation.removeEventListener('change', onOrientation);
+        else window.removeEventListener('orientationchange', onOrientation);
+      },
       context.services.bus.on('cart-changed', ({ cart }) => this.updateDock(cart)),
       // A queued scan found the visit gone (#195): stop scanning and offer the way back in.
       context.services.bus.on('session-ended', () => {
@@ -94,6 +129,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
   disconnectedCallback(): void {
     this.stopCamera();
     clearTimeout(this.cardTimer);
+    clearTimeout(this.orientationTimer);
     for (const cleanup of this.cleanups.splice(0)) cleanup();
   }
 
@@ -114,6 +150,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
     this.camera = result.value;
     this.torchButton.hidden = result.value.torch === null;
     this.setCameraState('live');
+    this.syncDecoding();
   }
 
   private stopCamera(): void {
@@ -121,6 +158,37 @@ export class ScannerView extends HTMLElement implements FeatureView {
     this.camera = null;
     this.torchOn = false;
     this.torchButton?.setAttribute('aria-pressed', 'false');
+  }
+
+  /**
+   * A read is useful only while the screen is visible, focused, uncovered and still. This is the
+   * one place that decides it, so every way of covering the screen gets the same answer.
+   */
+  private decodingShouldPause(): boolean {
+    return (
+      this.unfocused ||
+      this.orientationSettling ||
+      document.visibilityState === 'hidden' ||
+      this.querySelector('dialog[open]') !== null
+    );
+  }
+
+  /** Parks or resumes the camera's decode loop; the stream and the visit stay untouched. */
+  private syncDecoding(): void {
+    if (!this.camera) return;
+    if (this.decodingShouldPause()) this.camera.pause();
+    else this.camera.resume();
+  }
+
+  /** Pauses while the phone rotates, then reads again once the layout has settled. */
+  private settleAfterOrientation(): void {
+    this.orientationSettling = true;
+    this.syncDecoding();
+    clearTimeout(this.orientationTimer);
+    this.orientationTimer = setTimeout(() => {
+      this.orientationSettling = false;
+      this.syncDecoding();
+    }, ORIENTATION_SETTLE_MS);
   }
 
   private setCameraState(state: CameraState): void {
@@ -297,6 +365,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
       panel.extra.prepend(actions);
     }
     this.problemSheet.show();
+    this.syncDecoding();
   }
 
   /** Which copy, icon and support the refusal deserves: the code decides, never the screen. */
@@ -405,6 +474,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
     }
     if (error) error.textContent = '';
     this.manualSheet.show();
+    this.syncDecoding();
     input?.focus();
   }
 
@@ -538,7 +608,10 @@ export class ScannerView extends HTMLElement implements FeatureView {
     const produce = el('button', 'scanner__produce');
     produce.type = 'button';
     produce.append(icon('produce'), el('span', '', copy.produce));
-    produce.addEventListener('click', () => this.produceSheet.show());
+    produce.addEventListener('click', () => {
+      this.produceSheet.show();
+      this.syncDecoding();
+    });
 
     const dock = el('nav', 'at-dock scanner__dock');
     dock.setAttribute('aria-label', copy.dock.cart);
@@ -570,6 +643,12 @@ export class ScannerView extends HTMLElement implements FeatureView {
       el('p', 'at-muted scanner__sheet-text', copy.produceSheet.body),
       produceForm,
     );
+
+    // A sheet on top of the camera is a covered screen: pause reading while it is open. The
+    // `close` event is the one every browser fires, including when the form closes the sheet.
+    for (const sheet of [this.manualSheet, this.problemSheet, this.produceSheet]) {
+      sheet.querySelector('dialog')?.addEventListener('close', () => this.syncDecoding());
+    }
 
     this.replaceChildren(
       this.stage,

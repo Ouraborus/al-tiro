@@ -13,6 +13,9 @@
 
   position: relative;
   grid-template-rows: auto auto 1fr;
+  /* One explicit track that may shrink: at 200 % text size the implicit `auto` track grew to
+     the max-content of the store chip and widened the whole layout viewport (#268, #257). */
+  grid-template-columns: minmax(0, 1fr);
   color: var(--color-on-band);
   background: var(--color-camera-stage);
   color-scheme: dark;
@@ -146,17 +149,19 @@
 .scanner__top {
   position: relative;
   display: flex;
+  min-inline-size: 0;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   padding: calc(var(--safe-top) + var(--space-3)) var(--page-gutter) 0;
 }
 
+/* The store name is the only long text on the camera: it wraps (and breaks) instead of
+   ellipsing or pushing the width, so 200 % text keeps the 360 px layout viewport (#268). */
 .scanner__chip {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   backdrop-filter: blur(12px);
 }
 
@@ -306,20 +311,39 @@
   color: var(--color-accent);
 }
 
-/* The dock lives inside the fixed bottom area here. */
+/* The dock lives inside the fixed bottom area here. The shared dock is a three-column grid: at
+   200 % text the two controls alone are wider than this 360 px screen, so the scanner dock wraps
+   into rows instead of pushing the cart link off the screen (#268). */
 .scanner__dock.at-dock {
   position: relative;
   inset: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   inline-size: 100%;
   margin: 0;
   color: var(--color-ink);
 }
 
+.scanner__dock .at-dock__summary {
+  flex: 1 1 auto;
+}
+
+.scanner__dock .at-button {
+  margin-inline-start: auto;
+  /* The shared dock sets a 4 rem control height; at 200 % root text that is 128 px of the
+     360 px screen. 72 px keeps the target well over 44 px without eating a whole row (#268). */
+  min-block-size: min(4rem, 72px);
+}
+
 .scanner__manual-button {
   display: grid;
   place-items: center;
-  inline-size: 4rem;
-  block-size: 4rem;
+  /* 4 rem is the design size; capped so 200 % root text (128 px) cannot push the dock
+     controls out of the 360 px viewport. Still ≥ 44 px (#268). */
+  inline-size: min(4rem, 72px);
+  block-size: min(4rem, 72px);
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);

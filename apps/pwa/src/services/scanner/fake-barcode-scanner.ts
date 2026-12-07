@@ -5,6 +5,7 @@ import type { BarcodeScanner, ScannerFailure, ScannerSession } from './barcode-s
 export class FakeBarcodeScanner implements BarcodeScanner {
   starts = 0;
   running = false;
+  paused = false;
   torchOn = false;
   private listener: ((code: string | null) => void) | null = null;
 
@@ -20,6 +21,7 @@ export class FakeBarcodeScanner implements BarcodeScanner {
     this.starts += 1;
     if (this.failure) return err(this.failure);
     this.running = true;
+    this.paused = false;
     this.listener = onFrame;
     return ok({
       torch: this.hasTorch
@@ -30,21 +32,28 @@ export class FakeBarcodeScanner implements BarcodeScanner {
             },
           }
         : null,
+      pause: () => {
+        this.paused = true;
+      },
+      resume: () => {
+        this.paused = false;
+      },
       stop: () => {
         this.running = false;
+        this.paused = false;
         this.listener = null;
         this.torchOn = false;
       },
     });
   }
 
-  /** Simulates the camera reading `code`. Ignored while stopped, like a real camera. */
+  /** Simulates the camera reading `code`. Ignored while stopped or paused, like a real camera. */
   read(code: string): void {
-    if (this.running) this.listener?.(code);
+    if (this.running && !this.paused) this.listener?.(code);
   }
 
   /** Simulates a frame with no barcode: the code left the camera. */
   clear(): void {
-    if (this.running) this.listener?.(null);
+    if (this.running && !this.paused) this.listener?.(null);
   }
 }

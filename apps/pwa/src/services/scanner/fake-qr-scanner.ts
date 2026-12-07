@@ -6,6 +6,7 @@ import type { QrScanner } from './qr-scanner';
 export class FakeQrScanner implements QrScanner {
   starts = 0;
   running = false;
+  paused = false;
   private listener: ((text: string | null) => void) | null = null;
 
   constructor(private readonly failure: ScannerFailure | null = null) {}
@@ -17,23 +18,31 @@ export class FakeQrScanner implements QrScanner {
     this.starts += 1;
     if (this.failure) return err(this.failure);
     this.running = true;
+    this.paused = false;
     this.listener = onFrame;
     return ok({
       torch: null,
+      pause: () => {
+        this.paused = true;
+      },
+      resume: () => {
+        this.paused = false;
+      },
       stop: () => {
         this.running = false;
+        this.paused = false;
         this.listener = null;
       },
     });
   }
 
-  /** Simulates the camera reading a QR. Ignored while stopped, like a real camera. */
+  /** Simulates the camera reading a QR. Ignored while stopped or paused, like a real camera. */
   read(text: string): void {
-    if (this.running) this.listener?.(text);
+    if (this.running && !this.paused) this.listener?.(text);
   }
 
   /** Simulates a frame with no QR. */
   clear(): void {
-    if (this.running) this.listener?.(null);
+    if (this.running && !this.paused) this.listener?.(null);
   }
 }

@@ -72,6 +72,43 @@ test('produce help explains weighing at the packing area', async ({ page }) => {
   await expect(sheet).toBeHidden();
 });
 
+test('closes the camera when the tab hides and reopens it without losing the visit', async ({ page }) => {
+  await enterScanner(page);
+  await expect(page.locator('.scanner__stage')).toHaveAttribute('data-camera', 'live');
+
+  // Count the camera starts from here to prove the hidden tab really released the stream.
+  await page.evaluate(() => {
+    const media = navigator.mediaDevices;
+    const original = media.getUserMedia.bind(media);
+    let starts = 0;
+    (window as unknown as { cameraStarts: () => number }).cameraStarts = () => starts;
+    media.getUserMedia = (...args: Parameters<typeof original>) => {
+      starts += 1;
+      return original(...args);
+    };
+  });
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+  // Back on screen the camera is theirs again: a new stream, the same visit.
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { cameraStarts: () => number }).cameraStarts()))
+    .toBe(1);
+  await expect(page.locator('.scanner__stage')).toHaveAttribute('data-camera', 'live');
+  await page.getByRole('button', { name: 'Escribir código' }).first().click();
+  await page.getByLabel('Número del código de barras').fill(ALPURA.code);
+  await page.getByRole('button', { name: 'Agregar producto' }).click();
+  await expect(page.locator('.scanner__card')).toContainText(ALPURA.name);
+  await expect(dock(page)).toContainText('1 producto');
+});
+
 test('without a visit, the scanner asks to enter the store first', async ({ page }) => {
   await page.goto('/escanear');
   await expect(page.getByRole('heading', { level: 1, name: 'Primero entra a la tienda' })).toBeVisible();

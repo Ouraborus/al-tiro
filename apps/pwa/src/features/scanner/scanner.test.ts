@@ -293,6 +293,57 @@ describe('scanner screen', () => {
     expect(screen.querySelector('dialog[open] a')?.getAttribute('href')).toBe(PATHS.home);
   });
 
+  it('pauses reading while a sheet covers the camera and resumes when it closes', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+
+    view.querySelector<HTMLButtonElement>('.scanner__manual-button')?.click();
+    await vi.waitFor(() => expect(setup.scanner.paused).toBe(true));
+    setup.scanner.read(MILK);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(0));
+
+    view.querySelector('.scanner__manual')?.closest('dialog')?.close();
+    await vi.waitFor(() => expect(setup.scanner.paused).toBe(false));
+    setup.scanner.read(MILK);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(1)),
+    );
+  });
+
+  it('pauses reading while the window is not focused and resumes on focus', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+
+    window.dispatchEvent(new Event('blur'));
+    await vi.waitFor(() => expect(setup.scanner.paused).toBe(true));
+    setup.scanner.read(MILK);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(0));
+
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitFor(() => expect(setup.scanner.paused).toBe(false));
+    setup.scanner.read(MILK);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(1)),
+    );
+  });
+
+  it('waits for the layout to settle after the phone turns before reading again', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+
+    // happy-dom has no ScreenOrientation: the view takes the legacy event path.
+    window.dispatchEvent(new Event('orientationchange'));
+    await vi.waitFor(() => expect(setup.scanner.paused).toBe(true));
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(setup.scanner.paused).toBe(false);
+  });
+
   it('stops the camera when the screen goes away', async () => {
     const setup = await withVisit();
     const view = await mount(setup);
