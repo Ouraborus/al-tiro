@@ -62,6 +62,23 @@ on purpose. Last reviewed: 2026-12-07, source tree `50f33634bf05`.
 | Accessibility: semantic forms, focus moves, live regions, reduced motion | e.g. `staff-shell-view.ts` (focus to the error and to the new heading; the recent-differences list arrives through a polite live region and the receipt sheet is a native modal dialog), `verify-pass.css` (`prefers-reduced-motion`) |
 | Measured performance and accessibility | `docs/evidence/accessibility-performance-audit.md` (2026-12-05, build `31d8751`; summarised in `docs/PERFORMANCE.md`): Lighthouse 12 mobile (Moto G Power viewport, 4× CPU slowdown, simulated Slow 4G) over 17 screens ×3 runs — **accessibility 100 on all 17**, best practices 96–100; axe-core **0 violations on 19 screens**. **LCP 2.08 s (`/s/demo`) and 2.09 s (`/`), above the 2.0 s budget** (12 of 17 screens; fix in #263); CLS ≤0.036; INP lab proxy p98 112 ms; initial JS **42.0 KB gzip** against the 100 KB gate (#190); the scanner is the outlier (performance 77, TBT 900 ms, #257). API and static responses are compressed with gzip/brotli and the checkout event stream never is. A physical-device screen-reader pass is still pending (#260) |
 
+### The problem and the journey, visible at a glance
+
+The README's first screen is a six-second loop of the animated comparison
+(`screenshots/video/comparison.gif`, 960×540, 6.0 s, ≤ 4 MB): the same store, with a queue on the
+left and a shopper paying with CoDi on the right. The four stills below come from the same
+animation and carry its Spanish captions; they are the visual version of the "How it works" steps.
+They are illustrative 3D scenes, not measured results, and they contain no third-party brands or
+real people.
+
+| The problem: the queue | Scan products | Pay with CoDi | Show the receipt and leave |
+|---|---|---|---|
+| ![Fila de compradores esperando en la caja de un supermercado](screenshots/video/still-problem.jpg) | ![Compradora escaneando productos con su teléfono en el pasillo](screenshots/video/still-scan.jpg) | ![Compradora pagando con CoDi desde su teléfono: solicitud de cobro por $248.50](screenshots/video/still-pay-codi.jpg) | ![Compradora mostrando su comprobante digital para salir de la tienda](screenshots/video/still-exit-pass.jpg) |
+
+The 1280×720 cover for the submission video (`screenshots/video/cover-1280x720.png`) uses the
+"pay with CoDi" frame. Sources and regeneration commands are in
+[`screenshots/video/README.md`](screenshots/video/README.md).
+
 ## Originality — 15%
 
 | Claim | Evidence |

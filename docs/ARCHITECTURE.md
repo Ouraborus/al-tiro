@@ -16,7 +16,9 @@ standalone HTML file that cites the files it was verified against.
 | [Webhook routing](diagrams/webhook-routing.html) | How one signed URL routes payment and bank-account events |
 
 Regenerate them with the `archify` skill after changing the runtime topology, the payment flow or
-the schema.
+the schema. `npm run docs:diagrams` re-exports them as light/dark SVG and rewrites the diagram
+navigation in both READMEs; `npm run docs:check` fails when a regenerated diagram is not reflected
+there.
 
 ## Goals
 

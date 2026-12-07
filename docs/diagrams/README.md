@@ -14,6 +14,11 @@ the repository file and line range it was verified against.
 | [Persistence schema](persistence-erd.html) | ERD | Every SQLite table, physical column, key and semantic relationship |
 | [Webhook routing](webhook-routing.html) | workflow | How one signed URL routes payment events and `bank.account.updated` |
 
+The READMEs embed the static exports in [`export/`](export/) (`<slug>-light.svg` and
+`<slug>-dark.svg`, chosen with `prefers-color-scheme`) and list every diagram in a navigation
+block generated from [`diagrams.json`](diagrams.json). Both are produced by
+`npm run docs:diagrams` and verified by `npm run docs:check`; never edit them by hand.
+
 ## Regenerating
 
 These files are produced with the `archify` skill from the repository source. After changing the
@@ -24,3 +29,14 @@ are not part of this directory.
 
 Each diagram is checked by `archify finalize` (schema validation, delivery, strict provenance and a
 real-browser check). The copies in this directory are the delivered artifacts.
+
+1. Regenerate the affected `.html` with the `archify` skill and update the provenance line above
+   (and the same line in `docs/ARCHITECTURE.md`).
+2. Add or update the diagram's entry in [`diagrams.json`](diagrams.json): bilingual title, summary
+   and alt text, and its type.
+3. Run `npm run docs:diagrams`: it re-exports only the diagrams whose HTML changed to light/dark
+   SVG, rewrites `export/manifest.json` and regenerates the README navigation in both languages.
+   It needs the `archify` skill (`ARCHIFY_SKILL_DIR`) and Chrome (`ARCHIFY_CHROME`).
+4. Commit the HTML, `diagrams.json`, the `export/` directory and both READMEs together. A change
+   that skips step 3 fails `npm run docs:check`.
+

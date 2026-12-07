@@ -1,0 +1,81 @@
+{
+  "$comment": "Manual, bilingual metadata for the Archify diagrams in this directory. scripts/readme-sync.ts turns it into the README block; scripts/export-diagram-svgs.mjs exports the static SVGs. Add an entry before adding a diagram, and keep the alt text a description of what the diagram shows.",
+  "hero": "system-architecture",
+  "diagrams": [
+    {
+      "slug": "system-architecture",
+      "file": "system-architecture.html",
+      "type": "architecture",
+      "en": {
+        "title": "System architecture",
+        "summary": "Components, runtime boundaries, the shopper journey, the webhook return path and SSE.",
+        "alt": "Diagram: the shopper's phone runs the Al Tiro PWA, which calls the HTTP adapters; the application core reads and writes SQLite through repositories and charges through the per-store payment gateways, and the gateways call the pey API. A signed webhook returns from pey to the HTTP adapters."
+      },
+      "es": {
+        "title": "Arquitectura del sistema",
+        "summary": "Componentes, límites de ejecución, el recorrido del comprador, el retorno del webhook y SSE.",
+        "alt": "Diagrama: el teléfono del comprador ejecuta la PWA de Al Tiro, que llama a los adaptadores HTTP; el núcleo de aplicación lee y escribe SQLite mediante repositorios y cobra con las pasarelas de pago de cada tienda, y esas pasarelas llaman a la API de pey. Un webhook firmado regresa de pey a los adaptadores HTTP."
+      }
+    },
+    {
+      "slug": "pay-and-leave",
+      "file": "pay-and-leave.html",
+      "type": "sequence",
+      "en": {
+        "title": "Pay and leave",
+        "summary": "From the checkout request to a provider-confirmed receipt and the exit check.",
+        "alt": "Sequence diagram: the shopper asks to pay, the API creates a CoDi payment request through pey, the shopper authorises it in their bank, the signed webhook settles the checkout, the API issues the receipt, and staff verify it at the exit."
+      },
+      "es": {
+        "title": "Pagar y salir",
+        "summary": "Desde la solicitud de cobro hasta el comprobante confirmado por el proveedor y la revisión de salida.",
+        "alt": "Diagrama de secuencia: el comprador pide pagar, la API crea una solicitud de cobro CoDi en pey, el comprador la autoriza en su banco, el webhook firmado liquida el checkout, la API emite el comprobante y el personal lo verifica en la salida."
+      }
+    },
+    {
+      "slug": "checkout-lifecycle",
+      "file": "checkout-lifecycle.html",
+      "type": "lifecycle",
+      "en": {
+        "title": "Checkout and payment lifecycle",
+        "summary": "Payment state machine and which code path may move it.",
+        "alt": "Lifecycle diagram of the payment states: created, requested, paid, expired and failed, with the code path that performs each transition and the terminal states."
+      },
+      "es": {
+        "title": "Ciclo de vida del checkout y del pago",
+        "summary": "Máquina de estados del pago y qué código puede moverla.",
+        "alt": "Diagrama de ciclo de vida de los estados del pago: creado, solicitado, pagado, expirado y fallido, con el código que ejecuta cada transición y los estados terminales."
+      }
+    },
+    {
+      "slug": "persistence-erd",
+      "file": "persistence-erd.html",
+      "type": "ERD",
+      "en": {
+        "title": "SQLite persistence schema",
+        "summary": "Every SQLite table, physical column, key and semantic relationship.",
+        "alt": "Entity-relationship diagram of the SQLite database: stores, sessions, carts, checkouts, receipts, merchant sessions, staff tokens and audit checks, with their columns, keys and relationships."
+      },
+      "es": {
+        "title": "Esquema de persistencia en SQLite",
+        "summary": "Cada tabla de SQLite, columna física, llave y relación semántica.",
+        "alt": "Diagrama entidad-relación de la base SQLite: tiendas, sesiones, carritos, checkouts, comprobantes, sesiones de comerciante, tokens de personal y revisiones de salida, con sus columnas, llaves y relaciones."
+      }
+    },
+    {
+      "slug": "webhook-routing",
+      "file": "webhook-routing.html",
+      "type": "workflow",
+      "en": {
+        "title": "Provider webhook routing",
+        "summary": "How one signed URL routes payment events and `bank.account.updated`.",
+        "alt": "Workflow diagram: a signed webhook from pey reaches the shared or the per-store URL, is verified with the store's secret, and is then routed to settle a payment or to update the merchant's bank-account state."
+      },
+      "es": {
+        "title": "Enrutamiento de webhooks del proveedor",
+        "summary": "Cómo una URL firmada enruta los eventos de pago y `bank.account.updated`.",
+        "alt": "Diagrama de flujo: un webhook firmado de pey llega a la URL compartida o a la de la tienda, se verifica con el secreto de esa tienda y después se enruta para liquidar un pago o para actualizar el estado de la cuenta bancaria del comerciante."
+      }
+    }
+  ]
+}

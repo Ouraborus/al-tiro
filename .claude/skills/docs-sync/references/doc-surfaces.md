@@ -78,13 +78,24 @@ system architecture, pay-and-leave sequence, checkout lifecycle, SQLite ERD, web
 - Update `docs/diagrams/README.md`: table row (if the diagram's purpose changed) and the provenance
   line `Generated on <date> from commit <sha>`.
 - Update the diagrams row in `docs/ARCHITECTURE.md` if the set or the purpose changed.
+- Add or update the diagram in `docs/diagrams/diagrams.json`: type, bilingual title, summary and
+  alt text.
+- Run `npm run docs:diagrams`. It re-exports only the changed HTML to
+  `docs/diagrams/export/<slug>-light.svg` / `-dark.svg`, rewrites `export/manifest.json` and
+  regenerates the language switch and diagram navigation in `README.md` and `README.es.md`.
+  Never hand-edit those exports, the manifest or the README blocks: `docs:check` verifies their
+  SHA-256 against the HTML and fails when a diagram changed and the sync was skipped.
 - `docs:check` warns when the provenance commit is behind HEAD; decide explicitly whether the
   diagram is affected, and say so in the PR if you leave it.
 
-## READMEs (`README.md`, `apps/*/README.md`, `packages/*/README.md`)
+## READMEs (`README.md`, `README.es.md`, `apps/*/README.md`, `packages/*/README.md`)
 
-- Root README: first screen (what/for whom/how CoDi/how to try), quick start commands, scripts
-  table, docs links, current status/limitations.
+- Root README: first screen (what/for whom/how CoDi/how to try), the comparison GIF from
+  `docs/screenshots/video/` with its alt text, quick start commands, scripts table, docs links,
+  current status/limitations.
+- `README.es.md` mirrors `README.md`: same relative links and images, Spanish alt text. The
+  language-switch line and the architecture-diagram navigation are generated — run
+  `npm run docs:readme` (or `npm run docs:diagrams`) instead of editing them.
 - App/package READMEs: purpose, how to run, how to test, how it is structured; update when a
   command, entry point or folder changes.
 - The scripts table must list any new root script that a contributor is expected to run.

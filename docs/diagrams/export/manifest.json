@@ -1,0 +1,69 @@
+{
+  "diagrams": {
+    "checkout-lifecycle": {
+      "htmlSha256": "98304b6ac84ce933307093552d90d0cc2dbd5b2373b8b9d89b0543516c5eefb7",
+      "exports": {
+        "light": {
+          "file": "checkout-lifecycle-light.svg",
+          "sha256": "0c873599e94ec01224d1d82f97fcfa2529c9b414bc28791932dcc6ae3a158f6e"
+        },
+        "dark": {
+          "file": "checkout-lifecycle-dark.svg",
+          "sha256": "c2b903d7d488691f5b15fafb9bde02f6d8e011fdf6cc9fa5170afc0f1502f900"
+        }
+      }
+    },
+    "pay-and-leave": {
+      "htmlSha256": "0e042b1c01c3d4c799658741c6aa607755b03ea0f2358df321d76243c88c2b3f",
+      "exports": {
+        "light": {
+          "file": "pay-and-leave-light.svg",
+          "sha256": "a59875c9f98f64636802be4d94477626f8b2d2d932edf9b9289d1a7c1d475d6c"
+        },
+        "dark": {
+          "file": "pay-and-leave-dark.svg",
+          "sha256": "587ba29ef875d2b391319dc608b6b4285f26d9e4ed79622ed0f81ec538fda60c"
+        }
+      }
+    },
+    "persistence-erd": {
+      "htmlSha256": "2e3aa4c8fbf1a01b0590ce0b679293fb967e90e603fda30fee907b8bed9b267a",
+      "exports": {
+        "light": {
+          "file": "persistence-erd-light.svg",
+          "sha256": "4c1b3bf03919d59e200ee615821fe73c9071d1bdfc6c8051c282029d5e716f0b"
+        },
+        "dark": {
+          "file": "persistence-erd-dark.svg",
+          "sha256": "b081775769ff7d1ff4748c61fed0c88621804ccd58566a24601cdcda2a59e1de"
+        }
+      }
+    },
+    "system-architecture": {
+      "htmlSha256": "1b0629f6aac75e9628c27a867f12475f03af02f2fe80f2d8958a47ab43e6ddaa",
+      "exports": {
+        "light": {
+          "file": "system-architecture-light.svg",
+          "sha256": "123ff6a6aec1925789fcb89b8fe731dd23eb2b03cfc5d690c3631e78722be526"
+        },
+        "dark": {
+          "file": "system-architecture-dark.svg",
+          "sha256": "6333d0190e25f66fd59b26d150adee672b5b01c7307d26153fde88c413d320bf"
+        }
+      }
+    },
+    "webhook-routing": {
+      "htmlSha256": "b2a838bf5a5d56a1e0690caabd835ccf0e29151d6d10dff52675462f9a88c4e6",
+      "exports": {
+        "light": {
+          "file": "webhook-routing-light.svg",
+          "sha256": "aab9ca8ae02ed2acefa09789ae995b22f05be5c731707d2d068bf1a4d87d12d0"
+        },
+        "dark": {
+          "file": "webhook-routing-dark.svg",
+          "sha256": "9abc90d8a72059875bdd9c3f2d0c4b0b8870e8b792bdd1137802e7edc7845d14"
+        }
+      }
+    }
+  }
+}
