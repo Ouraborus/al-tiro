@@ -74,6 +74,8 @@ interface DiagramEntry {
   es: DiagramText;
 }
 interface DiagramMetadata {
+  /** Where the interactive `.html` viewers are published (GitHub Pages). No trailing slash. */
+  viewerBaseUrl: string;
   hero: string;
   diagrams: DiagramEntry[];
 }
@@ -124,6 +126,7 @@ function languageSwitcher(locale: Locale): string {
 
 function diagramSection(locale: Locale, data: DiagramMetadata): string {
   const source = provenance();
+  const viewer = data.viewerBaseUrl;
   const hero = data.diagrams.find((diagram) => diagram.slug === data.hero);
   const lines: string[] = [];
   if (hero !== undefined) {
@@ -139,8 +142,8 @@ function diagramSection(locale: Locale, data: DiagramMetadata): string {
   if (source !== null) {
     lines.push(
       locale === 'en'
-        ? `*Generated on ${source.date} from commit \`${source.commit.slice(0, 7)}\`; every node cites the repository file and line range it was verified against. Open a \`.html\` file in [\`docs/diagrams/\`](${DIAGRAMS_README}) for the interactive viewer.*`
-        : `*Generados el ${source.date} desde el commit \`${source.commit.slice(0, 7)}\`; cada nodo cita el archivo y las líneas del repositorio contra los que se verificó. Abre un archivo \`.html\` de [\`docs/diagrams/\`](${DIAGRAMS_README}) para ver el visor interactivo.*`,
+        ? `*Generated on ${source.date} from commit \`${source.commit.slice(0, 7)}\`; every node cites the repository file and line range it was verified against.*`
+        : `*Generados el ${source.date} desde el commit \`${source.commit.slice(0, 7)}\`; cada nodo cita el archivo y las líneas del repositorio contra los que se verificó.*`,
       '',
     );
   }
@@ -155,7 +158,7 @@ function diagramSection(locale: Locale, data: DiagramMetadata): string {
     const light = `${EXPORT_DIR}/${diagram.slug}-light.svg`;
     const dark = `${EXPORT_DIR}/${diagram.slug}-dark.svg`;
     lines.push(
-      `| [${text.title}](${DIAGRAMS_DIR}/${diagram.file}) | ${TYPE_LABEL[diagram.type][locale]} | ${text.summary} | [light](${light}) · [dark](${dark}) |`,
+      `| [${text.title}](${viewer}/${diagram.file}) | ${TYPE_LABEL[diagram.type][locale]} | ${text.summary} | [light](${light}) · [dark](${dark}) |`,
     );
   }
   return lines.join('\n');
@@ -241,6 +244,13 @@ export function verifyReadmeBlocks(): Check {
     }
   }
   if (!slugs.has(data.hero)) fail(`${METADATA}: hero "${data.hero}" is not one of the diagrams.`);
+  if (
+    typeof data.viewerBaseUrl !== 'string' ||
+    !/^https:\/\/[^\s]+$/.test(data.viewerBaseUrl) ||
+    data.viewerBaseUrl.endsWith('/')
+  ) {
+    fail(`${METADATA}: viewerBaseUrl must be an https URL without a trailing slash (the GitHub Pages site).`);
+  }
 
   // 2. The static exports are fresh: the HTML and both SVGs recorded in the manifest still match.
   const exported = manifest();

@@ -1,7 +1,9 @@
 # Architecture diagrams
 
-Standalone, source-backed diagrams of Al Tiro. Open any `.html` file in a browser: each is a
-self-contained viewer with light/dark themes, motion, a semantic passport per node and SVG export.
+Standalone, source-backed diagrams of Al Tiro. The interactive viewers are published with GitHub
+Pages at <https://ouraborus.github.io/al-tiro/diagrams/> (source: this folder on `main`; [`../.nojekyll`](../.nojekyll)
+serves the files unchanged). Each is a self-contained viewer with light/dark themes, motion, a
+semantic passport per node and SVG export; it also opens locally in a browser.
 
 Generated on 2026-12-07 from commit `629a7c81291793b5f83af365ecde3f947a5d32d4`; every node carries
 the repository file and line range it was verified against.

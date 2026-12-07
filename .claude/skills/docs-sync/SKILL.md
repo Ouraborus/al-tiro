@@ -110,7 +110,7 @@ review that changes behaviour.
 | If the PR changes… | Update |
 |---|---|
 | HTTP endpoint, request/response contract, error code | `docs/api/openapi.json` (`npm run openapi`), `docs/ARCHITECTURE.md` (ports/endpoints), `docs/EVALUATION_MAP.md` if it is evidence for a criterion, `README.md` if it is user-visible |
-| Env var, config default, operator step, deployment | `.env.example` + OPERATIONS env table (generated, `npm run env:docs`), `docs/OPERATIONS.md` prose runs/tables, `render.yaml`, `.claude`/README run instructions |
+| Env var, config default, operator step, deployment | `.env.example` + OPERATIONS env table (generated, `npm run env:docs`), `docs/OPERATIONS.md` prose runs/tables, `render.yaml`, `docs/DEVELOPMENT.md` setup/scripts |
 | SQLite migration, table/column/index, retention | `docs/diagrams/persistence-erd.html` (regenerate), `docs/OPERATIONS.md` upgrade/rollback notes, `docs/ARCHITECTURE.md` persistence section |
 | Port, adapter, use case, module floor plan | `docs/ARCHITECTURE.md` (tree + ports table), `docs/diagrams/system-architecture.html` (regenerate), the package/app `README.md`, `docs/EVALUATION_MAP.md` "technical execution" rows |
 | Domain event, payment/webhook flow, state machine | `docs/diagrams/pay-and-leave.html`, `checkout-lifecycle.html`, `webhook-routing.html` (regenerate as applicable), `docs/ARCHITECTURE.md` events/flow section, `docs/integrations/pey.md` |

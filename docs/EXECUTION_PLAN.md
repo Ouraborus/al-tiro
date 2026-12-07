@@ -123,6 +123,7 @@ Copy, audits, submission package, video. Apply before Dec 10, 23:59.
 | 6 | #36 | Business model and sustainability: finalize doc and pitch section |
 | 7 | #207 | Judge-facing visuals from the animation: video cover, README GIF and stills |
 | 8 | #270 | Bilingual hackathon README with auto-updated diagram navigation |
+| 9 | #272 | Host the diagram viewers on GitHub Pages and trim the README for reviewers |
 
 ## Dependency highlights
 

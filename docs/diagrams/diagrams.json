@@ -1,5 +1,6 @@
 {
   "$comment": "Manual, bilingual metadata for the Archify diagrams in this directory. scripts/readme-sync.ts turns it into the README block; scripts/export-diagram-svgs.mjs exports the static SVGs. Add an entry before adding a diagram, and keep the alt text a description of what the diagram shows.",
+  "viewerBaseUrl": "https://ouraborus.github.io/al-tiro/diagrams",
   "hero": "system-architecture",
   "diagrams": [
     {
