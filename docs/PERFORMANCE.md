@@ -3,8 +3,11 @@
 Lab measurements for the screens a judge lands on first, compared against the budget in
 `AGENTS.md` §4.6. The first run is from 2026-12-01 against the production build.
 
-**Current verdict: LCP is above the 2.0 s budget (#263).** The 2026-12-01 and 2026-12-03 rows
-below are historical; the 2026-12-05 full audit is the number to quote.
+**Current verdict: the entry stylesheet is no longer render-blocking (#263), but LCP is still above
+the 2.0 s budget.** The 2026-12-07 re-measure inlines the entry CSS into `index.html`: FCP drops by
+~200 ms and LCP stays within noise, because the remaining cost is the JS-built shell and the 73 KB
+of webfonts, not the stylesheet. The 2026-12-01 and 2026-12-03 rows below are historical; the
+2026-12-07 sweep is the current number.
 
 ## Method
 
@@ -47,7 +50,7 @@ below superseded the LCP verdict. The lab run against the API-served build with 
 measured the same profile locally: `/s/demo` 98/100/100 (median of three runs; one cold run scored
 81 with 320 ms TBT), `/staff` and `/staff/verificar` 99/100/100.
 
-### Full audit (2026-12-04/05) — current verdict
+### Full audit (2026-12-04/05) — historical, superseded by the 2026-12-07 sweep
 
 The #26 audit measured every reachable screen (17 Lighthouse runs, 3 each) on the built PWA served
 by the API, plus axe-core WCAG 2.2 AA on 19 screens (authenticated states included). Full report and
@@ -58,12 +61,13 @@ and `docs/evidence/lighthouse*/`.
   on all 19 screens; installability checked manually (Lighthouse 12 has no PWA category).
 - **Best practices:** 96–100.
 - **CLS:** ≤ 0.036 (inside budget). **INP:** lab proxy p98 **112 ms** (inside budget; no field data).
-- **Initial JS:** 42.0 KB gzip at the audit build; **44.5 KB gzip** on the 2026-12-07 integrated
+- **Initial JS:** 42.0 KB gzip at the audit build; **44.6 KB gzip** on the 2026-12-07 integrated
   build (inside the 100 KB gate, #190).
 - **LCP: above the 2.0 s budget.** The quiet-machine re-measure (medians of 3, load 5–18) gives
   **2.08 s on `/s/demo`** and **2.09 s on `/`**, and 12 of 17 screens are above 2.0 s. The LCP
   element is the `<h1>`; the gap is the render-blocking entry stylesheet plus the JS-built shell,
-  not script execution (TBT 17–96 ms). Fix tracked in #263 (CSP nonce for the inlined entry CSS).
+  not script execution (TBT 17–96 ms). The stylesheet was removed from that path in #263
+  (2026-12-07); see the next section for what it actually bought.
 - **Scanner:** re-measured on 2026-12-07 after #257: performance **median 94** (runs 94 and 95,
   plus one contended outlier at 66), **TBT median 237 ms** (from 900 ms), LCP 2.12–2.14 s. The
   remaining main-thread time is entry-bundle Script Evaluation (~1.1 s under the 4× throttle), not
@@ -71,17 +75,82 @@ and `docs/evidence/lighthouse*/`.
 - The audit measured build `31d8751` (2026-12-04). The impact calculator screen (#269) landed after
   it and is not part of these numbers.
 
+### Re-measure after inlining the entry CSS (2026-12-07, #263)
+
+The #263 branch inlines the entry stylesheet into `index.html` at build time
+(`apps/pwa/vite.config.ts`), drops the emitted `.css` and `.map` from the bundle, and keeps the
+per-screen CSS chunks lazy. There is no style nonce: the allowed inline styles come from the
+`style-src 'unsafe-inline'` that Google Sign-In's fallback needs ([ADR-0018](adr/0018-google-fallback-inline-styles.md)).
+
+**Matched A/B, same machine, three runs each, landing screen `/`** (raw LHRs:
+[`evidence/lighthouse-ab/`](evidence/lighthouse-ab/)). The only difference is the plugin: the first
+build links `main-*.css`, the second inlines it.
+
+| Build | FCP (median) | LCP (median) | TBT | Performance |
+|---|---|---|---|---|
+| entry CSS as a separate request | 1.79 s | 2.19 s | 73–117 ms | 96–98 |
+| entry CSS inlined (`<style>`) | 1.59 s | 2.18 s | 75–137 ms | 97–98 |
+
+The render-blocking request was worth **~200 ms of FCP**; LCP is unchanged within noise (an earlier
+pair under lighter load measured 2.26 → 2.17 s, so the delta is 0–90 ms). The screen cannot paint
+until the entry JS has run and the feature chunk has loaded, and the LCP graph also counts the
+webfonts. Ad-hoc probes on the same build (Lighthouse, one run each unless noted):
+
+| Probe | LCP |
+|---|---|
+| Inlined entry CSS (baseline) | 2.17 s |
+| + preload the feature chunk and its stylesheet | 2.00 s (3 runs: 1.998–2.004) |
+| + block both woff2 files (no webfonts) | 2.05 s |
+| + preload the chunk/styles and block the fonts | 1.83 s |
+
+So the LCP floor under the simulated Slow 4G profile is set by the total critical payload — the
+44.6 KB gzip entry JS, the ~73 KB of webfonts and the JS-built shell — not by one stylesheet
+request. Even deleting the fonts leaves the landing screen at ~2.0 s.
+
+**Full sweep, 2026-12-07 (build `589f19c` + this branch, initial JS 44.6 KB gzip).** 17 Lighthouse
+screens ×3 runs; the machine was contended (1-minute load 4.4–12.6, recorded per run in
+[`evidence/lighthouse/summary.json`](evidence/lighthouse/summary.json)), so compare within this
+sweep and read cross-day deltas as noise.
+
+| Screen | Route | P | A11y | BP | FCP | LCP | TBT | CLS | load avg (min–max) |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| Inicio (landing) | `/` | 97 | 100 | 100 | 1.61 s | **2.23 s** | 135 ms | 0.005 | 11.2–12.6 |
+| Entrada de tienda | `/s/demo` | 97 | 100 | 100 | 1.62 s | **2.16 s** | 116 ms | 0.000 | 9.7–10.5 |
+| Entrada · tienda desconocida | `/s/no-existe` | 98 | 100 | 96 | 1.62 s | **2.16 s** | 86 ms | 0.000 | 8.7–9.3 |
+| Aviso de privacidad | `/privacidad` | 98 | 100 | 100 | 1.60 s | **1.97 s** | 72 ms | 0.000 | 8.8–9.5 |
+| Página no encontrada (404) | `/no-existe` | 99 | 100 | 100 | 1.41 s | **1.69 s** | 121 ms | 0.008 | 7.5–8.9 |
+| Alta · entrar a tu cuenta | `/alta/acceso` | 99 | 100 | 100 | 1.66 s | **1.93 s** | 72 ms | 0.000 | 6.8–7.5 |
+| Alta · tu tienda | `/alta` | 98 | 100 | 100 | 1.66 s | **2.12 s** | 78 ms | 0.036 | 7.0–7.6 |
+| Alta · conectar pey | `/alta/pagos/store-demo` | 98 | 100 | 100 | 1.66 s | **2.13 s** | 73 ms | 0.000 | 6.3–6.5 |
+| Panel de métricas | `/panel?tienda=store-demo` | 98 | 100 | 100 | 1.66 s | **2.13 s** | 75 ms | 0.000 | 5.3–5.8 |
+| Personal · entrar | `/staff` | 99 | 100 | 100 | 1.66 s | **1.93 s** | 69 ms | 0.000 | 5.1–5.2 |
+| Verificar · sesión terminada | `/staff/verificar` | 98 | 100 | 100 | 1.57 s | **1.99 s** | 117 ms | 0.000 | 4.5–5.0 |
+| Escáner | `/escanear` | 82 | 100 | 100 | 1.58 s | **2.02 s** | 665 ms | 0.000 | 4.4–4.8 |
+| Carrito | `/carrito` | 93 | 100 | 100 | 1.61 s | **2.35 s** | 249 ms | 0.000 | 4.7–5.3 |
+| Pagar con CoDi (formulario) | `/pagar` | 97 | 100 | 100 | 1.58 s | **2.18 s** | 121 ms | 0.000 | 5.9–7.3 |
+| Pagar con CoDi (esperando) | `/pagar` | 97 | 100 | 100 | 1.60 s | **2.21 s** | 131 ms | 0.000 | 7.0–10.3 |
+| Comprobante · aún sin pago | `/comprobante` | 98 | 100 | 100 | 1.66 s | **2.01 s** | 76 ms | 0.000 | 7.0–8.5 |
+| Comprobante pagado | `/comprobante` | 97 | 100 | 100 | 1.67 s | **2.27 s** | 94 ms | 0.032 | 6.4–6.7 |
+
+**Verdict.** The stylesheet was a real cost and is gone: FCP is 1.57–1.67 s on every screen (it was
+1.65–1.88 s in the quiet sweep) and no screen has a render-blocking request. But **LCP is still
+above 2.0 s on 12 of 17 screens**, so #263's acceptance criterion is **not met**. The scanner and
+cart rows are CPU-contended in this sweep (TBT 665 ms and 249 ms); the #257 re-measure above
+remains the scanner number. Meeting LCP needs a different lever — reduce the webfont payload
+(~73 KB, the largest item on the path) and/or paint the first screen without waiting for the entry
+bundle. That work is not in this branch.
+
 ## Against the budget
 
-Latest measurements from the 2026-12-05 audit (`docs/evidence/accessibility-performance-audit.md`,
-build `31d8751`).
+Latest measurements from the 2026-12-07 sweep (`docs/evidence/accessibility-performance-audit.md`,
+§2.6; build `589f19c` + the inlined entry CSS).
 
 | Budget (`AGENTS.md` §4.6) | Target | Measured |
 |---|---|---|
-| LCP | < 2.0 s | **Not met**: 2.08 s on `/s/demo`, 2.09 s on `/` (quiet re-measure); 1.76–2.28 s across screens; 12 of 17 above budget. Fix in #263 |
-| INP | < 200 ms | **Met as a lab proxy only**: p98 **112 ms** (no field data; TBT 17–96 ms on non-camera screens) |
+| LCP | < 2.0 s | **Not met**: 2.16 s on `/s/demo`, 2.23 s on `/` (2026-12-07 sweep, entry CSS inlined); 1.69–2.35 s across screens; 12 of 17 above budget. The render-blocking request is gone; the floor is the entry JS + webfonts |
+| INP | < 200 ms | **Met as a lab proxy only**: p98 **112 ms** (no field data; TBT 69–135 ms on non-camera screens in the 2026-12-07 sweep) |
 | CLS | < 0.05 | **Met**: ≤ 0.036 |
-| Initial JS | < 100 KB gzip | **Met**: **44.5 KB gzip** entry on the 2026-12-07 build (42.0 KB at the audit build; build gate #190); scanner decoder (~15 KB gzip) and each screen load on demand |
+| Initial JS | < 100 KB gzip | **Met**: **44.6 KB gzip** entry on the 2026-12-07 build (42.0 KB at the audit build; build gate #190); scanner decoder (~15 KB gzip) and each screen load on demand |
 | Accessibility score | ≥ 95 | **Met**: 100 on all 17 Lighthouse screens; 0 axe violations on 19 |
 | Best practices score | ≥ 95 | **Met**: 96–100 |
 | PWA score | ≥ 95 | **not scored**: Lighthouse 12 removed the PWA category. Installability is covered by the app-shell tests and the E2E suite (manifest, service worker, offline shell) |
@@ -91,7 +160,7 @@ build `31d8751`).
 - **Compression.** The API compresses the built PWA's static assets and JSON responses with
   Express `compression` (negotiated gzip/brotli, 1 KB threshold). At the 2026-12-03 build the
   entry bundle travelled as **130.5 KB raw → 39.9 KB gzip**; the 2026-12-05 audit measures the
-  same gate at **42.0 KB gzip** and the 2026-12-07 integrated build at **44.5 KB gzip**. Fonts are
+  same gate at **42.0 KB gzip** and the 2026-12-07 integrated build at **44.6 KB gzip**. Fonts are
   already woff2 and images are icons, so the win is on
   JS/CSS/HTML and the JSON routes. Server-Sent Events are never compressed: zlib buffers, and the
   live checkout updates would stall until the stream ended. The middleware filters

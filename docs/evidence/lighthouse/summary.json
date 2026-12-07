@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-12-04T20:08:18.556Z",
+  "measuredAt": "2026-12-07T22:52:47.456Z",
   "baseUrl": "http://localhost:3000",
   "chromePath": "/Users/estebancardona/Library/Caches/ms-playwright/chromium-1255/chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
   "lighthouseVersion": "12.8.2",
@@ -13,93 +13,93 @@
       "runs": [
         {
           "file": "home-run1.json",
-          "performance": 0.98,
+          "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1704.8989500000002,
-          "lcpMs": 2168.1986,
-          "tbtMs": 69,
-          "cls": 0.005723057180612934,
-          "speedIndexMs": 1704.8989500000002,
-          "interactiveMs": 2175.6986,
-          "totalBytes": 143036,
+          "fcpMs": 1614.3108750000001,
+          "lcpMs": 2228.4974,
+          "tbtMs": 134.93782499999998,
+          "cls": 0.004812006109893075,
+          "speedIndexMs": 1614.3108750000001,
+          "interactiveMs": 2235.9974,
+          "totalBytes": 145472,
           "finalDisplayedUrl": "http://localhost:3000/",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 12.77,
-          "durationMs": 11064
+          "loadAverage1m": 11.2,
+          "durationMs": 11329
         },
         {
           "file": "home-run2.json",
-          "performance": 0.98,
+          "performance": 0.96,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1749.8827,
-          "lcpMs": 2102.8436,
-          "tbtMs": 48.5,
-          "cls": 0.005723057180612934,
-          "speedIndexMs": 1749.8827,
-          "interactiveMs": 2110.3436,
-          "totalBytes": 143036,
+          "fcpMs": 1610.917875,
+          "lcpMs": 2264.6686,
+          "tbtMs": 166.416425,
+          "cls": 0.004812006109893075,
+          "speedIndexMs": 1610.917875,
+          "interactiveMs": 2272.1686,
+          "totalBytes": 145472,
           "finalDisplayedUrl": "http://localhost:3000/",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 11.19,
-          "durationMs": 8291
+          "loadAverage1m": 12.56,
+          "durationMs": 8232
         },
         {
           "file": "home-run3.json",
-          "performance": 0.91,
+          "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1812.02065,
-          "lcpMs": 2481.6942,
-          "tbtMs": 280.163225,
-          "cls": 0.005723057180612934,
-          "speedIndexMs": 1812.02065,
-          "interactiveMs": 2481.6942,
-          "totalBytes": 143036,
+          "fcpMs": 1559.2350000000001,
+          "lcpMs": 2152.576,
+          "tbtMs": 114.55299999999977,
+          "cls": 0.004812006109893075,
+          "speedIndexMs": 1559.2350000000001,
+          "interactiveMs": 2160.076,
+          "totalBytes": 145472,
           "finalDisplayedUrl": "http://localhost:3000/",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 10.46,
-          "durationMs": 10000
+          "loadAverage1m": 11.3,
+          "durationMs": 7439
         }
       ],
       "median": {
-        "performance": 0.98,
+        "performance": 0.97,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1749.8827,
-        "lcpMs": 2168.1986,
-        "tbtMs": 69,
-        "cls": 0.005723057180612934,
-        "speedIndexMs": 1749.8827,
-        "interactiveMs": 2175.6986,
-        "totalBytes": 143036
+        "fcpMs": 1610.917875,
+        "lcpMs": 2228.4974,
+        "tbtMs": 134.93782499999998,
+        "cls": 0.004812006109893075,
+        "speedIndexMs": 1610.917875,
+        "interactiveMs": 2235.9974,
+        "totalBytes": 145472
       },
       "ranges": {
         "performance": [
-          0.91,
-          0.98
+          0.96,
+          0.97
         ],
         "lcpMs": [
-          2102.8436,
-          2481.6942
+          2152.576,
+          2264.6686
         ],
         "tbtMs": [
-          48.5,
-          280.163225
+          114.55299999999977,
+          166.416425
         ],
         "cls": [
-          0.005723057180612934,
-          0.005723057180612934
+          0.004812006109893075,
+          0.004812006109893075
         ]
       },
       "loadAverage1m": [
-        12.77,
-        11.19,
-        10.46
+        11.2,
+        12.56,
+        11.3
       ]
     },
     {
@@ -110,83 +110,83 @@
       "runs": [
         {
           "file": "store-entry-run1.json",
-          "performance": 0.98,
+          "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1778.14845,
-          "lcpMs": 2082.8646,
-          "tbtMs": 20.391925000000015,
+          "fcpMs": 1568.6771250000002,
+          "lcpMs": 2157.8834,
+          "tbtMs": 116.26457500000004,
           "cls": 0,
-          "speedIndexMs": 1778.14845,
-          "interactiveMs": 2082.8646,
-          "totalBytes": 144510,
+          "speedIndexMs": 1568.6771250000002,
+          "interactiveMs": 2165.3834,
+          "totalBytes": 146941,
           "finalDisplayedUrl": "http://localhost:3000/s/demo",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 9.87,
-          "durationMs": 9721
+          "loadAverage1m": 10.47,
+          "durationMs": 8067
         },
         {
           "file": "store-entry-run2.json",
-          "performance": 0.95,
+          "performance": 0.93,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1802.22115,
-          "lcpMs": 2312.6282,
-          "tbtMs": 176,
+          "fcpMs": 1675.82,
+          "lcpMs": 2299.312,
+          "tbtMs": 236.836,
           "cls": 0,
-          "speedIndexMs": 1802.22115,
-          "interactiveMs": 2320.1282,
-          "totalBytes": 144510,
+          "speedIndexMs": 1675.82,
+          "interactiveMs": 2299.312,
+          "totalBytes": 146941,
           "finalDisplayedUrl": "http://localhost:3000/s/demo",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 9.4,
-          "durationMs": 8216
+          "loadAverage1m": 9.72,
+          "durationMs": 9445
         },
         {
           "file": "store-entry-run3.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1795.9134999999999,
-          "lcpMs": 2111.218,
-          "tbtMs": 27.34775000000002,
+          "fcpMs": 1621.014375,
+          "lcpMs": 2097.223,
+          "tbtMs": 48.5,
           "cls": 0,
-          "speedIndexMs": 1795.9134999999999,
-          "interactiveMs": 2111.218,
-          "totalBytes": 144510,
+          "speedIndexMs": 1621.014375,
+          "interactiveMs": 2104.723,
+          "totalBytes": 146941,
           "finalDisplayedUrl": "http://localhost:3000/s/demo",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 8.47,
-          "durationMs": 8605
+          "loadAverage1m": 9.97,
+          "durationMs": 7993
         }
       ],
       "median": {
-        "performance": 0.98,
+        "performance": 0.97,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1795.9134999999999,
-        "lcpMs": 2111.218,
-        "tbtMs": 27.34775000000002,
+        "fcpMs": 1621.014375,
+        "lcpMs": 2157.8834,
+        "tbtMs": 116.26457500000004,
         "cls": 0,
-        "speedIndexMs": 1795.9134999999999,
-        "interactiveMs": 2111.218,
-        "totalBytes": 144510
+        "speedIndexMs": 1621.014375,
+        "interactiveMs": 2165.3834,
+        "totalBytes": 146941
       },
       "ranges": {
         "performance": [
-          0.95,
+          0.93,
           0.98
         ],
         "lcpMs": [
-          2082.8646,
-          2312.6282
+          2097.223,
+          2299.312
         ],
         "tbtMs": [
-          20.391925000000015,
-          176
+          48.5,
+          236.836
         ],
         "cls": [
           0,
@@ -194,9 +194,9 @@
         ]
       },
       "loadAverage1m": [
-        9.87,
-        9.4,
-        8.47
+        10.47,
+        9.72,
+        9.97
       ]
     },
     {
@@ -210,80 +210,80 @@
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 0.96,
-          "fcpMs": 1817.5351500000002,
-          "lcpMs": 2009.3802,
-          "tbtMs": 0,
+          "fcpMs": 1586.5215,
+          "lcpMs": 2099.8344,
+          "tbtMs": 75.5,
           "cls": 0,
-          "speedIndexMs": 1817.5351500000002,
-          "interactiveMs": 2009.3802,
-          "totalBytes": 147249,
-          "finalDisplayedUrl": "http://localhost:3100/s/no-existe",
+          "speedIndexMs": 1586.5215,
+          "interactiveMs": 2099.8344000000006,
+          "totalBytes": 146805,
+          "finalDisplayedUrl": "http://localhost:3000/s/no-existe",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.34,
-          "durationMs": 8400
+          "loadAverage1m": 9.33,
+          "durationMs": 8050
         },
         {
           "file": "store-unknown-run2.json",
-          "performance": 0.98,
+          "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 0.96,
-          "fcpMs": 1818.2806500000002,
-          "lcpMs": 2011.3742000000002,
-          "tbtMs": 0,
+          "fcpMs": 1643.624,
+          "lcpMs": 2217.7983999999997,
+          "tbtMs": 129,
           "cls": 0,
-          "speedIndexMs": 1818.2806500000002,
-          "interactiveMs": 2011.3742000000002,
-          "totalBytes": 147249,
-          "finalDisplayedUrl": "http://localhost:3100/s/no-existe",
+          "speedIndexMs": 1643.624,
+          "interactiveMs": 2217.7983999999997,
+          "totalBytes": 146805,
+          "finalDisplayedUrl": "http://localhost:3000/s/no-existe",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.15,
-          "durationMs": 7185
+          "loadAverage1m": 8.72,
+          "durationMs": 8786
         },
         {
           "file": "store-unknown-run3.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 0.96,
-          "fcpMs": 1817.39835,
-          "lcpMs": 2011.1978,
-          "tbtMs": 0,
+          "fcpMs": 1616.5747499999998,
+          "lcpMs": 2156.3196,
+          "tbtMs": 86.5,
           "cls": 0,
-          "speedIndexMs": 1817.39835,
-          "interactiveMs": 2011.1978,
-          "totalBytes": 147249,
-          "finalDisplayedUrl": "http://localhost:3100/s/no-existe",
+          "speedIndexMs": 1616.5747499999998,
+          "interactiveMs": 2156.3196,
+          "totalBytes": 146805,
+          "finalDisplayedUrl": "http://localhost:3000/s/no-existe",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 3.96,
-          "durationMs": 7066
+          "loadAverage1m": 9.09,
+          "durationMs": 8915
         }
       ],
       "median": {
         "performance": 0.98,
         "accessibility": 1,
         "bestPractices": 0.96,
-        "fcpMs": 1817.5351500000002,
-        "lcpMs": 2011.1978,
-        "tbtMs": 0,
+        "fcpMs": 1616.5747499999998,
+        "lcpMs": 2156.3196,
+        "tbtMs": 86.5,
         "cls": 0,
-        "speedIndexMs": 1817.5351500000002,
-        "interactiveMs": 2011.1978,
-        "totalBytes": 147249
+        "speedIndexMs": 1616.5747499999998,
+        "interactiveMs": 2156.3196,
+        "totalBytes": 146805
       },
       "ranges": {
         "performance": [
-          0.98,
+          0.97,
           0.98
         ],
         "lcpMs": [
-          2009.3802,
-          2011.3742000000002
+          2099.8344,
+          2217.7983999999997
         ],
         "tbtMs": [
-          0,
-          0
+          75.5,
+          129
         ],
         "cls": [
           0,
@@ -291,9 +291,9 @@
         ]
       },
       "loadAverage1m": [
-        4.34,
-        4.15,
-        3.96
+        9.33,
+        8.72,
+        9.09
       ]
     },
     {
@@ -307,80 +307,80 @@
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1793.66405,
-          "lcpMs": 1948.66405,
-          "tbtMs": 32.389324999999985,
+          "fcpMs": 1598.40475,
+          "lcpMs": 1973.7857,
+          "tbtMs": 116,
           "cls": 0,
-          "speedIndexMs": 1793.66405,
-          "interactiveMs": 1950.7640500000002,
-          "totalBytes": 141208,
+          "speedIndexMs": 1598.40475,
+          "interactiveMs": 2016.2857000000001,
+          "totalBytes": 143588,
           "finalDisplayedUrl": "http://localhost:3000/privacidad",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 13.31,
-          "durationMs": 13382
+          "loadAverage1m": 8.77,
+          "durationMs": 8830
         },
         {
           "file": "privacy-run2.json",
-          "performance": 0.88,
+          "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1782.5656999999999,
-          "lcpMs": 2176.5657,
-          "tbtMs": 384.47810000000004,
+          "fcpMs": 1628.51375,
+          "lcpMs": 2021.4165,
+          "tbtMs": 49,
           "cls": 0,
-          "speedIndexMs": 1782.5656999999999,
-          "interactiveMs": 2295.5657,
-          "totalBytes": 141208,
+          "speedIndexMs": 1628.51375,
+          "interactiveMs": 2023.1165,
+          "totalBytes": 143588,
           "finalDisplayedUrl": "http://localhost:3000/privacidad",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 26.37,
-          "durationMs": 12930
+          "loadAverage1m": 8.96,
+          "durationMs": 8316
         },
         {
           "file": "privacy-run3.json",
-          "performance": 1,
+          "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 854.0154495239258,
-          "lcpMs": 981.0308990478516,
-          "tbtMs": 80,
+          "fcpMs": 1594.064,
+          "lcpMs": 1939.0768,
+          "tbtMs": 72,
           "cls": 0,
-          "speedIndexMs": 854.0154495239258,
-          "interactiveMs": 982.8308990478516,
-          "totalBytes": 0,
+          "speedIndexMs": 1594.064,
+          "interactiveMs": 1941.0768,
+          "totalBytes": 143588,
           "finalDisplayedUrl": "http://localhost:3000/privacidad",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 33.11,
-          "durationMs": 9874
+          "loadAverage1m": 9.54,
+          "durationMs": 8072
         }
       ],
       "median": {
         "performance": 0.98,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1782.5656999999999,
-        "lcpMs": 1948.66405,
-        "tbtMs": 80,
+        "fcpMs": 1598.40475,
+        "lcpMs": 1973.7857,
+        "tbtMs": 72,
         "cls": 0,
-        "speedIndexMs": 1782.5656999999999,
-        "interactiveMs": 1950.7640500000002,
-        "totalBytes": 141208
+        "speedIndexMs": 1598.40475,
+        "interactiveMs": 2016.2857000000001,
+        "totalBytes": 143588
       },
       "ranges": {
         "performance": [
-          0.88,
-          1
+          0.98,
+          0.99
         ],
         "lcpMs": [
-          981.0308990478516,
-          2176.5657
+          1939.0768,
+          2021.4165
         ],
         "tbtMs": [
-          32.389324999999985,
-          384.47810000000004
+          49,
+          116
         ],
         "cls": [
           0,
@@ -388,9 +388,9 @@
         ]
       },
       "loadAverage1m": [
-        13.31,
-        26.37,
-        33.11
+        8.77,
+        8.96,
+        9.54
       ]
     },
     {
@@ -404,80 +404,80 @@
           "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1666.6053000000002,
-          "lcpMs": 1693.8377500000001,
-          "tbtMs": 4.464899999999943,
+          "fcpMs": 1407.0005,
+          "lcpMs": 1691.5005,
+          "tbtMs": 121,
           "cls": 0.008224437504284927,
-          "speedIndexMs": 1666.6053000000002,
-          "interactiveMs": 1721.0702,
-          "totalBytes": 136528,
+          "speedIndexMs": 1407.0005,
+          "interactiveMs": 1728.0005,
+          "totalBytes": 138753,
           "finalDisplayedUrl": "http://localhost:3000/no-existe",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 37.73,
-          "durationMs": 9113
+          "loadAverage1m": 8.94,
+          "durationMs": 7618
         },
         {
           "file": "not-found-run2.json",
-          "performance": 0.97,
+          "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1510.767,
-          "lcpMs": 1719.9725,
-          "tbtMs": 169,
+          "fcpMs": 1406.464,
+          "lcpMs": 1689.964,
+          "tbtMs": 121,
           "cls": 0.008224437504284927,
-          "speedIndexMs": 1510.767,
-          "interactiveMs": 1779.1780000000003,
-          "totalBytes": 136528,
+          "speedIndexMs": 1406.464,
+          "interactiveMs": 1727.464,
+          "totalBytes": 138753,
           "finalDisplayedUrl": "http://localhost:3000/no-existe",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 35.94,
-          "durationMs": 7922
+          "loadAverage1m": 8.17,
+          "durationMs": 7523
         },
         {
           "file": "not-found-run3.json",
-          "performance": 0.98,
+          "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1510.55925,
-          "lcpMs": 1697.799375,
-          "tbtMs": 131,
+          "fcpMs": 1404.7149,
+          "lcpMs": 1686.2149,
+          "tbtMs": 115,
           "cls": 0.008224437504284927,
-          "speedIndexMs": 1510.55925,
-          "interactiveMs": 1735.0395000000003,
-          "totalBytes": 136528,
+          "speedIndexMs": 1404.7149,
+          "interactiveMs": 1719.7149,
+          "totalBytes": 138753,
           "finalDisplayedUrl": "http://localhost:3000/no-existe",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 31.69,
-          "durationMs": 8495
+          "loadAverage1m": 7.51,
+          "durationMs": 7476
         }
       ],
       "median": {
-        "performance": 0.98,
+        "performance": 0.99,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1510.767,
-        "lcpMs": 1697.799375,
-        "tbtMs": 131,
+        "fcpMs": 1406.464,
+        "lcpMs": 1689.964,
+        "tbtMs": 121,
         "cls": 0.008224437504284927,
-        "speedIndexMs": 1510.767,
-        "interactiveMs": 1735.0395000000003,
-        "totalBytes": 136528
+        "speedIndexMs": 1406.464,
+        "interactiveMs": 1727.464,
+        "totalBytes": 138753
       },
       "ranges": {
         "performance": [
-          0.97,
+          0.99,
           0.99
         ],
         "lcpMs": [
-          1693.8377500000001,
-          1719.9725
+          1686.2149,
+          1691.5005
         ],
         "tbtMs": [
-          4.464899999999943,
-          169
+          115,
+          121
         ],
         "cls": [
           0.008224437504284927,
@@ -485,9 +485,9 @@
         ]
       },
       "loadAverage1m": [
-        37.73,
-        35.94,
-        31.69
+        8.94,
+        8.17,
+        7.51
       ]
     },
     {
@@ -501,80 +501,80 @@
           "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1789.9359,
-          "lcpMs": 1934.4359,
-          "tbtMs": 16.677349999999933,
+          "fcpMs": 1654.682125,
+          "lcpMs": 1933.01855,
+          "tbtMs": 83.5,
           "cls": 0,
-          "speedIndexMs": 1789.9359,
-          "interactiveMs": 1936.8859,
-          "totalBytes": 145754,
+          "speedIndexMs": 1654.682125,
+          "interactiveMs": 1965.0185500000002,
+          "totalBytes": 148226,
           "finalDisplayedUrl": "http://localhost:3000/alta/acceso",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 29.79,
-          "durationMs": 8170
+          "loadAverage1m": 7.51,
+          "durationMs": 7615
         },
         {
           "file": "merchant-auth-run2.json",
           "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1779.40285,
-          "lcpMs": 1922.40285,
-          "tbtMs": 17.84952499999997,
+          "fcpMs": 1653.6254999999999,
+          "lcpMs": 1922.2505999999998,
+          "tbtMs": 67.5,
           "cls": 0,
-          "speedIndexMs": 1779.40285,
-          "interactiveMs": 1924.75285,
-          "totalBytes": 145754,
+          "speedIndexMs": 1653.6254999999999,
+          "interactiveMs": 1924.7006,
+          "totalBytes": 148226,
           "finalDisplayedUrl": "http://localhost:3000/alta/acceso",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 26.38,
-          "durationMs": 10304
+          "loadAverage1m": 7.15,
+          "durationMs": 7678
         },
         {
           "file": "merchant-auth-run3.json",
-          "performance": 0.98,
+          "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1784.3365000000001,
-          "lcpMs": 1938.3365,
-          "tbtMs": 28.52724999999998,
+          "fcpMs": 1660.457125,
+          "lcpMs": 1934.24855,
+          "tbtMs": 72.5,
           "cls": 0,
-          "speedIndexMs": 1784.3365000000001,
-          "interactiveMs": 1963.8365000000001,
-          "totalBytes": 145754,
+          "speedIndexMs": 1660.457125,
+          "interactiveMs": 1936.69855,
+          "totalBytes": 148226,
           "finalDisplayedUrl": "http://localhost:3000/alta/acceso",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 24.52,
-          "durationMs": 13284
+          "loadAverage1m": 6.75,
+          "durationMs": 8189
         }
       ],
       "median": {
         "performance": 0.99,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1784.3365000000001,
-        "lcpMs": 1934.4359,
-        "tbtMs": 17.84952499999997,
+        "fcpMs": 1654.682125,
+        "lcpMs": 1933.01855,
+        "tbtMs": 72.5,
         "cls": 0,
-        "speedIndexMs": 1784.3365000000001,
-        "interactiveMs": 1936.8859,
-        "totalBytes": 145754
+        "speedIndexMs": 1654.682125,
+        "interactiveMs": 1936.69855,
+        "totalBytes": 148226
       },
       "ranges": {
         "performance": [
-          0.98,
+          0.99,
           0.99
         ],
         "lcpMs": [
-          1922.40285,
-          1938.3365
+          1922.2505999999998,
+          1934.24855
         ],
         "tbtMs": [
-          16.677349999999933,
-          28.52724999999998
+          67.5,
+          83.5
         ],
         "cls": [
           0,
@@ -582,9 +582,9 @@
         ]
       },
       "loadAverage1m": [
-        29.79,
-        26.38,
-        24.52
+        7.51,
+        7.15,
+        6.75
       ]
     },
     {
@@ -595,83 +595,83 @@
       "runs": [
         {
           "file": "merchant-onboarding-run1.json",
-          "performance": 0.97,
+          "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1860.8128499999998,
-          "lcpMs": 2236.0838,
-          "tbtMs": 86.11452499999996,
+          "fcpMs": 1655.513125,
+          "lcpMs": 2110.221,
+          "tbtMs": 74.00000000000011,
           "cls": 0.03605816082845516,
-          "speedIndexMs": 1860.8128499999998,
-          "interactiveMs": 2236.0838,
-          "totalBytes": 152448,
+          "speedIndexMs": 1655.513125,
+          "interactiveMs": 2110.221,
+          "totalBytes": 157068,
           "finalDisplayedUrl": "http://localhost:3000/alta",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 82.28,
-          "durationMs": 14506
+          "loadAverage1m": 7.56,
+          "durationMs": 8177
         },
         {
           "file": "merchant-onboarding-run2.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1856.1268499999996,
-          "lcpMs": 2143.8358,
-          "tbtMs": 40.14552500000002,
+          "fcpMs": 1660.94675,
+          "lcpMs": 2121.7148,
+          "tbtMs": 78,
           "cls": 0.03605816082845516,
-          "speedIndexMs": 1856.1268499999996,
-          "interactiveMs": 2143.8358,
-          "totalBytes": 152448,
+          "speedIndexMs": 1660.94675,
+          "interactiveMs": 2121.7148000000007,
+          "totalBytes": 157068,
           "finalDisplayedUrl": "http://localhost:3000/alta",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 104.34,
-          "durationMs": 14925
+          "loadAverage1m": 7.19,
+          "durationMs": 8005
         },
         {
           "file": "merchant-onboarding-run3.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1862.1879,
-          "lcpMs": 2124.9172,
-          "tbtMs": 25.635350000000017,
+          "fcpMs": 1661.532375,
+          "lcpMs": 2126.2518,
+          "tbtMs": 82.5,
           "cls": 0.03605816082845516,
-          "speedIndexMs": 1862.1879,
-          "interactiveMs": 2124.9172,
-          "totalBytes": 152448,
+          "speedIndexMs": 1661.532375,
+          "interactiveMs": 2126.2518,
+          "totalBytes": 157068,
           "finalDisplayedUrl": "http://localhost:3000/alta",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 112.12,
-          "durationMs": 11243
+          "loadAverage1m": 7,
+          "durationMs": 8226
         }
       ],
       "median": {
         "performance": 0.98,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1860.8128499999998,
-        "lcpMs": 2143.8358,
-        "tbtMs": 40.14552500000002,
+        "fcpMs": 1660.94675,
+        "lcpMs": 2121.7148,
+        "tbtMs": 78,
         "cls": 0.03605816082845516,
-        "speedIndexMs": 1860.8128499999998,
-        "interactiveMs": 2143.8358,
-        "totalBytes": 152448
+        "speedIndexMs": 1660.94675,
+        "interactiveMs": 2121.7148000000007,
+        "totalBytes": 157068
       },
       "ranges": {
         "performance": [
-          0.97,
+          0.98,
           0.98
         ],
         "lcpMs": [
-          2124.9172,
-          2236.0838
+          2110.221,
+          2126.2518
         ],
         "tbtMs": [
-          25.635350000000017,
-          86.11452499999996
+          74.00000000000011,
+          82.5
         ],
         "cls": [
           0.03605816082845516,
@@ -679,9 +679,9 @@
         ]
       },
       "loadAverage1m": [
-        82.28,
-        104.34,
-        112.12
+        7.56,
+        7.19,
+        7
       ]
     },
     {
@@ -695,67 +695,67 @@
           "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1834.8586,
-          "lcpMs": 2211.1448,
-          "tbtMs": 49,
+          "fcpMs": 1660.761375,
+          "lcpMs": 2133.6182,
+          "tbtMs": 93.5,
           "cls": 0,
-          "speedIndexMs": 1834.8586,
-          "interactiveMs": 2211.1448,
-          "totalBytes": 151715,
-          "finalDisplayedUrl": "http://localhost:3100/alta/pagos/store-demo",
+          "speedIndexMs": 1660.761375,
+          "interactiveMs": 2133.6182,
+          "totalBytes": 151319,
+          "finalDisplayedUrl": "http://localhost:3000/alta/pagos/store-demo",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 5.82,
-          "durationMs": 9665
+          "loadAverage1m": 6.52,
+          "durationMs": 7973
         },
         {
           "file": "merchant-payments-run2.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1830.31415,
-          "lcpMs": 2200.7522,
-          "tbtMs": 45.5,
+          "fcpMs": 1651.811625,
+          "lcpMs": 2167.2986,
+          "tbtMs": 67,
           "cls": 0,
-          "speedIndexMs": 1830.31415,
-          "interactiveMs": 2200.7522000000004,
-          "totalBytes": 151715,
-          "finalDisplayedUrl": "http://localhost:3100/alta/pagos/store-demo",
+          "speedIndexMs": 1651.811625,
+          "interactiveMs": 2174.7986,
+          "totalBytes": 151319,
+          "finalDisplayedUrl": "http://localhost:3000/alta/pagos/store-demo",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 5.9,
-          "durationMs": 8000
+          "loadAverage1m": 6.36,
+          "durationMs": 7880
         },
         {
           "file": "merchant-payments-run3.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1829.62375,
-          "lcpMs": 2203.165,
-          "tbtMs": 47.5,
+          "fcpMs": 1656.748375,
+          "lcpMs": 2107.3974,
+          "tbtMs": 73,
           "cls": 0,
-          "speedIndexMs": 1829.62375,
-          "interactiveMs": 2203.165,
-          "totalBytes": 151715,
-          "finalDisplayedUrl": "http://localhost:3100/alta/pagos/store-demo",
+          "speedIndexMs": 1656.748375,
+          "interactiveMs": 2107.3974,
+          "totalBytes": 151319,
+          "finalDisplayedUrl": "http://localhost:3000/alta/pagos/store-demo",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 6.43,
-          "durationMs": 8163
+          "loadAverage1m": 6.32,
+          "durationMs": 7885
         }
       ],
       "median": {
         "performance": 0.98,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1830.31415,
-        "lcpMs": 2203.165,
-        "tbtMs": 47.5,
+        "fcpMs": 1656.748375,
+        "lcpMs": 2133.6182,
+        "tbtMs": 73,
         "cls": 0,
-        "speedIndexMs": 1830.31415,
-        "interactiveMs": 2203.165,
-        "totalBytes": 151715
+        "speedIndexMs": 1656.748375,
+        "interactiveMs": 2133.6182,
+        "totalBytes": 151319
       },
       "ranges": {
         "performance": [
@@ -763,12 +763,12 @@
           0.98
         ],
         "lcpMs": [
-          2200.7522,
-          2211.1448
+          2107.3974,
+          2167.2986
         ],
         "tbtMs": [
-          45.5,
-          49
+          67,
+          93.5
         ],
         "cls": [
           0,
@@ -776,9 +776,9 @@
         ]
       },
       "loadAverage1m": [
-        5.82,
-        5.9,
-        6.43
+        6.52,
+        6.36,
+        6.32
       ]
     },
     {
@@ -789,83 +789,83 @@
       "runs": [
         {
           "file": "merchant-metrics-run1.json",
-          "performance": 0.97,
+          "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1845.7065499999999,
-          "lcpMs": 2250.2754,
-          "tbtMs": 60.999999999999886,
+          "fcpMs": 1656.7655,
+          "lcpMs": 2124.8248,
+          "tbtMs": 80,
           "cls": 0,
-          "speedIndexMs": 1845.7065499999999,
-          "interactiveMs": 2250.2754,
-          "totalBytes": 152922,
-          "finalDisplayedUrl": "http://localhost:3100/panel?tienda=store-demo",
+          "speedIndexMs": 1656.7655,
+          "interactiveMs": 2124.8248,
+          "totalBytes": 152577,
+          "finalDisplayedUrl": "http://localhost:3000/panel?tienda=store-demo",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 3.35,
-          "durationMs": 9980
+          "loadAverage1m": 5.81,
+          "durationMs": 7977
         },
         {
           "file": "merchant-metrics-run2.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1778.9672500000001,
-          "lcpMs": 2218.7476,
-          "tbtMs": 46.999999999999886,
+          "fcpMs": 1662.0394999999999,
+          "lcpMs": 2126.2632,
+          "tbtMs": 75,
           "cls": 0,
-          "speedIndexMs": 1778.9672500000001,
-          "interactiveMs": 2218.7476,
-          "totalBytes": 152922,
-          "finalDisplayedUrl": "http://localhost:3100/panel?tienda=store-demo",
+          "speedIndexMs": 1662.0394999999999,
+          "interactiveMs": 2126.2632000000003,
+          "totalBytes": 152577,
+          "finalDisplayedUrl": "http://localhost:3000/panel?tienda=store-demo",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 6.69,
-          "durationMs": 7771
+          "loadAverage1m": 5.69,
+          "durationMs": 7987
         },
         {
           "file": "merchant-metrics-run3.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1821.26375,
-          "lcpMs": 2197.685,
-          "tbtMs": 43.000000000000114,
+          "fcpMs": 1654.274625,
+          "lcpMs": 2190.2394,
+          "tbtMs": 69.99999999999989,
           "cls": 0,
-          "speedIndexMs": 1821.26375,
-          "interactiveMs": 2197.685,
-          "totalBytes": 152922,
-          "finalDisplayedUrl": "http://localhost:3100/panel?tienda=store-demo",
+          "speedIndexMs": 1654.274625,
+          "interactiveMs": 2197.7394,
+          "totalBytes": 152577,
+          "finalDisplayedUrl": "http://localhost:3000/panel?tienda=store-demo",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 6.7,
-          "durationMs": 7672
+          "loadAverage1m": 5.32,
+          "durationMs": 7958
         }
       ],
       "median": {
         "performance": 0.98,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1821.26375,
-        "lcpMs": 2218.7476,
-        "tbtMs": 46.999999999999886,
+        "fcpMs": 1656.7655,
+        "lcpMs": 2126.2632,
+        "tbtMs": 75,
         "cls": 0,
-        "speedIndexMs": 1821.26375,
-        "interactiveMs": 2218.7476,
-        "totalBytes": 152922
+        "speedIndexMs": 1656.7655,
+        "interactiveMs": 2126.2632000000003,
+        "totalBytes": 152577
       },
       "ranges": {
         "performance": [
-          0.97,
+          0.98,
           0.98
         ],
         "lcpMs": [
-          2197.685,
-          2250.2754
+          2124.8248,
+          2190.2394
         ],
         "tbtMs": [
-          43.000000000000114,
-          60.999999999999886
+          69.99999999999989,
+          80
         ],
         "cls": [
           0,
@@ -873,9 +873,9 @@
         ]
       },
       "loadAverage1m": [
-        3.35,
-        6.69,
-        6.7
+        5.81,
+        5.69,
+        5.32
       ]
     },
     {
@@ -886,83 +886,83 @@
       "runs": [
         {
           "file": "staff-auth-run1.json",
-          "performance": 0.95,
+          "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1930.3905999999997,
-          "lcpMs": 2204.3905999999997,
-          "tbtMs": 161.68489999999997,
+          "fcpMs": 1657.6174999999998,
+          "lcpMs": 1930.041,
+          "tbtMs": 72.5,
           "cls": 0,
-          "speedIndexMs": 1930.3905999999997,
-          "interactiveMs": 2250.8905999999997,
-          "totalBytes": 147332,
+          "speedIndexMs": 1657.6174999999998,
+          "interactiveMs": 1957.5410000000002,
+          "totalBytes": 149903,
           "finalDisplayedUrl": "http://localhost:3000/staff",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 46.92,
-          "durationMs": 9691
+          "loadAverage1m": 5.1,
+          "durationMs": 7673
         },
         {
           "file": "staff-auth-run2.json",
-          "performance": 0.98,
+          "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1798.0693,
-          "lcpMs": 1948.5693,
-          "tbtMs": 21.738450000000057,
+          "fcpMs": 1623.4608750000002,
+          "lcpMs": 1866.6530500000001,
+          "tbtMs": 47.5,
           "cls": 0,
-          "speedIndexMs": 1798.0693,
-          "interactiveMs": 1951.0693000000003,
-          "totalBytes": 147332,
+          "speedIndexMs": 1623.4608750000002,
+          "interactiveMs": 1868.6030500000002,
+          "totalBytes": 149903,
           "finalDisplayedUrl": "http://localhost:3000/staff",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 42.28,
-          "durationMs": 7881
+          "loadAverage1m": 5.15,
+          "durationMs": 7616
         },
         {
           "file": "staff-auth-run3.json",
-          "performance": 0.98,
+          "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1705.97775,
-          "lcpMs": 1926.47775,
-          "tbtMs": 70,
+          "fcpMs": 1655.1715,
+          "lcpMs": 1924.8058,
+          "tbtMs": 68.50000000000011,
           "cls": 0,
-          "speedIndexMs": 1705.97775,
-          "interactiveMs": 1951.97775,
-          "totalBytes": 147332,
+          "speedIndexMs": 1655.1715,
+          "interactiveMs": 1950.8058,
+          "totalBytes": 149903,
           "finalDisplayedUrl": "http://localhost:3000/staff",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 37.6,
-          "durationMs": 9206
+          "loadAverage1m": 5.14,
+          "durationMs": 7892
         }
       ],
       "median": {
-        "performance": 0.98,
+        "performance": 0.99,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1798.0693,
-        "lcpMs": 1948.5693,
-        "tbtMs": 70,
+        "fcpMs": 1655.1715,
+        "lcpMs": 1924.8058,
+        "tbtMs": 68.50000000000011,
         "cls": 0,
-        "speedIndexMs": 1798.0693,
-        "interactiveMs": 1951.97775,
-        "totalBytes": 147332
+        "speedIndexMs": 1655.1715,
+        "interactiveMs": 1950.8058,
+        "totalBytes": 149903
       },
       "ranges": {
         "performance": [
-          0.95,
-          0.98
+          0.99,
+          0.99
         ],
         "lcpMs": [
-          1926.47775,
-          2204.3905999999997
+          1866.6530500000001,
+          1930.041
         ],
         "tbtMs": [
-          21.738450000000057,
-          161.68489999999997
+          47.5,
+          72.5
         ],
         "cls": [
           0,
@@ -970,9 +970,9 @@
         ]
       },
       "loadAverage1m": [
-        46.92,
-        42.28,
-        37.6
+        5.1,
+        5.15,
+        5.14
       ]
     },
     {
@@ -983,83 +983,83 @@
       "runs": [
         {
           "file": "staff-verify-signedout-run1.json",
-          "performance": 0.93,
+          "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1822.53755,
-          "lcpMs": 2190.03755,
-          "tbtMs": 249.5,
+          "fcpMs": 1573.4945,
+          "lcpMs": 1999.2934,
+          "tbtMs": 123.2011,
           "cls": 0.0000927926949125568,
-          "speedIndexMs": 1822.53755,
-          "interactiveMs": 2258.53755,
-          "totalBytes": 144796,
+          "speedIndexMs": 1573.4945,
+          "interactiveMs": 2040.2934,
+          "totalBytes": 147256,
           "finalDisplayedUrl": "http://localhost:3000/staff/verificar",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 35.39,
-          "durationMs": 11534
+          "loadAverage1m": 4.87,
+          "durationMs": 7549
         },
         {
           "file": "staff-verify-signedout-run2.json",
-          "performance": 0.93,
+          "performance": 0.99,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1870.54905,
-          "lcpMs": 2170.04905,
-          "tbtMs": 237.24182500000006,
+          "fcpMs": 1572.42825,
+          "lcpMs": 1913.5139,
+          "tbtMs": 65,
           "cls": 0.0000927926949125568,
-          "speedIndexMs": 1870.54905,
-          "interactiveMs": 2259.54905,
-          "totalBytes": 144796,
+          "speedIndexMs": 1572.42825,
+          "interactiveMs": 1916.0139,
+          "totalBytes": 147256,
           "finalDisplayedUrl": "http://localhost:3000/staff/verificar",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 33.95,
-          "durationMs": 14554
+          "loadAverage1m": 4.48,
+          "durationMs": 7584
         },
         {
           "file": "staff-verify-signedout-run3.json",
-          "performance": 0.89,
+          "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1827.2984000000001,
-          "lcpMs": 2168.7984,
-          "tbtMs": 361.7836,
+          "fcpMs": 1573.0819999999999,
+          "lcpMs": 1991.9984,
+          "tbtMs": 117.08359999999982,
           "cls": 0.0000927926949125568,
-          "speedIndexMs": 1827.2984000000001,
-          "interactiveMs": 2340.2984,
-          "totalBytes": 144796,
+          "speedIndexMs": 1573.0819999999999,
+          "interactiveMs": 2024.9984000000002,
+          "totalBytes": 147256,
           "finalDisplayedUrl": "http://localhost:3000/staff/verificar",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 50.5,
-          "durationMs": 15744
+          "loadAverage1m": 4.97,
+          "durationMs": 7490
         }
       ],
       "median": {
-        "performance": 0.93,
+        "performance": 0.98,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1827.2984000000001,
-        "lcpMs": 2170.04905,
-        "tbtMs": 249.5,
+        "fcpMs": 1573.0819999999999,
+        "lcpMs": 1991.9984,
+        "tbtMs": 117.08359999999982,
         "cls": 0.0000927926949125568,
-        "speedIndexMs": 1827.2984000000001,
-        "interactiveMs": 2259.54905,
-        "totalBytes": 144796
+        "speedIndexMs": 1573.0819999999999,
+        "interactiveMs": 2024.9984000000002,
+        "totalBytes": 147256
       },
       "ranges": {
         "performance": [
-          0.89,
-          0.93
+          0.98,
+          0.99
         ],
         "lcpMs": [
-          2168.7984,
-          2190.03755
+          1913.5139,
+          1999.2934
         ],
         "tbtMs": [
-          237.24182500000006,
-          361.7836
+          65,
+          123.2011
         ],
         "cls": [
           0.0000927926949125568,
@@ -1067,9 +1067,9 @@
         ]
       },
       "loadAverage1m": [
-        35.39,
-        33.95,
-        50.5
+        4.87,
+        4.48,
+        4.97
       ]
     },
     {
@@ -1080,83 +1080,83 @@
       "runs": [
         {
           "file": "scanner-run1.json",
-          "performance": 0.66,
+          "performance": 0.81,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1762.8977,
-          "lcpMs": 2135.8977,
-          "tbtMs": 1604.26705,
+          "fcpMs": 1577.444625,
+          "lcpMs": 2020.13355,
+          "tbtMs": 720.3110750000002,
           "cls": 0.0002182450858122941,
-          "speedIndexMs": 6112.814615991476,
-          "interactiveMs": 3555.2817999999997,
-          "totalBytes": 148833,
-          "finalDisplayedUrl": "http://localhost:3100/escanear",
+          "speedIndexMs": 2053.816746547518,
+          "interactiveMs": 3011.5057,
+          "totalBytes": 148327,
+          "finalDisplayedUrl": "http://localhost:3000/escanear",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.13,
-          "durationMs": 12759
+          "loadAverage1m": 4.82,
+          "durationMs": 8890
         },
         {
           "file": "scanner-run2.json",
-          "performance": 0.94,
+          "performance": 0.82,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1758.7350999999999,
-          "lcpMs": 2125.2351,
-          "tbtMs": 237.04414999999983,
+          "fcpMs": 1578.174625,
+          "lcpMs": 2015.70955,
+          "tbtMs": 665.4650750000002,
           "cls": 0.0002182450858122941,
-          "speedIndexMs": 1991.5390474671453,
-          "interactiveMs": 2471.633665,
-          "totalBytes": 148833,
-          "finalDisplayedUrl": "http://localhost:3100/escanear",
+          "speedIndexMs": 2161.7281188461175,
+          "interactiveMs": 2896.8897000000006,
+          "totalBytes": 148327,
+          "finalDisplayedUrl": "http://localhost:3000/escanear",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.25,
-          "durationMs": 8713
+          "loadAverage1m": 4.62,
+          "durationMs": 8669
         },
         {
           "file": "scanner-run3.json",
-          "performance": 0.95,
+          "performance": 0.87,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1757.16715,
-          "lcpMs": 2123.66715,
-          "tbtMs": 205.30547500000023,
+          "fcpMs": 1580.029,
+          "lcpMs": 2017.0348,
+          "tbtMs": 478.9942,
           "cls": 0.0002182450858122941,
-          "speedIndexMs": 1905.9169346807162,
-          "interactiveMs": 2463.2031725000006,
-          "totalBytes": 148833,
-          "finalDisplayedUrl": "http://localhost:3100/escanear",
+          "speedIndexMs": 2104.807271128504,
+          "interactiveMs": 2827.5232000000005,
+          "totalBytes": 148327,
+          "finalDisplayedUrl": "http://localhost:3000/escanear",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.69,
-          "durationMs": 8882
+          "loadAverage1m": 4.37,
+          "durationMs": 10957
         }
       ],
       "median": {
-        "performance": 0.94,
+        "performance": 0.82,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1758.7350999999999,
-        "lcpMs": 2125.2351,
-        "tbtMs": 237.04414999999983,
+        "fcpMs": 1578.174625,
+        "lcpMs": 2017.0348,
+        "tbtMs": 665.4650750000002,
         "cls": 0.0002182450858122941,
-        "speedIndexMs": 1991.5390474671453,
-        "interactiveMs": 2471.633665,
-        "totalBytes": 148833
+        "speedIndexMs": 2104.807271128504,
+        "interactiveMs": 2896.8897000000006,
+        "totalBytes": 148327
       },
       "ranges": {
         "performance": [
-          0.66,
-          0.95
+          0.81,
+          0.87
         ],
         "lcpMs": [
-          2123.66715,
-          2135.8977
+          2015.70955,
+          2020.13355
         ],
         "tbtMs": [
-          205.30547500000023,
-          1604.26705
+          478.9942,
+          720.3110750000002
         ],
         "cls": [
           0.0002182450858122941,
@@ -1164,9 +1164,9 @@
         ]
       },
       "loadAverage1m": [
-        4.13,
-        4.25,
-        4.69
+        4.82,
+        4.62,
+        4.37
       ]
     },
     {
@@ -1177,83 +1177,83 @@
       "runs": [
         {
           "file": "cart-run1.json",
-          "performance": 0.9,
+          "performance": 0.93,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1723.5863000000002,
-          "lcpMs": 2511.4483999999998,
-          "tbtMs": 305.56895,
+          "fcpMs": 1611.5742500000001,
+          "lcpMs": 2345.9188,
+          "tbtMs": 248.88515000000018,
           "cls": 0.00009077363660031442,
-          "speedIndexMs": 2167.3050330946776,
-          "interactiveMs": 2518.9484,
-          "totalBytes": 145315,
+          "speedIndexMs": 1624.9119717345939,
+          "interactiveMs": 2353.4188000000004,
+          "totalBytes": 147712,
           "finalDisplayedUrl": "http://localhost:3000/carrito",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 128.94,
-          "durationMs": 10024
+          "loadAverage1m": 4.77,
+          "durationMs": 10503
         },
         {
           "file": "cart-run2.json",
-          "performance": 0.84,
+          "performance": 0.89,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1712.5906,
-          "lcpMs": 2538.3557,
-          "tbtMs": 491.7651000000001,
+          "fcpMs": 1615.5791250000002,
+          "lcpMs": 2366.110775,
+          "tbtMs": 370.51582500000006,
           "cls": 0.00009077363660031442,
-          "speedIndexMs": 1712.5906,
-          "interactiveMs": 2549.97919,
-          "totalBytes": 145315,
+          "speedIndexMs": 1766.8289019117997,
+          "interactiveMs": 2376.7091925000004,
+          "totalBytes": 147712,
           "finalDisplayedUrl": "http://localhost:3000/carrito",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 112.44,
-          "durationMs": 9883
+          "loadAverage1m": 4.65,
+          "durationMs": 10365
         },
         {
           "file": "cart-run3.json",
-          "performance": 0.94,
+          "performance": 0.95,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1664.1391999999998,
-          "lcpMs": 2327.1856,
-          "tbtMs": 227.22680000000003,
+          "fcpMs": 1590.5923750000002,
+          "lcpMs": 2251.7478,
+          "tbtMs": 181.281525,
           "cls": 0.00009077363660031442,
-          "speedIndexMs": 1664.1391999999998,
-          "interactiveMs": 2334.6856000000002,
-          "totalBytes": 145315,
+          "speedIndexMs": 1590.5923750000002,
+          "interactiveMs": 2259.2478,
+          "totalBytes": 147712,
           "finalDisplayedUrl": "http://localhost:3000/carrito",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 98.88,
-          "durationMs": 9067
+          "loadAverage1m": 5.33,
+          "durationMs": 9382
         }
       ],
       "median": {
-        "performance": 0.9,
+        "performance": 0.93,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1712.5906,
-        "lcpMs": 2511.4483999999998,
-        "tbtMs": 305.56895,
+        "fcpMs": 1611.5742500000001,
+        "lcpMs": 2345.9188,
+        "tbtMs": 248.88515000000018,
         "cls": 0.00009077363660031442,
-        "speedIndexMs": 1712.5906,
-        "interactiveMs": 2518.9484,
-        "totalBytes": 145315
+        "speedIndexMs": 1624.9119717345939,
+        "interactiveMs": 2353.4188000000004,
+        "totalBytes": 147712
       },
       "ranges": {
         "performance": [
-          0.84,
-          0.94
+          0.89,
+          0.95
         ],
         "lcpMs": [
-          2327.1856,
-          2538.3557
+          2251.7478,
+          2366.110775
         ],
         "tbtMs": [
-          227.22680000000003,
-          491.7651000000001
+          181.281525,
+          370.51582500000006
         ],
         "cls": [
           0.00009077363660031442,
@@ -1261,9 +1261,9 @@
         ]
       },
       "loadAverage1m": [
-        128.94,
-        112.44,
-        98.88
+        4.77,
+        4.65,
+        5.33
       ]
     },
     {
@@ -1277,80 +1277,80 @@
           "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1822.1396,
-          "lcpMs": 2261.8528,
-          "tbtMs": 41.5,
+          "fcpMs": 1582.2916249999998,
+          "lcpMs": 2186.6666,
+          "tbtMs": 123.54167499999983,
           "cls": 0,
-          "speedIndexMs": 2614.6042827932297,
-          "interactiveMs": 2269.3528,
-          "totalBytes": 150495,
-          "finalDisplayedUrl": "http://localhost:3100/pagar",
+          "speedIndexMs": 1582.2916249999998,
+          "interactiveMs": 2194.1666000000005,
+          "totalBytes": 150046,
+          "finalDisplayedUrl": "http://localhost:3000/pagar",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.92,
-          "durationMs": 9173
+          "loadAverage1m": 5.89,
+          "durationMs": 8786
         },
         {
           "file": "checkout-run2.json",
           "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1816.2833500000002,
-          "lcpMs": 2251.3778,
-          "tbtMs": 38.5,
+          "fcpMs": 1581.3445,
+          "lcpMs": 2182.1512,
+          "tbtMs": 120.73109999999997,
           "cls": 0,
-          "speedIndexMs": 1816.2833500000002,
-          "interactiveMs": 2258.8778,
-          "totalBytes": 150495,
-          "finalDisplayedUrl": "http://localhost:3100/pagar",
+          "speedIndexMs": 1581.3445,
+          "interactiveMs": 2189.6512000000002,
+          "totalBytes": 150046,
+          "finalDisplayedUrl": "http://localhost:3000/pagar",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.68,
-          "durationMs": 7285
+          "loadAverage1m": 7.26,
+          "durationMs": 8133
         },
         {
           "file": "checkout-run3.json",
-          "performance": 0.97,
+          "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1821.3149,
-          "lcpMs": 2259.7532,
-          "tbtMs": 40.5,
+          "fcpMs": 1584.2469999999998,
+          "lcpMs": 2108.9952,
+          "tbtMs": 71,
           "cls": 0,
-          "speedIndexMs": 1821.3149,
-          "interactiveMs": 2267.2532,
-          "totalBytes": 150495,
-          "finalDisplayedUrl": "http://localhost:3100/pagar",
+          "speedIndexMs": 1584.2469999999998,
+          "interactiveMs": 2108.9952000000003,
+          "totalBytes": 150046,
+          "finalDisplayedUrl": "http://localhost:3000/pagar",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.43,
-          "durationMs": 7288
+          "loadAverage1m": 6.75,
+          "durationMs": 8141
         }
       ],
       "median": {
         "performance": 0.97,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1821.3149,
-        "lcpMs": 2259.7532,
-        "tbtMs": 40.5,
+        "fcpMs": 1582.2916249999998,
+        "lcpMs": 2182.1512,
+        "tbtMs": 120.73109999999997,
         "cls": 0,
-        "speedIndexMs": 1821.3149,
-        "interactiveMs": 2267.2532,
-        "totalBytes": 150495
+        "speedIndexMs": 1582.2916249999998,
+        "interactiveMs": 2189.6512000000002,
+        "totalBytes": 150046
       },
       "ranges": {
         "performance": [
           0.97,
-          0.97
+          0.98
         ],
         "lcpMs": [
-          2251.3778,
-          2261.8528
+          2108.9952,
+          2186.6666
         ],
         "tbtMs": [
-          38.5,
-          41.5
+          71,
+          123.54167499999983
         ],
         "cls": [
           0,
@@ -1358,9 +1358,9 @@
         ]
       },
       "loadAverage1m": [
-        4.92,
-        4.68,
-        4.43
+        5.89,
+        7.26,
+        6.75
       ]
     },
     {
@@ -1371,83 +1371,83 @@
       "runs": [
         {
           "file": "checkout-waiting-run1.json",
-          "performance": 0.95,
+          "performance": 0.94,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1847.4696000000001,
-          "lcpMs": 2335.2928,
-          "tbtMs": 149.5,
+          "fcpMs": 1607.966375,
+          "lcpMs": 2288.3462,
+          "tbtMs": 223.206725,
           "cls": 0,
-          "speedIndexMs": 1847.4696000000001,
-          "interactiveMs": 2342.7928,
-          "totalBytes": 148678,
+          "speedIndexMs": 1824.015503559906,
+          "interactiveMs": 2295.8462,
+          "totalBytes": 150046,
           "finalDisplayedUrl": "http://localhost:3000/pagar",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 54.46,
-          "durationMs": 14706
+          "loadAverage1m": 6.97,
+          "durationMs": 9504
         },
         {
           "file": "checkout-waiting-run2.json",
           "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1780.7917000000002,
-          "lcpMs": 2189.0556,
-          "tbtMs": 81.5,
+          "fcpMs": 1596.28525,
+          "lcpMs": 2209.0564,
+          "tbtMs": 130.74295000000018,
           "cls": 0,
-          "speedIndexMs": 1780.7917000000002,
-          "interactiveMs": 2196.5556,
-          "totalBytes": 148678,
+          "speedIndexMs": 1596.28525,
+          "interactiveMs": 2216.5564000000004,
+          "totalBytes": 150046,
           "finalDisplayedUrl": "http://localhost:3000/pagar",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 57.9,
-          "durationMs": 12614
+          "loadAverage1m": 10.3,
+          "durationMs": 8442
         },
         {
           "file": "checkout-waiting-run3.json",
-          "performance": 0.93,
+          "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1787.75335,
-          "lcpMs": 2198.3378,
-          "tbtMs": 258,
+          "fcpMs": 1589.51075,
+          "lcpMs": 2200.2172,
+          "tbtMs": 130.09785,
           "cls": 0,
-          "speedIndexMs": 1787.75335,
-          "interactiveMs": 2353.75335,
-          "totalBytes": 148678,
+          "speedIndexMs": 1589.51075,
+          "interactiveMs": 2207.7172,
+          "totalBytes": 150046,
           "finalDisplayedUrl": "http://localhost:3000/pagar",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 70.96,
-          "durationMs": 12420
+          "loadAverage1m": 9.47,
+          "durationMs": 8156
         }
       ],
       "median": {
-        "performance": 0.95,
+        "performance": 0.97,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1787.75335,
-        "lcpMs": 2198.3378,
-        "tbtMs": 149.5,
+        "fcpMs": 1596.28525,
+        "lcpMs": 2209.0564,
+        "tbtMs": 130.74295000000018,
         "cls": 0,
-        "speedIndexMs": 1787.75335,
-        "interactiveMs": 2342.7928,
-        "totalBytes": 148678
+        "speedIndexMs": 1596.28525,
+        "interactiveMs": 2216.5564000000004,
+        "totalBytes": 150046
       },
       "ranges": {
         "performance": [
-          0.93,
+          0.94,
           0.97
         ],
         "lcpMs": [
-          2189.0556,
-          2335.2928
+          2200.2172,
+          2288.3462
         ],
         "tbtMs": [
-          81.5,
-          258
+          130.09785,
+          223.206725
         ],
         "cls": [
           0,
@@ -1455,9 +1455,9 @@
         ]
       },
       "loadAverage1m": [
-        54.46,
-        57.9,
-        70.96
+        6.97,
+        10.3,
+        9.47
       ]
     },
     {
@@ -1471,67 +1471,67 @@
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1818.52825,
-          "lcpMs": 2008.02825,
-          "tbtMs": 42.5,
+          "fcpMs": 1667.660875,
+          "lcpMs": 2028.49305,
+          "tbtMs": 84,
           "cls": 0.0003132395957295824,
-          "speedIndexMs": 1818.52825,
-          "interactiveMs": 2010.82825,
-          "totalBytes": 152740,
-          "finalDisplayedUrl": "http://localhost:3100/comprobante",
+          "speedIndexMs": 1667.660875,
+          "interactiveMs": 2066.49305,
+          "totalBytes": 152294,
+          "finalDisplayedUrl": "http://localhost:3000/comprobante",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 3.58,
-          "durationMs": 8538
+          "loadAverage1m": 8.47,
+          "durationMs": 8077
         },
         {
           "file": "exit-pass-empty-run2.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1817.7055,
-          "lcpMs": 2006.2055,
-          "tbtMs": 42,
+          "fcpMs": 1661.284875,
+          "lcpMs": 2014.04185,
+          "tbtMs": 75.5,
           "cls": 0.0003132395957295824,
-          "speedIndexMs": 1817.7055,
-          "interactiveMs": 2008.9055000000003,
-          "totalBytes": 152740,
-          "finalDisplayedUrl": "http://localhost:3100/comprobante",
+          "speedIndexMs": 1661.284875,
+          "interactiveMs": 2052.04185,
+          "totalBytes": 152294,
+          "finalDisplayedUrl": "http://localhost:3000/comprobante",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.39,
-          "durationMs": 7272
+          "loadAverage1m": 7.54,
+          "durationMs": 7981
         },
         {
           "file": "exit-pass-empty-run3.json",
           "performance": 0.98,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1816.5946000000001,
-          "lcpMs": 2003.5946000000001,
-          "tbtMs": 40.5,
+          "fcpMs": 1659.5385,
+          "lcpMs": 2011.1462000000001,
+          "tbtMs": 74,
           "cls": 0.0003132395957295824,
-          "speedIndexMs": 1816.5946000000001,
-          "interactiveMs": 2006.2946000000002,
-          "totalBytes": 152740,
-          "finalDisplayedUrl": "http://localhost:3100/comprobante",
+          "speedIndexMs": 1659.5385,
+          "interactiveMs": 2049.1462,
+          "totalBytes": 152294,
+          "finalDisplayedUrl": "http://localhost:3000/comprobante",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 4.2,
-          "durationMs": 7209
+          "loadAverage1m": 7.01,
+          "durationMs": 8026
         }
       ],
       "median": {
         "performance": 0.98,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1817.7055,
-        "lcpMs": 2006.2055,
-        "tbtMs": 42,
+        "fcpMs": 1661.284875,
+        "lcpMs": 2014.04185,
+        "tbtMs": 75.5,
         "cls": 0.0003132395957295824,
-        "speedIndexMs": 1817.7055,
-        "interactiveMs": 2008.9055000000003,
-        "totalBytes": 152740
+        "speedIndexMs": 1661.284875,
+        "interactiveMs": 2052.04185,
+        "totalBytes": 152294
       },
       "ranges": {
         "performance": [
@@ -1539,12 +1539,12 @@
           0.98
         ],
         "lcpMs": [
-          2003.5946000000001,
-          2008.02825
+          2011.1462000000001,
+          2028.49305
         ],
         "tbtMs": [
-          40.5,
-          42.5
+          74,
+          84
         ],
         "cls": [
           0.0003132395957295824,
@@ -1552,9 +1552,9 @@
         ]
       },
       "loadAverage1m": [
-        3.58,
-        4.39,
-        4.2
+        8.47,
+        7.54,
+        7.01
       ]
     },
     {
@@ -1565,83 +1565,83 @@
       "runs": [
         {
           "file": "exit-pass-run1.json",
-          "performance": 0.96,
-          "accessibility": 1,
-          "bestPractices": 1,
-          "fcpMs": 1680.1372999999999,
-          "lcpMs": 2285.5164,
-          "tbtMs": 154.4999999999999,
-          "cls": 0.03203760653980562,
-          "speedIndexMs": 2312.1217433706784,
-          "interactiveMs": 2285.5164,
-          "totalBytes": 152359,
-          "finalDisplayedUrl": "http://localhost:3000/comprobante",
-          "title": "Document has a `<title>` element",
-          "runWarnings": [],
-          "loadAverage1m": 59.84,
-          "durationMs": 8990
-        },
-        {
-          "file": "exit-pass-run2.json",
           "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1701.37715,
-          "lcpMs": 2220.8362,
-          "tbtMs": 75.00000000000023,
+          "fcpMs": 1668.265125,
+          "lcpMs": 2277.2242,
+          "tbtMs": 101,
           "cls": 0.03203760653980562,
-          "speedIndexMs": 1701.37715,
-          "interactiveMs": 2228.3362000000006,
-          "totalBytes": 152359,
+          "speedIndexMs": 1698.8894894473153,
+          "interactiveMs": 2284.7242,
+          "totalBytes": 156125,
           "finalDisplayedUrl": "http://localhost:3000/comprobante",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 52.18,
-          "durationMs": 8425
+          "loadAverage1m": 6.62,
+          "durationMs": 9984
+        },
+        {
+          "file": "exit-pass-run2.json",
+          "performance": 0.98,
+          "accessibility": 1,
+          "bestPractices": 1,
+          "fcpMs": 1661.716125,
+          "lcpMs": 2246.9458,
+          "tbtMs": 81.50000000000011,
+          "cls": 0.03203760653980562,
+          "speedIndexMs": 1661.716125,
+          "interactiveMs": 2254.4458000000004,
+          "totalBytes": 154982,
+          "finalDisplayedUrl": "http://localhost:3000/comprobante",
+          "title": "Document has a `<title>` element",
+          "runWarnings": [],
+          "loadAverage1m": 6.4,
+          "durationMs": 9010
         },
         {
           "file": "exit-pass-run3.json",
           "performance": 0.97,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1705.54565,
-          "lcpMs": 2239.3942,
-          "tbtMs": 95,
+          "fcpMs": 1668.334625,
+          "lcpMs": 2269.3354,
+          "tbtMs": 94.5,
           "cls": 0.03203760653980562,
-          "speedIndexMs": 1705.54565,
-          "interactiveMs": 2246.8942,
-          "totalBytes": 152359,
+          "speedIndexMs": 1789.7224274319306,
+          "interactiveMs": 2276.8354,
+          "totalBytes": 154982,
           "finalDisplayedUrl": "http://localhost:3000/comprobante",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 48.88,
-          "durationMs": 8820
+          "loadAverage1m": 6.73,
+          "durationMs": 9466
         }
       ],
       "median": {
         "performance": 0.97,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1701.37715,
-        "lcpMs": 2239.3942,
-        "tbtMs": 95,
+        "fcpMs": 1668.265125,
+        "lcpMs": 2269.3354,
+        "tbtMs": 94.5,
         "cls": 0.03203760653980562,
-        "speedIndexMs": 1705.54565,
-        "interactiveMs": 2246.8942,
-        "totalBytes": 152359
+        "speedIndexMs": 1698.8894894473153,
+        "interactiveMs": 2276.8354,
+        "totalBytes": 154982
       },
       "ranges": {
         "performance": [
-          0.96,
-          0.97
+          0.97,
+          0.98
         ],
         "lcpMs": [
-          2220.8362,
-          2285.5164
+          2246.9458,
+          2277.2242
         ],
         "tbtMs": [
-          75.00000000000023,
-          154.4999999999999
+          81.50000000000011,
+          101
         ],
         "cls": [
           0.03203760653980562,
@@ -1649,9 +1649,9 @@
         ]
       },
       "loadAverage1m": [
-        59.84,
-        52.18,
-        48.88
+        6.62,
+        6.4,
+        6.73
       ]
     },
     {
@@ -1668,9 +1668,5 @@
       "lighthouse": false,
       "note": "sessionStorage no sobrevive a un proceso nuevo: sólo axe"
     }
-  ],
-  "scannerRemeasuredAt": "2026-12-07",
-  "scannerRemeasureNote": "Scanner re-measured on the integrated build after #257; the other screens are from the 2026-12-05 audit.",
-  "probeRemeasuredAt": "2026-12-07",
-  "probeRemeasureNote": "checkout, exit-pass-empty, store-unknown, merchant-metrics and merchant-payments re-measured after #259; other screens are from the 2026-12-05 audit."
+  ]
 }

@@ -1,0 +1,33 @@
+{
+ "url": "http://localhost:3000/",
+ "blockedUrlPatterns": [],
+ "runs": [
+  {
+   "file": "run1.json",
+   "loadAverage1m": 58.22,
+   "performance": 0.97,
+   "fcpMs": 1583.4876250000002,
+   "lcpMs": 2175.3802,
+   "tbtMs": 120.70247500000016,
+   "lcpElement": "<p class=\"home__section-lede\">"
+  },
+  {
+   "file": "run2.json",
+   "loadAverage1m": 49.82,
+   "performance": 0.98,
+   "fcpMs": 1592.2559999999999,
+   "lcpMs": 2116.0096,
+   "tbtMs": 74.5,
+   "lcpElement": "<p class=\"home__section-lede\">"
+  },
+  {
+   "file": "run3.json",
+   "loadAverage1m": 46.07,
+   "performance": 0.97,
+   "fcpMs": 1599.3777499999999,
+   "lcpMs": 2219.0044,
+   "tbtMs": 137.12445000000002,
+   "lcpElement": "<p class=\"home__section-lede\">"
+  }
+ ]
+}
