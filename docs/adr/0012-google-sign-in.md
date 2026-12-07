@@ -127,4 +127,5 @@ ID-token flow.
   failure fall back to the email form with an explicit message.
 - Google's HTML fallback button is styled with inline CSS, which the API's CSP allows on purpose
   ([ADR-0018](0018-google-fallback-inline-styles.md)); without it, Safari renders the button as a
-  giant logo with a duplicated label.
+  giant logo with a duplicated label. The iframe and popup also need the referrer and COOP values
+  in [ADR-0019](0019-google-popup-security-headers.md).

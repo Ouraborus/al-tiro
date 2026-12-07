@@ -182,11 +182,11 @@ describe('createHttpApp', () => {
   it('sets the security headers on API responses, including error responses', async () => {
     for (const path of ['/health', '/v1/nothing-here', '/boom']) {
       const res = await fetch(`${base}${path}`);
-      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+      expect(res.headers.get('referrer-policy'), path).toBe('strict-origin-when-cross-origin');
       expect(res.headers.get('permissions-policy'), path).toBe(
         'camera=(self), geolocation=(), microphone=()',
       );
-      expect(res.headers.get('cross-origin-opener-policy'), path).toBe('same-origin');
+      expect(res.headers.get('cross-origin-opener-policy'), path).toBe('same-origin-allow-popups');
       expect(res.headers.get('x-content-type-options'), path).toBe('nosniff');
 
       const csp = res.headers.get('content-security-policy') ?? '';
@@ -343,11 +343,11 @@ describe('createHttpApp serving the built PWA', () => {
       const response = await fetch(`${base}${path}`, { headers: { accept: 'text/html' } });
       expect(response.status, path).toBe(200);
       expect(response.headers.get('content-security-policy'), path).toContain("frame-ancestors 'none'");
-      expect(response.headers.get('referrer-policy'), path).toBe('no-referrer');
+      expect(response.headers.get('referrer-policy'), path).toBe('strict-origin-when-cross-origin');
       expect(response.headers.get('permissions-policy'), path).toBe(
         'camera=(self), geolocation=(), microphone=()',
       );
-      expect(response.headers.get('cross-origin-opener-policy'), path).toBe('same-origin');
+      expect(response.headers.get('cross-origin-opener-policy'), path).toBe('same-origin-allow-popups');
       expect(response.headers.get('x-content-type-options'), path).toBe('nosniff');
     }
   });

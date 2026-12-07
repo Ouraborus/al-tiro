@@ -368,14 +368,18 @@ assets, the SPA fallback and error responses:
   fallback contract).
 - **`Strict-Transport-Security: max-age=31536000; includeSubDomains`** — only when the request
   arrived over HTTPS (`trust proxy` reads `x-forwarded-proto` from Render's TLS terminator).
-- **`Referrer-Policy: no-referrer`** — the shopper session token lives in `localStorage`; the
-  visit's paths are never leaked to third parties (the GIS script keeps its own
-  `referrerPolicy` attribute, which is narrower still on the wire).
+- **`Referrer-Policy: strict-origin-when-cross-origin`** — cross-origin requests carry only the
+  origin, never the path: the shopper session token and the visit's routes stay out of third-party
+  logs. `no-referrer` is deliberately not used: Google Identity Services identifies the button
+  iframe's parent origin through the Referer and answers 400 without one, which also broke its
+  popup (`gsi/iframe/select`), see #276 and [ADR-0019](adr/0019-google-popup-security-headers.md).
 - **`Permissions-Policy: camera=(self), geolocation=(), microphone=()`** — the shopper scanner and
   the staff QR reader use the camera; nothing needs location or the microphone.
-- **`Cross-Origin-Opener-Policy: same-origin`** — isolates the browsing context from cross-origin
-  windows. Google documents `same-origin-allow-popups` when its popup sign-in cannot run under
-  FedCM; the Google button is the one place to revisit if that flow breaks.
+- **`Cross-Origin-Opener-Policy: same-origin-allow-popups`** — cross-origin documents stay isolated
+  from this browsing context, but the Google sign-in popup keeps `window.opener` and can hand the ID
+  token back. `same-origin` severs the opener, and FedCM is unavailable here
+  (`is_fedcm_supported=false`), so Google's documented value is the one used (#276,
+  [ADR-0019](adr/0019-google-popup-security-headers.md)).
 
 ### Operations (#187)
 

@@ -66,6 +66,23 @@ export const CONTENT_SECURITY_POLICY = [
 const PERMISSIONS_POLICY = 'camera=(self), geolocation=(), microphone=()';
 
 /**
+ * Cross-origin requests carry the origin, never the path: the shopper token and the visit's routes
+ * stay out of third-party logs. `no-referrer` is not usable here: Google Identity Services attests
+ * the button iframe's parent origin through the Referer and answers 400 without one, which also
+ * breaks its popup (#276, ADR-0019). The GIS script already asks for this value on its own tag; the
+ * response header is what the iframes inherit.
+ */
+const REFERRER_POLICY = 'strict-origin-when-cross-origin';
+
+/**
+ * Cross-origin documents stay isolated, but the Google sign-in popup keeps `window.opener` and can
+ * hand the ID token back. `same-origin` severs the opener, and FedCM is not available here
+ * (`is_fedcm_supported=false`), so Google's documented `same-origin-allow-popups` is used (#276,
+ * ADR-0019).
+ */
+const CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups';
+
+/**
  * Only sent when the request arrived over HTTPS (`trust proxy` makes `req.secure` read
  * `x-forwarded-proto`); a plain-HTTP dev server must not advertise HSTS for its own origin.
  */
@@ -85,9 +102,9 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
   // the SPA fallback inherit them because this middleware runs before the PWA is mounted.
   app.use((req, res, next) => {
     res.set('content-security-policy', CONTENT_SECURITY_POLICY);
-    res.set('referrer-policy', 'no-referrer');
+    res.set('referrer-policy', REFERRER_POLICY);
     res.set('permissions-policy', PERMISSIONS_POLICY);
-    res.set('cross-origin-opener-policy', 'same-origin');
+    res.set('cross-origin-opener-policy', CROSS_ORIGIN_OPENER_POLICY);
     res.set('x-content-type-options', 'nosniff');
     if (req.secure) res.set('strict-transport-security', STRICT_TRANSPORT_SECURITY);
     next();

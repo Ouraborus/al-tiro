@@ -783,7 +783,8 @@ Failure modes and what they mean:
 |---|---|
 | No Google button | `VITE_GOOGLE_CLIENT_ID` was not set during the PWA build; set it in Render and redeploy |
 | Giant Google logo followed by the label twice | The API's CSP blocked Google's inline fallback styles. Fixed by #274 (ADR-0018): keep `'unsafe-inline'` in `style-src` and do not add a nonce/hash there without accounting for GIS |
-| `[GSI_LOGGER] The given origin is not allowed for the given client ID` | The origin serving the PWA is missing from the OAuth client's **authorized JavaScript origins** (scheme and port count, so the demo URL and each local port must be listed), or `VITE_GOOGLE_CLIENT_ID` belongs to another client. Add the origin in Google Cloud Console; update the Render variable only if the client id itself is wrong |
+| `[GSI_LOGGER] The given origin is not allowed for the given client ID` plus a 400 on `/gsi/button` | Check `Referrer-Policy` first: GIS needs the Referer to associate the iframe with the page and rejects it under `no-referrer` (#276). If the policy is right, the origin is missing from the OAuth client's **authorized JavaScript origins** (scheme and port count, so the demo URL and each local port must be listed) or `VITE_GOOGLE_CLIENT_ID` belongs to another client |
+| The Google popup opens but the app never receives the credential | `Cross-Origin-Opener-Policy` must be `same-origin-allow-popups`; `same-origin` severs `window.opener` and the popup cannot post the ID token back (#276). FedCM is unavailable, so the popup path is the one that must work |
 | `503 identity-provider-unavailable` | `GOOGLE_CLIENT_ID` missing on the API, or Google's JWKS is unreachable |
 | `401` with a valid-looking Google login | client id mismatch between the PWA build and `GOOGLE_CLIENT_ID`, expired token, or `email_verified` false |
 | "Acceso bloqueado"/consent error in Google | consent screen still in Testing (the account is not a test user) or the app was not published |
