@@ -46,6 +46,16 @@
   display: none;
 }
 
+/*
+ * The official button is a cross-origin iframe whose document is light-scheme. When the page is
+ * dark, Chrome paints an opaque white canvas behind it because the iframe element inherits the
+ * page's scheme and the two schemes differ (#276). Pinning the iframe to light keeps its
+ * transparent padding transparent; the button itself is still `filled_black`.
+ */
+.merchant-auth__google-slot iframe {
+  color-scheme: light;
+}
+
 /* A line with the fallback invitation, between Google and the email form. */
 .merchant-auth__divider {
   display: flex;

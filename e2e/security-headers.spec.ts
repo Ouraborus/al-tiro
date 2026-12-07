@@ -120,6 +120,28 @@ test("the policy allows the inline styles Google's fallback button needs (#274)"
   expect(cspErrors(errors)).toEqual([]);
 });
 
+/**
+ * Once Google's iframe loads, Chrome paints an opaque white canvas behind it when the page is
+ * dark and the embedded light-scheme document is not matched (#276). The slot pins the iframe
+ * element to light so its transparent padding shows the page. The E2E build has no Google client
+ * id, so this mounts the same slot/iframe contract the provider receives.
+ */
+test('the Google button iframe is pinned to the light color scheme (#276)', async ({ page }) => {
+  await page.goto('/alta/acceso');
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
+
+  const scheme = await page.evaluate(() => {
+    const slot = document.createElement('div');
+    slot.className = 'merchant-auth__google-slot';
+    const frame = document.createElement('iframe');
+    slot.append(frame);
+    document.body.append(slot);
+    return getComputedStyle(frame).colorScheme;
+  });
+
+  expect(scheme).toBe('light');
+});
+
 test('the staff and merchant journeys run under the CSP with zero violations', async ({ page, context }) => {
   test.setTimeout(60_000);
   const { errors } = await watchCsp(context, page);
@@ -168,9 +190,9 @@ test('every kind of response on the production origin carries the security heade
     expect(directive(csp, 'style-src'), path).toContain("'unsafe-inline'");
     expect(directive(csp, 'script-src'), path).not.toContain("'unsafe-inline'");
     expect(csp, path).not.toContain("'unsafe-eval'");
-    expect(headers['referrer-policy'], path).toBe('no-referrer');
+    expect(headers['referrer-policy'], path).toBe('strict-origin-when-cross-origin');
     expect(headers['permissions-policy'], path).toBe('camera=(self), geolocation=(), microphone=()');
-    expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
+    expect(headers['cross-origin-opener-policy'], path).toBe('same-origin-allow-popups');
     expect(headers['x-content-type-options'], path).toBe('nosniff');
     // Local E2E runs over plain HTTP: HSTS is only sent when the request arrived over HTTPS
     // (proven by the unit test with `x-forwarded-proto`).

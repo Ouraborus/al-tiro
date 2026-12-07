@@ -3,9 +3,11 @@
 These screenshots are the before/after of the merchant sign-in screen (`/alta/acceso`, iPhone 13
 viewport, dark scheme) after `npm run build --workspace @al-tiro/pwa` with a Google client id and
 the exact Content-Security-Policy the API sends in production. The page is served locally with that
-header; the Google iframe refuses the localhost origin, so Google Identity Services uses its HTML
-fallback, the same button Safari shows when the cross-site iframe cannot render
-([ADR-0018](../../adr/0018-google-fallback-inline-styles.md)).
+header; under the old `Referrer-Policy: no-referrer` the Google iframe is rejected with a 400, so
+Google Identity Services uses its HTML fallback — the same button Safari shows when the cross-site
+iframe cannot render ([ADR-0018](../../adr/0018-google-fallback-inline-styles.md)). The iframe and
+popup headers are fixed separately in [ADR-0019](../../adr/0019-google-popup-security-headers.md);
+the fallback remains the safety net and these screenshots prove it is styled correctly.
 
 | Before (`style-src` without `'unsafe-inline'`) | After (`style-src 'self' 'unsafe-inline' …`) |
 | --- | --- |
