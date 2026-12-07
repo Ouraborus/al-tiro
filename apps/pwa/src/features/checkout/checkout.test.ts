@@ -83,6 +83,19 @@ describe('checkout service', () => {
     expect(await service.load()).toMatchObject({ kind: 'paid' });
   });
 
+  it('does not probe the checkout of an open cart and resumes it once requested', async () => {
+    const setup = await withVisit();
+    const getCheckout = vi.spyOn(setup.api, 'getCheckout');
+    const service = new CheckoutService(setup.services);
+    expect(await service.load()).toMatchObject({ kind: 'review' });
+    expect(getCheckout).not.toHaveBeenCalled();
+    await service.pay(PHONE, false);
+    // The pay call itself does not probe; a reload after the request does, once the cart is locked.
+    expect(getCheckout).not.toHaveBeenCalled();
+    expect(await service.load()).toMatchObject({ kind: 'waiting' });
+    expect(getCheckout).toHaveBeenCalledTimes(1);
+  });
+
   it('starts a new payment after an expired one, and handles empty carts, offline and ended visits', async () => {
     const setup = await withVisit();
     const service = new CheckoutService(setup.services);

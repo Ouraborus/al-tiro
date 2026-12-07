@@ -1,13 +1,13 @@
 {
   "lighthouseVersion": "12.8.2",
-  "requestedUrl": "http://localhost:3000/pagar",
-  "finalDisplayedUrl": "http://localhost:3000/pagar",
-  "fetchTime": "2026-12-04T20:04:38.541Z",
-  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "requestedUrl": "http://localhost:3100/pagar",
+  "finalDisplayedUrl": "http://localhost:3100/pagar",
+  "fetchTime": "2026-12-07T20:26:58.654Z",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
   "environment": {
     "networkUserAgent": "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36",
-    "hostUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
-    "benchmarkIndex": 937.5,
+    "hostUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "benchmarkIndex": 2101.5,
     "credits": {
       "axe-core": "4.14.1"
     }
@@ -40,7 +40,12 @@
     "emulatedUserAgent": "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36",
     "auditMode": false,
     "gatherMode": false,
-    "clearStorageTypes": ["file_systems", "shader_cache", "service_workers", "cache_storage"],
+    "clearStorageTypes": [
+      "file_systems",
+      "shader_cache",
+      "service_workers",
+      "cache_storage"
+    ],
     "disableStorageReset": true,
     "debugNavigation": false,
     "channel": "node",
@@ -55,13 +60,21 @@
     "extraHeaders": null,
     "precomputedLanternData": null,
     "onlyAudits": null,
-    "onlyCategories": ["performance", "accessibility", "best-practices"],
+    "onlyCategories": [
+      "performance",
+      "accessibility",
+      "best-practices"
+    ],
     "skipAudits": null
   },
   "categories": {
     "performance": {
       "title": "Performance",
-      "supportedModes": ["navigation", "timespan", "snapshot"],
+      "supportedModes": [
+        "navigation",
+        "timespan",
+        "snapshot"
+      ],
       "auditRefs": [
         {
           "id": "first-contentful-paint",
@@ -437,13 +450,16 @@
         }
       ],
       "id": "performance",
-      "score": 0.96
+      "score": 0.97
     },
     "accessibility": {
       "title": "Accessibility",
       "description": "These checks highlight opportunities to [improve the accessibility of your web app](https://developer.chrome.com/docs/lighthouse/accessibility/). Automatic detection can only detect a subset of issues and does not guarantee the accessibility of your web app, so [manual testing](https://web.dev/articles/how-to-review) is also encouraged.",
       "manualDescription": "These items address areas which an automated testing tool cannot cover. Learn more in our guide on [conducting an accessibility review](https://web.dev/articles/how-to-review).",
-      "supportedModes": ["navigation", "snapshot"],
+      "supportedModes": [
+        "navigation",
+        "snapshot"
+      ],
       "auditRefs": [
         {
           "id": "accesskeys",
@@ -806,7 +822,11 @@
     },
     "best-practices": {
       "title": "Best Practices",
-      "supportedModes": ["navigation", "timespan", "snapshot"],
+      "supportedModes": [
+        "navigation",
+        "timespan",
+        "snapshot"
+      ],
       "auditRefs": [
         {
           "id": "is-on-https",
@@ -920,7 +940,7 @@
         }
       ],
       "id": "best-practices",
-      "score": 0.96
+      "score": 1
     }
   },
   "runWarnings": [],
@@ -945,15 +965,15 @@
       "scoreDisplayMode": "numeric",
       "title": "First Contentful Paint",
       "displayValue": "1.8 s",
-      "numericValue": 1824.33815,
+      "numericValue": 1821.3149,
       "numericUnit": "millisecond"
     },
     "largest-contentful-paint": {
-      "score": 0.93,
+      "score": 0.94,
       "scoreDisplayMode": "numeric",
       "title": "Largest Contentful Paint",
       "displayValue": "2.3 s",
-      "numericValue": 2302.7842,
+      "numericValue": 2259.7532,
       "numericUnit": "millisecond"
     },
     "first-meaningful-paint": {
@@ -966,7 +986,7 @@
       "scoreDisplayMode": "numeric",
       "title": "Speed Index",
       "displayValue": "1.8 s",
-      "numericValue": 1824.33815,
+      "numericValue": 1821.3149,
       "numericUnit": "millisecond"
     },
     "screenshot-thumbnails": {
@@ -980,19 +1000,19 @@
       "title": "Final Screenshot"
     },
     "total-blocking-time": {
-      "score": 0.95,
+      "score": 1,
       "scoreDisplayMode": "numeric",
       "title": "Total Blocking Time",
-      "displayValue": "140 ms",
-      "numericValue": 140,
+      "displayValue": "40 ms",
+      "numericValue": 40.5,
       "numericUnit": "millisecond"
     },
     "max-potential-fid": {
-      "score": 0.76,
+      "score": 0.98,
       "scoreDisplayMode": "numeric",
       "title": "Max Potential First Input Delay",
-      "displayValue": "170 ms",
-      "numericValue": 172,
+      "displayValue": "90 ms",
+      "numericValue": 89.5,
       "numericUnit": "millisecond"
     },
     "cumulative-layout-shift": {
@@ -1017,44 +1037,16 @@
       }
     },
     "errors-in-console": {
-      "score": 0,
+      "score": 1,
       "scoreDisplayMode": "binary",
-      "title": "Browser errors were logged to the console",
-      "details": {
-        "type": "table",
-        "headings": [
-          {
-            "key": "sourceLocation",
-            "valueType": "source-location",
-            "label": "Source"
-          },
-          {
-            "key": "description",
-            "valueType": "code",
-            "label": "Description"
-          }
-        ],
-        "items": [
-          {
-            "source": "network",
-            "description": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "sourceLocation": {
-              "type": "source-location",
-              "url": "http://localhost:3000/v1/sessions/kUj2wS-UiVhmIaB3j1ufRA/checkout",
-              "urlProvider": "network",
-              "line": 0,
-              "column": 0
-            }
-          }
-        ]
-      }
+      "title": "No browser errors logged to the console"
     },
     "server-response-time": {
       "score": 1,
       "scoreDisplayMode": "metricSavings",
       "title": "Initial server response time was short",
       "displayValue": "Root document took 0 ms",
-      "numericValue": 1.8849999999999998,
+      "numericValue": 1.6750000000000003,
       "numericUnit": "millisecond"
     },
     "interactive": {
@@ -1062,7 +1054,7 @@
       "scoreDisplayMode": "numeric",
       "title": "Time to Interactive",
       "displayValue": "2.3 s",
-      "numericValue": 2310.2842,
+      "numericValue": 2267.2532,
       "numericUnit": "millisecond"
     },
     "user-timings": {
@@ -1108,8 +1100,8 @@
       "score": 1,
       "scoreDisplayMode": "metricSavings",
       "title": "Minimizes main-thread work",
-      "displayValue": "1.0 s",
-      "numericValue": 1037.8000000000009,
+      "displayValue": "0.6 s",
+      "numericValue": 648.6640000000001,
       "numericUnit": "millisecond",
       "details": {
         "type": "table",
@@ -1128,50 +1120,52 @@
         ],
         "items": [
           {
+            "group": "other",
+            "groupLabel": "Other",
+            "duration": 208.50799999999998
+          },
+          {
             "group": "styleLayout",
             "groupLabel": "Style & Layout",
-            "duration": 336.35999999999996
+            "duration": 208.33600000000007
           },
           {
             "group": "scriptEvaluation",
             "groupLabel": "Script Evaluation",
-            "duration": 329.9200000000004
-          },
-          {
-            "group": "other",
-            "groupLabel": "Other",
-            "duration": 312.11600000000044
+            "duration": 191.17200000000008
           },
           {
             "group": "paintCompositeRender",
             "groupLabel": "Rendering",
-            "duration": 38.77999999999998
+            "duration": 22.85599999999999
           },
           {
             "group": "parseHTML",
             "groupLabel": "Parse HTML & CSS",
-            "duration": 9.652000000000001
+            "duration": 8.795999999999998
           },
           {
             "group": "garbageCollection",
             "groupLabel": "Garbage Collection",
-            "duration": 6.704
+            "duration": 5.131999999999998
           },
           {
             "group": "scriptParseCompile",
             "groupLabel": "Script Parsing & Compilation",
-            "duration": 4.268
+            "duration": 3.8640000000000008
           }
         ],
-        "sortedBy": ["duration"]
+        "sortedBy": [
+          "duration"
+        ]
       }
     },
     "bootup-time": {
       "score": 1,
       "scoreDisplayMode": "metricSavings",
       "title": "JavaScript execution time",
-      "displayValue": "0.3 s",
-      "numericValue": 301.0360000000003,
+      "displayValue": "0.2 s",
+      "numericValue": 192.136,
       "numericUnit": "millisecond",
       "details": {
         "type": "table",
@@ -1202,28 +1196,36 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/pagar",
-            "total": 564.4600000000004,
-            "scripting": 248.19600000000028,
-            "scriptParseCompile": 2.8160000000000003
+            "url": "http://localhost:3100/pagar",
+            "total": 302.764,
+            "scripting": 136.656,
+            "scriptParseCompile": 2.604
           },
           {
             "url": "Unattributable",
-            "total": 239.12800000000055,
-            "scripting": 15.171999999999997,
+            "total": 162.18400000000025,
+            "scripting": 6.683999999999999,
             "scriptParseCompile": 0
           },
           {
-            "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
-            "total": 183.78000000000003,
-            "scripting": 33.675999999999995,
-            "scriptParseCompile": 1.176
+            "url": "http://localhost:3100/assets/main-hCKQHgmB.js",
+            "total": 101.89999999999999,
+            "scripting": 22.647999999999996,
+            "scriptParseCompile": 1.124
+          },
+          {
+            "url": "http://localhost:3100/assets/checkout-view-DrOEHyFr.js",
+            "total": 70.52,
+            "scripting": 22.36399999999999,
+            "scriptParseCompile": 0.056
           }
         ],
         "summary": {
-          "wastedMs": 301.0360000000003
+          "wastedMs": 192.136
         },
-        "sortedBy": ["total"]
+        "sortedBy": [
+          "total"
+        ]
       }
     },
     "uses-rel-preconnect": {
@@ -1305,12 +1307,12 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/pagar",
+            "url": "http://localhost:3100/pagar",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
             "rendererStartTime": 0,
-            "networkRequestTime": 2.485999993979931,
-            "networkEndTime": 6.831999994814396,
+            "networkRequestTime": 0.9580000005662441,
+            "networkEndTime": 3.653999999165535,
             "finished": true,
             "transferSize": 1483,
             "resourceSize": 1203,
@@ -1322,15 +1324,15 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
+            "url": "http://localhost:3100/assets/main-hCKQHgmB.js",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 38.640999995172024,
-            "networkRequestTime": 53.54799999296665,
-            "networkEndTime": 71.5329999923706,
+            "rendererStartTime": 22.60200000181794,
+            "networkRequestTime": 31.258000001311302,
+            "networkEndTime": 45.962000001221895,
             "finished": true,
-            "transferSize": 44770,
-            "resourceSize": 142883,
+            "transferSize": 47316,
+            "resourceSize": 149778,
             "statusCode": 200,
             "mimeType": "text/javascript",
             "resourceType": "Script",
@@ -1339,15 +1341,15 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
+            "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 39.50899999588728,
-            "networkRequestTime": 54.28700000047684,
-            "networkEndTime": 65.668999992311,
+            "rendererStartTime": 23.019000001251698,
+            "networkRequestTime": 31.67400000244379,
+            "networkEndTime": 37.949000000953674,
             "finished": true,
-            "transferSize": 12939,
-            "resourceSize": 50102,
+            "transferSize": 13262,
+            "resourceSize": 51490,
             "statusCode": 200,
             "mimeType": "text/css",
             "resourceType": "Stylesheet",
@@ -1356,80 +1358,12 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/checkout-view-BvSDw7zJ.js",
+            "url": "http://localhost:3100/manifest.webmanifest",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 145.12499999254942,
-            "networkRequestTime": 145.93699999898672,
-            "networkEndTime": 153.80899999290705,
-            "finished": true,
-            "transferSize": 5963,
-            "resourceSize": 15173,
-            "statusCode": 200,
-            "mimeType": "text/javascript",
-            "resourceType": "Script",
-            "priority": "High",
-            "experimentalFromMainFrame": true,
-            "entity": "localhost"
-          },
-          {
-            "url": "http://localhost:3000/assets/field-aP5pyaKD.js",
-            "sessionTargetType": "page",
-            "protocol": "http/1.1",
-            "rendererStartTime": 145.78999999165535,
-            "networkRequestTime": 146.74099999666214,
-            "networkEndTime": 153.43299999833107,
-            "finished": true,
-            "transferSize": 1511,
-            "resourceSize": 1210,
-            "statusCode": 200,
-            "mimeType": "text/javascript",
-            "resourceType": "Script",
-            "priority": "High",
-            "experimentalFromMainFrame": true,
-            "entity": "localhost"
-          },
-          {
-            "url": "http://localhost:3000/assets/checkout-x498aCRp.css",
-            "sessionTargetType": "page",
-            "protocol": "http/1.1",
-            "rendererStartTime": 146.74299999326468,
-            "networkRequestTime": 147.56099999696016,
-            "networkEndTime": 154.57400000095367,
-            "finished": true,
-            "transferSize": 2250,
-            "resourceSize": 4397,
-            "statusCode": 200,
-            "mimeType": "text/css",
-            "resourceType": "Stylesheet",
-            "priority": "VeryHigh",
-            "experimentalFromMainFrame": true,
-            "entity": "localhost"
-          },
-          {
-            "url": "http://localhost:3000/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
-            "sessionTargetType": "page",
-            "protocol": "http/1.1",
-            "rendererStartTime": 165.77399999648333,
-            "networkRequestTime": 178.56899999827147,
-            "networkEndTime": 184.97399999201298,
-            "finished": true,
-            "transferSize": 31012,
-            "resourceSize": 30092,
-            "statusCode": 200,
-            "mimeType": "font/woff2",
-            "resourceType": "Font",
-            "priority": "VeryHigh",
-            "experimentalFromMainFrame": true,
-            "entity": "localhost"
-          },
-          {
-            "url": "http://localhost:3000/manifest.webmanifest",
-            "sessionTargetType": "page",
-            "protocol": "http/1.1",
-            "rendererStartTime": 178.76099999248981,
-            "networkRequestTime": 179.27899999171495,
-            "networkEndTime": 185.2369999960065,
+            "rendererStartTime": 36.74399999901652,
+            "networkRequestTime": 37.2960000038147,
+            "networkEndTime": 40.80900000035763,
             "finished": true,
             "transferSize": 1834,
             "resourceSize": 891,
@@ -1441,16 +1375,84 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/v1/sessions/kUj2wS-UiVhmIaB3j1ufRA/checkout",
+            "url": "http://localhost:3100/assets/checkout-view-DrOEHyFr.js",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 188.40899999439716,
-            "networkRequestTime": 188.9029999896884,
-            "networkEndTime": 190.71299999207258,
+            "rendererStartTime": 88.66800000146031,
+            "networkRequestTime": 89.11199999973178,
+            "networkEndTime": 95.1359999999404,
             "finished": true,
-            "transferSize": 984,
-            "resourceSize": 121,
-            "statusCode": 404,
+            "transferSize": 5976,
+            "resourceSize": 15302,
+            "statusCode": 200,
+            "mimeType": "text/javascript",
+            "resourceType": "Script",
+            "priority": "High",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3100/assets/field-DuTyV-S9.js",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 88.93400000035763,
+            "networkRequestTime": 89.38800000026822,
+            "networkEndTime": 94.00100000202656,
+            "finished": true,
+            "transferSize": 1511,
+            "resourceSize": 1210,
+            "statusCode": 200,
+            "mimeType": "text/javascript",
+            "resourceType": "Script",
+            "priority": "High",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3100/assets/checkout-DTRVsszE.css",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 89.30400000140071,
+            "networkRequestTime": 89.98100000247359,
+            "networkEndTime": 93.81599999964237,
+            "finished": true,
+            "transferSize": 2254,
+            "resourceSize": 4433,
+            "statusCode": 200,
+            "mimeType": "text/css",
+            "resourceType": "Stylesheet",
+            "priority": "VeryHigh",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3100/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 91.91099999845028,
+            "networkRequestTime": 99.09600000083447,
+            "networkEndTime": 101.59900000318885,
+            "finished": true,
+            "transferSize": 31012,
+            "resourceSize": 30092,
+            "statusCode": 200,
+            "mimeType": "font/woff2",
+            "resourceType": "Font",
+            "priority": "VeryHigh",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3100/v1/sessions/Bs53KlWma2ZlVWhoSDh4EA/cart",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 105.43500000238419,
+            "networkRequestTime": 105.87299999967217,
+            "networkEndTime": 107.1710000000894,
+            "finished": true,
+            "transferSize": 1357,
+            "resourceSize": 500,
+            "statusCode": 200,
             "mimeType": "application/json",
             "resourceType": "Fetch",
             "priority": "High",
@@ -1461,9 +1463,9 @@
             "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='currentCol…",
             "sessionTargetType": "page",
             "protocol": "data",
-            "rendererStartTime": 207.0219999924302,
-            "networkRequestTime": 207.0219999924302,
-            "networkEndTime": 207.1469999998808,
+            "rendererStartTime": 111.1359999999404,
+            "networkRequestTime": 111.1359999999404,
+            "networkEndTime": 111.27300000190735,
             "finished": true,
             "transferSize": 0,
             "resourceSize": 658,
@@ -1477,9 +1479,9 @@
             "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='currentCol…",
             "sessionTargetType": "page",
             "protocol": "data",
-            "rendererStartTime": 209.6899999976158,
-            "networkRequestTime": 209.6899999976158,
-            "networkEndTime": 209.84899999946356,
+            "rendererStartTime": 112.77600000053644,
+            "networkRequestTime": 112.77600000053644,
+            "networkEndTime": 112.8669999986887,
             "finished": true,
             "transferSize": 0,
             "resourceSize": 253,
@@ -1493,9 +1495,9 @@
             "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='currentCol…",
             "sessionTargetType": "page",
             "protocol": "data",
-            "rendererStartTime": 213.00699999928474,
-            "networkRequestTime": 213.00699999928474,
-            "networkEndTime": 213.1389999985695,
+            "rendererStartTime": 115.13399999961257,
+            "networkRequestTime": 115.13399999961257,
+            "networkEndTime": 115.23800000175834,
             "finished": true,
             "transferSize": 0,
             "resourceSize": 348,
@@ -1506,12 +1508,12 @@
             "experimentalFromMainFrame": true
           },
           {
-            "url": "http://localhost:3000/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+            "url": "http://localhost:3100/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 213.76299999654293,
-            "networkRequestTime": 226.79299999773502,
-            "networkEndTime": 231.2089999988675,
+            "rendererStartTime": 115.67300000041723,
+            "networkRequestTime": 125.62299999967217,
+            "networkEndTime": 130.20600000023842,
             "finished": true,
             "transferSize": 42264,
             "resourceSize": 41344,
@@ -1523,46 +1525,12 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/v1/sessions/kUj2wS-UiVhmIaB3j1ufRA/cart",
-            "sessionTargetType": "page",
-            "protocol": "http/1.1",
-            "rendererStartTime": 245.13699999451637,
-            "networkRequestTime": 246.4839999973774,
-            "networkEndTime": 249.4589999988675,
-            "finished": true,
-            "transferSize": 1357,
-            "resourceSize": 500,
-            "statusCode": 200,
-            "mimeType": "application/json",
-            "resourceType": "Fetch",
-            "priority": "High",
-            "experimentalFromMainFrame": true,
-            "entity": "localhost"
-          },
-          {
-            "url": "http://localhost:3000/icons/favicon.svg",
-            "sessionTargetType": "page",
-            "protocol": "http/1.1",
-            "rendererStartTime": 258.9319999963045,
-            "networkRequestTime": 262.25699999183416,
-            "networkEndTime": 271.320000000298,
-            "finished": true,
-            "transferSize": 1373,
-            "resourceSize": 457,
-            "statusCode": 200,
-            "mimeType": "image/svg+xml",
-            "resourceType": "Other",
-            "priority": "High",
-            "experimentalFromMainFrame": true,
-            "entity": "localhost"
-          },
-          {
             "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='currentCol…",
             "sessionTargetType": "page",
             "protocol": "data",
-            "rendererStartTime": 266.3179999962449,
-            "networkRequestTime": 266.3179999962449,
-            "networkEndTime": 266.48200000077486,
+            "rendererStartTime": 145.17700000107288,
+            "networkRequestTime": 145.17700000107288,
+            "networkEndTime": 145.30500000342727,
             "finished": true,
             "transferSize": 0,
             "resourceSize": 373,
@@ -1576,9 +1544,9 @@
             "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='currentCol…",
             "sessionTargetType": "page",
             "protocol": "data",
-            "rendererStartTime": 272.0319999977946,
-            "networkRequestTime": 272.0319999977946,
-            "networkEndTime": 272.2129999920726,
+            "rendererStartTime": 148.36099999770522,
+            "networkRequestTime": 148.36099999770522,
+            "networkEndTime": 148.5050000026822,
             "finished": true,
             "transferSize": 0,
             "resourceSize": 235,
@@ -1589,12 +1557,29 @@
             "experimentalFromMainFrame": true
           },
           {
-            "url": "http://localhost:3000/icons/favicon.svg",
+            "url": "http://localhost:3100/icons/favicon.svg",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 289.26299999654293,
-            "networkRequestTime": 290.0869999974966,
-            "networkEndTime": 295.3509999960661,
+            "rendererStartTime": 157.19700000062585,
+            "networkRequestTime": 157.63900000229478,
+            "networkEndTime": 162.35199999809265,
+            "finished": true,
+            "transferSize": 1373,
+            "resourceSize": 457,
+            "statusCode": 200,
+            "mimeType": "image/svg+xml",
+            "resourceType": "Other",
+            "priority": "High",
+            "experimentalFromMainFrame": true,
+            "entity": "localhost"
+          },
+          {
+            "url": "http://localhost:3100/icons/favicon.svg",
+            "sessionTargetType": "page",
+            "protocol": "http/1.1",
+            "rendererStartTime": 158.11600000038743,
+            "networkRequestTime": 158.5300000011921,
+            "networkEndTime": 165.62999999895692,
             "finished": true,
             "transferSize": 853,
             "resourceSize": 457,
@@ -1608,65 +1593,65 @@
         ],
         "debugData": {
           "type": "debugdata",
-          "networkStartTimeTs": 59698968498,
+          "networkStartTimeTs": 18660195266,
           "initiators": [
             {
               "type": "parser",
-              "url": "http://localhost:3000/pagar",
+              "url": "http://localhost:3100/pagar",
               "lineNumber": 15,
               "columnNumber": 69
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/pagar",
+              "url": "http://localhost:3100/pagar",
               "lineNumber": 16,
               "columnNumber": 72
             },
             {
-              "type": "script",
-              "url": "about:client",
-              "lineNumber": 0,
-              "columnNumber": 0
-            },
-            {
-              "type": "script",
-              "url": "about:client",
-              "lineNumber": 0,
-              "columnNumber": 0
-            },
-            {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
-            },
-            {
-              "type": "parser",
-              "url": "http://localhost:3000/pagar",
+              "url": "http://localhost:3100/pagar",
               "lineNumber": 24,
               "columnNumber": 1
             },
             {
-              "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "type": "script",
+              "url": "about:client",
+              "lineNumber": 0,
+              "columnNumber": 0
+            },
+            {
+              "type": "script",
+              "url": "about:client",
+              "lineNumber": 0,
+              "columnNumber": 0
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
+            },
+            {
+              "type": "parser",
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
+            },
+            {
+              "type": "parser",
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             }
           ]
         }
@@ -1677,7 +1662,7 @@
       "scoreDisplayMode": "informative",
       "title": "Network Round Trip Times",
       "displayValue": "0 ms",
-      "numericValue": 0.19094999999999998,
+      "numericValue": 0.0507,
       "numericUnit": "millisecond"
     },
     "network-server-latency": {
@@ -1685,7 +1670,7 @@
       "scoreDisplayMode": "informative",
       "title": "Server Backend Latencies",
       "displayValue": "0 ms",
-      "numericValue": 3.4460499999999996,
+      "numericValue": 2.9383,
       "numericUnit": "millisecond"
     },
     "main-thread-tasks": {
@@ -1697,7 +1682,7 @@
       "score": 1,
       "scoreDisplayMode": "informative",
       "title": "Metrics",
-      "numericValue": 2310,
+      "numericValue": 2267,
       "numericUnit": "millisecond"
     },
     "resource-summary": {
@@ -1719,7 +1704,7 @@
       "score": 1,
       "scoreDisplayMode": "informative",
       "title": "Largest Contentful Paint element",
-      "displayValue": "2,300 ms",
+      "displayValue": "2,260 ms",
       "details": {
         "type": "list",
         "items": [
@@ -1775,7 +1760,7 @@
             "items": [
               {
                 "phase": "TTFB",
-                "timing": 453.44605,
+                "timing": 452.9383,
                 "percent": "20%"
               },
               {
@@ -1790,7 +1775,7 @@
               },
               {
                 "phase": "Render Delay",
-                "timing": 1849.33815,
+                "timing": 1806.8149,
                 "percent": "80%"
               }
             ]
@@ -1812,7 +1797,7 @@
       "score": 1,
       "scoreDisplayMode": "informative",
       "title": "Avoid long main-thread tasks",
-      "displayValue": "3 long tasks found"
+      "displayValue": "1 long task found"
     },
     "non-composited-animations": {
       "score": 1,
@@ -2272,8 +2257,8 @@
       "score": 1,
       "scoreDisplayMode": "metricSavings",
       "title": "Avoids enormous network payloads",
-      "displayValue": "Total size was 145 KiB",
-      "numericValue": 148593,
+      "displayValue": "Total size was 147 KiB",
+      "numericValue": 150495,
       "numericUnit": "byte",
       "details": {
         "type": "table",
@@ -2291,47 +2276,49 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
-            "totalBytes": 44770
+            "url": "http://localhost:3100/assets/main-hCKQHgmB.js",
+            "totalBytes": 47316
           },
           {
-            "url": "http://localhost:3000/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+            "url": "http://localhost:3100/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
             "totalBytes": 42264
           },
           {
-            "url": "http://localhost:3000/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+            "url": "http://localhost:3100/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
             "totalBytes": 31012
           },
           {
-            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
-            "totalBytes": 12939
+            "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
+            "totalBytes": 13262
           },
           {
-            "url": "http://localhost:3000/assets/checkout-view-BvSDw7zJ.js",
-            "totalBytes": 5963
+            "url": "http://localhost:3100/assets/checkout-view-DrOEHyFr.js",
+            "totalBytes": 5976
           },
           {
-            "url": "http://localhost:3000/assets/checkout-x498aCRp.css",
-            "totalBytes": 2250
+            "url": "http://localhost:3100/assets/checkout-DTRVsszE.css",
+            "totalBytes": 2254
           },
           {
-            "url": "http://localhost:3000/manifest.webmanifest",
+            "url": "http://localhost:3100/manifest.webmanifest",
             "totalBytes": 1834
           },
           {
-            "url": "http://localhost:3000/assets/field-aP5pyaKD.js",
+            "url": "http://localhost:3100/assets/field-DuTyV-S9.js",
             "totalBytes": 1511
           },
           {
-            "url": "http://localhost:3000/pagar",
+            "url": "http://localhost:3100/pagar",
             "totalBytes": 1483
           },
           {
-            "url": "http://localhost:3000/icons/favicon.svg",
+            "url": "http://localhost:3100/icons/favicon.svg",
             "totalBytes": 1373
           }
         ],
-        "sortedBy": ["totalBytes"]
+        "sortedBy": [
+          "totalBytes"
+        ]
       }
     },
     "offscreen-images": {
@@ -2346,8 +2333,8 @@
       "score": 0,
       "scoreDisplayMode": "metricSavings",
       "title": "Eliminate render-blocking resources",
-      "displayValue": "Est savings of 530 ms",
-      "numericValue": 533,
+      "displayValue": "Est savings of 560 ms",
+      "numericValue": 559,
       "numericUnit": "millisecond",
       "details": {
         "type": "opportunity",
@@ -2370,12 +2357,12 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
-            "totalBytes": 12939,
+            "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
+            "totalBytes": 13262,
             "wastedMs": 153
           }
         ],
-        "overallSavingsMs": 533
+        "overallSavingsMs": 559
       }
     },
     "unminified-css": {
@@ -2592,30 +2579,40 @@
             "items": [
               {
                 "source": {
-                  "type": "text",
-                  "value": "[unattributed]"
-                },
-                "reflowTime": 22.612
-              },
-              {
-                "source": {
                   "type": "source-location",
-                  "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
+                  "url": "http://localhost:3100/assets/main-hCKQHgmB.js",
                   "urlProvider": "network",
                   "line": 8,
                   "column": 10534
                 },
-                "reflowTime": 34.56
+                "reflowTime": 17.666
               },
               {
                 "source": {
                   "type": "source-location",
-                  "url": "http://localhost:3000/assets/checkout-view-BvSDw7zJ.js",
+                  "url": "http://localhost:3100/assets/checkout-view-DrOEHyFr.js",
                   "urlProvider": "network",
                   "line": 0,
-                  "column": 7753
+                  "column": 7882
                 },
-                "reflowTime": 0.146
+                "reflowTime": 0.132
+              },
+              {
+                "source": {
+                  "type": "source-location",
+                  "url": "http://localhost:3100/assets/checkout-view-DrOEHyFr.js",
+                  "urlProvider": "network",
+                  "line": 0,
+                  "column": 3991
+                },
+                "reflowTime": 10.806
+              },
+              {
+                "source": {
+                  "type": "text",
+                  "value": "[unattributed]"
+                },
+                "reflowTime": 0.087
               }
             ]
           }
@@ -2664,75 +2661,69 @@
             "value": {
               "type": "network-tree",
               "chains": {
-                "56D85E8C9640F6AF0BA67091F4AA7267": {
-                  "url": "http://localhost:3000/pagar",
-                  "navStartToEndTime": 45,
+                "CADC156DF7DCBE979215D1E0E022D420": {
+                  "url": "http://localhost:3100/pagar",
+                  "navStartToEndTime": 36,
                   "transferSize": 1483,
                   "isLongest": true,
                   "children": {
-                    "14769.2": {
-                      "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
-                      "navStartToEndTime": 84,
-                      "transferSize": 44770,
+                    "4756.2": {
+                      "url": "http://localhost:3100/assets/main-hCKQHgmB.js",
+                      "navStartToEndTime": 54,
+                      "transferSize": 47316,
                       "isLongest": true,
                       "children": {
-                        "14769.11": {
-                          "url": "http://localhost:3000/assets/checkout-view-BvSDw7zJ.js",
-                          "navStartToEndTime": 180,
-                          "transferSize": 5963,
+                        "4756.12": {
+                          "url": "http://localhost:3100/assets/checkout-view-DrOEHyFr.js",
+                          "navStartToEndTime": 100,
+                          "transferSize": 5976,
                           "isLongest": true,
                           "children": {
-                            "14769.19": {
-                              "url": "http://localhost:3000/v1/sessions/kUj2wS-UiVhmIaB3j1ufRA/cart",
-                              "navStartToEndTime": 250,
+                            "4756.15": {
+                              "url": "http://localhost:3100/v1/sessions/Bs53KlWma2ZlVWhoSDh4EA/cart",
+                              "navStartToEndTime": 136,
                               "transferSize": 1357,
                               "isLongest": true,
-                              "children": {}
-                            },
-                            "14769.15": {
-                              "url": "http://localhost:3000/v1/sessions/kUj2wS-UiVhmIaB3j1ufRA/checkout",
-                              "navStartToEndTime": 242,
-                              "transferSize": 984,
                               "children": {}
                             }
                           }
                         },
-                        "14769.12": {
-                          "url": "http://localhost:3000/assets/field-aP5pyaKD.js",
-                          "navStartToEndTime": 179,
+                        "4756.13": {
+                          "url": "http://localhost:3100/assets/field-DuTyV-S9.js",
+                          "navStartToEndTime": 100,
                           "transferSize": 1511,
                           "children": {}
                         },
-                        "14769.13": {
-                          "url": "http://localhost:3000/assets/checkout-x498aCRp.css",
-                          "navStartToEndTime": 178,
-                          "transferSize": 2250,
+                        "4756.14": {
+                          "url": "http://localhost:3100/assets/checkout-DTRVsszE.css",
+                          "navStartToEndTime": 99,
+                          "transferSize": 2254,
                           "children": {}
                         }
                       }
                     },
-                    "14769.3": {
-                      "url": "http://localhost:3000/assets/main-drfjeU0R.css",
-                      "navStartToEndTime": 67,
-                      "transferSize": 12939,
+                    "4756.3": {
+                      "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
+                      "navStartToEndTime": 39,
+                      "transferSize": 13262,
                       "children": {
-                        "14769.8": {
-                          "url": "http://localhost:3000/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
-                          "navStartToEndTime": 238,
+                        "4756.9": {
+                          "url": "http://localhost:3100/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+                          "navStartToEndTime": 133,
                           "transferSize": 42264,
                           "children": {}
                         },
-                        "14769.10": {
-                          "url": "http://localhost:3000/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
-                          "navStartToEndTime": 225,
+                        "4756.11": {
+                          "url": "http://localhost:3100/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+                          "navStartToEndTime": 125,
                           "transferSize": 31012,
                           "children": {}
                         }
                       }
                     },
-                    "14769.14": {
-                      "url": "http://localhost:3000/manifest.webmanifest",
-                      "navStartToEndTime": 226,
+                    "4756.6": {
+                      "url": "http://localhost:3100/manifest.webmanifest",
+                      "navStartToEndTime": 43,
                       "transferSize": 1834,
                       "children": {}
                     }
@@ -2740,7 +2731,7 @@
                 }
               },
               "longestChain": {
-                "duration": 250
+                "duration": 136
               }
             }
           },
@@ -2769,7 +2760,7 @@
       "score": 0,
       "scoreDisplayMode": "metricSavings",
       "title": "Render blocking requests",
-      "displayValue": "Est savings of 530 ms",
+      "displayValue": "Est savings of 560 ms",
       "details": {
         "type": "table",
         "headings": [
@@ -2791,9 +2782,9 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
-            "totalBytes": 12939,
-            "wastedMs": 154
+            "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
+            "totalBytes": 13262,
+            "wastedMs": 152
           }
         ]
       }

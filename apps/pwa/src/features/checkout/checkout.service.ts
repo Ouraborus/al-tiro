@@ -52,18 +52,23 @@ export class CheckoutService {
     const { api } = this.services;
 
     if (this.online) {
-      const checkout = await api.getCheckout(session.sessionId);
-      if (
-        checkout.ok &&
-        (checkout.value.status === 'requested' ||
-          checkout.value.status === 'created' ||
-          checkout.value.status === 'paid')
-      ) {
-        return stateFor(checkout.value);
-      }
+      // Read the cart first: an open cart has no checkout, and asking for one would log an
+      // expected 404 on every first visit (#259). A locked cart means a CoDi request exists.
       const cart = await api.getCart(session.sessionId);
       if (cart.ok) {
         this.services.session.saveCart(cart.value);
+        if (cart.value.status === 'locked') {
+          const checkout = await api.getCheckout(session.sessionId);
+          if (
+            checkout.ok &&
+            (checkout.value.status === 'requested' ||
+              checkout.value.status === 'created' ||
+              checkout.value.status === 'paid')
+          ) {
+            this.services.session.markPaymentRequested();
+            return stateFor(checkout.value);
+          }
+        }
         return cart.value.lines.length === 0 ? { kind: 'empty' } : { kind: 'review', cart: cart.value };
       }
       if (isEndedVisit(cart.error)) {
@@ -96,9 +101,13 @@ export class CheckoutService {
     this.services.preferences.rememberPaymentPhone(remember ? phone : null);
 
     const result = await this.services.api.createCheckout(session.sessionId, { kind: 'push', phone });
-    if (result.ok) return { ok: true, state: stateFor(result.value) };
+    if (result.ok) {
+      this.services.session.markPaymentRequested();
+      return { ok: true, state: stateFor(result.value) };
+    }
     // A request already in flight (or a cart frozen by one) resumes that state, not a new charge.
     if (result.error === 'checkout-in-progress' || result.error === 'cart-locked') {
+      this.services.session.markPaymentRequested();
       return { ok: true, state: await this.load() };
     }
     if (result.error === 'empty-cart') return { ok: false, failure: { kind: 'empty' } };

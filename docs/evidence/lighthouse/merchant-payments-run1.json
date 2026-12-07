@@ -1,13 +1,13 @@
 {
   "lighthouseVersion": "12.8.2",
-  "requestedUrl": "http://localhost:3000/alta/pagos/store-demo",
-  "finalDisplayedUrl": "http://localhost:3000/alta/pagos/store-demo",
-  "fetchTime": "2026-12-04T20:00:35.170Z",
-  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "requestedUrl": "http://localhost:3100/alta/pagos/store-demo",
+  "finalDisplayedUrl": "http://localhost:3100/alta/pagos/store-demo",
+  "fetchTime": "2026-12-07T20:28:43.120Z",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
   "environment": {
     "networkUserAgent": "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36",
-    "hostUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
-    "benchmarkIndex": 915,
+    "hostUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "benchmarkIndex": 1704.5,
     "credits": {
       "axe-core": "4.14.1"
     }
@@ -40,7 +40,12 @@
     "emulatedUserAgent": "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36",
     "auditMode": false,
     "gatherMode": false,
-    "clearStorageTypes": ["file_systems", "shader_cache", "service_workers", "cache_storage"],
+    "clearStorageTypes": [
+      "file_systems",
+      "shader_cache",
+      "service_workers",
+      "cache_storage"
+    ],
     "disableStorageReset": true,
     "debugNavigation": false,
     "channel": "node",
@@ -53,17 +58,25 @@
     "blockedUrlPatterns": null,
     "additionalTraceCategories": null,
     "extraHeaders": {
-      "Cookie": "al_tiro_merchant=HWaOpoLV9eTYVz7YWoiu_2slyjjt1w7BXRlLXX49yW4"
+      "Cookie": "al_tiro_merchant=Vb_UQnxfHskN4KyG-KL1PLxu6Kj2rkfOtn-9sEQJBYs"
     },
     "precomputedLanternData": null,
     "onlyAudits": null,
-    "onlyCategories": ["performance", "accessibility", "best-practices"],
+    "onlyCategories": [
+      "performance",
+      "accessibility",
+      "best-practices"
+    ],
     "skipAudits": null
   },
   "categories": {
     "performance": {
       "title": "Performance",
-      "supportedModes": ["navigation", "timespan", "snapshot"],
+      "supportedModes": [
+        "navigation",
+        "timespan",
+        "snapshot"
+      ],
       "auditRefs": [
         {
           "id": "first-contentful-paint",
@@ -439,13 +452,16 @@
         }
       ],
       "id": "performance",
-      "score": 0.96
+      "score": 0.97
     },
     "accessibility": {
       "title": "Accessibility",
       "description": "These checks highlight opportunities to [improve the accessibility of your web app](https://developer.chrome.com/docs/lighthouse/accessibility/). Automatic detection can only detect a subset of issues and does not guarantee the accessibility of your web app, so [manual testing](https://web.dev/articles/how-to-review) is also encouraged.",
       "manualDescription": "These items address areas which an automated testing tool cannot cover. Learn more in our guide on [conducting an accessibility review](https://web.dev/articles/how-to-review).",
-      "supportedModes": ["navigation", "snapshot"],
+      "supportedModes": [
+        "navigation",
+        "snapshot"
+      ],
       "auditRefs": [
         {
           "id": "accesskeys",
@@ -808,7 +824,11 @@
     },
     "best-practices": {
       "title": "Best Practices",
-      "supportedModes": ["navigation", "timespan", "snapshot"],
+      "supportedModes": [
+        "navigation",
+        "timespan",
+        "snapshot"
+      ],
       "auditRefs": [
         {
           "id": "is-on-https",
@@ -947,15 +967,15 @@
       "scoreDisplayMode": "numeric",
       "title": "First Contentful Paint",
       "displayValue": "1.8 s",
-      "numericValue": 1828.2468000000001,
+      "numericValue": 1834.8586,
       "numericUnit": "millisecond"
     },
     "largest-contentful-paint": {
-      "score": 0.93,
+      "score": 0.94,
       "scoreDisplayMode": "numeric",
       "title": "Largest Contentful Paint",
-      "displayValue": "2.3 s",
-      "numericValue": 2299.6623999999997,
+      "displayValue": "2.2 s",
+      "numericValue": 2211.1448,
       "numericUnit": "millisecond"
     },
     "first-meaningful-paint": {
@@ -968,7 +988,7 @@
       "scoreDisplayMode": "numeric",
       "title": "Speed Index",
       "displayValue": "1.8 s",
-      "numericValue": 1828.2468000000001,
+      "numericValue": 1834.8586,
       "numericUnit": "millisecond"
     },
     "screenshot-thumbnails": {
@@ -982,19 +1002,19 @@
       "title": "Final Screenshot"
     },
     "total-blocking-time": {
-      "score": 0.95,
+      "score": 1,
       "scoreDisplayMode": "numeric",
       "title": "Total Blocking Time",
-      "displayValue": "150 ms",
-      "numericValue": 145.5,
+      "displayValue": "50 ms",
+      "numericValue": 49,
       "numericUnit": "millisecond"
     },
     "max-potential-fid": {
-      "score": 0.72,
+      "score": 0.96,
       "scoreDisplayMode": "numeric",
       "title": "Max Potential First Input Delay",
-      "displayValue": "180 ms",
-      "numericValue": 184.5,
+      "displayValue": "100 ms",
+      "numericValue": 98.5,
       "numericUnit": "millisecond"
     },
     "cumulative-layout-shift": {
@@ -1028,15 +1048,15 @@
       "scoreDisplayMode": "metricSavings",
       "title": "Initial server response time was short",
       "displayValue": "Root document took 0 ms",
-      "numericValue": 1.925,
+      "numericValue": 2.1959999999999997,
       "numericUnit": "millisecond"
     },
     "interactive": {
       "score": 0.99,
       "scoreDisplayMode": "numeric",
       "title": "Time to Interactive",
-      "displayValue": "2.3 s",
-      "numericValue": 2307.1623999999997,
+      "displayValue": "2.2 s",
+      "numericValue": 2211.1448,
       "numericUnit": "millisecond"
     },
     "user-timings": {
@@ -1082,8 +1102,8 @@
       "score": 1,
       "scoreDisplayMode": "metricSavings",
       "title": "Minimizes main-thread work",
-      "displayValue": "1.0 s",
-      "numericValue": 1029.0360000000003,
+      "displayValue": "0.7 s",
+      "numericValue": 705.6960000000005,
       "numericUnit": "millisecond",
       "details": {
         "type": "table",
@@ -1102,50 +1122,52 @@
         ],
         "items": [
           {
-            "group": "scriptEvaluation",
-            "groupLabel": "Script Evaluation",
-            "duration": 407.9680000000001
-          },
-          {
             "group": "other",
             "groupLabel": "Other",
-            "duration": 298.2360000000003
+            "duration": 245.15200000000033
+          },
+          {
+            "group": "scriptEvaluation",
+            "groupLabel": "Script Evaluation",
+            "duration": 210.95600000000024
           },
           {
             "group": "styleLayout",
             "groupLabel": "Style & Layout",
-            "duration": 259.7679999999999
+            "duration": 202.84399999999997
           },
           {
             "group": "paintCompositeRender",
             "groupLabel": "Rendering",
-            "duration": 40.49999999999998
+            "duration": 26.11999999999999
           },
           {
             "group": "parseHTML",
             "groupLabel": "Parse HTML & CSS",
-            "duration": 10.783999999999997
+            "duration": 11.372000000000003
           },
           {
             "group": "garbageCollection",
             "groupLabel": "Garbage Collection",
-            "duration": 8.624
+            "duration": 5.8279999999999985
           },
           {
             "group": "scriptParseCompile",
             "groupLabel": "Script Parsing & Compilation",
-            "duration": 3.1560000000000006
+            "duration": 3.4240000000000004
           }
         ],
-        "sortedBy": ["duration"]
+        "sortedBy": [
+          "duration"
+        ]
       }
     },
     "bootup-time": {
       "score": 1,
       "scoreDisplayMode": "metricSavings",
       "title": "JavaScript execution time",
-      "displayValue": "0.4 s",
-      "numericValue": 408.56000000000006,
+      "displayValue": "0.2 s",
+      "numericValue": 212.28000000000003,
       "numericUnit": "millisecond",
       "details": {
         "type": "table",
@@ -1176,34 +1198,36 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/alta/pagos/store-demo",
-            "total": 610.3760000000001,
-            "scripting": 283.2120000000001,
-            "scriptParseCompile": 1.756
+            "url": "http://localhost:3100/alta/pagos/store-demo",
+            "total": 326.828,
+            "scripting": 149.984,
+            "scriptParseCompile": 1.984
           },
           {
             "url": "Unattributable",
-            "total": 200.55600000000015,
-            "scripting": 6.376000000000001,
+            "total": 187.52400000000026,
+            "scripting": 6.239999999999999,
             "scriptParseCompile": 0
           },
           {
-            "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
-            "total": 104.23999999999998,
-            "scripting": 35.42799999999999,
-            "scriptParseCompile": 1.104
+            "url": "http://localhost:3100/assets/main-hCKQHgmB.js",
+            "total": 90.80799999999999,
+            "scripting": 20.967999999999996,
+            "scriptParseCompile": 1.24
           },
           {
-            "url": "http://localhost:3000/assets/merchant-payments-view-BOFhbEh6.js",
-            "total": 100.44800000000001,
-            "scripting": 80.584,
-            "scriptParseCompile": 0.1
+            "url": "http://localhost:3100/assets/merchant-payments-view-rALMJdqk.js",
+            "total": 88.416,
+            "scripting": 31.811999999999994,
+            "scriptParseCompile": 0.052
           }
         ],
         "summary": {
-          "wastedMs": 408.56000000000006
+          "wastedMs": 212.28000000000003
         },
-        "sortedBy": ["total"]
+        "sortedBy": [
+          "total"
+        ]
       }
     },
     "uses-rel-preconnect": {
@@ -1285,12 +1309,12 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/alta/pagos/store-demo",
+            "url": "http://localhost:3100/alta/pagos/store-demo",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
             "rendererStartTime": 0,
-            "networkRequestTime": 1.3609999939799309,
-            "networkEndTime": 5.1629999950528145,
+            "networkRequestTime": 1.784000001847744,
+            "networkEndTime": 5.275000002235174,
             "finished": true,
             "transferSize": 1483,
             "resourceSize": 1203,
@@ -1302,15 +1326,15 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
+            "url": "http://localhost:3100/assets/main-hCKQHgmB.js",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 24.711999997496605,
-            "networkRequestTime": 35.69299999624491,
-            "networkEndTime": 46.49199999123812,
+            "rendererStartTime": 28.587999999523163,
+            "networkRequestTime": 38.197999998927116,
+            "networkEndTime": 52.265999998897314,
             "finished": true,
-            "transferSize": 44770,
-            "resourceSize": 142883,
+            "transferSize": 47316,
+            "resourceSize": 149778,
             "statusCode": 200,
             "mimeType": "text/javascript",
             "resourceType": "Script",
@@ -1319,15 +1343,15 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
+            "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 25.276000000536442,
-            "networkRequestTime": 36.10399999469519,
-            "networkEndTime": 41.050999999046326,
+            "rendererStartTime": 29.028999999165535,
+            "networkRequestTime": 38.64699999988079,
+            "networkEndTime": 45.59400000050664,
             "finished": true,
-            "transferSize": 12939,
-            "resourceSize": 50102,
+            "transferSize": 13262,
+            "resourceSize": 51490,
             "statusCode": 200,
             "mimeType": "text/css",
             "resourceType": "Stylesheet",
@@ -1336,12 +1360,12 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/manifest.webmanifest",
+            "url": "http://localhost:3100/manifest.webmanifest",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 42.7039999961853,
-            "networkRequestTime": 43.099999994039536,
-            "networkEndTime": 47.572999991476536,
+            "rendererStartTime": 40.74000000208616,
+            "networkRequestTime": 41.33399999886751,
+            "networkEndTime": 43.82599999755621,
             "finished": true,
             "transferSize": 1834,
             "resourceSize": 891,
@@ -1353,15 +1377,15 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/merchant-payments-view-BOFhbEh6.js",
+            "url": "http://localhost:3100/assets/merchant-payments-view-rALMJdqk.js",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 122.91799999028444,
-            "networkRequestTime": 123.54899999499321,
-            "networkEndTime": 128.8349999934435,
+            "rendererStartTime": 101.28599999845028,
+            "networkRequestTime": 101.91499999910593,
+            "networkEndTime": 111.19999999925494,
             "finished": true,
-            "transferSize": 6065,
-            "resourceSize": 18499,
+            "transferSize": 6089,
+            "resourceSize": 18590,
             "statusCode": 200,
             "mimeType": "text/javascript",
             "resourceType": "Script",
@@ -1370,14 +1394,14 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/patterns-Ctt7nL4p.js",
+            "url": "http://localhost:3100/assets/patterns-BcpgkBXN.js",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 123.42599999904633,
-            "networkRequestTime": 123.81399999558926,
-            "networkEndTime": 127.35299999266863,
+            "rendererStartTime": 101.69799999892712,
+            "networkRequestTime": 102.38199999928474,
+            "networkEndTime": 108.31900000199676,
             "finished": true,
-            "transferSize": 1522,
+            "transferSize": 1526,
             "resourceSize": 1182,
             "statusCode": 200,
             "mimeType": "text/javascript",
@@ -1387,12 +1411,12 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/field-aP5pyaKD.js",
+            "url": "http://localhost:3100/assets/field-DuTyV-S9.js",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 124.28399999439716,
-            "networkRequestTime": 124.94299999624491,
-            "networkEndTime": 130.9919999986887,
+            "rendererStartTime": 102.00100000202656,
+            "networkRequestTime": 103.03600000217557,
+            "networkEndTime": 110.61299999803305,
             "finished": true,
             "transferSize": 1511,
             "resourceSize": 1210,
@@ -1404,12 +1428,12 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/merchant-payments-CgAjrr0Y.css",
+            "url": "http://localhost:3100/assets/merchant-payments-CgAjrr0Y.css",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 125.13499999046326,
-            "networkRequestTime": 126.13799999654293,
-            "networkEndTime": 130.7639999911189,
+            "rendererStartTime": 102.58999999985099,
+            "networkRequestTime": 103.53599999845028,
+            "networkEndTime": 110.35400000214577,
             "finished": true,
             "transferSize": 1984,
             "resourceSize": 4639,
@@ -1421,12 +1445,12 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+            "url": "http://localhost:3100/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 147.2339999973774,
-            "networkRequestTime": 156.4679999947548,
-            "networkEndTime": 159.78599999845028,
+            "rendererStartTime": 113.63900000229478,
+            "networkRequestTime": 122.34899999946356,
+            "networkEndTime": 124.97300000116229,
             "finished": true,
             "transferSize": 31012,
             "resourceSize": 30092,
@@ -1438,12 +1462,12 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/v1/merchant/stores/store-demo/payment-account",
+            "url": "http://localhost:3100/v1/merchant/stores/store-demo/payment-account",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 179.0329999998212,
-            "networkRequestTime": 179.5920000001788,
-            "networkEndTime": 183.07199999690056,
+            "rendererStartTime": 132.74399999901652,
+            "networkRequestTime": 133.19199999794364,
+            "networkEndTime": 135.1090000011027,
             "finished": true,
             "transferSize": 1208,
             "resourceSize": 326,
@@ -1458,9 +1482,9 @@
             "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='currentCol…",
             "sessionTargetType": "page",
             "protocol": "data",
-            "rendererStartTime": 182.25099999457598,
-            "networkRequestTime": 182.25099999457598,
-            "networkEndTime": 182.37599999457598,
+            "rendererStartTime": 136.46799999848008,
+            "networkRequestTime": 136.46799999848008,
+            "networkEndTime": 136.59600000083447,
             "finished": true,
             "transferSize": 0,
             "resourceSize": 239,
@@ -1474,9 +1498,9 @@
             "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='currentCol…",
             "sessionTargetType": "page",
             "protocol": "data",
-            "rendererStartTime": 184.01999999582767,
-            "networkRequestTime": 184.01999999582767,
-            "networkEndTime": 184.12899999320507,
+            "rendererStartTime": 138.69900000095367,
+            "networkRequestTime": 138.69900000095367,
+            "networkEndTime": 138.82199999690056,
             "finished": true,
             "transferSize": 0,
             "resourceSize": 253,
@@ -1487,12 +1511,12 @@
             "experimentalFromMainFrame": true
           },
           {
-            "url": "http://localhost:3000/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+            "url": "http://localhost:3100/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 184.94999999552965,
-            "networkRequestTime": 195.72499999403954,
-            "networkEndTime": 198.7529999986291,
+            "rendererStartTime": 139.8559999987483,
+            "networkRequestTime": 150.1680000014603,
+            "networkEndTime": 154.01799999922514,
             "finished": true,
             "transferSize": 42264,
             "resourceSize": 41344,
@@ -1507,9 +1531,9 @@
             "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='currentCol…",
             "sessionTargetType": "page",
             "protocol": "data",
-            "rendererStartTime": 230.75999999791384,
-            "networkRequestTime": 230.75999999791384,
-            "networkEndTime": 230.88499999791384,
+            "rendererStartTime": 169.6359999999404,
+            "networkRequestTime": 169.6359999999404,
+            "networkEndTime": 169.79000000283122,
             "finished": true,
             "transferSize": 0,
             "resourceSize": 348,
@@ -1520,12 +1544,12 @@
             "experimentalFromMainFrame": true
           },
           {
-            "url": "http://localhost:3000/icons/favicon.svg",
+            "url": "http://localhost:3100/icons/favicon.svg",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 257.46399999409914,
-            "networkRequestTime": 257.8749999925494,
-            "networkEndTime": 267.11299999058247,
+            "rendererStartTime": 183.57499999925494,
+            "networkRequestTime": 184.410000000149,
+            "networkEndTime": 189.39799999818206,
             "finished": true,
             "transferSize": 1373,
             "resourceSize": 457,
@@ -1537,12 +1561,12 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:3000/icons/favicon.svg",
+            "url": "http://localhost:3100/icons/favicon.svg",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
-            "rendererStartTime": 261.72699999809265,
-            "networkRequestTime": 262.2419999986887,
-            "networkEndTime": 270.7969999983907,
+            "rendererStartTime": 184.33500000089407,
+            "networkRequestTime": 184.85199999809265,
+            "networkEndTime": 192.0760000012815,
             "finished": true,
             "transferSize": 853,
             "resourceSize": 457,
@@ -1556,23 +1580,23 @@
         ],
         "debugData": {
           "type": "debugdata",
-          "networkStartTimeTs": 59455630833.00001,
+          "networkStartTimeTs": 18764695886,
           "initiators": [
             {
               "type": "parser",
-              "url": "http://localhost:3000/alta/pagos/store-demo",
+              "url": "http://localhost:3100/alta/pagos/store-demo",
               "lineNumber": 15,
               "columnNumber": 69
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/alta/pagos/store-demo",
+              "url": "http://localhost:3100/alta/pagos/store-demo",
               "lineNumber": 16,
               "columnNumber": 72
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/alta/pagos/store-demo",
+              "url": "http://localhost:3100/alta/pagos/store-demo",
               "lineNumber": 24,
               "columnNumber": 1
             },
@@ -1596,23 +1620,23 @@
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             },
             {
               "type": "parser",
-              "url": "http://localhost:3000/assets/main-drfjeU0R.css"
+              "url": "http://localhost:3100/assets/main-ykzQGIBg.css"
             }
           ]
         }
@@ -1623,7 +1647,7 @@
       "scoreDisplayMode": "informative",
       "title": "Network Round Trip Times",
       "displayValue": "0 ms",
-      "numericValue": 0.1314,
+      "numericValue": 0.0648,
       "numericUnit": "millisecond"
     },
     "network-server-latency": {
@@ -1631,7 +1655,7 @@
       "scoreDisplayMode": "informative",
       "title": "Server Backend Latencies",
       "displayValue": "0 ms",
-      "numericValue": 1.9155999999999997,
+      "numericValue": 3.7862,
       "numericUnit": "millisecond"
     },
     "main-thread-tasks": {
@@ -1643,7 +1667,7 @@
       "score": 1,
       "scoreDisplayMode": "informative",
       "title": "Metrics",
-      "numericValue": 2307,
+      "numericValue": 2211,
       "numericUnit": "millisecond"
     },
     "resource-summary": {
@@ -1665,7 +1689,7 @@
       "score": 1,
       "scoreDisplayMode": "informative",
       "title": "Largest Contentful Paint element",
-      "displayValue": "2,300 ms",
+      "displayValue": "2,210 ms",
       "details": {
         "type": "list",
         "items": [
@@ -1721,8 +1745,8 @@
             "items": [
               {
                 "phase": "TTFB",
-                "timing": 451.9156,
-                "percent": "20%"
+                "timing": 453.7862,
+                "percent": "21%"
               },
               {
                 "phase": "Load Delay",
@@ -1736,8 +1760,8 @@
               },
               {
                 "phase": "Render Delay",
-                "timing": 1847.7467999999997,
-                "percent": "80%"
+                "timing": 1757.3586,
+                "percent": "79%"
               }
             ]
           }
@@ -1758,7 +1782,7 @@
       "score": 1,
       "scoreDisplayMode": "informative",
       "title": "Avoid long main-thread tasks",
-      "displayValue": "3 long tasks found"
+      "displayValue": "1 long task found"
     },
     "non-composited-animations": {
       "score": 1,
@@ -2218,8 +2242,8 @@
       "score": 1,
       "scoreDisplayMode": "metricSavings",
       "title": "Avoids enormous network payloads",
-      "displayValue": "Total size was 145 KiB",
-      "numericValue": 148818,
+      "displayValue": "Total size was 148 KiB",
+      "numericValue": 151715,
       "numericUnit": "byte",
       "details": {
         "type": "table",
@@ -2237,47 +2261,49 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
-            "totalBytes": 44770
+            "url": "http://localhost:3100/assets/main-hCKQHgmB.js",
+            "totalBytes": 47316
           },
           {
-            "url": "http://localhost:3000/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+            "url": "http://localhost:3100/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
             "totalBytes": 42264
           },
           {
-            "url": "http://localhost:3000/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+            "url": "http://localhost:3100/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
             "totalBytes": 31012
           },
           {
-            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
-            "totalBytes": 12939
+            "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
+            "totalBytes": 13262
           },
           {
-            "url": "http://localhost:3000/assets/merchant-payments-view-BOFhbEh6.js",
-            "totalBytes": 6065
+            "url": "http://localhost:3100/assets/merchant-payments-view-rALMJdqk.js",
+            "totalBytes": 6089
           },
           {
-            "url": "http://localhost:3000/assets/merchant-payments-CgAjrr0Y.css",
+            "url": "http://localhost:3100/assets/merchant-payments-CgAjrr0Y.css",
             "totalBytes": 1984
           },
           {
-            "url": "http://localhost:3000/manifest.webmanifest",
+            "url": "http://localhost:3100/manifest.webmanifest",
             "totalBytes": 1834
           },
           {
-            "url": "http://localhost:3000/assets/patterns-Ctt7nL4p.js",
-            "totalBytes": 1522
+            "url": "http://localhost:3100/assets/patterns-BcpgkBXN.js",
+            "totalBytes": 1526
           },
           {
-            "url": "http://localhost:3000/assets/field-aP5pyaKD.js",
+            "url": "http://localhost:3100/assets/field-DuTyV-S9.js",
             "totalBytes": 1511
           },
           {
-            "url": "http://localhost:3000/alta/pagos/store-demo",
+            "url": "http://localhost:3100/alta/pagos/store-demo",
             "totalBytes": 1483
           }
         ],
-        "sortedBy": ["totalBytes"]
+        "sortedBy": [
+          "totalBytes"
+        ]
       }
     },
     "offscreen-images": {
@@ -2292,8 +2318,8 @@
       "score": 0,
       "scoreDisplayMode": "metricSavings",
       "title": "Eliminate render-blocking resources",
-      "displayValue": "Est savings of 550 ms",
-      "numericValue": 554,
+      "displayValue": "Est savings of 560 ms",
+      "numericValue": 555,
       "numericUnit": "millisecond",
       "details": {
         "type": "opportunity",
@@ -2316,12 +2342,12 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
-            "totalBytes": 12939,
-            "wastedMs": 152
+            "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
+            "totalBytes": 13262,
+            "wastedMs": 154
           }
         ],
-        "overallSavingsMs": 554
+        "overallSavingsMs": 555
       }
     },
     "unminified-css": {
@@ -2560,75 +2586,75 @@
             "value": {
               "type": "network-tree",
               "chains": {
-                "BBD5CBD296E6CD17483E09D6E7C76B89": {
-                  "url": "http://localhost:3000/alta/pagos/store-demo",
-                  "navStartToEndTime": 30,
+                "B1F3CC9141339F51E2393EB0D25D4707": {
+                  "url": "http://localhost:3100/alta/pagos/store-demo",
+                  "navStartToEndTime": 34,
                   "transferSize": 1483,
                   "isLongest": true,
                   "children": {
-                    "12838.2": {
-                      "url": "http://localhost:3000/assets/main-CDGNiNAt.js",
-                      "navStartToEndTime": 58,
-                      "transferSize": 44770,
+                    "5241.2": {
+                      "url": "http://localhost:3100/assets/main-hCKQHgmB.js",
+                      "navStartToEndTime": 63,
+                      "transferSize": 47316,
                       "isLongest": true,
                       "children": {
-                        "12838.12": {
-                          "url": "http://localhost:3000/assets/merchant-payments-view-BOFhbEh6.js",
-                          "navStartToEndTime": 157,
-                          "transferSize": 6065,
+                        "5241.12": {
+                          "url": "http://localhost:3100/assets/merchant-payments-view-rALMJdqk.js",
+                          "navStartToEndTime": 124,
+                          "transferSize": 6089,
                           "isLongest": true,
                           "children": {
-                            "12838.16": {
-                              "url": "http://localhost:3000/v1/merchant/stores/store-demo/payment-account",
-                              "navStartToEndTime": 218,
+                            "5241.16": {
+                              "url": "http://localhost:3100/v1/merchant/stores/store-demo/payment-account",
+                              "navStartToEndTime": 162,
                               "transferSize": 1208,
                               "isLongest": true,
                               "children": {}
                             }
                           }
                         },
-                        "12838.14": {
-                          "url": "http://localhost:3000/assets/field-aP5pyaKD.js",
-                          "navStartToEndTime": 158,
+                        "5241.14": {
+                          "url": "http://localhost:3100/assets/field-DuTyV-S9.js",
+                          "navStartToEndTime": 123,
                           "transferSize": 1511,
                           "children": {}
                         },
-                        "12838.13": {
-                          "url": "http://localhost:3000/assets/patterns-Ctt7nL4p.js",
-                          "navStartToEndTime": 157,
-                          "transferSize": 1522,
+                        "5241.13": {
+                          "url": "http://localhost:3100/assets/patterns-BcpgkBXN.js",
+                          "navStartToEndTime": 123,
+                          "transferSize": 1526,
                           "children": {}
                         },
-                        "12838.15": {
-                          "url": "http://localhost:3000/assets/merchant-payments-CgAjrr0Y.css",
-                          "navStartToEndTime": 137,
+                        "5241.15": {
+                          "url": "http://localhost:3100/assets/merchant-payments-CgAjrr0Y.css",
+                          "navStartToEndTime": 122,
                           "transferSize": 1984,
                           "children": {}
                         }
                       }
                     },
-                    "12838.3": {
-                      "url": "http://localhost:3000/assets/main-drfjeU0R.css",
-                      "navStartToEndTime": 42,
-                      "transferSize": 12939,
+                    "5241.3": {
+                      "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
+                      "navStartToEndTime": 47,
+                      "transferSize": 13262,
                       "children": {
-                        "12838.9": {
-                          "url": "http://localhost:3000/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
-                          "navStartToEndTime": 204,
+                        "5241.9": {
+                          "url": "http://localhost:3100/assets/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+                          "navStartToEndTime": 159,
                           "transferSize": 42264,
                           "children": {}
                         },
-                        "12838.11": {
-                          "url": "http://localhost:3000/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
-                          "navStartToEndTime": 195,
+                        "5241.11": {
+                          "url": "http://localhost:3100/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+                          "navStartToEndTime": 149,
                           "transferSize": 31012,
                           "children": {}
                         }
                       }
                     },
-                    "12838.6": {
-                      "url": "http://localhost:3000/manifest.webmanifest",
-                      "navStartToEndTime": 48,
+                    "5241.6": {
+                      "url": "http://localhost:3100/manifest.webmanifest",
+                      "navStartToEndTime": 45,
                       "transferSize": 1834,
                       "children": {}
                     }
@@ -2636,7 +2662,7 @@
                 }
               },
               "longestChain": {
-                "duration": 218
+                "duration": 162
               }
             }
           },
@@ -2665,7 +2691,7 @@
       "score": 0,
       "scoreDisplayMode": "metricSavings",
       "title": "Render blocking requests",
-      "displayValue": "Est savings of 560 ms",
+      "displayValue": "Est savings of 550 ms",
       "details": {
         "type": "table",
         "headings": [
@@ -2687,9 +2713,9 @@
         ],
         "items": [
           {
-            "url": "http://localhost:3000/assets/main-drfjeU0R.css",
-            "totalBytes": 12939,
-            "wastedMs": 153
+            "url": "http://localhost:3100/assets/main-ykzQGIBg.css",
+            "totalBytes": 13262,
+            "wastedMs": 152
           }
         ]
       }

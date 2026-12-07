@@ -3,6 +3,7 @@ import type { KeyValueStore } from './storage/key-value-store';
 
 const KEY = 'session';
 const ENTRY_KEY = 'session-entry';
+const PAYMENT_KEY = 'session-payment';
 
 /**
  * The shopper's current visit, kept on the device so a reload, a lost connection or a closed
@@ -48,8 +49,25 @@ export class ShopperSessionStore {
     if (current && CartDto.safeParse(cart).success) this.save({ ...current, cart });
   }
 
+  /**
+   * A CoDi request exists for the active visit. It lets the receipt screen ask for the receipt
+   * only when a payment was actually started, instead of probing for one on every visit and
+   * logging the expected 409 (#259). Scoped to the session id: a new visit starts without it.
+   */
+  markPaymentRequested(): void {
+    const current = this.load();
+    if (current) this.store.write(PAYMENT_KEY, current.sessionId);
+  }
+
+  /** Whether the active visit has started a payment (the receipt may exist or still be pending). */
+  hasPaymentRequested(): boolean {
+    const current = this.load();
+    return current !== null && this.store.read(PAYMENT_KEY) === current.sessionId;
+  }
+
   clear(): void {
     this.store.remove(KEY);
     this.store.remove(ENTRY_KEY);
+    this.store.remove(PAYMENT_KEY);
   }
 }

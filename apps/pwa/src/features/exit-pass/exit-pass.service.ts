@@ -20,6 +20,9 @@ export class ExitPassService {
   async load(): Promise<ExitPassState> {
     const session = this.session();
     if (!session) return { kind: 'no-session' };
+    // No payment was started in this visit: the receipt cannot exist yet, so do not probe for it
+    // (that probe answers 409 and Chrome logs it as a console error, #259).
+    if (!this.services.session.hasPaymentRequested()) return { kind: 'not-ready' };
     const result = await this.services.api.getReceipt(session.sessionId);
     if (!result.ok) return stateForError(result.error, result.status);
     // The receipt exists: the visit is over, so scans still waiting offline will never apply.

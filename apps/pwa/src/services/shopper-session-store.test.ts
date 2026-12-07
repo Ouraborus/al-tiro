@@ -56,3 +56,20 @@ describe('ShopperSessionStore entry code', () => {
     expect(store.read('session-entry')).toBeNull();
   });
 });
+
+describe('ShopperSessionStore payment hint', () => {
+  it('scopes the payment-requested hint to the active visit and clears it with the session', () => {
+    const store = new MemoryStore();
+    const sessions = new ShopperSessionStore(store, () => new Date('2026-12-01T12:00:00Z'));
+    sessions.save(session, 'demo');
+    expect(sessions.hasPaymentRequested()).toBe(false);
+    sessions.markPaymentRequested();
+    expect(sessions.hasPaymentRequested()).toBe(true);
+    // A different visit does not inherit the hint.
+    sessions.save({ ...session, sessionId: 'zyxwvutsrqponmlkjihgfe' }, 'katia');
+    expect(sessions.hasPaymentRequested()).toBe(false);
+    sessions.markPaymentRequested();
+    sessions.clear();
+    expect(store.read('session-payment')).toBeNull();
+  });
+});

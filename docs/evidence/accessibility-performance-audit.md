@@ -152,9 +152,9 @@ Weight is Lighthouse's `total-byte-weight`.
 | Staff verify · session ended | `/staff/verificar` | 93 | **100** | **100** | 1.83 s | 2.17 s | 250 ms | 0.000 | 1.83 s | 141 KiB |
 | Scanner (re-measured 2026-12-07) | `/escanear` | **94** | **100** | **100** | 1.76 s | 2.13 s | **237 ms** | 0.000 | **1.99 s** | 149 KiB |
 | Cart | `/carrito` | 90 | **100** | **100** | 1.71 s | 2.51 s | 306 ms | 0.000 | 1.71 s | 142 KiB |
-| Checkout form | `/pagar` | 96 | **100** | 96 | 1.82 s | 2.30 s | 140 ms | 0.000 | 1.85 s | 145 KiB |
+| Checkout form | `/pagar` | 96 | **100** | **100** (#259) | 1.82 s | 2.30 s | 140 ms | 0.000 | 1.85 s | 145 KiB |
 | Checkout waiting | `/pagar` | 95 | **100** | **100** | 1.79 s | 2.20 s | 150 ms | 0.000 | 1.79 s | 145 KiB |
-| Receipt · before payment | `/comprobante` | 98 | **100** | 96 | 1.78 s | 2.12 s | 26 ms | 0.032 | 1.78 s | 147 KiB |
+| Receipt · before payment | `/comprobante` | 98 | **100** | **100** (#259) | 1.78 s | 2.12 s | 26 ms | 0.032 | 1.78 s | 147 KiB |
 | Receipt · paid, live QR | `/comprobante` | 97 | **100** | **100** | 1.70 s | 2.24 s | 95 ms | 0.032 | 1.71 s | 149 KiB |
 | Staff home (signed in) | `/staff` | — | — | — | — | — | — | — | — | axe only |
 | Staff verify, camera (signed in) | `/staff/verificar` | — | — | — | — | — | — | — | — | axe only |
@@ -272,6 +272,23 @@ render-blocking entry stylesheet has been fetched — one extra round trip on Sl
 Lighthouse prices at 153 ms wasted and ~551 ms opportunity. Removing that request means inlining
 the sheet; the API's CSP currently blocks an inline `<style>`, and the experiment to inline it was
 reverted rather than shipping unstyled pages (F5, #263).
+
+### 2.5 Probe re-measure (#259, 2026-12-07)
+
+After removing the expected 404/409 probes, the affected screens were re-measured with the same
+Lighthouse profile on the integrated build with the #259 changes:
+
+| Screen | Route | Best Practices before | after | Console errors |
+|---|---|---:|---:|---|
+| Checkout form | `/pagar` | 96 | **100** | none |
+| Receipt · before payment | `/comprobante` | 96 | **100** | none |
+| Merchant metrics | `/panel?tienda=store-demo` | 96 | **100** | none |
+| Merchant payments | `/alta/pagos/store-demo` | 96 | **100** | none |
+| Unknown store | `/s/no-existe` | 96 | 96 | `404 POST /v1/sessions` — **unavoidable** without a public store-lookup contract: the entry screen must ask the API whether the code exists |
+
+All five pass the ≥95 criterion; the four that can avoid the probe are at 100. Raw runs:
+`lighthouse/{checkout,exit-pass-empty,store-unknown,merchant-metrics,merchant-payments}-run*.json`;
+merged in `summary.json` (`probeRemeasuredAt`).
 
 ## 3. Core Web Vitals vs the `AGENTS.md` §4.6 budget
 
@@ -462,9 +479,9 @@ fixed harness**, not carried over from #26.
 
 ## 6. Findings
 
-Findings F1–F3 (focus/title after in-place re-renders) were fixed in #255 and F4's decode-loop
-change landed in #257 (scanner TBT 900 → 237 ms median in the lab; hardware attribution pending).
-The remaining findings are still tracked by their issues:
+Findings F1–F3 (focus/title after in-place re-renders) were fixed in #255, F4's decode-loop change
+landed in #257 (scanner TBT 900 → 237 ms median in the lab; hardware attribution pending) and F7's
+avoidable probes were removed in #259. The remaining findings are still tracked by their issues:
 
 | Finding | Issue |
 |---|---|
@@ -485,7 +502,7 @@ F8 (gradient-backed contrast) needs a human spot-check, not code; no evidence of
 | F4 | Medium | `/escanear` | Original audit: Performance 77, **TBT 900 ms**, Speed Index 2.59 s. Re-measured on 2026-12-07 after #257: performance **median 94** (runs 94 and 95, plus one contended outlier at 66), **TBT median 237 ms**; the remaining main-thread time is entry-bundle **Script Evaluation (~1.1 s under the 4× throttle)**, not the camera decode. | Performance budget / TBT (INP risk on the scanner) | [`lighthouse/scanner-run1.json`](lighthouse/scanner-run1.json), [`lighthouse/scanner-run2.json`](lighthouse/scanner-run2.json), [`lighthouse/scanner-run3.json`](lighthouse/scanner-run3.json), [`lighthouse/summary.json`](lighthouse/summary.json) (`scannerRemeasuredAt`), `mainthread-work-breakdown` in the LHRs | **Decode loop fixed (#257)**: `requestVideoFrameCallback` at a 120 ms bound, pause when hidden/covered/rotating. **Pending #257**: DevTools trace on a real Android and either entry-script reduction or a documented fallback if the camera stream/compositing dominates. |
 | F5 | Medium | `/`, `/s/demo` and 10 more | **LCP above the 2.0 s budget, confirmed on a quiet machine** (§2.4): 2.08 s (`/s/demo`) and 2.09 s (`/`), 12 of 17 screens > 2.0 s. The LCP element is the `<h1>`; FCP is ~1.8 s and TBT 17–96 ms, so the gap is the render-blocking entry stylesheet (153 ms wasted, ~551 ms opportunity) plus the JS-built shell, not script execution. | Budget LCP < 2.0 s | [`lighthouse-quiet/summary.json`](lighthouse-quiet/summary.json), [`lighthouse/store-entry-run2.json`](lighthouse/store-entry-run2.json) (`render-blocking-resources`) | **code, tracked in #263**: inline the entry CSS. An experiment cut LCP to ~1.79 s but the API's CSP (`style-src 'self' …`, no nonce) blocked the inline `<style>` and the page rendered unstyled, so it was reverted; the fix is a per-response CSP nonce (or a build-time hash). |
 | F6 | Low | `/privacidad`, landing | **No skip link.** The router focuses the `<h1>` on load, so keyboard users start inside the content; on pages without a menu trigger (`/privacidad`) the only way back is the "Ir al inicio" link at the end. Landmarks + headings keep WCAG 2.4.1 satisfied (axe `bypass` passes), but a skip link is the expected affordance. | WCAG 2.4.1 — passes via landmarks; improvement | [`checks/keyboard-installability.json`](checks/keyboard-installability.json) (`skipLinks: []`) | **code**: add a visually-hidden skip link as the first focusable element in `apps/pwa/src/app/shell.ts`, targeting the outlet `<main>`. |
-| F7 | Low | unknown store, merchant screens, checkout, empty receipt | **Best Practices 96 instead of 100** on 6 screens because expected API responses are logged by Chrome as console errors: `401 GET /v1/merchant/stores` on the first merchant load (session hint with no cookie yet), `404 GET /sessions/:id/checkout` on the checkout probe, `409 GET /sessions/:id/receipt` on the empty receipt, `404` for the unknown store lookup. Not user-facing; the ≥95 criterion still passes. | Lighthouse Best Practices / `errors-in-console` | [`lighthouse/checkout-run1.json`](lighthouse/checkout-run1.json), [`lighthouse/merchant-metrics-run1.json`](lighthouse/merchant-metrics-run1.json), [`lighthouse/exit-pass-empty-run1.json`](lighthouse/exit-pass-empty-run1.json), [`lighthouse/store-unknown-run1.json`](lighthouse/store-unknown-run1.json) | **code (optional)**: for the merchant screens, only probe the session when a hint exists (or accept the first 401); for the checkout/receipt probes, ask the session DTO already in memory before calling the 404/409 endpoint. Browser-level console logging of a response cannot be suppressed from JS. |
+| F7 | Low | checkout, empty receipt, merchant screens, unknown store | Expected API probes were logged as console errors. **Fixed in #259**: the checkout reads the cart first and only asks for a checkout when the cart is locked (no more 404), and the receipt screen asks only when the visit started a payment (no more 409); the merchant screens already guard on the session hint and show no 401 in the current runs. The unknown-store 404 remains **unavoidable** without a public store-lookup contract. | Lighthouse Best Practices / `errors-in-console` | [`lighthouse/checkout-run1.json`](lighthouse/checkout-run1.json), [`lighthouse/exit-pass-empty-run1.json`](lighthouse/exit-pass-empty-run1.json), [`lighthouse/store-unknown-run1.json`](lighthouse/store-unknown-run1.json), [`lighthouse/summary.json`](lighthouse/summary.json) (`probeRemeasuredAt`) | **Done for the avoidable probes**; the unknown-store 404 is documented as unavoidable. |
 | F8 | Info | all content screens | **63 colour-contrast checks were "incomplete"** in axe because the background is a gradient/pseudo-element (`.at-chip`, `h1.at-display`, prices, badges, band text, links). Lighthouse's colour-contrast audit reported no failures and every design-token pair in §5.1 is AA (worst 4.52:1). | WCAG 1.4.3 — automation limitation | [`axe/*.json`](axe/) | Manual spot-check of those gradient-backed elements on a device is recommended; no evidence of a failure. |
 | F9 | Info | `/privacidad` | The privacy screen has no app-menu trigger (the other screens do); its only way out is the "Ir al inicio" link. Navigation consistency, not an axe/WCAG failure. | UX consistency | [`a11y/privacy.json`](a11y/privacy.json) (`menuButton: null`) | **code (optional)**: mount the same menu trigger on `/privacidad`. |
 

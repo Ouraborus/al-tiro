@@ -27,6 +27,8 @@ const paidVisit = async ({ pay = true } = {}) => {
   setup.services.session.save(session.value, 'demo');
   await setup.api.scanItem(session.value.sessionId, BARCODES.ean13);
   await setup.api.createCheckout(session.value.sessionId, { kind: 'push', phone: '5512345678' });
+  // The checkout screen records that this visit started a payment (#259).
+  setup.services.session.markPaymentRequested();
   if (pay) setup.api.settle(session.value.sessionId, 'paid');
   return { ...setup, sessionId: session.value.sessionId };
 };
@@ -113,6 +115,16 @@ describe('exit pass service', () => {
 
     const later = new ExitPassService(paid.services, () => new Date(Date.now() + 3 * 3_600_000));
     expect(await later.load()).toMatchObject({ kind: 'expired' });
+  });
+
+  it('does not probe for a receipt before a payment was requested', async () => {
+    const setup = testServices(true, 'granted');
+    const started = await setup.api.startSession('demo');
+    if (!started.ok) throw new Error(started.error);
+    setup.services.session.save(started.value, 'demo');
+    const getReceipt = vi.spyOn(setup.api, 'getReceipt');
+    expect(await new ExitPassService(setup.services).load()).toEqual({ kind: 'not-ready' });
+    expect(getReceipt).not.toHaveBeenCalled();
   });
 
   it('forgets the scan queue of a visit whose receipt exists (the visit is over)', async () => {
