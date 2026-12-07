@@ -75,15 +75,25 @@ review that changes behaviour.
    `docs/diagrams/` are source-backed and cite the commit they were verified against. If the PR
    changes topology, ports/adapters, the pay-and-leave sequence, the checkout state machine, the
    SQLite schema or webhook routing, regenerate the affected diagram with the **archify** skill
-   from the code (do not hand-edit the HTML), then update `docs/diagrams/README.md` (provenance
-   commit) and the diagrams row in `docs/ARCHITECTURE.md`. If the change does not affect a diagram,
-   leave it alone; `docs:check` will only warn about the age of the provenance commit.
+   from the code (do not hand-edit the HTML), update `docs/diagrams/README.md` (provenance
+   commit) and the diagrams row in `docs/ARCHITECTURE.md`, add or update the diagram's entry in
+   `docs/diagrams/diagrams.json` (bilingual title, summary, alt text), then run:
+
+   ```bash
+   npm run docs:diagrams   # re-exports changed HTML to light/dark SVG + rewrites both READMEs
+   ```
+
+   That command writes `docs/diagrams/export/` (light/dark SVG + `manifest.json`) and the language
+   switch and diagram navigation blocks in `README.md` and `README.es.md`; commit all of them
+   together. If the change does not affect a diagram, leave it alone; `docs:check` will only warn
+   about the age of the provenance commit.
 
 6. **Verify.**
 
    ```bash
    npm run docs:check    # the CI gate: generated docs in sync, ADR numbering, links,
-                         # diagram inventory, documented test counts, reviewed marker
+                         # diagram inventory/exports, README blocks, documented test counts,
+                         # reviewed marker
    npm run lint && npm run format:check
    npm test
    ```

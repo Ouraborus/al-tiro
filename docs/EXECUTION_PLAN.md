@@ -121,6 +121,8 @@ Copy, audits, submission package, video. Apply before Dec 10, 23:59.
 | 4 | #28 | Submission package: description, test instructions, declaration, team list |
 | 5 | #29 | Demo video (≤ 3 min) showing a complete real CoDi charge |
 | 6 | #36 | Business model and sustainability: finalize doc and pitch section |
+| 7 | #207 | Judge-facing visuals from the animation: video cover, README GIF and stills |
+| 8 | #270 | Bilingual hackathon README with auto-updated diagram navigation |
 
 ## Dependency highlights
 
