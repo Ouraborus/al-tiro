@@ -347,19 +347,25 @@ reuse the same id.
 assets, the SPA fallback and error responses:
 
 - **`Content-Security-Policy`** — `default-src 'self'`; `script-src 'self' 'wasm-unsafe-eval'
-  https://accounts.google.com`; `style-src 'self' https://accounts.google.com/gsi/style`;
-  `img-src 'self' data:`; `font-src 'self'`; `connect-src 'self' https://accounts.google.com
-  https://*.googleapis.com`; `frame-src https://accounts.google.com`; `base-uri 'none'`;
-  `form-action 'self'`; `frame-ancestors 'none'`; `object-src 'none'`. The PWA is fully
-  self-hosted (bundle, fonts, icons as data-URI CSS masks, service worker), so `'self'` covers the
-  app; the only third-party code is Google Identity Services (ADR-0012), whose documented
-  allowances are `script-src …/gsi/client`, `frame-src …/gsi/`, `connect-src …/gsi/` and
-  `style-src …/gsi/style`. `'wasm-unsafe-eval'` lets the ZXing WebAssembly fallback of the barcode
-  scanner compile on phones without the native `BarcodeDetector` (Chrome blocks WebAssembly
-  otherwise); it does **not** enable `eval`. There is no `'unsafe-inline'`: the build has no inline
-  scripts or styles, and CSSOM writes are not governed by `style-src`. `e2e/security-headers.spec.ts`
-  serves the built PWA **from the API** (the production layout) and asserts zero
-  `securitypolicyviolation` events on the shopper, staff and merchant journeys.
+  https://accounts.google.com`; `style-src 'self' 'unsafe-inline'
+  https://accounts.google.com/gsi/style`; `img-src 'self' data:`; `font-src 'self'`;
+  `connect-src 'self' https://accounts.google.com https://*.googleapis.com`; `frame-src
+  https://accounts.google.com`; `base-uri 'none'`; `form-action 'self'`; `frame-ancestors 'none'`;
+  `object-src 'none'`. The PWA is fully self-hosted (bundle, fonts, icons as data-URI CSS masks,
+  service worker), so `'self'` covers the app; the only third-party code is Google Identity
+  Services (ADR-0012), whose documented allowances are `script-src …/gsi/client`, `frame-src
+  …/gsi/`, `connect-src …/gsi/` and `style-src …/gsi/style`. `'wasm-unsafe-eval'` lets the ZXing
+  WebAssembly fallback of the barcode scanner compile on phones without the native
+  `BarcodeDetector` (Chrome blocks WebAssembly otherwise); it does **not** enable `eval`. Inline
+  styles (`'unsafe-inline'` in `style-src` only) are deliberate: when Google's button iframe cannot
+  render — Safari's third-party-frame restrictions, a blocked provider — GIS falls back to an HTML
+  button that it styles with an inline `<style>` block and inline `style=` attributes. Without the
+  allowance that fallback renders as a 350 px logo with the label twice (#274, ADR-0018). Inline
+  scripts remain forbidden, and a nonce/hash added to `style-src` later would make `'unsafe-inline'`
+  inert and must account for GIS. `e2e/security-headers.spec.ts` serves the built PWA **from the
+  API** (the production layout) and asserts zero `securitypolicyviolation` events on the shopper,
+  staff and merchant journeys, plus that an inline style and style attribute apply (the Google
+  fallback contract).
 - **`Strict-Transport-Security: max-age=31536000; includeSubDomains`** — only when the request
   arrived over HTTPS (`trust proxy` reads `x-forwarded-proto` from Render's TLS terminator).
 - **`Referrer-Policy: no-referrer`** — the shopper session token lives in `localStorage`; the

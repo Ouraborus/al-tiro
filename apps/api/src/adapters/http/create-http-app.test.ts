@@ -193,7 +193,7 @@ describe('createHttpApp', () => {
       for (const directive of [
         "default-src 'self'",
         "script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com",
-        "style-src 'self' https://accounts.google.com/gsi/style",
+        "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
         "img-src 'self' data:",
         "font-src 'self'",
         "connect-src 'self' https://accounts.google.com https://*.googleapis.com",
@@ -205,11 +205,19 @@ describe('createHttpApp', () => {
       ]) {
         expect(csp, `${path}: ${directive}`).toContain(directive);
       }
-      // No broad escape hatches: `wasm-unsafe-eval` only allows WebAssembly compilation (the
-      // ZXing scanner fallback), not `eval`.
+      // `wasm-unsafe-eval` only allows WebAssembly compilation (the ZXing scanner fallback), not
+      // `eval`. Inline styles are allowed on purpose (#274, ADR-0018): Google's fallback button
+      // ships an inline `<style>` and inline style attributes. Inline scripts stay forbidden.
       expect(csp).toContain("'wasm-unsafe-eval'");
       expect(csp).not.toContain("'unsafe-eval'");
-      expect(csp).not.toContain("'unsafe-inline'");
+      const directives = new Map(
+        csp.split('; ').map((directive) => {
+          const [name = '', ...values] = directive.split(' ');
+          return [name, values] as const;
+        }),
+      );
+      expect(directives.get('style-src'), path).toContain("'unsafe-inline'");
+      expect(directives.get('script-src'), path).not.toContain("'unsafe-inline'");
     }
   });
 

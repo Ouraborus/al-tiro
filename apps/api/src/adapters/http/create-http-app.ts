@@ -36,17 +36,22 @@ export interface HttpAppDependencies extends HealthRoutesDependencies {
  * - `img-src 'self' data:` — every icon is a CSS mask over an inline SVG data URI (`icons.css`);
  *   no remote images are needed.
  * - `font-src 'self'` — both variable fonts are bundled with @fontsource, never fetched from a CDN.
- * - `style-src 'self'` — every stylesheet is a built asset. `https://accounts.google.com/gsi/style`
- *   is the stylesheet GIS injects (documented by Google). `'unsafe-inline'` is NOT needed: the PWA
- *   has no inline `<style>`/`style=` markup and CSSOM writes (`element.style.setProperty`) are not
- *   governed by `style-src`.
+ * - `style-src 'self' 'unsafe-inline'` — every app stylesheet is a built asset and the PWA has no
+ *   inline `<style>`/`style=` markup of its own. `'unsafe-inline'` is for Google Identity Services:
+ *   when its button iframe cannot render (Safari's third-party-frame restrictions, a blocked or
+ *   slow provider), GIS falls back to an HTML button whose look and size come from an inline
+ *   `<style>` block and inline `style=` attributes. Without the allowance that fallback renders as
+ *   a 350 px logo with the label twice (#274, ADR-0018). `https://accounts.google.com/gsi/style`
+ *   is the external GIS stylesheet Google documents. Inline scripts stay forbidden, and any
+ *   nonce/hash added to `style-src` later (e.g. #263) would make `'unsafe-inline'` inert and break
+ *   the fallback again.
  * - `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`, `object-src 'none'` —
  *   defence in depth against base-tag injection, form hijacking and clickjacking.
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com",
-  "style-src 'self' https://accounts.google.com/gsi/style",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
   "img-src 'self' data:",
   "font-src 'self'",
   "connect-src 'self' https://accounts.google.com https://*.googleapis.com",
