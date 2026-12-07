@@ -90,14 +90,25 @@ system architecture, pay-and-leave sequence, checkout lifecycle, SQLite ERD, web
 
 ## READMEs (`README.md`, `README.es.md`, `apps/*/README.md`, `packages/*/README.md`)
 
-- Root README: first screen (what/for whom/how CoDi/how to try), the comparison GIF from
-  `docs/screenshots/video/` with its alt text, quick start commands, scripts table, docs links,
-  current status/limitations.
+- Root README: judge-facing only — first screen (what/for whom/how CoDi/how to try), the
+  comparison GIF from `docs/screenshots/video/` with its alt text, how it works, the diagram
+  navigation, limitations and an index of the evidence docs. Keep it short: setup, scripts, tests,
+  repository layout and tooling belong in `docs/DEVELOPMENT.md`, linked from the README.
+- Do not explain implementation tooling in the README (for example which tool generated the
+  diagrams); that belongs in the development or diagram docs.
 - `README.es.md` mirrors `README.md`: same relative links and images, Spanish alt text. The
   language-switch line and the architecture-diagram navigation are generated — run
   `npm run docs:readme` (or `npm run docs:diagrams`) instead of editing them.
 - App/package READMEs: purpose, how to run, how to test, how it is structured; update when a
   command, entry point or folder changes.
+
+## `docs/DEVELOPMENT.md`
+
+- The contributor entry point: setup, repository layout, the full scripts table, the local
+  verification loop and coverage floors, the documentation workflow, and where the diagrams and
+  video assets are regenerated.
+- Update it when a script, setup step, folder entry point, test command or tooling requirement
+  changes, and keep the README's single link to it working.
 - The scripts table must list any new root script that a contributor is expected to run.
 
 ## Screenshots (`docs/screenshots/`)
