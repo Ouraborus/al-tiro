@@ -23,7 +23,7 @@ export interface AppMenu {
 }
 
 /** Where a destination can be reached from: the address and how to tell it is current. */
-type Destination = 'home' | 'merchant' | 'panel' | 'staff';
+type Destination = 'home' | 'impact' | 'merchant' | 'panel' | 'staff';
 
 interface MenuEntry {
   readonly destination: Destination;
@@ -33,11 +33,12 @@ interface MenuEntry {
   readonly hint: string;
 }
 
-const DESTINATIONS: readonly Destination[] = ['home', 'merchant', 'panel', 'staff'];
+const DESTINATIONS: readonly Destination[] = ['home', 'impact', 'merchant', 'panel', 'staff'];
 
 /** Which destination the current address belongs to, for `aria-current` and ordering. */
 function destinationOf(pathname: string): Destination | null {
   if (pathname === '/') return 'home';
+  if (pathname === PATHS.impactCalculator) return 'impact';
   if (pathname === PATHS.merchantOnboarding || pathname.startsWith(`${PATHS.merchantOnboarding}/`)) {
     return 'merchant';
   }
@@ -79,6 +80,13 @@ export function createAppMenu({ strings, services, navigate, win = window }: App
         icon: 'house',
         label: copy.home,
         hint: copy.homeHint,
+      },
+      impact: {
+        destination: 'impact',
+        href: PATHS.impactCalculator,
+        icon: 'clock',
+        label: copy.impact,
+        hint: copy.impactHint,
       },
       merchant: {
         destination: 'merchant',

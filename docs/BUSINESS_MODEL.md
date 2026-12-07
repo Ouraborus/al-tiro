@@ -8,8 +8,8 @@ or market data.
 
 Self-checkout and store-management **software** for any merchant that accepts CoDi. A store
 signs up, connects **its own** pey account, prints its entry QR, and every shopper's phone
-becomes a till. Discount supermarkets such as Tiendas 3B, which already accept only cash or
-CoDi, are the motivating case study; the same flow fits convenience stores, stationery and
+becomes a till. Discount supermarkets such as Tiendas 3B, which has publicly tested
+cash-and-CoDi-only checkout in some stores, are the motivating case study; the same flow fits convenience stores, stationery and
 hardware shops, campus cafeterias and stadium or museum shops.
 
 ## How the money flows

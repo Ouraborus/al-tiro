@@ -2,6 +2,7 @@ import { cartFeature } from './cart';
 import { checkoutFeature } from './checkout';
 import { exitPassFeature } from './exit-pass';
 import { homeFeature } from './home';
+import { impactCalculatorFeature } from './impact-calculator';
 import { merchantAuthFeature } from './merchant-auth';
 import { merchantMetricsFeature } from './merchant-metrics';
 import { merchantOnboardingFeature } from './merchant-onboarding';
@@ -24,6 +25,7 @@ import type { FeatureDefinition } from '../app/feature';
 export const FEATURES: readonly FeatureDefinition[] = [
   homeFeature,
   privacyFeature,
+  impactCalculatorFeature,
   merchantAuthFeature,
   merchantOnboardingFeature,
   merchantPaymentsFeature,
