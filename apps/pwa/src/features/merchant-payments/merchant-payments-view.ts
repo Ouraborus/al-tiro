@@ -147,6 +147,13 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     // HACKATHON(#31): remove after Hackatón México 2026
     if ('account' in next) this.context?.services.bus.emit('demo-mode', merchantDemoMode([next.account]));
     this.render();
+    // The first data render replaced the heading the router had focused on the loading paint:
+    // land on the screen heading so focus never falls back to `document.body` (#255). Later
+    // renders are state changes the user caused, so `announceStateChange` owns the focus.
+    if (before.kind === 'loading' && next.kind !== 'loading') {
+      this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+      return;
+    }
     announceStateChange(this, before, next);
   }
 

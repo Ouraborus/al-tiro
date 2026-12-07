@@ -387,6 +387,32 @@ describe('merchant payments screen', () => {
     expect(view.querySelector('.merchant-payments__submit')?.textContent).toBe(copy.submit);
   });
 
+  it('moves focus to the screen heading once the account is read (#255)', async () => {
+    const { view } = await mount();
+    await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
+
+    // The form replaced the loading paint: focus follows the new heading, not the body.
+    expect(document.activeElement).toBe(view.querySelector('h1'));
+    expect(view.querySelector('h1')?.textContent).toBe(copy.heading);
+  });
+
+  it('lands on the screen heading when a reload finds the store already connected (#255)', async () => {
+    const { view } = await mount({
+      beforeMount: (merchantApi) => {
+        void merchantApi.connectPaymentAccount('store-1', {
+          apiKey: 'pk_live_123456',
+          webhookSecret: 'whsec_123456',
+          apiKeyId: 'key-1',
+          bankAccountId: '',
+        });
+      },
+    });
+    await vi.waitFor(() => expect(view.querySelector('.merchant-payments__status-title')).not.toBeNull());
+
+    expect(document.activeElement).toBe(view.querySelector('h1'));
+    expect(view.querySelector('h1')?.textContent).toBe(copy.heading);
+  });
+
   it('copies the webhook URL and confirms it in a live region', async () => {
     const writeText = useClipboard();
     const { view } = await mount();

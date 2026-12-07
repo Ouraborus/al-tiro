@@ -129,6 +129,38 @@ describe('staff shell screen', () => {
     expect(action?.textContent).toContain(copy.home.verify);
     expect(action?.getAttribute('href')).toBe('/staff/verificar');
   });
+
+  it('keeps the document title on the visible screen across sign-in and sign-out (#255)', async () => {
+    const { view } = shell();
+    expect(document.title).toBe(`${copy.signIn.title} · ${esMX.app.name}`);
+
+    submit(view, 'demo', '4821');
+    await vi.waitFor(() =>
+      expect(view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+    );
+    expect(document.title).toBe(`${copy.home.title} · ${esMX.app.name}`);
+
+    [...view.querySelectorAll<HTMLButtonElement>('.staff-shell__band button')]
+      .find((button) => button.textContent === copy.home.signOut)
+      ?.click();
+    await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
+    expect(document.title).toBe(`${copy.signIn.title} · ${esMX.app.name}`);
+  });
+
+  it('titles a fresh mount by the session it restores (#255)', async () => {
+    const setup = testServices();
+    const first = shell(setup);
+    submit(first.view, 'demo', '4821');
+    await vi.waitFor(() =>
+      expect(first.view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+    );
+
+    const second = shell(setup);
+    await vi.waitFor(() =>
+      expect(second.view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+    );
+    expect(document.title).toBe(`${copy.home.title} · ${esMX.app.name}`);
+  });
 });
 
 describe('recent differences panel (#85)', () => {

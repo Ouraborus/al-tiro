@@ -90,9 +90,10 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     // Same screen with fresher data (e.g. a stream update while waiting): keep the DOM.
     if (previous.kind === next.kind && next.kind === 'waiting') return;
     this.render();
-    if (previous.kind !== 'loading' || next.kind !== 'review') {
-      this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
-    }
+    // Every render replaces the heading the router focused when it mounted the loading paint, so
+    // focus follows the new heading once (including `loading → review`, #255). Without it focus
+    // falls back to `document.body` and keyboard/screen-reader users lose their place.
+    this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
     if (next.kind === 'paid') {
       this.paidTimer = setTimeout(() => void this.openReceipt(), PAID_PAUSE_MS);
     }

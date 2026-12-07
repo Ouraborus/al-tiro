@@ -55,6 +55,12 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
   private request = 0;
   /** Whether the demonstration-data banner was already announced for the selected store (#108). */
   private demoDataAnnounced = false;
+  /**
+   * The loading paint's heading is focused by the router and then replaced by the first data
+   * render: the screen still owes that focus to its new heading (#255). Cleared once delivered,
+   * so a later store/period re-render never yanks focus from where the user is.
+   */
+  private pendingHeadingFocus = true;
   /** Unique per view instance: radio names and ids must not collide across mounted screens. */
   private readonly instanceId = String(METRICS_VIEWS++);
 
@@ -127,7 +133,6 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
         return;
       }
       this.setState({ kind: 'error', error: result.failure });
-      this.focusTitle();
       return;
     }
     this.setState({ kind: 'ready', period, metrics: result.metrics });
@@ -152,6 +157,12 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
     this.state = next;
     if (!this.isConnected) return;
     this.render();
+    // Focus the screen heading once the first load lands (#255), not on later re-renders: the
+    // store picker and the period selector already keep the keyboard where the user left it.
+    if (next.kind !== 'loading' && this.pendingHeadingFocus) {
+      this.pendingHeadingFocus = false;
+      this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+    }
   }
 
   private render(): void {
@@ -524,9 +535,5 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
     );
     panel.classList.add('merchant-metrics__error');
     return panel;
-  }
-
-  private focusTitle(): void {
-    this.querySelector<HTMLElement>('.merchant-metrics__section-title')?.focus({ preventScroll: true });
   }
 }

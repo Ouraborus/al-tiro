@@ -304,6 +304,32 @@ describe('MetricsService', () => {
 });
 
 describe('MerchantMetricsView', () => {
+  it('moves focus to the screen heading once the first load lands (#255)', async () => {
+    const { view } = await mount();
+    await settle(view);
+
+    expect(document.activeElement).toBe(view.querySelector('h1'));
+    expect(view.querySelector('h1')?.textContent).toBe(copy.heading);
+  });
+
+  it('never pulls focus off the period or store control on a re-render (#255)', async () => {
+    const { view } = await mount({ storeNames: ['Abarrotes La Esquina', 'Papelería Centro'] });
+    await settle(view);
+
+    // A period change re-renders the whole screen; the pressed control keeps the keyboard.
+    view.querySelector<HTMLButtonElement>('[data-period="month"]')?.focus();
+    view.querySelector<HTMLButtonElement>('[data-period="month"]')?.click();
+    await settle(view);
+    expect(document.activeElement).toBe(view.querySelector('[data-period="month"]'));
+
+    // A store change re-renders too: the checked radio keeps the keyboard.
+    view.querySelectorAll<HTMLInputElement>('.merchant-metrics__store-input')[1]?.focus();
+    view.querySelectorAll<HTMLInputElement>('.merchant-metrics__store-input')[1]?.click();
+    await settle(view);
+    expect(document.activeElement).toBe(view.querySelector('.merchant-metrics__store-input:checked'));
+    expect(view.querySelector('.merchant-metrics__store')?.textContent).toBe('Papelería Centro');
+  });
+
   it('renders the numbers, the peak hour and the check results', async () => {
     const { view } = await mount();
     await settle(view);

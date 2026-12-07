@@ -170,6 +170,22 @@ describe('checkout screen', () => {
     return { api, createCheckout };
   };
 
+  it('moves focus to the review heading once when the loading state resolves (#255)', async () => {
+    const setup = await withVisit();
+    const { view } = mount(setup.services);
+    // The loading paint shares the heading; the router focuses it before the data arrives.
+    expect(view.querySelector('h1')?.textContent).toBe(copy.heading);
+    const focused: Element[] = [];
+    view.addEventListener('focusin', (event) => focused.push(event.target as Element));
+
+    await reviewReady(view);
+
+    // The review render replaced the focused node: focus follows the new heading, not the body.
+    expect(document.activeElement).toBe(view.querySelector('h1'));
+    expect(view.querySelector('h1')?.getAttribute('tabindex')).toBe('-1');
+    expect(focused.filter((node) => node === view.querySelector('h1'))).toHaveLength(1);
+  });
+
   it('pays: phone → guided wait → live confirmation → receipt, never earlier', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const setup = await withVisit();

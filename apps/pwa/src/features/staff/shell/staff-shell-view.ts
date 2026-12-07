@@ -62,6 +62,19 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       this.band(copy),
       this.state.kind === 'signed-in' ? this.home(copy) : this.form(copy),
     );
+    this.updateDocumentTitle(copy);
+  }
+
+  /**
+   * Signing in and out swaps the screen in place, with no router navigation to update the tab
+   * title, so a signed-in staff home kept "Entrar como personal" (#255). This path also covers a
+   * fresh mount with a session already in `sessionStorage`.
+   */
+  private updateDocumentTitle(copy: Copy): void {
+    const appName = this.context?.strings.app.name;
+    if (!appName) return;
+    const screenTitle = this.state.kind === 'signed-in' ? copy.home.title : copy.signIn.title;
+    document.title = `${screenTitle} · ${appName}`;
   }
 
   private band(copy: Copy): HTMLElement {
