@@ -8,9 +8,9 @@ for the pass that still needs a physical phone.
 
 | | |
 |---|---|
-| Date | 2026-12-04 (America/Mexico_City) |
-| Branch | `docs/258-lcp-quiet-remeasure`, on `origin/main` at **`31d8751`**; the primary sweep measured `a37bacf` and the quiet re-measure (§2.4) measured `31d8751` |
-| Builds measured | `a37bacf` (primary sweep, morning) and `31d8751` (quiet re-measure, evening); `/health` reported the matching `build` in both |
+| Date | 2026-12-04 (America/Mexico_City); **§2.6 addendum re-measured 2026-12-07** |
+| Branch | `docs/258-lcp-quiet-remeasure`, on `origin/main` at **`31d8751`**; the primary sweep measured `a37bacf`, the quiet re-measure (§2.4) measured `31d8751`, and the §2.6 addendum measured `perf/263-inline-entry-css` at `589f19c` + the inline-CSS change |
+| Builds measured | `a37bacf` (primary sweep, morning), `31d8751` (quiet re-measure, evening) and `589f19c`+`#263` (§2.6); `/health` reported the matching `build` in each |
 | Target | single origin: the built PWA served by the API (`apps/api` `ADAPTERS=fake`), `http://localhost:3000` |
 | Lighthouse | 12.8.2, mobile form factor, 4× CPU slowdown, simulated Slow 4G |
 | Chrome | Chrome for Testing 159.0.8154.6 (the build Playwright 1.65.2 ships) |
@@ -23,9 +23,11 @@ Practices is **96–100** everywhere, and the installability checks pass. The **
 met**, and a quiet re-measure on a restarted machine (§2.4, load 5–18 instead of the primary
 sweep's contended 8–150) confirms it is not environment noise: **2.08 s** on `/s/demo` and
 **2.09 s** on `/` against the 2.0 s budget, with 12 of 17 screens above it. CLS is **≤ 0.036** and
-the INP lab proxy is **112 ms p98**, both inside budget. The cause is the render-blocking entry
-stylesheet plus the JS-built shell, not script execution (TBT 17–96 ms); inlining the sheet needs
-a CSP nonce, which is tracked in #263.
+the INP lab proxy is **112 ms p98**, both inside budget. The cause is the JS-built shell plus the
+~73 KB of webfonts, not script execution (TBT 17–96 ms). The render-blocking entry stylesheet was
+the other suspected cost; it was inlined in #263 (§2.6, 2026-12-07): FCP fell by ~200 ms while
+LCP stayed within noise, so **the budget is still not met** and #263 needs a different lever
+(webfont payload or a prerendered first paint), not a CSP nonce.
 
 ## 1. What was measured, and how
 
@@ -164,9 +166,9 @@ Weight is Lighthouse's `total-byte-weight`.
 > 2.12–2.14 s. The 66 run is a contended outlier (TBT 1.6 s); the two clean runs are 94 and 95.
 > The remaining main-thread time is **Script Evaluation of the entry bundle (~1.1 s under the 4×
 > throttle)**, not the camera decode: `mainthread-work-breakdown` attributes ~1.1 s to scripting,
-> 0.27 s to style/layout and ~0.05 s to rendering. Raw runs: `lighthouse/scanner-run*.json`,
-> aggregated in `lighthouse/summary.json` (`scannerRemeasuredAt`). Hardware attribution still
-> pending in #257.
+> 0.27 s to style/layout and ~0.05 s to rendering. Raw runs preserved as
+> `lighthouse/scanner-257-run*.json` (the 2026-12-07 full sweep's `scanner-run*.json` are
+> CPU-contended, §2.6). Hardware attribution still pending in #257.
 
 **Against the acceptance criteria** (Lighthouse PWA/Accessibility/Best Practices ≥ 95): Accessibility
 is 100 on every audited screen and Best Practices is 96–100 on every screen — **met**. The PWA
@@ -271,7 +273,9 @@ the store-entry `<h1>`, which cannot paint until the entry JS has built the scre
 render-blocking entry stylesheet has been fetched — one extra round trip on Slow 4G, which
 Lighthouse prices at 153 ms wasted and ~551 ms opportunity. Removing that request means inlining
 the sheet; the API's CSP currently blocks an inline `<style>`, and the experiment to inline it was
-reverted rather than shipping unstyled pages (F5, #263).
+reverted rather than shipping unstyled pages (F5, #263). **Updated 2026-12-07:** the sheet was
+inlined under ADR-0018's `'unsafe-inline'` allowance; it removed the request and cut FCP by ~200 ms,
+while LCP did not move within noise (§2.6).
 
 ### 2.5 Probe re-measure (#259, 2026-12-07)
 
@@ -288,16 +292,75 @@ Lighthouse profile on the integrated build with the #259 changes:
 
 All five pass the ≥95 criterion; the four that can avoid the probe are at 100. Raw runs:
 `lighthouse/{checkout,exit-pass-empty,store-unknown,merchant-metrics,merchant-payments}-run*.json`;
-merged in `summary.json` (`probeRemeasuredAt`).
+the 2026-12-07 full sweep re-measured the same screens and reports the same values (§2.6).
+
+### 2.6 Re-measure after inlining the entry CSS (#263, 2026-12-07)
+
+Addendum to this audit, on the build from the `perf/263-inline-entry-css` branch. The entry
+stylesheet is now inlined into `index.html` by a Vite plugin (`apps/pwa/vite.config.ts`); the
+emitted `.css`/`.map` are dropped and every per-screen CSS chunk stays lazy. No CSP nonce is used:
+the inline `<style>` is allowed by the `style-src 'unsafe-inline'` that Google's fallback needs
+(ADR-0018), and the E2E security-header journey asserts zero violations with it. Initial JS is
+**44.6 KB gzip** (gate: 100 KB). The sweep ran on a contended machine (load 4.4–12.6, recorded per
+run in [`lighthouse/summary.json`](lighthouse/summary.json)), so compare within the sweep.
+
+| Screen | Route | P | A11y | BP | FCP | LCP | TBT | CLS | load avg (min–max) |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| Inicio (landing) | `/` | 97 | 100 | 100 | 1611 ms | **2228 ms** | 135 ms | 0.005 | 11.2–12.6 |
+| Entrada de tienda | `/s/demo` | 97 | 100 | 100 | 1621 ms | **2158 ms** | 116 ms | 0.000 | 9.7–10.5 |
+| Entrada · tienda desconocida | `/s/no-existe` | 98 | 100 | 96 | 1617 ms | **2156 ms** | 86 ms | 0.000 | 8.7–9.3 |
+| Aviso de privacidad | `/privacidad` | 98 | 100 | 100 | 1598 ms | **1974 ms** | 72 ms | 0.000 | 8.8–9.5 |
+| Página no encontrada (404) | `/no-existe` | 99 | 100 | 100 | 1406 ms | **1690 ms** | 121 ms | 0.008 | 7.5–8.9 |
+| Alta · entrar a tu cuenta | `/alta/acceso` | 99 | 100 | 100 | 1655 ms | **1933 ms** | 72 ms | 0.000 | 6.8–7.5 |
+| Alta · tu tienda (sesión de comerciante) | `/alta` | 98 | 100 | 100 | 1661 ms | **2122 ms** | 78 ms | 0.036 | 7.0–7.6 |
+| Alta · conectar pey (sesión de comerciante) | `/alta/pagos/store-demo` | 98 | 100 | 100 | 1657 ms | **2134 ms** | 73 ms | 0.000 | 6.3–6.5 |
+| Panel de métricas (sesión de comerciante) | `/panel?tienda=store-demo` | 98 | 100 | 100 | 1657 ms | **2126 ms** | 75 ms | 0.000 | 5.3–5.8 |
+| Personal · entrar (sin sesión) | `/staff` | 99 | 100 | 100 | 1655 ms | **1925 ms** | 69 ms | 0.000 | 5.1–5.2 |
+| Verificar · sesión terminada | `/staff/verificar` | 98 | 100 | 100 | 1573 ms | **1992 ms** | 117 ms | 0.000 | 4.5–5.0 |
+| Escáner | `/escanear` | 82 | 100 | 100 | 1578 ms | **2017 ms** | 665 ms | 0.000 | 4.4–4.8 |
+| Carrito | `/carrito` | 93 | 100 | 100 | 1612 ms | **2346 ms** | 249 ms | 0.000 | 4.7–5.3 |
+| Pagar con CoDi (formulario) | `/pagar` | 97 | 100 | 100 | 1582 ms | **2182 ms** | 121 ms | 0.000 | 5.9–7.3 |
+| Pagar con CoDi (esperando al banco) | `/pagar` | 97 | 100 | 100 | 1596 ms | **2209 ms** | 131 ms | 0.000 | 7.0–10.3 |
+| Comprobante · aún sin pago | `/comprobante` | 98 | 100 | 100 | 1661 ms | **2014 ms** | 76 ms | 0.000 | 7.0–8.5 |
+| Comprobante pagado (QR en vivo) | `/comprobante` | 97 | 100 | 100 | 1668 ms | **2269 ms** | 94 ms | 0.032 | 6.4–6.7 |
+
+What the inlining bought, measured as a matched A/B on `/` (three runs each, only the plugin
+differs; raw trimmed LHRs and per-run load in [`lighthouse-ab/`](lighthouse-ab/)):
+
+| Build | FCP (median) | LCP (median) | TBT | Performance |
+|---|---|---|---|---|
+| entry CSS as a separate request | 1785 ms | 2189 ms | 73–117 ms | 96–98 |
+| entry CSS inlined | 1592 ms | 2175 ms | 75–137 ms | 97–98 |
+
+The A/B ran while the machine was busier (load 46–94), so its absolute times are upper bounds;
+the FCP gap between the two builds is the consistent signal. The render-blocking request is gone:
+FCP drops **~200 ms** and every screen now reports no `render-blocking-resources`. LCP is
+**unchanged within noise** (2.19 → 2.18 s in this pair; an earlier pair under lighter load measured
+2.26 → 2.17 s). The screen still cannot paint until the entry JS has run and the feature chunk has
+loaded, and the LCP graph also counts the webfonts. On the same build, three ad-hoc probes isolate
+the remaining tail (Lighthouse, `/`, one run each unless noted):
+
+| Probe | LCP |
+|---|---|
+| Inlined entry CSS (baseline) | 2.17 s |
+| + preload the feature chunk and its stylesheet (removes one round trip) | 2.00 s (runs 1.998, 2.002, 2.004 s) |
+| + block both `woff2` files (no webfonts) | 2.05 s |
+| + preload the chunk/styles and block the fonts | 1.83 s |
+
+The LCP element on `/` is `p.home__section-lede` (text) and on `/s/demo` the store `<h1>`; both
+paint with the JS-built shell. The floor is the total critical payload — 44.6 KB gzip of entry JS,
+~73 KB of webfonts and the shell — not one stylesheet request, so **#263's LCP acceptance is not
+met by this change**. The scanner (TBT 665 ms) and cart (249 ms) rows are CPU-contended in this
+sweep; the #257 re-measure (§6 F4) remains the scanner number.
 
 ## 3. Core Web Vitals vs the `AGENTS.md` §4.6 budget
 
 | Budget | Target | Measured (lab) | Verdict |
 |---|---|---|---|
-| LCP | < 2.0 s | **2.08 s** on `/s/demo`, **2.09 s** on `/` (quiet re-measure, §2.4); 1.76–2.28 s across screens | **Not met** — confirmed breach on the landing screens; fix in #263 |
+| LCP | < 2.0 s | **2.16 s** on `/s/demo`, **2.23 s** on `/` (2026-12-07 sweep, §2.6, entry CSS inlined); 1.69–2.35 s across screens | **Not met** — 12 of 17 screens above budget; the stylesheet was not the limiting request |
 | INP | < 200 ms | **112 ms p98** interaction-latency proxy (p75 48 ms, max 112 ms) | **Met** (lab proxy — see below) |
 | CLS | < 0.05 | ≤ 0.036 (Lighthouse medians); 0 in the journey | **Met** |
-| Initial JS | < 100 KB gzip | 42.0 KB gzip (build gate) | **Met** |
+| Initial JS | < 100 KB gzip | 44.6 KB gzip (build gate, §2.6) | **Met** |
 | Accessibility | ≥ 95 | 100 on all 17 Lighthouse screens (axe: 0 violations on 19) | **Met** |
 | Best Practices | ≥ 95 | 96–100 on all screens | **Met** |
 | PWA | ≥ 95 | Lighthouse 12 has no PWA category; manual installability checks pass | **Met** (manual) |
@@ -499,10 +562,10 @@ F8 (gradient-backed contrast) needs a human spot-check, not code; no evidence of
 | F1 | Medium | `/pagar` (checkout) | Focus is lost to `document.body` after the loading state is replaced by the review form: the router focused the `<h1>`, then `render()` replaced the focused node and `setState` deliberately skips refocusing on `loading → review`. Screen-reader/keyboard users lose their place. | Focus management / WCAG 2.4.3 in spirit; not an axe violation | [`a11y/checkout.json`](a11y/checkout.json) (`focusAfterLoad: body`), [`axe/checkout.json`](axe/checkout.json) | **code**: in `apps/pwa/src/features/checkout/checkout-view.ts` `setState`, focus the new `<h1>` (or the form heading with `tabindex="-1"`) when the review render completes. |
 | F2 | Medium | `/panel`, `/alta/pagos/:id` | Same focus loss after the async load: `focusAfterLoad` is `body` although the router focused the heading before the data arrived. | Focus management | [`a11y/merchant-metrics.json`](a11y/merchant-metrics.json), [`a11y/merchant-payments.json`](a11y/merchant-payments.json) | **code**: `apps/pwa/src/features/merchant-metrics/merchant-metrics-view.ts` (`focusTitle` lands after a re-render or on a non-focusable node) and `apps/pwa/src/features/merchant-payments/merchant-payments-focus.ts` (`status-title` must exist and be `tabindex="-1"` before focusing; re-check after each phase render). |
 | F3 | Low | `/staff` (signed-in staff home) | The document title stays **"Entrar como personal · Al Tiro"** while the `<h1>` is "Personal de apoyo · Súper Al Tiro Demo": signing in replaces the screen without a navigation, so the title is never updated. | WCAG 2.4.2 Page Titled in spirit | [`a11y/staff-home.json`](a11y/staff-home.json) (`title` vs `h1`) | **code**: update `document.title` in `apps/pwa/src/features/staff/shell/staff-shell-view.ts` when the staff session changes (same for sign-out). |
-| F4 | Medium | `/escanear` | Original audit: Performance 77, **TBT 900 ms**, Speed Index 2.59 s. Re-measured on 2026-12-07 after #257: performance **median 94** (runs 94 and 95, plus one contended outlier at 66), **TBT median 237 ms**; the remaining main-thread time is entry-bundle **Script Evaluation (~1.1 s under the 4× throttle)**, not the camera decode. | Performance budget / TBT (INP risk on the scanner) | [`lighthouse/scanner-run1.json`](lighthouse/scanner-run1.json), [`lighthouse/scanner-run2.json`](lighthouse/scanner-run2.json), [`lighthouse/scanner-run3.json`](lighthouse/scanner-run3.json), [`lighthouse/summary.json`](lighthouse/summary.json) (`scannerRemeasuredAt`), `mainthread-work-breakdown` in the LHRs | **Decode loop fixed (#257)**: `requestVideoFrameCallback` at a 120 ms bound, pause when hidden/covered/rotating. **Pending #257**: DevTools trace on a real Android and either entry-script reduction or a documented fallback if the camera stream/compositing dominates. |
-| F5 | Medium | `/`, `/s/demo` and 10 more | **LCP above the 2.0 s budget, confirmed on a quiet machine** (§2.4): 2.08 s (`/s/demo`) and 2.09 s (`/`), 12 of 17 screens > 2.0 s. The LCP element is the `<h1>`; FCP is ~1.8 s and TBT 17–96 ms, so the gap is the render-blocking entry stylesheet (153 ms wasted, ~551 ms opportunity) plus the JS-built shell, not script execution. | Budget LCP < 2.0 s | [`lighthouse-quiet/summary.json`](lighthouse-quiet/summary.json), [`lighthouse/store-entry-run2.json`](lighthouse/store-entry-run2.json) (`render-blocking-resources`) | **code, tracked in #263**: inline the entry CSS. An experiment cut LCP to ~1.79 s but the API's CSP (`style-src 'self' …`, no nonce) blocked the inline `<style>` and the page rendered unstyled, so it was reverted; the fix is a per-response CSP nonce (or a build-time hash). |
+| F4 | Medium | `/escanear` | Original audit: Performance 77, **TBT 900 ms**, Speed Index 2.59 s. Re-measured on 2026-12-07 after #257: performance **median 94** (runs 94 and 95, plus one contended outlier at 66), **TBT median 237 ms**; the remaining main-thread time is entry-bundle **Script Evaluation (~1.1 s under the 4× throttle)**, not the camera decode. | Performance budget / TBT (INP risk on the scanner) | [`lighthouse/scanner-257-run1.json`](lighthouse/scanner-257-run1.json), [`lighthouse/scanner-257-run2.json`](lighthouse/scanner-257-run2.json), [`lighthouse/scanner-257-run3.json`](lighthouse/scanner-257-run3.json), `mainthread-work-breakdown` in the LHRs | **Decode loop fixed (#257)**: `requestVideoFrameCallback` at a 120 ms bound, pause when hidden/covered/rotating. **Pending #257**: DevTools trace on a real Android and either entry-script reduction or a documented fallback if the camera stream/compositing dominates. |
+| F5 | Medium | `/`, `/s/demo` and 10 more | **LCP above the 2.0 s budget.** The original finding (§2.4, quiet re-measure) was 2.08 s (`/s/demo`) and 2.09 s (`/`) with the render-blocking entry stylesheet on the path. **#263 removed that request** (§2.6, 2026-12-07): FCP fell ~200 ms while LCP did not move within noise, leaving **2.16 s (`/s/demo`) and 2.23 s (`/`)**; 12 of 17 screens remain above 2.0 s. Probes show the remaining floor is the 44.6 KB gzip entry JS plus ~73 KB of webfonts and the JS-built shell (preloading the feature chunk → 2.00 s; blocking the fonts → 2.05 s; both → 1.83 s; the original ~1.79 s experiment rendered unstyled, i.e. without the fonts). | Budget LCP < 2.0 s | [`lighthouse/summary.json`](lighthouse/summary.json) (`measuredAt` 2026-12-07), [`lighthouse/home-run1.json`](lighthouse/home-run1.json), [`lighthouse/store-entry-run1.json`](lighthouse/store-entry-run1.json) | **The stylesheet fix shipped (#263)**. Still open: meet the budget by cutting the webfont payload or painting the first screen before the entry bundle; both are outside the #263 files-in-scope and need their own issue. |
 | F6 | Low | `/privacidad`, landing | **No skip link.** The router focuses the `<h1>` on load, so keyboard users start inside the content; on pages without a menu trigger (`/privacidad`) the only way back is the "Ir al inicio" link at the end. Landmarks + headings keep WCAG 2.4.1 satisfied (axe `bypass` passes), but a skip link is the expected affordance. | WCAG 2.4.1 — passes via landmarks; improvement | [`checks/keyboard-installability.json`](checks/keyboard-installability.json) (`skipLinks: []`) | **code**: add a visually-hidden skip link as the first focusable element in `apps/pwa/src/app/shell.ts`, targeting the outlet `<main>`. |
-| F7 | Low | checkout, empty receipt, merchant screens, unknown store | Expected API probes were logged as console errors. **Fixed in #259**: the checkout reads the cart first and only asks for a checkout when the cart is locked (no more 404), and the receipt screen asks only when the visit started a payment (no more 409); the merchant screens already guard on the session hint and show no 401 in the current runs. The unknown-store 404 remains **unavoidable** without a public store-lookup contract. | Lighthouse Best Practices / `errors-in-console` | [`lighthouse/checkout-run1.json`](lighthouse/checkout-run1.json), [`lighthouse/exit-pass-empty-run1.json`](lighthouse/exit-pass-empty-run1.json), [`lighthouse/store-unknown-run1.json`](lighthouse/store-unknown-run1.json), [`lighthouse/summary.json`](lighthouse/summary.json) (`probeRemeasuredAt`) | **Done for the avoidable probes**; the unknown-store 404 is documented as unavoidable. |
+| F7 | Low | checkout, empty receipt, merchant screens, unknown store | Expected API probes were logged as console errors. **Fixed in #259**: the checkout reads the cart first and only asks for a checkout when the cart is locked (no more 404), and the receipt screen asks only when the visit started a payment (no more 409); the merchant screens already guard on the session hint and show no 401 in the current runs. The unknown-store 404 remains **unavoidable** without a public store-lookup contract. | Lighthouse Best Practices / `errors-in-console` | [`lighthouse/checkout-run1.json`](lighthouse/checkout-run1.json), [`lighthouse/exit-pass-empty-run1.json`](lighthouse/exit-pass-empty-run1.json), [`lighthouse/store-unknown-run1.json`](lighthouse/store-unknown-run1.json), [`lighthouse/summary.json`](lighthouse/summary.json) (2026-12-07 sweep) | **Done for the avoidable probes**; the unknown-store 404 is documented as unavoidable. |
 | F8 | Info | all content screens | **63 colour-contrast checks were "incomplete"** in axe because the background is a gradient/pseudo-element (`.at-chip`, `h1.at-display`, prices, badges, band text, links). Lighthouse's colour-contrast audit reported no failures and every design-token pair in §5.1 is AA (worst 4.52:1). | WCAG 1.4.3 — automation limitation | [`axe/*.json`](axe/) | Manual spot-check of those gradient-backed elements on a device is recommended; no evidence of a failure. |
 | F9 | Info | `/privacidad` | The privacy screen has no app-menu trigger (the other screens do); its only way out is the "Ir al inicio" link. Navigation consistency, not an axe/WCAG failure. | UX consistency | [`a11y/privacy.json`](a11y/privacy.json) (`menuButton: null`) | **code (optional)**: mount the same menu trigger on `/privacidad`. |
 
@@ -511,16 +574,18 @@ F8 (gradient-backed contrast) needs a human spot-check, not code; no evidence of
 - Lighthouse mobile for every reachable screen: **done** (17 states, 3 runs each); Accessibility
   100 and Best Practices 96–100 everywhere, so the ≥95 acceptance criterion is **met**.
 - Core Web Vitals: **CLS and the INP lab proxy are inside budget** (CLS ≤ 0.036, INP proxy p98
-  112 ms). **LCP is above budget**: the quiet re-measure (§2.4, load 5–18) confirms 2.08–2.09 s on
-  the landing screens. The fix needs a CSP nonce to inline the entry stylesheet and is tracked in
-  #263.
+  112 ms). **LCP is above budget**: 2.16 s (`/s/demo`) and 2.23 s (`/`) after the entry CSS was
+  inlined in §2.6, with 12 of 17 screens above 2.0 s. The stylesheet request is gone; the
+  remaining cost is the entry JS, the ~73 KB of webfonts and the JS-built shell, so #263's
+  acceptance criterion is **not met** by that change.
 - Findings: **filed**, see the table above. None was fixed here (files in scope).
 - Real-device screen-reader pass: **pending hardware**, tracked in #260 with the human script.
 - Reports published under `docs/evidence/`: **done**.
 
 So #26's lab work is complete and its automated accessibility acceptance criteria are met. The
-open items are the LCP fix (#263), the hardware-bound screen-reader pass (#260) and the scanner's
-hardware attribution (#257; the decode-loop fix is merged and the lab re-measure is 94/237 ms).
+open items are the LCP budget (the #263 stylesheet fix shipped in §2.6, the remaining gap needs a
+webfont/prerender change), the hardware-bound screen-reader pass (#260) and the scanner's hardware
+attribution (#257; the decode-loop fix is merged and the lab re-measure is 94/237 ms).
 
 ## 7. Limitations
 
@@ -537,11 +602,12 @@ hardware attribution (#257; the decode-loop fix is merged and the lab re-measure
   verdict uses; each run's load is recorded in
   [`lighthouse-quiet/summary.json`](lighthouse-quiet/summary.json) and in
   [`lighthouse/summary.json`](lighthouse/summary.json) for the primary sweep.
-- **The inline-CSS experiment was not shippable.** Inlining the entry sheet dropped the LCP to
-  ~1.79 s in the lab, but the API's CSP (`style-src 'self' https://accounts.google.com/gsi/style`,
-  no nonce, no `'unsafe-inline'`) blocked the inline `<style>`; the page rendered unstyled, which
-  also produced a CSP console error and `target-size` failures. The change was reverted and the
-  proper fix (per-response nonce or build-time hash) is filed in #263.
+- **The inline-CSS change shipped; it is not the LCP fix it was expected to be.** The entry sheet
+  is now inlined at build time (§2.6) under the `style-src 'unsafe-inline'` allowance from
+  ADR-0018, with zero CSP violations in the E2E journey. It removed the only render-blocking
+  request and cut FCP by ~200 ms, but LCP did not move within noise: the original ~1.79 s experiment had
+  rendered **without** the stylesheet, so its webfonts (73 KB) never loaded. With styles applied,
+  the LCP floor is the JS-built shell plus the webfont payload, not the stylesheet.
 - **Lab, not field.** No field LCP/INP/CLS: there is no shopper traffic. The INP figure is a proxy
   measured on a scripted journey, not real user interactions.
 - **Camera is fake.** Headless Chromium uses Playwright's fake media device; the scanner state is

@@ -6,6 +6,59 @@ import { defaultClientConditions, defineConfig, type Plugin, type ProxyOptions }
 const SW_ENTRY = 'sw';
 const SW_FILE = 'sw.js';
 const PLACEHOLDER = /(["'`])__AT_PRECACHE_MANIFEST__\1/;
+const SOURCE_MAP_COMMENT = /\/\*#\s*sourceMappingURL=[^*]*\*\/\s*/g;
+
+/**
+ * Inlines the entry stylesheet(s) directly into `index.html` and drops the emitted `.css`/`.map`
+ * files before the service worker precache manifest is hashed. Eliminates one render-blocking
+ * round trip on initial load (#263); lazy feature CSS chunks stay separate and load on demand.
+ * Runs without a style nonce by design (ADR-0018): adding a nonce/hash to `style-src` would
+ * disable `'unsafe-inline'` in CSP Level 3 and break Google Sign-In's fallback button on Safari.
+ */
+function inlineEntryCss(): Plugin {
+  const decode = (source: string | Uint8Array): string =>
+    typeof source === 'string' ? source : new TextDecoder().decode(source);
+
+  return {
+    name: 'al-tiro:inline-entry-css',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const htmlAsset = bundle['index.html'];
+      if (htmlAsset?.type !== 'asset') throw new Error('index.html missing from the build');
+
+      let inlinedCount = 0;
+      const html = decode(htmlAsset.source).replace(/<link\b[^>]*>/g, (tag) => {
+        if (!/\brel="stylesheet"/.test(tag)) return tag;
+        const hrefMatch = /\bhref="\/(assets\/[^"]+\.css)"/.exec(tag);
+        if (!hrefMatch) return tag;
+
+        const file = hrefMatch[1];
+        if (!file) throw new Error(`Empty stylesheet href in ${tag}`);
+        const cssAsset = bundle[file];
+        if (cssAsset?.type !== 'asset') {
+          throw new Error(`Entry stylesheet ${file} missing from the build`);
+        }
+        const css = decode(cssAsset.source)
+          .replace(SOURCE_MAP_COMMENT, '')
+          .trim()
+          .replace(/<\/style/gi, '\\3c /style');
+
+        // It is inlined now: drop the emitted file and its map so they are neither written nor
+        // precached. `Reflect.deleteProperty` keeps the dynamic key out of the `delete` lint rule.
+        Reflect.deleteProperty(bundle, file);
+        Reflect.deleteProperty(bundle, `${file}.map`);
+        inlinedCount += 1;
+        return `<style>${css}</style>`;
+      });
+
+      if (inlinedCount === 0) {
+        throw new Error('No entry stylesheet <link> found in index.html');
+      }
+      htmlAsset.source = html;
+    },
+  };
+}
 
 /** Files from `public/` that belong to the app shell (manifest, icons, favicon). */
 function publicFiles(dir: string): string[] {
@@ -77,7 +130,7 @@ export default defineConfig({
     port: 4173,
     proxy: apiProxy,
   },
-  plugins: [precacheServiceWorker(resolve(import.meta.dirname, 'public'))],
+  plugins: [inlineEntryCss(), precacheServiceWorker(resolve(import.meta.dirname, 'public'))],
   build: {
     target: 'baseline-widely-available',
     sourcemap: true,

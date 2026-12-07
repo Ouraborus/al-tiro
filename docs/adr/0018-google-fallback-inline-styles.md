@@ -41,6 +41,10 @@ stylesheet — makes `'unsafe-inline'` inert in CSP Level 3 browsers and would s
 Google fallback. That work must either keep `style-src` free of nonces/hashes or account for the
 GIS block explicitly. `create-http-app.test.ts` pins the current shape.
 
+The entry stylesheet is accordingly inlined into `index.html` at build time by #263 with a plain
+`<style>` element (no nonce), under this same allowance; the E2E security-header journey asserts
+zero CSP violations with it.
+
 ## Alternatives considered
 
 - **Hash Google's inline `<style>` block.** GIS ships from a versionless URL and can change the
