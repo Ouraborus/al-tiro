@@ -1,7 +1,10 @@
 # Performance and accessibility audit
 
-Lab measurements for the three screens a judge lands on first, compared against the budget in
-`AGENTS.md` §4.6. Run on 2026-12-01 against the production build.
+Lab measurements for the screens a judge lands on first, compared against the budget in
+`AGENTS.md` §4.6. The first run is from 2026-12-01 against the production build.
+
+**Current verdict: LCP is above the 2.0 s budget (#263).** The 2026-12-01 and 2026-12-03 rows
+below are historical; the 2026-12-05 full audit is the number to quote.
 
 ## Method
 
@@ -39,28 +42,52 @@ are from one run per page, so treat small deltas as noise.
 | `/staff` | **100** | **100** | **100** | 1.4 s | **1.5 s** | 30 ms | **0** | 1.4 s | 133 KiB |
 | `/staff/verificar` | **100** | **100** | **100** | 1.2 s | **1.4 s** | 30 ms | **0** | 1.7 s | 132 KiB |
 
-All three are inside the AGENTS.md §4.6 targets (LCP < 2.0 s, CLS < 0.05, scores ≥ 95).
-The lab run against the API-served build with compression (#190) measured the same profile
-locally: `/s/demo` 98/100/100 (median of three runs; one cold run scored 81 with 320 ms TBT),
-`/staff` and `/staff/verificar` 99/100/100.
+Those 2026-12-03 numbers were inside the AGENTS.md §4.6 targets **at that build**; the full audit
+below superseded the LCP verdict. The lab run against the API-served build with compression (#190)
+measured the same profile locally: `/s/demo` 98/100/100 (median of three runs; one cold run scored
+81 with 320 ms TBT), `/staff` and `/staff/verificar` 99/100/100.
+
+### Full audit (2026-12-04/05) — current verdict
+
+The #26 audit measured every reachable screen (17 Lighthouse runs, 3 each) on the built PWA served
+by the API, plus axe-core WCAG 2.2 AA on 19 screens (authenticated states included). Full report and
+raw artefacts: [`docs/evidence/accessibility-performance-audit.md`](evidence/accessibility-performance-audit.md)
+and `docs/evidence/lighthouse*/`.
+
+- **Accessibility:** Lighthouse accessibility **100** on all 17 screens; axe-core **0 violations**
+  on all 19 screens; installability checked manually (Lighthouse 12 has no PWA category).
+- **Best practices:** 96–100.
+- **CLS:** ≤ 0.036 (inside budget). **INP:** lab proxy p98 **112 ms** (inside budget; no field data).
+- **Initial JS:** **42.0 KB gzip** (inside the 100 KB gate, #190).
+- **LCP: above the 2.0 s budget.** The quiet-machine re-measure (medians of 3, load 5–18) gives
+  **2.08 s on `/s/demo`** and **2.09 s on `/`**, and 12 of 17 screens are above 2.0 s. The LCP
+  element is the `<h1>`; the gap is the render-blocking entry stylesheet plus the JS-built shell,
+  not script execution (TBT 17–96 ms). Fix tracked in #263 (CSP nonce for the inlined entry CSS).
+- **Outlier:** the scanner (`/escanear`) scores performance **77** with **TBT 900 ms** (#257).
+- The audit measured build `31d8751` (2026-12-04). The impact calculator screen (#269) landed after
+  it and is not part of these numbers.
 
 ## Against the budget
 
+Latest measurements from the 2026-12-05 audit (`docs/evidence/accessibility-performance-audit.md`,
+build `31d8751`).
+
 | Budget (`AGENTS.md` §4.6) | Target | Measured |
 |---|---|---|
-| LCP | < 2.0 s | 1.8–1.9 s |
-| INP | < 200 ms | **not measurable in the lab**; TBT 10–20 ms is the closest proxy |
-| CLS | < 0.05 | 0 |
-| Initial JS | < 100 KB gzip | **39.9 KB gzip** entry chunk (`main-*.js`, 130.5 KB uncompressed) measured 2026-12-03 after the redesign; the scanner's decoder (~15 KB gzip) and each screen load on demand. `npm run build` now fails above 100 KB (#190) |
-| Accessibility score | ≥ 95 | 100 |
-| Best practices score | ≥ 95 | 100 |
+| LCP | < 2.0 s | **Not met**: 2.08 s on `/s/demo`, 2.09 s on `/` (quiet re-measure); 1.76–2.28 s across screens; 12 of 17 above budget. Fix in #263 |
+| INP | < 200 ms | **Met as a lab proxy only**: p98 **112 ms** (no field data; TBT 17–96 ms on non-camera screens) |
+| CLS | < 0.05 | **Met**: ≤ 0.036 |
+| Initial JS | < 100 KB gzip | **Met**: **42.0 KB gzip** entry (build gate, #190); scanner decoder (~15 KB gzip) and each screen load on demand |
+| Accessibility score | ≥ 95 | **Met**: 100 on all 17 Lighthouse screens; 0 axe violations on 19 |
+| Best practices score | ≥ 95 | **Met**: 96–100 |
 | PWA score | ≥ 95 | **not scored**: Lighthouse 12 removed the PWA category. Installability is covered by the app-shell tests and the E2E suite (manifest, service worker, offline shell) |
 
 ## Compression and the initial-JS budget gate (#190)
 
 - **Compression.** The API compresses the built PWA's static assets and JSON responses with
-  Express `compression` (negotiated gzip/brotli, 1 KB threshold). The entry bundle travels as
-  **130.5 KB raw → 39.9 KB gzip**; fonts are already woff2 and images are icons, so the win is on
+  Express `compression` (negotiated gzip/brotli, 1 KB threshold). At the 2026-12-03 build the
+  entry bundle travelled as **130.5 KB raw → 39.9 KB gzip**; the 2026-12-05 audit measures the
+  same gate at **42.0 KB gzip**. Fonts are already woff2 and images are icons, so the win is on
   JS/CSS/HTML and the JSON routes. Server-Sent Events are never compressed: zlib buffers, and the
   live checkout updates would stall until the stream ended. The middleware filters
   `text/event-stream` explicitly and the SSE route also sends `Cache-Control: no-transform`; both
