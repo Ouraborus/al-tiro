@@ -29,8 +29,8 @@
  */
 import { chromium } from '@playwright/test';
 import { createRequire } from 'node:module';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -359,7 +359,7 @@ const SETUPS = {
 // Profile seeds for Lighthouse. A seed runs once; the resulting profile is copied into a fresh
 // run directory (cache and service worker removed) before every Lighthouse run.
 const PROFILE_SEEDS = {
-  public: async () => {},
+  public: async () => undefined,
   shopper: async (page) => {
     await reachCart(page);
   },
@@ -629,7 +629,7 @@ async function measureReflow(page) {
   };
 }
 
-async function collectA11y(page, screen) {
+async function collectA11y(page) {
   const heuristics = await page.evaluate(PAGE_HEURISTICS);
   const reflow = await measureReflow(page);
   const aria = await page.locator('body').ariaSnapshot();
@@ -645,7 +645,7 @@ async function modeAxe() {
     const { context, page } = await openScreen(browser, screen);
     const reached = await reachedExpected(page, screen);
     const axe = await runAxe(page);
-    const a11y = await collectA11y(page, screen);
+    const a11y = await collectA11y(page);
     const record = {
       screen: screen.id,
       name: screen.name,

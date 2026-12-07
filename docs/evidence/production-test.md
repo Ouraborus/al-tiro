@@ -17,9 +17,12 @@ Every charge here moved **real money** through the production deployment
 | Created / paid | 19:31:16 / 19:31:43 (America/Mexico_City) — **27 seconds** |
 | Our checkout | `MLX6oloWrEslRP7V4KFWRA` (sent as `metadata.externalMetadata.checkoutId`) |
 | SPEI tracking key | `2026120140014CODI0000482031610` |
-| Account | the demo store's own pey account (CLABE `014180140487842055`) |
+| Account | the demo store's own pey account (CLABE `014180********2055`, masked) |
 | Result (pey) | `PAID` |
 | Result (Al Tiro) | webhook verified, checkout settled, signed receipt issued |
+
+> The pey payload is reproduced verbatim except for the merchant account's CLABE, masked to the
+> last four digits in this public repository. The full value is available to the judges on request.
 
 The transaction as pey reports it:
 
@@ -36,7 +39,7 @@ The transaction as pey reports it:
   "datePaid": 1796175103,
   "metadata": {
     "bankCode": 40014,
-    "clabe": "014180140487842055",
+    "clabe": "014180********2055",
     "externalMetadata": { "checkoutId": "MLX6oloWrEslRP7V4KFWRA", "storeId": "store-demo" },
     "numRef": "0",
     "trackingKey": "2026120140014CODI0000482031610"

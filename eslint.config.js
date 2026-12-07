@@ -243,5 +243,13 @@ export default defineConfig([
     rules: { 'boundaries/no-unknown-files': 0, 'boundaries/dependencies': 0 },
   },
 
+  // Evidence tooling is a Node program that also runs browser code inside Playwright's
+  // `page.evaluate`, so it needs both global sets. It is not part of the app architecture.
+  {
+    files: ['docs/evidence/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: { 'boundaries/no-unknown-files': 0, 'boundaries/dependencies': 0 },
+  },
+
   prettier,
 ]);
