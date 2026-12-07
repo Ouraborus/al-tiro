@@ -2,9 +2,9 @@
   "screen": "home",
   "name": "Inicio (landing)",
   "path": "/",
-  "measuredAt": "2026-12-07T19:11:31.537Z",
+  "measuredAt": "2026-12-07T19:16:19.233Z",
   "reachedExpected": true,
-  "url": "http://localhost:3000/",
+  "url": "http://localhost:3100/",
   "title": "Escanea el QR de la entrada · Al Tiro",
   "axe": {
     "engine": "4.14.1",

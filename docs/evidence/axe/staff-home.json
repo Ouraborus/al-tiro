@@ -2,10 +2,10 @@
   "screen": "staff-home",
   "name": "Personal · inicio (sesión de personal)",
   "path": "/staff",
-  "measuredAt": "2026-12-07T19:13:12.906Z",
+  "measuredAt": "2026-12-07T19:17:56.654Z",
   "reachedExpected": true,
-  "url": "http://localhost:3000/staff",
-  "title": "Entrar como personal · Al Tiro",
+  "url": "http://localhost:3100/staff",
+  "title": "Personal · Al Tiro",
   "axe": {
     "engine": "4.14.1",
     "tags": [

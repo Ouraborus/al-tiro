@@ -1,6 +1,6 @@
 {
-  "measuredAt": "2026-12-07T19:13:15.893Z",
-  "baseUrl": "http://localhost:3000",
+  "measuredAt": "2026-12-07T19:17:59.434Z",
+  "baseUrl": "http://localhost:3100",
   "tags": [
     "wcag2a",
     "wcag2aa",
@@ -68,7 +68,7 @@
           ]
         }
       },
-      "durationMs": 2833
+      "durationMs": 2477
     },
     {
       "screen": "store-entry",
@@ -127,7 +127,7 @@
           ]
         }
       },
-      "durationMs": 3055
+      "durationMs": 2382
     },
     {
       "screen": "store-unknown",
@@ -177,7 +177,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2759
+      "durationMs": 2328
     },
     {
       "screen": "privacy",
@@ -236,7 +236,7 @@
           ]
         }
       },
-      "durationMs": 3038
+      "durationMs": 2397
     },
     {
       "screen": "not-found",
@@ -286,7 +286,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2848
+      "durationMs": 2297
     },
     {
       "screen": "merchant-auth",
@@ -336,7 +336,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2834
+      "durationMs": 2380
     },
     {
       "screen": "merchant-onboarding",
@@ -386,7 +386,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 4308
+      "durationMs": 3949
     },
     {
       "screen": "merchant-payments",
@@ -445,7 +445,7 @@
           ]
         }
       },
-      "durationMs": 3867
+      "durationMs": 3740
     },
     {
       "screen": "merchant-metrics",
@@ -528,7 +528,7 @@
           ]
         }
       },
-      "durationMs": 3898
+      "durationMs": 3841
     },
     {
       "screen": "staff-auth",
@@ -587,7 +587,7 @@
           ]
         }
       },
-      "durationMs": 2438
+      "durationMs": 2424
     },
     {
       "screen": "staff-verify-signedout",
@@ -637,7 +637,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2446
+      "durationMs": 2331
     },
     {
       "screen": "scanner",
@@ -679,72 +679,15 @@
           "rootFontSize": "32px",
           "innerWidth": 360,
           "visualViewportWidth": 360,
-          "scrollWidth": 486,
-          "bodyScrollWidth": 486,
-          "layoutWidth": 486,
-          "scrollWidthEqualsInnerWidth": false,
-          "widened": true,
-          "overflowingElements": [
-            {
-              "selector": "span.at-chip.scanner__chip",
-              "left": 40,
-              "right": 378.4,
-              "width": 338.4,
-              "scrollWidth": 338,
-              "clientWidth": 338
-            },
-            {
-              "selector": "span.at-icon",
-              "left": 404.4,
-              "right": 444.4,
-              "width": 40,
-              "scrollWidth": 40,
-              "clientWidth": 40
-            },
-            {
-              "selector": "h1",
-              "left": 40,
-              "right": 446.4,
-              "width": 406.4,
-              "scrollWidth": 406,
-              "clientWidth": 406
-            },
-            {
-              "selector": "p.scanner__hint",
-              "left": 40,
-              "right": 446.4,
-              "width": 406.4,
-              "scrollWidth": 406,
-              "clientWidth": 406
-            },
-            {
-              "selector": "at-bottom-sheet",
-              "left": 0,
-              "right": 486.4,
-              "width": 486.4,
-              "scrollWidth": 486,
-              "clientWidth": 486
-            },
-            {
-              "selector": "at-bottom-sheet",
-              "left": 0,
-              "right": 486.4,
-              "width": 486.4,
-              "scrollWidth": 486,
-              "clientWidth": 486
-            },
-            {
-              "selector": "at-bottom-sheet",
-              "left": 0,
-              "right": 486.4,
-              "width": 486.4,
-              "scrollWidth": 486,
-              "clientWidth": 486
-            }
-          ]
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
+          "overflowingElements": []
         }
       },
-      "durationMs": 3280
+      "durationMs": 2916
     },
     {
       "screen": "cart",
@@ -803,7 +746,7 @@
           ]
         }
       },
-      "durationMs": 12014
+      "durationMs": 12204
     },
     {
       "screen": "checkout",
@@ -862,7 +805,7 @@
           ]
         }
       },
-      "durationMs": 13971
+      "durationMs": 13907
     },
     {
       "screen": "checkout-waiting",
@@ -912,7 +855,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 15267
+      "durationMs": 15257
     },
     {
       "screen": "exit-pass-empty",
@@ -962,7 +905,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 3229
+      "durationMs": 2854
     },
     {
       "screen": "exit-pass",
@@ -1012,7 +955,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 19135
+      "durationMs": 19499
     },
     {
       "screen": "staff-home",
@@ -1071,7 +1014,7 @@
           ]
         }
       },
-      "durationMs": 2832
+      "durationMs": 2607
     },
     {
       "screen": "staff-verify",
@@ -1121,16 +1064,14 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2968
+      "durationMs": 2769
     }
   ],
   "uniqueViolationRules": [],
   "text200": {
     "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
     "nominalViewportWidth": 360,
-    "failingScreens": [
-      "scanner"
-    ],
+    "failingScreens": [],
     "scrollWidthMismatchAt360": []
   }
 }

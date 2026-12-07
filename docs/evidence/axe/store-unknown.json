@@ -2,9 +2,9 @@
   "screen": "store-unknown",
   "name": "Entrada · tienda desconocida",
   "path": "/s/no-existe",
-  "measuredAt": "2026-12-07T19:11:37.366Z",
+  "measuredAt": "2026-12-07T19:16:23.954Z",
   "reachedExpected": true,
-  "url": "http://localhost:3000/s/no-existe",
+  "url": "http://localhost:3100/s/no-existe",
   "title": "Entrada · Al Tiro",
   "axe": {
     "engine": "4.14.1",

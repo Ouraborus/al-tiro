@@ -2,8 +2,8 @@
   "screen": "merchant-payments",
   "name": "Alta · conectar pey (sesión de comerciante)",
   "path": "/alta/pagos/store-demo",
-  "measuredAt": "2026-12-07T19:11:54.296Z",
-  "url": "http://localhost:3000/alta/pagos/store-demo",
+  "measuredAt": "2026-12-07T19:16:38.741Z",
+  "url": "http://localhost:3100/alta/pagos/store-demo",
   "title": "Conecta tus cobros · Al Tiro",
   "lang": "es-MX",
   "feature": "merchant-payments",
@@ -60,8 +60,8 @@
   ],
   "menuButton": "Abrir el menú",
   "focusAfterLoad": {
-    "tag": "body",
-    "text": "Al TiroConecta tu cuenta de peyLos pagos CoDi llegan a tu propia cuenta. Al Tiro nunca toc"
+    "tag": "h1",
+    "text": "Conecta tu cuenta de pey"
   },
   "targets": [
     {
@@ -199,5 +199,5 @@
       ]
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - link \"Volver al alta\":\n    - /url: /alta\n  - button \"Abrir el menú\"\n  - heading \"Conecta tu cuenta de pey\" [level=1]\n  - paragraph: Los pagos CoDi llegan a tu propia cuenta. Al Tiro nunca toca tu dinero.\n  - heading \"Pega esta URL en pey\" [level=2]\n  - paragraph: \"En pey abre Developer, elige tu llave y toca el engrane para configurar el webhook. Pega ahí esta URL:\"\n  - code: http://localhost:3000/v1/webhooks/payments/store-demo\n  - button \"Copiar la URL\"\n  - status\n  - heading \"Demostración del Hackatón México 2026\" [level=2]\n  - paragraph: Al Tiro todavía no procesa pagos reales. Tus clientes pagan en modo simulado. Puedes probar todo el alta. Tus llaves no se envían a pey ni se guardan.\n  - text: Llave de API de pey\n  - paragraph: Está en Developer, dentro de tu llave de producción. No la volvemos a mostrar.\n  - textbox \"Llave de API de pey\"\n  - text: Secreto del webhook\n  - paragraph: Empieza con whsec_ y aparece al configurar el webhook en pey. No lo volvemos a mostrar.\n  - textbox \"Secreto del webhook\"\n  - text: ID de la llave (opcional)\n  - paragraph: El identificador que pey manda en cada webhook. Si no lo tienes, déjalo vacío.\n  - textbox \"ID de la llave (opcional)\"\n  - text: Cuenta CoDi (opcional)\n  - paragraph: El ID de tu cuenta CoDi en pey (empieza con 01…). Sin él no podemos confirmar la activación y tu tienda sigue en modo simulado.\n  - textbox \"Cuenta CoDi (opcional)\"\n  - button \"Probar la conexión\"\n- status\n- region \"Estás en modo demostración\":\n  - paragraph: Estás en modo demostración\n  - paragraph: Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda.\n  - button \"Ocultar el aviso\"\n- status: Estás en modo demostración. Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda."
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - link \"Volver al alta\":\n    - /url: /alta\n  - button \"Abrir el menú\"\n  - heading \"Conecta tu cuenta de pey\" [level=1]\n  - paragraph: Los pagos CoDi llegan a tu propia cuenta. Al Tiro nunca toca tu dinero.\n  - heading \"Pega esta URL en pey\" [level=2]\n  - paragraph: \"En pey abre Developer, elige tu llave y toca el engrane para configurar el webhook. Pega ahí esta URL:\"\n  - code: http://localhost:3100/v1/webhooks/payments/store-demo\n  - button \"Copiar la URL\"\n  - status\n  - heading \"Demostración del Hackatón México 2026\" [level=2]\n  - paragraph: Al Tiro todavía no procesa pagos reales. Tus clientes pagan en modo simulado. Puedes probar todo el alta. Tus llaves no se envían a pey ni se guardan.\n  - text: Llave de API de pey\n  - paragraph: Está en Developer, dentro de tu llave de producción. No la volvemos a mostrar.\n  - textbox \"Llave de API de pey\"\n  - text: Secreto del webhook\n  - paragraph: Empieza con whsec_ y aparece al configurar el webhook en pey. No lo volvemos a mostrar.\n  - textbox \"Secreto del webhook\"\n  - text: ID de la llave (opcional)\n  - paragraph: El identificador que pey manda en cada webhook. Si no lo tienes, déjalo vacío.\n  - textbox \"ID de la llave (opcional)\"\n  - text: Cuenta CoDi (opcional)\n  - paragraph: El ID de tu cuenta CoDi en pey (empieza con 01…). Sin él no podemos confirmar la activación y tu tienda sigue en modo simulado.\n  - textbox \"Cuenta CoDi (opcional)\"\n  - button \"Probar la conexión\"\n- status\n- region \"Estás en modo demostración\":\n  - paragraph: Estás en modo demostración\n  - paragraph: Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda.\n  - button \"Ocultar el aviso\"\n- status: Estás en modo demostración. Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda."
 }

@@ -2,9 +2,9 @@
   "screen": "exit-pass",
   "name": "Comprobante pagado (QR en vivo)",
   "path": "/comprobante",
-  "measuredAt": "2026-12-07T19:13:10.060Z",
+  "measuredAt": "2026-12-07T19:17:54.039Z",
   "reachedExpected": true,
-  "url": "http://localhost:3000/comprobante",
+  "url": "http://localhost:3100/comprobante",
   "title": "Comprobante de compra · Al Tiro",
   "axe": {
     "engine": "4.14.1",
@@ -69,7 +69,7 @@
             "target": [
               "time"
             ],
-            "html": "<time class=\"exit-pass__clock\" aria-hidden=\"true\" datetime=\"2026-12-07T19:12:59.562Z\">13:12:59</time>",
+            "html": "<time class=\"exit-pass__clock\" aria-hidden=\"true\" datetime=\"2026-12-07T19:17:43.414Z\">13:17:43</time>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
           },
           {

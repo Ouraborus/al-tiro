@@ -2,9 +2,9 @@
   "screen": "staff-home",
   "name": "Personal · inicio (sesión de personal)",
   "path": "/staff",
-  "measuredAt": "2026-12-07T19:13:12.906Z",
-  "url": "http://localhost:3000/staff",
-  "title": "Entrar como personal · Al Tiro",
+  "measuredAt": "2026-12-07T19:17:56.654Z",
+  "url": "http://localhost:3100/staff",
+  "title": "Personal · Al Tiro",
   "lang": "es-MX",
   "feature": "staff-shell",
   "h1": [

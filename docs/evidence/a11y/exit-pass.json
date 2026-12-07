@@ -2,8 +2,8 @@
   "screen": "exit-pass",
   "name": "Comprobante pagado (QR en vivo)",
   "path": "/comprobante",
-  "measuredAt": "2026-12-07T19:13:10.060Z",
-  "url": "http://localhost:3000/comprobante",
+  "measuredAt": "2026-12-07T19:17:54.039Z",
+  "url": "http://localhost:3100/comprobante",
   "title": "Comprobante de compra · Al Tiro",
   "lang": "es-MX",
   "feature": "exit-pass",
@@ -125,5 +125,5 @@
       "overflowingElements": []
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"¡Listo, al tiro!\" [level=1]\n  - paragraph: Muéstralo al personal de apoyo en la salida. Lo escanean y listo.\n  - region \"Tu comprobante de compra\":\n    - img \"Código QR de tu comprobante de compra por $59.50\"\n    - text: En vivo $59.50\n    - paragraph: Súper Al Tiro Demo\n  - term: Pagado\n  - definition: 1:12 p.m.\n  - term: Referencia\n  - definition: FAKE-SPEI-3\n  - term: Válido hasta\n  - definition: 1:42 p.m.\n  - group: Ver lo que compraste (2)\n  - list:\n    - listitem: Sube el brillo de tu pantalla para que lo lean más rápido.\n    - listitem: \"El código cambia cada 15 segundos: una captura de pantalla no sirve.\"\n  - link \"Ir al inicio\":\n    - /url: /\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Ocultar el aviso\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"¡Listo, al tiro!\" [level=1]\n  - paragraph: Muéstralo al personal de apoyo en la salida. Lo escanean y listo.\n  - region \"Tu comprobante de compra\":\n    - img \"Código QR de tu comprobante de compra por $59.50\"\n    - text: En vivo $59.50\n    - paragraph: Súper Al Tiro Demo\n  - term: Pagado\n  - definition: 1:17 p.m.\n  - term: Referencia\n  - definition: FAKE-SPEI-1\n  - term: Válido hasta\n  - definition: 1:47 p.m.\n  - group: Ver lo que compraste (2)\n  - list:\n    - listitem: Sube el brillo de tu pantalla para que lo lean más rápido.\n    - listitem: \"El código cambia cada 15 segundos: una captura de pantalla no sirve.\"\n  - link \"Ir al inicio\":\n    - /url: /\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Ocultar el aviso\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
 }

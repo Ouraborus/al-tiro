@@ -8,3 +8,6 @@ docs/demo/barcodes.html
 apps/api/src/main/seed/demo-catalog.json
 .archify/
 docs/diagrams/*.html
+
+# Generated audit evidence from docs/evidence/audit-harness.mjs (not hand-edited).
+docs/evidence/**/*.json

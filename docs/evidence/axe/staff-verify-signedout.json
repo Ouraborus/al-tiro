@@ -2,9 +2,9 @@
   "screen": "staff-verify-signedout",
   "name": "Verificar · sesión terminada",
   "path": "/staff/verificar",
-  "measuredAt": "2026-12-07T19:12:03.098Z",
+  "measuredAt": "2026-12-07T19:16:47.354Z",
   "reachedExpected": true,
-  "url": "http://localhost:3000/staff/verificar",
+  "url": "http://localhost:3100/staff/verificar",
   "title": "Verificar comprobante · Al Tiro",
   "axe": {
     "engine": "4.14.1",

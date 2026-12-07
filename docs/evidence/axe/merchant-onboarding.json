@@ -2,9 +2,9 @@
   "screen": "merchant-onboarding",
   "name": "Alta · tu tienda (sesión de comerciante)",
   "path": "/alta",
-  "measuredAt": "2026-12-07T19:11:50.422Z",
+  "measuredAt": "2026-12-07T19:16:34.995Z",
   "reachedExpected": true,
-  "url": "http://localhost:3000/alta",
+  "url": "http://localhost:3100/alta",
   "title": "Alta de tienda · Al Tiro",
   "axe": {
     "engine": "4.14.1",

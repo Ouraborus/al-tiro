@@ -2,8 +2,8 @@
   "screen": "scanner",
   "name": "Escáner",
   "path": "/escanear",
-  "measuredAt": "2026-12-07T19:12:06.387Z",
-  "url": "http://localhost:3000/escanear",
+  "measuredAt": "2026-12-07T19:16:50.277Z",
+  "url": "http://localhost:3100/escanear",
   "title": "Escanear · Al Tiro",
   "lang": "es-MX",
   "feature": "scanner",
@@ -146,69 +146,12 @@
       "rootFontSize": "32px",
       "innerWidth": 360,
       "visualViewportWidth": 360,
-      "scrollWidth": 486,
-      "bodyScrollWidth": 486,
-      "layoutWidth": 486,
-      "scrollWidthEqualsInnerWidth": false,
-      "widened": true,
-      "overflowingElements": [
-        {
-          "selector": "span.at-chip.scanner__chip",
-          "left": 40,
-          "right": 378.4,
-          "width": 338.4,
-          "scrollWidth": 338,
-          "clientWidth": 338
-        },
-        {
-          "selector": "span.at-icon",
-          "left": 404.4,
-          "right": 444.4,
-          "width": 40,
-          "scrollWidth": 40,
-          "clientWidth": 40
-        },
-        {
-          "selector": "h1",
-          "left": 40,
-          "right": 446.4,
-          "width": 406.4,
-          "scrollWidth": 406,
-          "clientWidth": 406
-        },
-        {
-          "selector": "p.scanner__hint",
-          "left": 40,
-          "right": 446.4,
-          "width": 406.4,
-          "scrollWidth": 406,
-          "clientWidth": 406
-        },
-        {
-          "selector": "at-bottom-sheet",
-          "left": 0,
-          "right": 486.4,
-          "width": 486.4,
-          "scrollWidth": 486,
-          "clientWidth": 486
-        },
-        {
-          "selector": "at-bottom-sheet",
-          "left": 0,
-          "right": 486.4,
-          "width": 486.4,
-          "scrollWidth": 486,
-          "clientWidth": 486
-        },
-        {
-          "selector": "at-bottom-sheet",
-          "left": 0,
-          "right": 486.4,
-          "width": 486.4,
-          "scrollWidth": 486,
-          "clientWidth": 486
-        }
-      ]
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
+      "overflowingElements": []
     }
   },
   "ariaSnapshot": "- main:\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Escanea tus productos\" [level=1]\n  - paragraph: Apunta al código de barras\n  - status\n  - button \"¿Llevas fruta o verdura?\"\n  - navigation \"Ver carrito\":\n    - button \"Escribir código\"\n    - text: Carrito vacío $0.00\n    - link \"Ver carrito\":\n      - /url: /carrito\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Ocultar el aviso\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."

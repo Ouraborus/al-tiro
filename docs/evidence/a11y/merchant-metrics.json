@@ -2,8 +2,8 @@
   "screen": "merchant-metrics",
   "name": "Panel de métricas (sesión de comerciante)",
   "path": "/panel?tienda=store-demo",
-  "measuredAt": "2026-12-07T19:11:58.200Z",
-  "url": "http://localhost:3000/panel?tienda=store-demo",
+  "measuredAt": "2026-12-07T19:16:42.588Z",
+  "url": "http://localhost:3100/panel?tienda=store-demo",
   "title": "Mis métricas · Al Tiro",
   "lang": "es-MX",
   "feature": "merchant-metrics",
@@ -62,8 +62,8 @@
   ],
   "menuButton": "Abrir el menú",
   "focusAfterLoad": {
-    "tag": "body",
-    "text": "Al TiroSúper Al Tiro DemoCómo va tu tiendaTus ventas, tus horas más fuertes y las revision"
+    "tag": "h1",
+    "text": "Cómo va tu tienda"
   },
   "targets": [
     {
@@ -216,5 +216,5 @@
       ]
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - link \"Volver al alta\":\n    - /url: /alta\n  - button \"Abrir el menú\"\n  - paragraph: Súper Al Tiro Demo\n  - heading \"Cómo va tu tienda\" [level=1]\n  - paragraph: Tus ventas, tus horas más fuertes y las revisiones de salida, sin hojas de cálculo.\n  - group \"Periodo\":\n    - button \"Hoy\"\n    - button \"7 días\" [pressed]\n    - button \"30 días\"\n  - region \"Datos de demostración\":\n    - heading \"Datos de demostración\" [level=2]\n    - paragraph: Estas ventas, comprobantes y revisiones son de ejemplo y no cuentan como actividad real.\n  - heading \"Ventas\" [level=2]\n  - paragraph: Vendiste\n  - paragraph: $2,652.80\n  - term: Compras\n  - definition: 30 compras\n  - term: Compra promedio\n  - definition: $88.43\n  - paragraph: Lo que gasta en promedio cada cliente.\n  - figure \"Ventas por hora, en horario de Ciudad de México. Tu hora más fuerte es a las 19:00.\":\n    - heading \"Tus horas más fuertes\" [level=2]\n    - text: Ventas por hora, en horario de Ciudad de México.\n    - strong: Tu hora más fuerte es a las 19:00.\n    - group: Ver los datos por hora\n  - heading \"Revisiones en la salida\" [level=2]\n  - paragraph: Cuando tu personal revisa una compra, registramos si coincidió con el comprobante.\n  - term: Revisiones\n  - definition: \"7\"\n  - term: Coincidieron\n  - definition: \"5\"\n  - term: No coincidieron\n  - definition: \"2\"\n  - text: 23% Tasa de revisión\n  - paragraph: Revisiones por cada 100 compras.\n  - button \"Actualizar métricas\"\n  - status: Datos de demostración. Estas ventas, comprobantes y revisiones son de ejemplo y no cuentan como actividad real.\n- status\n- region \"Estás en modo demostración\":\n  - paragraph: Estás en modo demostración\n  - paragraph: Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda.\n  - button \"Ocultar el aviso\"\n- status: Estás en modo demostración. Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda."
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - link \"Volver al alta\":\n    - /url: /alta\n  - button \"Abrir el menú\"\n  - paragraph: Súper Al Tiro Demo\n  - heading \"Cómo va tu tienda\" [level=1]\n  - paragraph: Tus ventas, tus horas más fuertes y las revisiones de salida, sin hojas de cálculo.\n  - group \"Periodo\":\n    - button \"Hoy\"\n    - button \"7 días\" [pressed]\n    - button \"30 días\"\n  - region \"Datos de demostración\":\n    - heading \"Datos de demostración\" [level=2]\n    - paragraph: Estas ventas, comprobantes y revisiones son de ejemplo y no cuentan como actividad real.\n  - heading \"Ventas\" [level=2]\n  - paragraph: Vendiste\n  - paragraph: $2,533.80\n  - term: Compras\n  - definition: 28 compras\n  - term: Compra promedio\n  - definition: $90.49\n  - paragraph: Lo que gasta en promedio cada cliente.\n  - figure \"Ventas por hora, en horario de Ciudad de México. Tu hora más fuerte es a las 19:00.\":\n    - heading \"Tus horas más fuertes\" [level=2]\n    - text: Ventas por hora, en horario de Ciudad de México.\n    - strong: Tu hora más fuerte es a las 19:00.\n    - group: Ver los datos por hora\n  - heading \"Revisiones en la salida\" [level=2]\n  - paragraph: Cuando tu personal revisa una compra, registramos si coincidió con el comprobante.\n  - term: Revisiones\n  - definition: \"7\"\n  - term: Coincidieron\n  - definition: \"5\"\n  - term: No coincidieron\n  - definition: \"2\"\n  - text: 25% Tasa de revisión\n  - paragraph: Revisiones por cada 100 compras.\n  - button \"Actualizar métricas\"\n  - status: Datos de demostración. Estas ventas, comprobantes y revisiones son de ejemplo y no cuentan como actividad real.\n- status\n- region \"Estás en modo demostración\":\n  - paragraph: Estás en modo demostración\n  - paragraph: Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda.\n  - button \"Ocultar el aviso\"\n- status: Estás en modo demostración. Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda."
 }

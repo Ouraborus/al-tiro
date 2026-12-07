@@ -2,9 +2,9 @@
   "screen": "privacy",
   "name": "Aviso de privacidad",
   "path": "/privacidad",
-  "measuredAt": "2026-12-07T19:11:40.411Z",
+  "measuredAt": "2026-12-07T19:16:26.355Z",
   "reachedExpected": true,
-  "url": "http://localhost:3000/privacidad",
+  "url": "http://localhost:3100/privacidad",
   "title": "Aviso de privacidad · Al Tiro",
   "axe": {
     "engine": "4.14.1",

@@ -2,9 +2,9 @@
   "screen": "exit-pass-empty",
   "name": "Comprobante · aún sin pago",
   "path": "/comprobante",
-  "measuredAt": "2026-12-07T19:12:50.915Z",
+  "measuredAt": "2026-12-07T19:17:34.535Z",
   "reachedExpected": true,
-  "url": "http://localhost:3000/comprobante",
+  "url": "http://localhost:3100/comprobante",
   "title": "Comprobante de compra · Al Tiro",
   "axe": {
     "engine": "4.14.1",
