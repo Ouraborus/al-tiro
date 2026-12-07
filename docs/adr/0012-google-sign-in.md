@@ -125,3 +125,6 @@ ID-token flow.
   The consent screen shows the app name and scopes; nothing else is requested.
 - The PWA loads Google's script lazily only on the merchant auth screen; offline and slow-network
   failure fall back to the email form with an explicit message.
+- Google's HTML fallback button is styled with inline CSS, which the API's CSP allows on purpose
+  ([ADR-0018](0018-google-fallback-inline-styles.md)); without it, Safari renders the button as a
+  giant logo with a duplicated label.

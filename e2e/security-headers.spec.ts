@@ -43,6 +43,9 @@ const cspErrors = (errors: readonly string[]): string[] =>
     /content security policy|refused to (load|execute|apply|frame|compile|evaluate)/i.test(text),
   );
 
+const directive = (csp: string, name: string): string =>
+  csp.split('; ').find((part) => part.startsWith(`${name} `)) ?? '';
+
 test('the shopper journey runs end to end under the CSP with zero violations', async ({ page, context }) => {
   test.setTimeout(90_000);
   const { errors } = await watchCsp(context, page);
@@ -82,6 +85,39 @@ test('the shopper journey runs end to end under the CSP with zero violations', a
   expect(await violations(page)).toEqual([]);
   expect(cspErrors(errors)).toEqual([]);
   expect(errors.filter((text) => text.startsWith('pageerror:'))).toEqual([]);
+});
+
+/**
+ * Google Identity Services renders its button as an iframe plus an HTML fallback, and the
+ * fallback is what Safari shows when the cross-site iframe cannot render. That fallback is
+ * styled by an inline `<style>` and inline style attributes, so blocking them leaves a 350 px
+ * logo followed by the label twice (#274, ADR-0018). The policy must allow those styles while
+ * keeping inline scripts forbidden.
+ */
+test("the policy allows the inline styles Google's fallback button needs (#274)", async ({
+  page,
+  context,
+}) => {
+  const { errors } = await watchCsp(context, page);
+  await page.goto('/alta/acceso');
+
+  const applied = await page.evaluate(() => {
+    const sheet = document.createElement('style');
+    sheet.textContent = '.csp-probe { block-size: 44px; }';
+    document.head.append(sheet);
+
+    const probe = document.createElement('div');
+    probe.className = 'csp-probe';
+    probe.setAttribute('style', 'inline-size: 123px');
+    document.body.append(probe);
+
+    const style = getComputedStyle(probe);
+    return { blockSize: style.blockSize, inlineSize: style.inlineSize };
+  });
+
+  expect(applied).toEqual({ blockSize: '44px', inlineSize: '123px' });
+  expect(await violations(page)).toEqual([]);
+  expect(cspErrors(errors)).toEqual([]);
 });
 
 test('the staff and merchant journeys run under the CSP with zero violations', async ({ page, context }) => {
@@ -128,7 +164,9 @@ test('every kind of response on the production origin carries the security heade
     expect(csp, path).toContain("form-action 'self'");
     expect(csp, path).toContain("img-src 'self' data:");
     expect(csp, path).toContain('https://accounts.google.com');
-    expect(csp, path).not.toContain("'unsafe-inline'");
+    // Inline styles, not inline scripts: Google's fallback button needs them (#274, ADR-0018).
+    expect(directive(csp, 'style-src'), path).toContain("'unsafe-inline'");
+    expect(directive(csp, 'script-src'), path).not.toContain("'unsafe-inline'");
     expect(csp, path).not.toContain("'unsafe-eval'");
     expect(headers['referrer-policy'], path).toBe('no-referrer');
     expect(headers['permissions-policy'], path).toBe('camera=(self), geolocation=(), microphone=()');
