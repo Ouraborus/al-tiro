@@ -6,10 +6,10 @@ portal are in **Spanish** (they are read by the judges); this index is for the t
 | Deliverable | File | Limit | Status |
 |---|---|---|---|
 | Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **487 words** (strict count) |
-| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **739 words** (strict count) |
+| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **957 words** (strict count) |
 | Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, tooling |
 | Team list and contact | [`equipo.md`](equipo.md) | — | **Pending: names and contact** |
-| Repository access for judges | GitHub → Settings → Collaborators | — | Pending (invite the judges' accounts) |
+| Repository access for judges | <https://github.com/Ouraborus/al-tiro> | — | Public: no invitation needed |
 | Public demo | <https://al-tiro.onrender.com> (real: `/s/katia`, simulated: `/s/demo`) | — | Live |
 | Video ≤ 3 min | — | ≤ 3 min | Pending (#29) |
 | Real CoDi charge | [`../evidence/production-test.md`](../evidence/production-test.md) | — | 1 of 3 (#23) |
@@ -31,7 +31,7 @@ The same command with `instrucciones-de-prueba.md` prints its count. Both are me
 - [ ] Fill `equipo.md` (names, roles, contact) and confirm the member list matches the portal.
 - [ ] Publish the video (#29) and add its link to the description page and the portal.
 - [ ] Two more real charges and one expired request (#23), then update the evidence file.
-- [ ] Invite the judges to the private repository, or make it public at submission time.
+- [x] Repository is public, so the judges have read access (no invitation needed).
 - [ ] Run [`../HACKATHON_CONSTRAINTS.md`](../HACKATHON_CONSTRAINTS.md) checklist one last time.
 - [ ] Apply in the portal **before Dec 10, 23:59**; the internal target is Dec 10.
 

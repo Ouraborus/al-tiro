@@ -187,7 +187,7 @@ reconciliation tools **are** admitted.
 - [ ] Description ≤ 500 words, explains pey usage explicitly
 - [ ] Test instructions ≤ 1000 words
 - [ ] `DECLARACION.md` complete and linked
-- [ ] Judges have read access to the repo
+- [x] Judges have read access to the repo (public: <https://github.com/Ouraborus/al-tiro>)
 - [x] No secrets in the repo or client bundle (checked 2026-12-01: `.env` untracked, API key
       absent from `apps/pwa/dist`)
 - [x] No pey/Banxico/3B branding implying an official product or partnership (notice in
