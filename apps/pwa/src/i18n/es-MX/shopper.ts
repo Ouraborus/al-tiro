@@ -7,14 +7,14 @@ export const home = {
   title: 'Escanea el QR de la entrada',
   body: 'Está en la entrada de la tienda. Ábrelo con la cámara de tu teléfono para empezar a comprar.',
   storesTitle: 'Tiendas de demostración',
-  storesLede: 'Para probar aquí mismo: una cobra de verdad con CoDi y la otra simula el pago.',
+  storesLede: 'Puedes probar aquí mismo. Una tienda cobra de verdad con CoDi y la otra simula el pago.',
   /** The list could not be read; the screen keeps working, this is the way back. */
   storesError:
     'No pudimos cargar las tiendas de demostración. Escanea el QR de la entrada o inténtalo de nuevo.',
-  storesRetry: 'Reintentar',
+  storesRetry: 'Intentar de nuevo',
   simulated: 'Pagos simulados',
   live: 'Pagos reales con CoDi',
-  merchantLink: '¿Tienes una tienda? Da de alta Al Tiro',
+  merchantLink: 'Da de alta tu tienda en Al Tiro',
   privacyLink: 'Aviso de privacidad',
 } as const;
 
@@ -29,7 +29,7 @@ export const storeEntry = {
   steps: [
     {
       title: 'Escanea cada producto',
-      body: 'Apunta la cámara al código de barras. Frutas y verduras se pesan en el área de empaque.',
+      body: 'Apunta la cámara al código de barras. Las frutas y verduras a granel se pesan en el área de empaque.',
     },
     {
       title: 'Paga con CoDi',
@@ -52,7 +52,7 @@ export const storeEntry = {
     continue: 'Seguir comprando',
     startOver: 'Empezar una compra nueva',
   },
-  merchantLink: '¿Tienes una tienda? Da de alta Al Tiro',
+  merchantLink: 'Da de alta tu tienda en Al Tiro',
   errors: {
     notFound: {
       title: 'No encontramos esta tienda',
@@ -119,8 +119,8 @@ export const scanner = {
       action: 'Volver a la entrada',
     },
     locked: {
-      title: 'Tu pago está en curso',
-      body: 'Termina o cancela el pago para seguir escaneando.',
+      title: 'Tienes un pago en curso',
+      body: 'Termina el pago o espera a que venza para seguir escaneando.',
       action: 'Ir al pago',
     },
     unavailable: {
@@ -146,8 +146,8 @@ export const scanner = {
   },
   produceSheet: {
     title: '¿Llevas fruta o verdura?',
-    body: 'Se pesan en el área de empaque. El personal de apoyo les pone una etiqueta con el precio: escanéala como cualquier producto.',
-    action: 'Entendido',
+    body: 'Las frutas y verduras a granel se pesan en el área de empaque. El personal de apoyo les pone una etiqueta con el precio. Escanea esa etiqueta como cualquier producto.',
+    action: 'Seguir escaneando',
   },
   noSession: {
     title: 'Primero entra a la tienda',
@@ -192,12 +192,12 @@ export const cart = {
       : `Antes de pagar, esperamos a que se agreguen los ${count} productos que escaneaste sin señal.`,
   produceReminder: {
     title: '¿Llevas fruta o verdura?',
-    body: 'Pésala en el área de empaque antes de pagar. El personal de apoyo le pone la etiqueta.',
+    body: 'Pésala en el área de empaque antes de pagar. El personal de apoyo le pone la etiqueta con el precio.',
   },
   savedCopy: 'Sin conexión. Este es tu carrito guardado en el teléfono.',
   locked: {
     title: 'Tienes un pago en curso',
-    body: 'Para cambiar tu carrito, termina o cancela el pago.',
+    body: 'Para cambiar tu carrito, termina el pago o espera a que venza.',
     action: 'Ir al pago',
   },
   empty: {
@@ -213,8 +213,8 @@ export const cart = {
       action: 'Volver a la entrada',
     },
     offline: {
-      title: 'Sin conexión no guardamos el cambio',
-      body: 'Tu carrito sigue en el teléfono. Lo intentamos de nuevo en cuanto vuelva la señal.',
+      title: 'No guardamos el cambio',
+      body: 'Estás sin conexión. Tu carrito sigue en el teléfono. Lo intentamos de nuevo en cuanto vuelva la señal.',
       action: 'Intentar de nuevo',
     },
     unavailable: {
@@ -244,7 +244,7 @@ export const checkout = {
     remember: 'Recordar en este teléfono',
   },
   pay: (total: string) => `Pagar ${total} con CoDi`,
-  sending: 'Enviando el cobro',
+  sending: 'Solicitando el cobro',
   backToCart: 'Volver al carrito',
   needsConnection: 'Para pagar necesitas conexión. Tu carrito está guardado.',
   waiting: {
@@ -263,10 +263,10 @@ export const checkout = {
       title: '¿No te llegó el cobro?',
       items: [
         'Revisa que el número sea el que tienes registrado en CoDi en tu banco.',
-        'Abre la app del banco: a veces el aviso no aparece, pero el cobro sí está ahí.',
-        'Si no llega, deja que venza y envíalo de nuevo. No se te cobra nada.',
+        'Abre la app del banco. A veces el aviso no aparece, pero el cobro sí está ahí.',
+        'Si no llega, deja que venza y solicítalo de nuevo. No se te cobra nada.',
       ],
-      close: 'Entendido',
+      close: 'Cerrar la ayuda',
     },
   },
   paid: {
@@ -276,12 +276,12 @@ export const checkout = {
   },
   expired: {
     heading: 'El cobro venció',
-    body: 'No se te cobró nada. Puedes enviarlo de nuevo cuando quieras.',
-    retry: 'Enviar cobro de nuevo',
+    body: 'No se te cobró nada. Puedes solicitarlo de nuevo cuando quieras.',
+    retry: 'Solicitar el cobro de nuevo',
   },
   failed: {
     heading: 'El pago no se completó',
-    body: 'Tu banco no aceptó el cobro y no se te cobró nada. Revisa tu app del banco o inténtalo de nuevo.',
+    body: 'Tu banco no aceptó el cobro. No se te cobró nada. Revisa tu app del banco o inténtalo de nuevo.',
     retry: 'Intentar de nuevo',
   },
   /**
@@ -291,8 +291,8 @@ export const checkout = {
    */
   errors: {
     offline: {
-      title: 'Sin conexión no salió el cobro',
-      body: 'Tu carrito está guardado en el teléfono. Lo intentamos de nuevo en cuanto vuelva la señal.',
+      title: 'El cobro no salió',
+      body: 'Estás sin conexión. Tu carrito está guardado en el teléfono. Lo intentamos de nuevo en cuanto vuelva la señal.',
       action: 'Intentar de nuevo',
     },
     provider: {
@@ -306,8 +306,8 @@ export const checkout = {
       action: 'Volver al carrito',
     },
     rejected: {
-      title: 'Revisa tu número y vuelve a intentar',
-      body: 'El cobro no se pudo enviar y no se te cobró nada. Corrige tu número celular si hace falta.',
+      title: 'Revisa tu número',
+      body: 'No pudimos enviar el cobro. No se te cobró nada. Corrige tu número celular si hace falta.',
       action: 'Intentar de nuevo',
     },
     unavailable: {
@@ -355,9 +355,9 @@ export const exitPass = {
   showItems: (count: number) => `Ver lo que compraste (${count})`,
   unitLine: (quantity: number, price: string) => `${quantity} × ${price}`,
   offline: 'Sin conexión. El código se actualiza en cuanto vuelva la señal.',
-  finish: 'Volver al inicio',
+  finish: 'Ir al inicio',
   notReady: {
-    title: 'Tu comprobante aparece al confirmar el pago',
+    title: 'Tu comprobante aparece al pagar',
     body: 'En cuanto tu banco confirme el pago, aquí verás tu comprobante de compra.',
     action: 'Ir al pago',
   },
@@ -368,8 +368,8 @@ export const exitPass = {
   /** A receipt that could not be read. The shared error state adds the support reference. */
   errors: {
     offline: {
-      title: 'Sin conexión no pudimos abrir tu comprobante',
-      body: 'Tu compra sigue pagada. En cuanto vuelva la señal mostramos tu comprobante.',
+      title: 'No pudimos abrir tu comprobante',
+      body: 'Estás sin conexión. Tu compra sigue pagada. En cuanto vuelva la señal, mostramos tu comprobante.',
       action: 'Intentar de nuevo',
     },
     unavailable: {

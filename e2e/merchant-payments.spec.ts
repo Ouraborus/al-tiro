@@ -20,10 +20,10 @@ test('a merchant tries the pey connection in hackathon demo mode, told so before
   await expect(page.locator('.merchant-payments__url')).toContainText('/v1/webhooks/payments');
   await expect(page.getByRole('button', { name: 'Copiar la URL' })).toBeVisible();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Esto es una demo del Hackatón México 2026' }),
+    page.getByRole('heading', { level: 2, name: 'Demostración del Hackatón México 2026' }),
   ).toBeVisible();
   await expect(page.getByText(/Tus llaves no se envían a pey ni se guardan/)).toBeVisible();
-  await expect(page.getByText('La activación de CoDi tarda hasta 5 días hábiles')).toHaveCount(0);
+  await expect(page.getByText('CoDi tarda hasta 5 días hábiles')).toHaveCount(0);
   // The floating notice says the same on every merchant screen of this store.
   await expect(page.locator('at-demo-notice')).toContainText('Estás en modo demostración');
 
@@ -31,10 +31,10 @@ test('a merchant tries the pey connection in hackathon demo mode, told so before
   await page.getByLabel('Secreto del webhook').fill('whsec_e2e_123456');
   await page.getByRole('button', { name: 'Probar la conexión' }).click();
 
-  await expect(page.getByRole('heading', { level: 2, name: 'Tu demo de cobros está lista' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 2, name: 'Tus cobros ya están listos' })).toBeFocused();
   await expect(page.locator('.merchant-payments__status .at-badge')).toHaveText('Modo demostración');
   await expect(
-    page.getByText('Listo. No guardamos tus llaves: en esta demo no las necesitamos.'),
+    page.getByText('Listo. No guardamos tus llaves. En esta demostración no las necesitamos.'),
   ).toBeVisible();
 
   // The keys are not shown again, and the merchant can still open their store.
@@ -55,7 +55,7 @@ test('a merchant tries the pey connection in hackathon demo mode, told so before
   await page.getByLabel('Secreto del webhook').fill('whsec_e2e_rotated_1');
   await page.getByRole('button', { name: 'Cambiar mis llaves' }).click();
   await expect(page.locator('.merchant-payments__rotated')).toHaveText(
-    'Listo. Cambiamos tus llaves en la demo. No las guardamos.',
+    'Listo. Cambiamos tus llaves en la demostración. No las guardamos.',
   );
   await expect(page.getByLabel('Llave de API de pey')).toHaveCount(0);
   await expect(page.locator('.merchant-payments__status .at-badge')).toHaveText('Modo demostración');

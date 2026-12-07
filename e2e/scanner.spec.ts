@@ -68,7 +68,7 @@ test('produce help explains weighing at the packing area', async ({ page }) => {
   await page.getByRole('button', { name: '¿Llevas fruta o verdura?' }).click();
   const sheet = page.getByRole('dialog', { name: '¿Llevas fruta o verdura?' });
   await expect(sheet).toContainText('área de empaque');
-  await sheet.getByRole('button', { name: 'Entendido' }).click();
+  await sheet.getByRole('button', { name: 'Seguir escaneando' }).click();
   await expect(sheet).toBeHidden();
 });
 

@@ -62,7 +62,7 @@ test('the receipt never appears before the payment is confirmed', async ({ page 
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.goto('/comprobante');
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Tu comprobante aparece al confirmar el pago' }),
+    page.getByRole('heading', { level: 1, name: 'Tu comprobante aparece al pagar' }),
   ).toBeVisible();
   await expect(page.locator('.exit-pass__qr')).toHaveCount(0);
 });

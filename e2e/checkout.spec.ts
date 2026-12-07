@@ -53,7 +53,7 @@ test('an expired request says nothing was charged and can be sent again', async 
   await page.getByRole('button', { name: 'Dejar vencer' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'El cobro venció' })).toBeFocused();
   await expect(page.getByText('No se te cobró nada.')).toBeVisible();
-  await page.getByRole('button', { name: 'Enviar cobro de nuevo' }).click();
+  await page.getByRole('button', { name: 'Solicitar el cobro de nuevo' }).click();
   // The phone was remembered on this device.
   await expect(page.getByLabel('Tu número celular')).toHaveValue(PHONE);
 });
@@ -64,7 +64,7 @@ test('the help sheet explains what to do if the request does not arrive', async 
   await page.getByRole('button', { name: '¿No te llegó el cobro?' }).click();
   const sheet = page.getByRole('dialog', { name: '¿No te llegó el cobro?' });
   await expect(sheet.getByRole('listitem')).toHaveCount(3);
-  await sheet.getByRole('button', { name: 'Entendido' }).click();
+  await sheet.getByRole('button', { name: 'Cerrar la ayuda' }).click();
   await expect(sheet).toBeHidden();
 });
 

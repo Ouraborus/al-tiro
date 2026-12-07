@@ -21,7 +21,7 @@ export const staff = {
     errors: {
       invalid: 'Ese código o PIN no coinciden. Revísalos y vuelve a intentar.',
       rateLimited:
-        'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar; si sigue, avisa a tu encargado.',
+        'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar. Si sigue, avisa a tu encargado.',
       offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
       unavailable: 'No pudimos entrar en este momento. Inténtalo de nuevo.',
     },
@@ -36,7 +36,7 @@ export const staff = {
     checks: {
       title: 'Tus revisiones',
       body: 'Últimos 7 días',
-      none: 'Aún no has revisado ninguna bolsa.',
+      none: 'Aún no has hecho ninguna revisión.',
       line: (checks: number, mismatches: number) =>
         checks === 1
           ? `1 revisión · ${mismatches === 1 ? '1 diferencia' : 'sin diferencias'}`
@@ -54,7 +54,7 @@ export const staff = {
       emptyTitle: 'Aún no hay diferencias registradas',
       emptyBody: 'Cuando una revisión no coincida con el comprobante, aparecerá aquí con su monto y su hora.',
       unavailable: 'No pudimos cargar las diferencias.',
-      retry: 'Reintentar',
+      retry: 'Intentar de nuevo',
       openReceipt: 'Ver comprobante',
       announce: (count: number) =>
         count === 0
@@ -67,7 +67,7 @@ export const staff = {
         close: 'Cerrar',
         loading: 'Cargando el comprobante',
         unavailable: 'No pudimos abrir el comprobante. Inténtalo de nuevo.',
-        retry: 'Reintentar',
+        retry: 'Intentar de nuevo',
         total: 'Total',
         items: (count: number) => (count === 1 ? '1 producto' : `${count} productos`),
       },
@@ -86,7 +86,7 @@ export const staff = {
     starting: 'Abriendo la cámara',
     scanning: 'Buscando el QR',
     verifying: 'Revisando el comprobante',
-    scanAgain: 'Escanear otro',
+    scanAgain: 'Escanear otro comprobante',
     cameraErrors: {
       denied: {
         title: 'Sin permiso para la cámara',
@@ -94,7 +94,7 @@ export const staff = {
         action: 'Intentar de nuevo',
       },
       unsupported: {
-        title: 'Este teléfono no puede leer el QR',
+        title: 'Este teléfono no puede escanear QR',
         body: 'Abre Al Tiro en un teléfono con cámara y vuelve a intentarlo.',
       },
       unavailable: {
@@ -121,12 +121,12 @@ export const staff = {
       invalidCode: {
         title: 'No pudimos leer este código',
         body: 'Apunta la cámara al QR del comprobante. Si es una captura de pantalla, pide el código en pantalla.',
-        action: 'Escanear otro',
+        action: 'Escanear otro comprobante',
       },
       rateLimited: {
         title: 'Espera un momento',
         body: 'Hubo varios intentos seguidos. Espera un momento y vuelve a escanear.',
-        action: 'Escanear otro',
+        action: 'Escanear otro comprobante',
       },
     },
     sessionLost: {
@@ -144,11 +144,11 @@ export const staff = {
         body: 'Alguien más ya lo escaneó. Revisa la compra antes de dejarlo pasar.',
       },
       expired: {
-        title: 'Este pase venció',
-        body: 'La compra está pagada, pero el pase ya no es válido. Pide apoyo al encargado.',
+        title: 'Este comprobante venció',
+        body: 'La compra está pagada, pero el comprobante ya no es válido. Pide apoyo al encargado.',
       },
       'other-store': {
-        title: 'Este pase es de otra tienda',
+        title: 'Este comprobante es de otra tienda',
         body: 'No corresponde a esta sucursal. Pide apoyo al encargado.',
       },
       'not-paid': {
@@ -156,7 +156,7 @@ export const staff = {
         body: 'No dejes pasar al cliente. Pide apoyo al encargado.',
       },
       forged: {
-        title: 'Este pase no es de Al Tiro',
+        title: 'Este comprobante no es nuestro',
         body: 'No podemos verificarlo. Pide apoyo al encargado.',
       },
       'stale-qr': {
@@ -165,7 +165,7 @@ export const staff = {
       },
       'not-found': {
         title: 'No encontramos esta compra',
-        body: 'El pase parece de Al Tiro pero no está en el sistema. Pide apoyo al encargado.',
+        body: 'El comprobante parece de Al Tiro, pero no está en el sistema. Pide apoyo al encargado.',
       },
     },
     check: {
@@ -177,7 +177,7 @@ export const staff = {
         'large-basket': 'Es una compra con muchos productos.',
         'spot-check': 'Es una revisión al azar.',
       },
-      body: 'Cuenta los productos de la bolsa contra esta lista.',
+      body: 'Cuenta los productos de la compra y compáralos con esta lista.',
       items: (count: number) => (count === 1 ? '1 producto' : `${count} productos`),
       paid: (total: string) => `Pagado: ${total}`,
       allGood: 'Todo coincide',
