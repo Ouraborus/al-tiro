@@ -2,12 +2,14 @@
   "screen": "privacy",
   "name": "Aviso de privacidad",
   "path": "/privacidad",
-  "measuredAt": "2026-12-04T19:15:17.283Z",
+  "measuredAt": "2026-12-07T19:11:40.411Z",
   "url": "http://localhost:3000/privacidad",
   "title": "Aviso de privacidad · Al Tiro",
   "lang": "es-MX",
   "feature": "privacy",
-  "h1": ["Aviso de privacidad"],
+  "h1": [
+    "Aviso de privacidad"
+  ],
   "headings": [
     {
       "level": 1,
@@ -131,22 +133,44 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 360,
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
       "innerWidth": 360,
-      "overflows": false,
-      "overflowingElements": ["header.at-band privacy__band"]
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
+      "overflowingElements": [
+        {
+          "selector": "header.at-band.privacy__band",
+          "left": 0,
+          "right": 360,
+          "width": 360,
+          "scrollWidth": 363,
+          "clientWidth": 360
+        }
+      ]
     }
   },
   "ariaSnapshot": "- main:\n  - link \"Al Tiro\":\n    - /url: /\n  - heading \"Aviso de privacidad\" [level=1]\n  - paragraph: Qué datos usa Al Tiro, para qué, con quién los compartimos y cómo pedir que los borremos.\n  - article:\n    - paragraph: Versión 1.0, actualizada el 2 de diciembre de 2026\n    - region \"Quién es responsable\":\n      - heading \"Quién es responsable\" [level=2]\n      - paragraph: El responsable de tus datos es el Equipo Al Tiro, participante de Hackatón México 2026, en la Ciudad de México.\n      - paragraph: \"Al Tiro es el software con el que una tienda cobra con CoDi y entrega comprobantes de compra. La tienda es quien vende: Al Tiro no vende productos ni recibe el dinero de las ventas.\"\n    - region \"Si compras en una tienda\":\n      - heading \"Si compras en una tienda\" [level=2]\n      - list:\n        - listitem: Tu número de celular, solo para enviar el cobro CoDi a tu banco. Viaja a pey y a tu banco para ese cobro y no lo guardamos en nuestros servidores. Si pides que lo recordemos, se queda solo en tu teléfono.\n        - listitem: \"Tu compra: artículos, cantidades, montos, fecha, tienda y la referencia del pago. Se guarda sin tu nombre ni tu celular, para emitir tu comprobante y para que la tienda lleve sus ventas.\"\n        - listitem: \"Las revisiones rápidas a la salida: si hubo revisión y su resultado, ligados al comprobante.\"\n    - region \"Si tienes una tienda\":\n      - heading \"Si tienes una tienda\" [level=2]\n      - list:\n        - listitem: Tu nombre y tu correo, para identificar tu cuenta.\n        - listitem: Tu contraseña, guardada como un código que no se puede revertir. Nadie puede leerla, ni nosotros.\n        - listitem: \"Si entras con Google: tu nombre, tu correo verificado y el identificador de tu cuenta de Google. Google no nos da tu contraseña ni acceso a tu correo, tus contactos o tus archivos.\"\n        - listitem: \"Los datos de tu tienda: nombre, sucursal, productos y ventas.\"\n        - listitem: Las llaves de tu cuenta de pey, guardadas cifradas. Solo sirven para crear los cobros de tu tienda en tu propia cuenta.\n    - region \"Datos técnicos\":\n      - heading \"Datos técnicos\" [level=2]\n      - list:\n        - listitem: Una cookie de sesión cuando entras a tu cuenta de tienda. Es necesaria para mantenerte dentro.\n        - listitem: \"Lo que la app guarda en tu teléfono: tu visita a la tienda, los productos que escaneaste sin señal y tus preferencias.\"\n        - listitem: La dirección IP desde la que intentas entrar a una cuenta, para frenar intentos repetidos. Se borra sola en una hora o menos.\n        - listitem: No usamos cookies de publicidad ni herramientas de rastreo.\n    - region \"Lo que no recabamos\":\n      - heading \"Lo que no recabamos\" [level=2]\n      - list:\n        - listitem: \"Datos bancarios: números de cuenta, CLABE, tarjetas o saldos. El pago ocurre entre tu banco y la cuenta de la tienda.\"\n        - listitem: \"Imágenes de la cámara: el código de barras se lee en tu teléfono y la imagen no se envía.\"\n        - listitem: Datos biométricos, tu ubicación ni tus contactos.\n        - listitem: \"Datos de menores de edad: el servicio no está dirigido a menores.\"\n    - region \"Para qué los usamos\":\n      - heading \"Para qué los usamos\" [level=2]\n      - paragraph: No usamos tus datos para publicidad ni los vendemos. Si algún día quisiéramos usarlos para algo más, te pediríamos permiso antes.\n      - list:\n        - listitem: Enviar el cobro CoDi y confirmar el pago.\n        - listitem: Emitir tu comprobante de compra y verificarlo a la salida.\n        - listitem: Dar acceso a las cuentas de tienda y protegerlas de accesos no autorizados.\n        - listitem: Mostrar a cada tienda las métricas de sus propias ventas.\n    - region \"Con quién los compartimos\":\n      - heading \"Con quién los compartimos\" [level=2]\n      - list:\n        - listitem: \"Tu banco y el sistema CoDi de Banco de México: el cobro y tu número, para que lo autorices.\"\n        - listitem: \"pey, el proveedor de la API de CoDi: los datos del cobro, para procesarlo y avisarnos cuando se pague.\"\n        - listitem: \"La tienda donde compras: sus ventas, incluidos tus comprobantes en esa tienda.\"\n        - listitem: Google, solo si eliges entrar con Google, para confirmar tu cuenta.\n        - listitem: Render, el servicio que aloja nuestros servidores y guarda la información por nuestra cuenta.\n    - region \"Cuánto tiempo los guardamos\":\n      - heading \"Cuánto tiempo los guardamos\" [level=2]\n      - list:\n        - listitem: \"Compras, comprobantes y cuentas de tienda: mientras el servicio esté activo o hasta que pidas borrarlos.\"\n        - listitem: \"Sesiones de tienda: se borran al vencer.\"\n        - listitem: \"Intentos de acceso: se borran al terminar el plazo de protección.\"\n    - region \"Cómo los protegemos\":\n      - heading \"Cómo los protegemos\" [level=2]\n      - list:\n        - listitem: Todo viaja cifrado (HTTPS).\n        - listitem: Cada tienda solo ve sus propias ventas.\n        - listitem: No escribimos números de celular ni contraseñas en los registros del sistema.\n    - region \"Tus derechos\":\n      - heading \"Tus derechos\" [level=2]\n      - paragraph: Puedes pedir en cualquier momento ver, corregir o borrar tus datos, u oponerte a que los usemos (derechos ARCO), y retirar tu consentimiento. Escríbenos con tu nombre, lo que quieres pedir y, si es sobre una compra, la tienda y la fecha.\n      - paragraph: Te respondemos en un máximo de 20 días hábiles. Si no quedas conforme, puedes acudir a la autoridad de protección de datos.\n    - region \"Cambios a este aviso\":\n      - heading \"Cambios a este aviso\" [level=2]\n      - paragraph: Publicaremos cualquier cambio en esta página, con nueva fecha y versión. Si cambian los fines, te pediremos tu consentimiento de nuevo.\n    - region \"Contacto\":\n      - heading \"Contacto\" [level=2]\n      - paragraph:\n        - text: Para dudas o para ejercer tus derechos, escríbenos a\n        - link \"1222eca@gmail.com\":\n          - /url: mailto:1222eca@gmail.com\n        - text: .\n    - link \"Ir al inicio\":\n      - /url: /\n- status"

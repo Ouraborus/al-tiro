@@ -2,12 +2,14 @@
   "screen": "exit-pass",
   "name": "Comprobante pagado (QR en vivo)",
   "path": "/comprobante",
-  "measuredAt": "2026-12-04T19:16:07.963Z",
+  "measuredAt": "2026-12-07T19:13:10.060Z",
   "url": "http://localhost:3000/comprobante",
   "title": "Comprobante de compra · Al Tiro",
   "lang": "es-MX",
   "feature": "exit-pass",
-  "h1": ["¡Listo, al tiro!"],
+  "h1": [
+    "¡Listo, al tiro!"
+  ],
   "headings": [
     {
       "level": 1,
@@ -63,7 +65,7 @@
     {
       "selector": "a.at-button.at-button--ghost",
       "role": "link",
-      "name": "Volver al inicio",
+      "name": "Ir al inicio",
       "width": 320,
       "height": 44,
       "inlineTextLink": false,
@@ -72,8 +74,8 @@
     {
       "selector": "button.at-demo-notice__collapse",
       "role": "button",
-      "name": "Entendido",
-      "width": 118.3,
+      "name": "Ocultar el aviso",
+      "width": 155,
       "height": 44,
       "inlineTextLink": false,
       "fontSize": 16
@@ -92,34 +94,36 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 405,
-      "innerWidth": 405,
-      "overflows": false,
-      "overflowingElements": [
-        "main.",
-        "div.app-view",
-        "at-exit-pass.exit-pass at-screen",
-        "section.exit-pass__card",
-        "div.exit-pass__core",
-        "span.at-visually-hidden",
-        "ul.exit-pass__line-list",
-        "li.exit-pass__line",
-        "at-price.",
-        "span.at-price__visual"
-      ]
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
+      "innerWidth": 360,
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
+      "overflowingElements": []
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"¡Listo, al tiro!\" [level=1]\n  - paragraph: Muéstralo al personal de apoyo en la salida. Lo escanean y listo.\n  - region \"Tu comprobante de compra\":\n    - img \"Código QR de tu comprobante de compra por $59.50\"\n    - text: En vivo $59.50\n    - paragraph: Súper Al Tiro Demo\n  - term: Pagado\n  - definition: 1:16 p.m.\n  - term: Referencia\n  - definition: FAKE-SPEI-2\n  - term: Válido hasta\n  - definition: 1:46 p.m.\n  - group: Ver lo que compraste (2)\n  - list:\n    - listitem: Sube el brillo de tu pantalla para que lo lean más rápido.\n    - listitem: \"El código cambia cada 15 segundos: una captura de pantalla no sirve.\"\n  - link \"Volver al inicio\":\n    - /url: /\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"¡Listo, al tiro!\" [level=1]\n  - paragraph: Muéstralo al personal de apoyo en la salida. Lo escanean y listo.\n  - region \"Tu comprobante de compra\":\n    - img \"Código QR de tu comprobante de compra por $59.50\"\n    - text: En vivo $59.50\n    - paragraph: Súper Al Tiro Demo\n  - term: Pagado\n  - definition: 1:12 p.m.\n  - term: Referencia\n  - definition: FAKE-SPEI-3\n  - term: Válido hasta\n  - definition: 1:42 p.m.\n  - group: Ver lo que compraste (2)\n  - list:\n    - listitem: Sube el brillo de tu pantalla para que lo lean más rápido.\n    - listitem: \"El código cambia cada 15 segundos: una captura de pantalla no sirve.\"\n  - link \"Ir al inicio\":\n    - /url: /\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Ocultar el aviso\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
 }

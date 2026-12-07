@@ -83,6 +83,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   padding: 0.25rem 0.625rem;
   border-radius: var(--radius-pill);
   background: var(--color-sunken);

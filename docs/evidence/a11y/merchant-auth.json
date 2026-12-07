@@ -2,12 +2,14 @@
   "screen": "merchant-auth",
   "name": "Alta · entrar a tu cuenta",
   "path": "/alta/acceso",
-  "measuredAt": "2026-12-04T19:15:20.560Z",
+  "measuredAt": "2026-12-07T19:11:46.108Z",
   "url": "http://localhost:3000/alta/acceso",
   "title": "Entra a tu cuenta · Al Tiro",
   "lang": "es-MX",
   "feature": "merchant-auth",
-  "h1": ["Entra a tu cuenta"],
+  "h1": [
+    "Entra a tu cuenta"
+  ],
   "headings": [
     {
       "level": 1,
@@ -125,21 +127,34 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 360,
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
       "innerWidth": 360,
-      "overflows": false,
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
       "overflowingElements": []
     }
   },

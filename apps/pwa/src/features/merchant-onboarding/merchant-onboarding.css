@@ -20,6 +20,7 @@
 
 .onboarding__content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-6);
   padding: var(--space-6) var(--page-gutter) var(--space-8);
@@ -30,6 +31,7 @@
 
 .onboarding__stores {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -48,6 +50,7 @@
 
 .onboarding__stores-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
@@ -73,6 +76,7 @@
 
 .onboarding__store-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -81,12 +85,14 @@
 
 .onboarding__store {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-5);
 }
 
 .onboarding__stores-skeleton {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-5);
 }
@@ -101,9 +107,11 @@
 
 .onboarding__store-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
+  min-inline-size: 0;
 }
 
 .onboarding__store-name {
@@ -120,16 +128,19 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  min-inline-size: 0;
 }
 
 .onboarding__store-action {
   flex: 1 1 8rem;
+  min-inline-size: 0;
 }
 
 /* ---------- Create form ---------- */
 
 .onboarding__form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-5);
 }
@@ -157,6 +168,7 @@
 
 .onboarding__done {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 

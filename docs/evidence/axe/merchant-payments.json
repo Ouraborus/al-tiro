@@ -2,13 +2,21 @@
   "screen": "merchant-payments",
   "name": "Alta · conectar pey (sesión de comerciante)",
   "path": "/alta/pagos/store-demo",
-  "measuredAt": "2026-12-04T19:15:25.710Z",
+  "measuredAt": "2026-12-07T19:11:54.296Z",
   "reachedExpected": true,
   "url": "http://localhost:3000/alta/pagos/store-demo",
   "title": "Conecta tus cobros · Al Tiro",
   "axe": {
     "engine": "4.14.1",
-    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+      "best-practice"
+    ],
     "violations": [],
     "incomplete": [
       {
@@ -30,17 +38,23 @@
         "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
         "nodes": [
           {
-            "target": [".at-wordmark"],
+            "target": [
+              ".at-wordmark"
+            ],
             "html": "<span class=\"at-wordmark\">",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": ["h1"],
+            "target": [
+              "h1"
+            ],
             "html": "<h1 class=\"at-display\" tabindex=\"-1\">Conecta tu cuenta de pey</h1>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": [".at-band__lede"],
+            "target": [
+              ".at-band__lede"
+            ],
             "html": "<p class=\"at-band__lede\">Los pagos CoDi llegan a tu propia cuenta. Al Tiro nunca toca tu dinero.</p>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           }

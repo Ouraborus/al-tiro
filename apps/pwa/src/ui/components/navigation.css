@@ -6,6 +6,7 @@
   position: relative;
   isolation: isolate;
   display: grid;
+  min-inline-size: 0;
   gap: var(--space-6);
   padding: calc(var(--safe-top) + var(--space-4)) var(--page-gutter) var(--space-8);
   border-radius: 0 0 var(--radius-xl) var(--radius-xl);
@@ -49,6 +50,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  min-inline-size: 0;
 }
 
 /* Trailing controls of the top row (a status chip, the app menu) keep their own gap. */
@@ -68,6 +70,13 @@
   display: grid;
   justify-items: start;
   gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+/* `justify-items: start` sizes each child to fit-content, whose floor is the longest word; at
+   200 % text that floor can exceed the band, so cap the child and let the word wrap. */
+.at-band__body > * {
+  max-inline-size: 100%;
 }
 
 .at-band__eyebrow {
@@ -89,6 +98,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4em;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   min-block-size: 2rem;
   padding-inline: 0.5rem 0.75rem;
   border-radius: var(--radius-pill);
@@ -154,6 +165,9 @@
 .at-dock {
   position: fixed;
   z-index: var(--layer-dock);
+  /* Query the island itself: the three-up layout depends on how much room its own font leaves,
+     not on the viewport width. */
+  container: dock / inline-size;
   inset-inline: var(--space-3);
   inset-block-end: calc(var(--safe-bottom) + var(--space-3));
   display: grid;
@@ -204,4 +218,36 @@
 
 .at-dock .at-button {
   min-block-size: 4rem;
+}
+
+/* At 200 % text the three-up island no longer fits: the running total moves to its own row and
+ * the two actions share the row below, each still a full ≥44 px target. The threshold is in em,
+ * so it only fires when the text (not the device) is large. */
+@container dock (max-width: 18em) {
+  .at-dock {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    border-radius: var(--radius-lg);
+  }
+
+  .at-dock > :first-child {
+    grid-area: 2 / 1;
+    align-self: center;
+    inline-size: var(--tap-primary);
+    block-size: var(--tap-primary);
+    --icon-size: 1.5rem;
+  }
+
+  .at-dock__summary {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: start;
+  }
+
+  .at-dock > :last-child {
+    grid-area: 2 / 2;
+  }
+
+  .at-dock .at-button {
+    min-block-size: var(--tap-primary);
+  }
 }

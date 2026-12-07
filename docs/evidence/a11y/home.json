@@ -2,12 +2,14 @@
   "screen": "home",
   "name": "Inicio (landing)",
   "path": "/",
-  "measuredAt": "2026-12-04T19:15:12.463Z",
+  "measuredAt": "2026-12-07T19:11:31.537Z",
   "url": "http://localhost:3000/",
   "title": "Escanea el QR de la entrada · Al Tiro",
   "lang": "es-MX",
   "feature": "home",
-  "h1": ["Escanea el QR de la entrada"],
+  "h1": [
+    "Escanea el QR de la entrada"
+  ],
   "headings": [
     {
       "level": 1,
@@ -82,8 +84,8 @@
     {
       "selector": "a.home__merchant-link",
       "role": "link",
-      "name": "¿Tienes una tienda? Da de alta Al Tiro",
-      "width": 237.6,
+      "name": "Da de alta tu tienda en Al Tiro",
+      "width": 187.3,
       "height": 44,
       "inlineTextLink": false,
       "fontSize": 14
@@ -111,23 +113,45 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 360,
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
       "innerWidth": 360,
-      "overflows": false,
-      "overflowingElements": ["header.at-band home__band", "span.home__store-text", "span.home__store-text"]
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
+      "overflowingElements": [
+        {
+          "selector": "header.at-band.home__band",
+          "left": 0,
+          "right": 360,
+          "width": 360,
+          "scrollWidth": 380,
+          "clientWidth": 360
+        }
+      ]
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - paragraph: Escanea, paga y sal.\n  - heading \"Escanea el QR de la entrada\" [level=1]\n  - paragraph: Está en la entrada de la tienda. Ábrelo con la cámara de tu teléfono para empezar a comprar.\n  - region \"Tiendas de demostración\":\n    - heading \"Tiendas de demostración\" [level=2]\n    - paragraph: \"Para probar aquí mismo: una cobra de verdad con CoDi y la otra simula el pago.\"\n    - list:\n      - listitem:\n        - link \"Súper Al Tiro Demo Pagos simulados\":\n          - /url: /s/demo\n      - listitem:\n        - link \"Tienda de Katia Pagos simulados\":\n          - /url: /s/katia\n    - status\n  - link \"¿Tienes una tienda? Da de alta Al Tiro\":\n    - /url: /alta\n  - link \"Aviso de privacidad\":\n    - /url: /privacidad\n- status"
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - paragraph: Escanea, paga y sal.\n  - heading \"Escanea el QR de la entrada\" [level=1]\n  - paragraph: Está en la entrada de la tienda. Ábrelo con la cámara de tu teléfono para empezar a comprar.\n  - region \"Tiendas de demostración\":\n    - heading \"Tiendas de demostración\" [level=2]\n    - paragraph: Puedes probar aquí mismo. Una tienda cobra de verdad con CoDi y la otra simula el pago.\n    - list:\n      - listitem:\n        - link \"Súper Al Tiro Demo Pagos simulados\":\n          - /url: /s/demo\n      - listitem:\n        - link \"Tienda de Katia Pagos simulados\":\n          - /url: /s/katia\n    - status\n  - link \"Da de alta tu tienda en Al Tiro\":\n    - /url: /alta\n  - link \"Aviso de privacidad\":\n    - /url: /privacidad\n- status"
 }

@@ -2,12 +2,14 @@
   "screen": "checkout-waiting",
   "name": "Pagar con CoDi (esperando al banco)",
   "path": "/pagar",
-  "measuredAt": "2026-12-04T19:15:55.854Z",
+  "measuredAt": "2026-12-07T19:12:47.671Z",
   "url": "http://localhost:3000/pagar",
   "title": "Pagar · Al Tiro",
   "lang": "es-MX",
   "feature": "checkout",
-  "h1": ["Acepta el cobro en tu banco"],
+  "h1": [
+    "Acepta el cobro en tu banco"
+  ],
   "headings": [
     {
       "level": 1,
@@ -98,8 +100,8 @@
     {
       "selector": "button.at-demo-notice__collapse",
       "role": "button",
-      "name": "Entendido",
-      "width": 118.3,
+      "name": "Ocultar el aviso",
+      "width": 155,
       "height": 44,
       "inlineTextLink": false,
       "fontSize": 16
@@ -118,34 +120,36 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 373,
-      "innerWidth": 373,
-      "overflows": false,
-      "overflowingElements": [
-        "main.",
-        "div.app-view",
-        "at-checkout.checkout at-screen",
-        "article.at-ticket",
-        "span.at-visually-hidden",
-        "div.at-ticket__part",
-        "ol.checkout__steps",
-        "li.checkout__step",
-        "span.checkout__step-text",
-        "at-demo-notice."
-      ]
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
+      "innerWidth": 360,
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
+      "overflowingElements": []
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Acepta el cobro en tu banco\" [level=1]\n  - article \"Total a pagar\":\n    - text: Total a pagar $59.50 Súper Al Tiro Demo Esperando tu pago\n    - list:\n      - listitem:\n        - strong: Abre la app de tu banco\n        - text: La que usas para CoDi en este celular.\n      - listitem:\n        - strong: Busca el cobro CoDi\n        - text: Es de Súper Al Tiro Demo por $59.50.\n      - listitem:\n        - strong: Acéptalo\n        - text: Aquí lo confirmamos al instante, sin que hagas nada más.\n    - timer: El cobro vence en 5:59\n  - heading \"Banco simulado\" [level=2]\n  - paragraph: Responde tú por el banco de esta tienda de demostración.\n  - button \"Aprobar pago\"\n  - button \"Rechazar\"\n  - button \"Dejar vencer\"\n  - button \"¿No te llegó el cobro?\"\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+  "ariaSnapshot": "- main:\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Acepta el cobro en tu banco\" [level=1]\n  - article \"Total a pagar\":\n    - text: Total a pagar $59.50 Súper Al Tiro Demo Esperando tu pago\n    - list:\n      - listitem:\n        - strong: Abre la app de tu banco\n        - text: La que usas para CoDi en este celular.\n      - listitem:\n        - strong: Busca el cobro CoDi\n        - text: Es de Súper Al Tiro Demo por $59.50.\n      - listitem:\n        - strong: Acéptalo\n        - text: Aquí lo confirmamos al instante, sin que hagas nada más.\n    - timer: El cobro vence en 5:52\n  - heading \"Banco simulado\" [level=2]\n  - paragraph: Responde tú por el banco de esta tienda de demostración.\n  - button \"Aprobar pago\"\n  - button \"Rechazar\"\n  - button \"Dejar vencer\"\n  - button \"¿No te llegó el cobro?\"\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Ocultar el aviso\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
 }

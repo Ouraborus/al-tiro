@@ -114,8 +114,10 @@
 
 .home__store-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   justify-items: start;
+  min-inline-size: 0;
 }
 
 .home__store-name {

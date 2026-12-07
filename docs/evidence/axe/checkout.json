@@ -2,13 +2,21 @@
   "screen": "checkout",
   "name": "Pagar con CoDi (formulario)",
   "path": "/pagar",
-  "measuredAt": "2026-12-04T19:15:47.556Z",
+  "measuredAt": "2026-12-07T19:12:32.392Z",
   "reachedExpected": true,
   "url": "http://localhost:3000/pagar",
   "title": "Pagar · Al Tiro",
   "axe": {
     "engine": "4.14.1",
-    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+      "best-practice"
+    ],
     "violations": [],
     "incomplete": [
       {
@@ -30,22 +38,30 @@
         "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
         "nodes": [
           {
-            "target": [".at-chip"],
+            "target": [
+              ".at-chip"
+            ],
             "html": "<span class=\"at-chip\"><span class=\"at-icon\" aria-hidden=\"true\" style=\"--icon: var(--icon-store);\"></span>Súper Al Tiro Demo</span>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": ["h1"],
+            "target": [
+              "h1"
+            ],
             "html": "<h1 class=\"at-display\" tabindex=\"-1\">Paga con CoDi</h1>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": [".at-band__lede"],
+            "target": [
+              ".at-band__lede"
+            ],
             "html": "<p class=\"at-band__lede\">Te llega un cobro a la app de tu banco. Lo aceptas ahí y el dinero va directo a la tienda.</p>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": ["a"],
+            "target": [
+              "a"
+            ],
             "html": "<a class=\"at-button at-button--ghost at-button--block\" href=\"/carrito\">Volver al carrito</a>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a background gradient"
           }

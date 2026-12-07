@@ -2,12 +2,14 @@
   "screen": "store-entry",
   "name": "Entrada de tienda",
   "path": "/s/demo",
-  "measuredAt": "2026-12-04T19:15:14.061Z",
+  "measuredAt": "2026-12-07T19:11:34.601Z",
   "url": "http://localhost:3000/s/demo",
   "title": "Entrada · Al Tiro",
   "lang": "es-MX",
   "feature": "store-entry",
-  "h1": ["Compra sin hacer fila"],
+  "h1": [
+    "Compra sin hacer fila"
+  ],
   "headings": [
     {
       "level": 1,
@@ -58,8 +60,8 @@
     {
       "selector": "a.store-entry__merchant-link",
       "role": "link",
-      "name": "¿Tienes una tienda? Da de alta Al Tiro",
-      "width": 237.6,
+      "name": "Da de alta tu tienda en Al Tiro",
+      "width": 187.3,
       "height": 44,
       "inlineTextLink": false,
       "fontSize": 14
@@ -76,8 +78,8 @@
     {
       "selector": "button.at-demo-notice__collapse",
       "role": "button",
-      "name": "Entendido",
-      "width": 118.3,
+      "name": "Ocultar el aviso",
+      "width": 155,
       "height": 44,
       "inlineTextLink": false,
       "fontSize": 16
@@ -96,34 +98,45 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 383,
-      "innerWidth": 383,
-      "overflows": false,
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
+      "innerWidth": 360,
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
       "overflowingElements": [
-        "main.",
-        "div.app-view",
-        "at-store-entry.store-entry at-screen",
-        "section.store-entry__how",
-        "ol.at-list at-surface store-entry__steps",
-        "span.at-row__body",
-        "span.at-row__body",
-        "li.at-row",
-        "span.at-row__body",
-        "at-demo-notice."
+        {
+          "selector": "button.at-button.at-button--primary",
+          "left": 40,
+          "right": 320,
+          "width": 280,
+          "scrollWidth": 288,
+          "clientWidth": 280
+        }
       ]
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - text: Súper Al Tiro Demo\n  - heading \"Compra sin hacer fila\" [level=1]\n  - paragraph: \"Tu teléfono es la caja: escaneas, pagas con CoDi y te vas.\"\n  - region \"Así funciona\":\n    - heading \"Así funciona\" [level=2]\n    - list:\n      - listitem: Escanea cada producto Apunta la cámara al código de barras. Frutas y verduras se pesan en el área de empaque.\n      - listitem: Paga con CoDi Autorizas el cobro en la app de tu banco. Sin tarjeta ni efectivo.\n      - listitem: Muestra tu comprobante A la salida, el personal de apoyo escanea tu comprobante de compra y listo.\n  - link \"¿Tienes una tienda? Da de alta Al Tiro\":\n    - /url: /alta\n  - paragraph: Te pediremos permiso para usar la cámara. Solo la usamos para leer códigos de barras.\n  - button \"Empezar a escanear\"\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - text: Súper Al Tiro Demo\n  - heading \"Compra sin hacer fila\" [level=1]\n  - paragraph: \"Tu teléfono es la caja: escaneas, pagas con CoDi y te vas.\"\n  - region \"Así funciona\":\n    - heading \"Así funciona\" [level=2]\n    - list:\n      - listitem: Escanea cada producto Apunta la cámara al código de barras. Las frutas y verduras a granel se pesan en el área de empaque.\n      - listitem: Paga con CoDi Autorizas el cobro en la app de tu banco. Sin tarjeta ni efectivo.\n      - listitem: Muestra tu comprobante A la salida, el personal de apoyo escanea tu comprobante de compra y listo.\n  - link \"Da de alta tu tienda en Al Tiro\":\n    - /url: /alta\n  - paragraph: Te pediremos permiso para usar la cámara. Solo la usamos para leer códigos de barras.\n  - button \"Empezar a escanear\"\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Ocultar el aviso\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
 }

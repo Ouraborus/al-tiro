@@ -2,13 +2,21 @@
   "screen": "staff-home",
   "name": "Personal · inicio (sesión de personal)",
   "path": "/staff",
-  "measuredAt": "2026-12-04T19:16:09.722Z",
+  "measuredAt": "2026-12-07T19:13:12.906Z",
   "reachedExpected": true,
   "url": "http://localhost:3000/staff",
   "title": "Entrar como personal · Al Tiro",
   "axe": {
     "engine": "4.14.1",
-    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+      "best-practice"
+    ],
     "violations": [],
     "incomplete": [
       {
@@ -30,22 +38,30 @@
         "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
         "nodes": [
           {
-            "target": [".at-wordmark"],
+            "target": [
+              ".at-wordmark"
+            ],
             "html": "<span class=\"at-wordmark\">",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": [".at-button"],
+            "target": [
+              ".at-button"
+            ],
             "html": "<button class=\"at-button at-button--ghost at-button--small\" type=\"button\">Cerrar sesión</button>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": ["h1"],
+            "target": [
+              "h1"
+            ],
             "html": "<h1 class=\"at-display\" tabindex=\"-1\">Personal de apoyo · Súper Al Tiro Demo</h1>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": [".at-band__lede"],
+            "target": [
+              ".at-band__lede"
+            ],
             "html": "<p class=\"at-band__lede\">Desde aquí verificas el comprobante de cada cliente en la salida.</p>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           }

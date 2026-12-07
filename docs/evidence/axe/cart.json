@@ -2,13 +2,21 @@
   "screen": "cart",
   "name": "Carrito",
   "path": "/carrito",
-  "measuredAt": "2026-12-04T19:15:40.130Z",
+  "measuredAt": "2026-12-07T19:12:18.410Z",
   "reachedExpected": true,
   "url": "http://localhost:3000/carrito",
   "title": "Carrito · Al Tiro",
   "axe": {
     "engine": "4.14.1",
-    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+      "best-practice"
+    ],
     "violations": [],
     "incomplete": [
       {
@@ -30,17 +38,23 @@
         "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
         "nodes": [
           {
-            "target": [".at-chip"],
+            "target": [
+              ".at-chip"
+            ],
             "html": "<span class=\"at-chip\"><span class=\"at-icon\" aria-hidden=\"true\" style=\"--icon: var(--icon-store);\"></span>Súper Al Tiro Demo</span>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": ["h1"],
+            "target": [
+              "h1"
+            ],
             "html": "<h1 class=\"at-display\" tabindex=\"-1\">Tu carrito</h1>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": [".at-dock__count"],
+            "target": [
+              ".at-dock__count"
+            ],
             "html": "<span class=\"at-dock__count\">2 productos</span>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
           },

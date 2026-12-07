@@ -2,13 +2,21 @@
   "screen": "staff-verify-signedout",
   "name": "Verificar · sesión terminada",
   "path": "/staff/verificar",
-  "measuredAt": "2026-12-04T19:15:31.235Z",
+  "measuredAt": "2026-12-07T19:12:03.098Z",
   "reachedExpected": true,
   "url": "http://localhost:3000/staff/verificar",
   "title": "Verificar comprobante · Al Tiro",
   "axe": {
     "engine": "4.14.1",
-    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+      "best-practice"
+    ],
     "violations": [],
     "incomplete": [],
     "passCount": 33

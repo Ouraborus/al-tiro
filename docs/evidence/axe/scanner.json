@@ -2,13 +2,21 @@
   "screen": "scanner",
   "name": "Escáner",
   "path": "/escanear",
-  "measuredAt": "2026-12-04T19:15:33.398Z",
+  "measuredAt": "2026-12-07T19:12:06.387Z",
   "reachedExpected": true,
   "url": "http://localhost:3000/escanear",
   "title": "Escanear · Al Tiro",
   "axe": {
     "engine": "4.14.1",
-    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+      "best-practice"
+    ],
     "violations": [],
     "incomplete": [
       {
@@ -30,22 +38,30 @@
         "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
         "nodes": [
           {
-            "target": [".scanner__produce > span:nth-child(2)"],
+            "target": [
+              ".scanner__produce > span:nth-child(2)"
+            ],
             "html": "<span>¿Llevas fruta o verdura?</span>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
           },
           {
-            "target": [".at-dock__count"],
+            "target": [
+              ".at-dock__count"
+            ],
             "html": "<span class=\"at-dock__count\">Carrito vacío</span>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
           },
           {
-            "target": [".at-price__whole"],
+            "target": [
+              ".at-price__whole"
+            ],
             "html": "<span class=\"at-price__whole\">$0</span>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
           },
           {
-            "target": [".at-price__fraction"],
+            "target": [
+              ".at-price__fraction"
+            ],
             "html": "<span class=\"at-price__fraction\">00</span>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
           }

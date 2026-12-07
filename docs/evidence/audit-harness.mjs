@@ -580,58 +580,127 @@ async function runAxe(page) {
   }, AXE_TAGS);
 }
 
-async function measureReflow(page) {
-  const read = () =>
-    page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      overflows: document.documentElement.scrollWidth > window.innerWidth,
-    }));
+const NOMINAL_VIEWPORT_WIDTH = 360;
+
+/** Document width against the layout viewport it was measured in. */
+const READ_LAYOUT_WIDTH = () => {
+  const innerWidth = window.innerWidth;
+  const visualViewportWidth = window.visualViewport?.width ?? innerWidth;
+  const scrollWidth = document.documentElement.scrollWidth;
+  const bodyScrollWidth = document.body.scrollWidth;
+  return {
+    innerWidth,
+    visualViewportWidth: Math.round(visualViewportWidth * 10) / 10,
+    scrollWidth,
+    bodyScrollWidth,
+    layoutWidth: Math.max(scrollWidth, bodyScrollWidth),
+    scrollWidthEqualsInnerWidth: scrollWidth === innerWidth,
+  };
+};
+
+/**
+ * WCAG 1.4.4 at 200 % text. Measured in a FORCED 360 px layout viewport (`isMobile: false`), so a
+ * layout that cannot reflow is recorded as `layoutWidth > 360` instead of hiding behind Chrome's
+ * mobile "zoom the widened page out" behaviour. The mobile-emulation reading is kept alongside as
+ * the second signal (innerWidth widening is the same defect seen from the other side).
+ */
+async function measureText200(browser, screen) {
+  const context = await browser.newContext({
+    viewport: { width: NOMINAL_VIEWPORT_WIDTH, height: 780 },
+    deviceScaleFactor: 2,
+    isMobile: false,
+    hasTouch: true,
+    locale: 'es-MX',
+    timezoneId: 'America/Mexico_City',
+  });
+  const page = await context.newPage();
+  try {
+    await SETUPS[screen.id](page);
+    await settle(page);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await page.waitForTimeout(300);
+    const forced = await page.evaluate(() => {
+      const innerWidth = window.innerWidth;
+      const visualViewportWidth = window.visualViewport?.width ?? innerWidth;
+      const scrollWidth = document.documentElement.scrollWidth;
+      const bodyScrollWidth = document.body.scrollWidth;
+      const viewport = {
+        innerWidth,
+        visualViewportWidth,
+        scrollWidth,
+        bodyScrollWidth,
+        layoutWidth: Math.max(scrollWidth, bodyScrollWidth),
+        scrollWidthEqualsInnerWidth: scrollWidth === innerWidth,
+      };
+      const limit = Math.min(360, innerWidth, visualViewportWidth);
+      const hidden = (el) =>
+        el.closest('.at-visually-hidden, [hidden]') !== null || !!el.closest('details:not([open])');
+      const isOverflowing = (el) => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        if (rect.width <= 0) return false;
+        if (style.overflowX === 'auto' || style.overflowX === 'scroll') return false;
+        return el.scrollWidth > el.clientWidth + 1 || rect.right > limit + 1;
+      };
+      const all = [...document.querySelectorAll('body *')].filter((el) => {
+        if (hidden(el)) return false;
+        return isOverflowing(el);
+      });
+      const overflowing = all
+        .filter((el) => !all.some((other) => other !== el && el.contains(other)))
+        .slice(0, 12)
+        .map((el) => {
+          const rect = el.getBoundingClientRect();
+          const className = typeof el.className === 'string' ? el.className : '';
+          return {
+            selector: `${el.tagName.toLowerCase()}${className ? `.${className.trim().split(/\s+/).slice(0, 2).join('.')}` : ''}`,
+            left: Math.round(rect.left * 10) / 10,
+            right: Math.round(rect.right * 10) / 10,
+            width: Math.round(rect.width * 10) / 10,
+            scrollWidth: el.scrollWidth,
+            clientWidth: el.clientWidth,
+          };
+        });
+      return { viewport, limit, overflowing };
+    });
+    const rootFontSize = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+    return {
+      method:
+        'forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)',
+      nominalViewportWidth: NOMINAL_VIEWPORT_WIDTH,
+      rootFontSize,
+      ...forced.viewport,
+      widened: forced.viewport.layoutWidth > forced.limit + 1,
+      overflowingElements: forced.overflowing,
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+async function measureReflow(page, browser, screen) {
+  const read = () => page.evaluate(READ_LAYOUT_WIDTH);
   const at360 = await read();
   await page.setViewportSize({ width: 320, height: 780 });
   await page.waitForTimeout(250);
   const at320 = await read();
   await page.setViewportSize({ width: 360, height: 780 });
   await page.waitForTimeout(150);
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '200%';
-  });
-  await page.waitForTimeout(250);
-  const text200 = await page.evaluate(() => {
-    const overflowing = [...document.querySelectorAll('body *')].filter((el) => {
-      const rect = el.getBoundingClientRect();
-      const style = getComputedStyle(el);
-      return (
-        rect.width > 0 &&
-        style.overflowX !== 'auto' &&
-        style.overflowX !== 'scroll' &&
-        (el.scrollWidth > el.clientWidth + 1 || rect.right > window.innerWidth + 1)
-      );
-    });
-    return {
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      overflows: document.documentElement.scrollWidth > window.innerWidth,
-      overflowingElements: overflowing
-        .slice(0, 10)
-        .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)}`),
-    };
-  });
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '';
-  });
+  const text200 = await measureText200(browser, screen);
   return {
     method:
-      'viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)',
+      'scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.',
     at360,
     at320,
     text200,
   };
 }
 
-async function collectA11y(page) {
+async function collectA11y(page, browser, screen) {
   const heuristics = await page.evaluate(PAGE_HEURISTICS);
-  const reflow = await measureReflow(page);
+  const reflow = await measureReflow(page, browser, screen);
   const aria = await page.locator('body').ariaSnapshot();
   return { ...heuristics, reflow, ariaSnapshot: aria };
 }
@@ -645,7 +714,7 @@ async function modeAxe() {
     const { context, page } = await openScreen(browser, screen);
     const reached = await reachedExpected(page, screen);
     const axe = await runAxe(page);
-    const a11y = await collectA11y(page);
+    const a11y = await collectA11y(page, browser, screen);
     const record = {
       screen: screen.id,
       name: screen.name,
@@ -699,14 +768,37 @@ async function modeAxe() {
     );
     await context.close();
   }
+  const widenedScreens = summary
+    .filter((screen) => screen.reflow.text200?.widened)
+    .map((screen) => screen.screen);
+  const widenedAt360 = summary
+    .filter((screen) => !screen.reflow.at360?.scrollWidthEqualsInnerWidth)
+    .map((screen) => screen.screen);
   writeJson(join(OUT.axe, 'summary.json'), {
     measuredAt: today(),
     baseUrl: BASE,
     tags: AXE_TAGS,
     screens: summary,
     uniqueViolationRules: [...new Set(summary.flatMap((s) => s.ruleIds))].sort(),
+    // 200 % text (WCAG 1.4.4): a forced 360 px layout viewport, so `layoutWidth > 360` is a real
+    // widening failure and not Chrome zooming a too-wide page out. `scrollWidth === innerWidth`
+    // stays its own regression signal (it moves together with a widened mobile layout viewport).
+    text200: {
+      method: summary[0]?.reflow.text200?.method ?? null,
+      nominalViewportWidth: 360,
+      failingScreens: widenedScreens,
+      scrollWidthMismatchAt360: widenedAt360,
+    },
   });
   await browser.close();
+  if (widenedScreens.length > 0) {
+    log(
+      `200% text FAILED: ${widenedScreens.length} screen(s) widen the 360 px layout viewport: ${widenedScreens.join(', ')}`,
+    );
+    process.exitCode = 1;
+  } else {
+    log('200% text: every screen keeps the 360 px layout viewport');
+  }
   log('axe mode done');
 }
 

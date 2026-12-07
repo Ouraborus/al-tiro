@@ -2,12 +2,14 @@
   "screen": "merchant-onboarding",
   "name": "Alta · tu tienda (sesión de comerciante)",
   "path": "/alta",
-  "measuredAt": "2026-12-04T19:15:22.850Z",
+  "measuredAt": "2026-12-07T19:11:50.422Z",
   "url": "http://localhost:3000/alta",
   "title": "Alta de tienda · Al Tiro",
   "lang": "es-MX",
   "feature": "merchant-onboarding",
-  "h1": ["Da de alta tu tienda"],
+  "h1": [
+    "Da de alta tu tienda"
+  ],
   "headings": [
     {
       "level": 1,
@@ -47,7 +49,7 @@
       "selector": "p.at-visually-hidden",
       "role": "status",
       "live": "polite",
-      "text": "Estás en modo demostración. Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda."
+      "text": "Estás en modo demostración. Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda."
     }
   ],
   "menuButton": "Abrir el menú",
@@ -131,8 +133,8 @@
     {
       "selector": "button.at-demo-notice__collapse",
       "role": "button",
-      "name": "Entendido",
-      "width": 118.3,
+      "name": "Ocultar el aviso",
+      "width": 155,
       "height": 44,
       "inlineTextLink": false,
       "fontSize": 16
@@ -151,28 +153,36 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 429,
-      "innerWidth": 429,
-      "overflows": false,
-      "overflowingElements": [
-        "main.",
-        "div.app-view",
-        "at-merchant-onboarding.onboarding at-screen",
-        "p.at-visually-hidden"
-      ]
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
+      "innerWidth": 360,
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
+      "overflowingElements": []
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Cerrar sesión\"\n  - button \"Abrir el menú\"\n  - heading \"Da de alta tu tienda\" [level=1]\n  - paragraph: En dos minutos tienes tu QR de entrada y tus clientes pueden comprar solos.\n  - region \"Tus tiendas\":\n    - heading \"Tus tiendas\" [level=2]\n    - list:\n      - listitem:\n        - heading \"Súper Al Tiro Demo\" [level=3]\n        - text: Modo demostración\n        - link \"Conectar mis cobros\":\n          - /url: /alta/pagos/store-demo\n        - link \"Abrir la entrada\":\n          - /url: /s/demo\n        - link \"Ver mis métricas\":\n          - /url: /panel?tienda=store-demo\n  - text: Nombre de la tienda\n  - paragraph: \"Como aparece en tu fachada. Por ejemplo: Abarrotes La Esquina\"\n  - textbox \"Nombre de la tienda\"\n  - text: Sucursal (opcional)\n  - paragraph: Solo si tienes varias del mismo negocio\n  - textbox \"Sucursal (opcional)\"\n  - button \"Crear mi tienda\"\n- status\n- region \"Estás en modo demostración\":\n  - paragraph: Estás en modo demostración\n  - paragraph: \"Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda.\"\n  - button \"Entendido\"\n- status: \"Estás en modo demostración. Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda.\""
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Cerrar sesión\"\n  - button \"Abrir el menú\"\n  - heading \"Da de alta tu tienda\" [level=1]\n  - paragraph: En dos minutos tienes tu QR de entrada. Tus clientes pueden comprar solos.\n  - region \"Tus tiendas\":\n    - heading \"Tus tiendas\" [level=2]\n    - list:\n      - listitem:\n        - heading \"Súper Al Tiro Demo\" [level=3]\n        - text: Modo demostración\n        - link \"Conectar mis cobros\":\n          - /url: /alta/pagos/store-demo\n        - link \"Abrir la entrada\":\n          - /url: /s/demo\n        - link \"Ver mis métricas\":\n          - /url: /panel?tienda=store-demo\n  - text: Nombre de la tienda\n  - paragraph: \"Como aparece en tu fachada. Por ejemplo: Abarrotes La Esquina\"\n  - textbox \"Nombre de la tienda\"\n  - text: Sucursal (opcional)\n  - paragraph: Solo si tienes más de una sucursal\n  - textbox \"Sucursal (opcional)\"\n  - button \"Crear mi tienda\"\n- status\n- region \"Estás en modo demostración\":\n  - paragraph: Estás en modo demostración\n  - paragraph: Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda.\n  - button \"Ocultar el aviso\"\n- status: Estás en modo demostración. Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda."
 }

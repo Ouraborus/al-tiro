@@ -2,12 +2,14 @@
   "screen": "staff-auth",
   "name": "Personal · entrar (sin sesión)",
   "path": "/staff",
-  "measuredAt": "2026-12-04T19:15:29.570Z",
+  "measuredAt": "2026-12-07T19:12:00.644Z",
   "url": "http://localhost:3000/staff",
   "title": "Entrar como personal · Al Tiro",
   "lang": "es-MX",
   "feature": "staff-shell",
-  "h1": ["Entra como personal"],
+  "h1": [
+    "Entra como personal"
+  ],
   "headings": [
     {
       "level": 1,
@@ -98,22 +100,44 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 360,
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
       "innerWidth": 360,
-      "overflows": false,
-      "overflowingElements": ["header.at-band staff-shell__band"]
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
+      "overflowingElements": [
+        {
+          "selector": "div.at-band__body",
+          "left": 40,
+          "right": 320,
+          "width": 280,
+          "scrollWidth": 299,
+          "clientWidth": 280
+        }
+      ]
     }
   },
   "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"Entra como personal\" [level=1]\n  - paragraph: Pide el código de tienda y el PIN a quien abrió la caja.\n  - text: Código de tienda\n  - textbox \"Código de tienda\": demo\n  - paragraph: \"Está en el QR de la entrada. Por ejemplo: demo\"\n  - text: PIN\n  - textbox \"PIN\"\n  - paragraph: De 4 a 8 dígitos\n  - button \"Entrar\"\n- status"

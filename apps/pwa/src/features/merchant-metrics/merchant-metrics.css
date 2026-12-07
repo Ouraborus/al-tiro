@@ -18,6 +18,7 @@
 
 .merchant-metrics__content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-4);
   padding: var(--space-5) var(--page-gutter) var(--space-8);
@@ -139,6 +140,7 @@
 
 .merchant-metrics__demo-data-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   min-inline-size: 0;
 }
@@ -170,6 +172,7 @@
 
 .merchant-metrics__skeleton {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-5);
 }
@@ -182,11 +185,13 @@
 
 .merchant-metrics__stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
 .merchant-metrics__sales {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   padding: var(--space-5);
 }
@@ -279,6 +284,7 @@
 
 .merchant-metrics__chart {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   margin: 0;
   padding: var(--space-5);
@@ -330,7 +336,9 @@
 
 .merchant-metrics__axis {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
   color: var(--color-ink-subtle);
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
@@ -389,6 +397,7 @@
 
 .merchant-metrics__checks {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   padding: var(--space-5);
 }
@@ -415,7 +424,7 @@
 
 .merchant-metrics__rate {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
   gap: var(--space-1) var(--space-2);
   margin-block-start: var(--space-3);
@@ -454,5 +463,6 @@
 
 .merchant-metrics__actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }

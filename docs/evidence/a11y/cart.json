@@ -2,12 +2,14 @@
   "screen": "cart",
   "name": "Carrito",
   "path": "/carrito",
-  "measuredAt": "2026-12-04T19:15:40.130Z",
+  "measuredAt": "2026-12-07T19:12:18.410Z",
   "url": "http://localhost:3000/carrito",
   "title": "Carrito · Al Tiro",
   "lang": "es-MX",
   "feature": "cart",
-  "h1": ["Tu carrito"],
+  "h1": [
+    "Tu carrito"
+  ],
   "headings": [
     {
       "level": 1,
@@ -145,8 +147,8 @@
     {
       "selector": "button.at-demo-notice__collapse",
       "role": "button",
-      "name": "Entendido",
-      "width": 118.3,
+      "name": "Ocultar el aviso",
+      "width": 155,
       "height": 44,
       "inlineTextLink": false,
       "fontSize": 16
@@ -165,34 +167,45 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 395,
-      "innerWidth": 395,
-      "overflows": false,
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
+      "innerWidth": 360,
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
       "overflowingElements": [
-        "main.",
-        "div.app-view",
-        "at-cart.cart at-screen",
-        "div.cart__content",
-        "ul.at-list at-surface cart__lines",
-        "li.at-row cart-line",
-        "span.at-row__body",
-        "span.at-visually-hidden",
-        "li.at-row cart-line",
-        "span.at-row__body"
+        {
+          "selector": "button.at-button.at-button--ink",
+          "left": 120,
+          "right": 296,
+          "width": 176,
+          "scrollWidth": 192,
+          "clientWidth": 176
+        }
       ]
     }
   },
-  "ariaSnapshot": "- main:\n  - link \"Seguir escaneando\":\n    - /url: /escanear\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Tu carrito\" [level=1]\n  - list \"Tu carrito\":\n    - listitem:\n      - text: Leche deslactosada alpura 1 L $28.50 c/u\n      - group \"Cantidad de Leche deslactosada alpura 1 L\":\n        - button \"Quitar uno\" [disabled]\n        - status: \"1\"\n        - button \"Agregar uno\"\n      - text: $28.50\n      - button \"Quitar Leche deslactosada alpura 1 L\"\n    - listitem:\n      - text: Leche deslactosada Semidescremada Santa Clara 1 L $31.00 c/u\n      - group \"Cantidad de Leche deslactosada Semidescremada Santa Clara 1 L\":\n        - button \"Quitar uno\" [disabled]\n        - status: \"1\"\n        - button \"Agregar uno\"\n      - text: $31.00\n      - button \"Quitar Leche deslactosada Semidescremada Santa Clara 1 L\"\n  - complementary:\n    - strong: ¿Llevas fruta o verdura?\n    - text: Pésala en el área de empaque antes de pagar. El personal de apoyo le pone la etiqueta.\n  - navigation \"Tu carrito\":\n    - link \"Seguir escaneando\":\n      - /url: /escanear\n    - text: 2 productos $59.50\n    - button \"Pagar $59.50\": Pagar\n  - status\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+  "ariaSnapshot": "- main:\n  - link \"Seguir escaneando\":\n    - /url: /escanear\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Tu carrito\" [level=1]\n  - list \"Tu carrito\":\n    - listitem:\n      - text: Leche deslactosada alpura 1 L $28.50 c/u\n      - group \"Cantidad de Leche deslactosada alpura 1 L\":\n        - button \"Quitar uno\" [disabled]\n        - status: \"1\"\n        - button \"Agregar uno\"\n      - text: $28.50\n      - button \"Quitar Leche deslactosada alpura 1 L\"\n    - listitem:\n      - text: Leche deslactosada Semidescremada Santa Clara 1 L $31.00 c/u\n      - group \"Cantidad de Leche deslactosada Semidescremada Santa Clara 1 L\":\n        - button \"Quitar uno\" [disabled]\n        - status: \"1\"\n        - button \"Agregar uno\"\n      - text: $31.00\n      - button \"Quitar Leche deslactosada Semidescremada Santa Clara 1 L\"\n  - complementary:\n    - strong: ¿Llevas fruta o verdura?\n    - text: Pésala en el área de empaque antes de pagar. El personal de apoyo le pone la etiqueta con el precio.\n  - navigation \"Tu carrito\":\n    - link \"Seguir escaneando\":\n      - /url: /escanear\n    - text: 2 productos $59.50\n    - button \"Pagar $59.50\": Pagar\n  - status\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Ocultar el aviso\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
 }

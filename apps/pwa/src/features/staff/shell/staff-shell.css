@@ -14,6 +14,7 @@
 
 .staff-shell__content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   /* The form sits low: the primary button lands in the thumb zone, not mid-screen. `safe` keeps
      the top of the home reachable once the evidence list makes the content taller than the
      screen: an overflowing track falls back to start instead of being clipped above the viewport. */
@@ -25,6 +26,7 @@
 
 /* ---------- Sign in ---------- */
 .staff-shell__form {
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
 }
 
@@ -75,6 +77,7 @@
 /* ---------- Staff home ---------- */
 .staff-shell__checks {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-lg);
@@ -122,6 +125,7 @@
 
 .staff-shell__action-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   min-inline-size: 0;
 }
@@ -147,6 +151,7 @@
 /* ---------- Recent differences (#85) ---------- */
 .staff-shell__differences {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
@@ -166,11 +171,13 @@
 
 .staff-shell__differences-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
 /* The list is its own surface, one --nest gap around the 56 px rows (DESIGN.md, "Lists"). */
 .staff-shell__differences-list {
+  min-inline-size: 0;
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
@@ -227,6 +234,7 @@
 .staff-shell__difference-skeletons,
 .staff-shell__differences-skeletons {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
@@ -259,6 +267,7 @@
 
 .staff-shell__receipt-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   max-block-size: 55dvh;
   overflow-y: auto;
@@ -267,6 +276,7 @@
 
 .staff-shell__receipt-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 

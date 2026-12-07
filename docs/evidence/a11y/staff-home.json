@@ -2,12 +2,14 @@
   "screen": "staff-home",
   "name": "Personal · inicio (sesión de personal)",
   "path": "/staff",
-  "measuredAt": "2026-12-04T19:16:09.722Z",
+  "measuredAt": "2026-12-07T19:13:12.906Z",
   "url": "http://localhost:3000/staff",
   "title": "Entrar como personal · Al Tiro",
   "lang": "es-MX",
   "feature": "staff-shell",
-  "h1": ["Personal de apoyo · Súper Al Tiro Demo"],
+  "h1": [
+    "Personal de apoyo · Súper Al Tiro Demo"
+  ],
   "headings": [
     {
       "level": 1,
@@ -86,7 +88,7 @@
     {
       "selector": "button.at-row.staff-shell__difference",
       "role": "button",
-      "name": "$97.403 dic, 12:42 p.m.Ver comprobante",
+      "name": "$97.406 dic, 12:42 p.m.Ver comprobante",
       "width": 318,
       "height": 56,
       "inlineTextLink": false,
@@ -95,7 +97,7 @@
     {
       "selector": "button.at-row.staff-shell__difference",
       "role": "button",
-      "name": "$83.9030 nov, 1:17 p.m.Ver comprobante",
+      "name": "$83.903 dic, 1:17 p.m.Ver comprobante",
       "width": 318,
       "height": 56,
       "inlineTextLink": false,
@@ -115,30 +117,45 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 542,
-      "innerWidth": 542,
-      "overflows": false,
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
+      "innerWidth": 360,
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
       "overflowingElements": [
-        "main.",
-        "div.app-view",
-        "at-staff-shell.staff-shell at-screen",
-        "p.at-visually-hidden staff-shell__differen",
-        "span.at-visually-hidden",
-        "span.at-visually-hidden"
+        {
+          "selector": "div.at-band__body",
+          "left": 40,
+          "right": 320,
+          "width": 280,
+          "scrollWidth": 299,
+          "clientWidth": 280
+        }
       ]
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Cerrar sesión\"\n  - button \"Abrir el menú\"\n  - heading \"Personal de apoyo · Súper Al Tiro Demo\" [level=1]\n  - paragraph: Desde aquí verificas el comprobante de cada cliente en la salida.\n  - link \"Verificar comprobante Escanea el comprobante del cliente\":\n    - /url: /staff/verificar\n  - heading \"Tus revisiones\" [level=2]\n  - paragraph: Últimos 7 días\n  - paragraph: 7 revisiones · 2 diferencias\n  - region \"Diferencias recientes\":\n    - heading \"Diferencias recientes\" [level=2]\n    - paragraph: Las revisiones que no coincidieron con el comprobante.\n    - status: 2 diferencias recientes\n    - list:\n      - listitem:\n        - button \"$97.40 3 dic, 12:42 p.m. Ver comprobante\"\n      - listitem:\n        - button \"$83.90 30 nov, 1:17 p.m. Ver comprobante\"\n- status"
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Cerrar sesión\"\n  - button \"Abrir el menú\"\n  - heading \"Personal de apoyo · Súper Al Tiro Demo\" [level=1]\n  - paragraph: Desde aquí verificas el comprobante de cada cliente en la salida.\n  - link \"Verificar comprobante Escanea el comprobante del cliente\":\n    - /url: /staff/verificar\n  - heading \"Tus revisiones\" [level=2]\n  - paragraph: Últimos 7 días\n  - paragraph: 7 revisiones · 2 diferencias\n  - region \"Diferencias recientes\":\n    - heading \"Diferencias recientes\" [level=2]\n    - paragraph: Las revisiones que no coincidieron con el comprobante.\n    - status: 2 diferencias recientes\n    - list:\n      - listitem:\n        - button \"$97.40 6 dic, 12:42 p.m. Ver comprobante\"\n      - listitem:\n        - button \"$83.90 3 dic, 1:17 p.m. Ver comprobante\"\n- status"
 }

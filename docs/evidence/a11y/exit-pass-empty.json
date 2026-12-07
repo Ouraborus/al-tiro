@@ -2,16 +2,18 @@
   "screen": "exit-pass-empty",
   "name": "Comprobante · aún sin pago",
   "path": "/comprobante",
-  "measuredAt": "2026-12-04T19:15:57.780Z",
+  "measuredAt": "2026-12-07T19:12:50.915Z",
   "url": "http://localhost:3000/comprobante",
   "title": "Comprobante de compra · Al Tiro",
   "lang": "es-MX",
   "feature": "exit-pass",
-  "h1": ["Tu comprobante aparece al confirmar el pago"],
+  "h1": [
+    "Tu comprobante aparece al pagar"
+  ],
   "headings": [
     {
       "level": 1,
-      "text": "Tu comprobante aparece al confirmar el pago"
+      "text": "Tu comprobante aparece al pagar"
     }
   ],
   "headingSkips": [],
@@ -39,7 +41,7 @@
   "menuButton": "Abrir el menú",
   "focusAfterLoad": {
     "tag": "h1",
-    "text": "Tu comprobante aparece al confirmar el pago"
+    "text": "Tu comprobante aparece al pagar"
   },
   "targets": [
     {
@@ -63,8 +65,8 @@
     {
       "selector": "button.at-demo-notice__collapse",
       "role": "button",
-      "name": "Entendido",
-      "width": 118.3,
+      "name": "Ocultar el aviso",
+      "width": 155,
       "height": 44,
       "inlineTextLink": false,
       "fontSize": 16
@@ -83,30 +85,36 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 380,
-      "innerWidth": 380,
-      "overflows": false,
-      "overflowingElements": [
-        "main.",
-        "div.app-view",
-        "at-exit-pass.exit-pass at-screen",
-        "at-demo-notice.",
-        "section.at-demo-notice__card",
-        "p.at-visually-hidden"
-      ]
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
+      "innerWidth": 360,
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true,
+      "widened": false,
+      "overflowingElements": []
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"Tu comprobante aparece al confirmar el pago\" [level=1]\n  - paragraph: En cuanto tu banco confirme el pago, aquí verás tu comprobante de compra.\n  - link \"Ir al pago\":\n    - /url: /pagar\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+  "ariaSnapshot": "- main:\n  - text: Al Tiro\n  - button \"Abrir el menú\"\n  - heading \"Tu comprobante aparece al pagar\" [level=1]\n  - paragraph: En cuanto tu banco confirme el pago, aquí verás tu comprobante de compra.\n  - link \"Ir al pago\":\n    - /url: /pagar\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Ocultar el aviso\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
 }

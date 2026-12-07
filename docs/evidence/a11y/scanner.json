@@ -2,12 +2,14 @@
   "screen": "scanner",
   "name": "Escáner",
   "path": "/escanear",
-  "measuredAt": "2026-12-04T19:15:33.398Z",
+  "measuredAt": "2026-12-07T19:12:06.387Z",
   "url": "http://localhost:3000/escanear",
   "title": "Escanear · Al Tiro",
   "lang": "es-MX",
   "feature": "scanner",
-  "h1": ["Escanea tus productos"],
+  "h1": [
+    "Escanea tus productos"
+  ],
   "headings": [
     {
       "level": 1,
@@ -101,8 +103,8 @@
     {
       "selector": "button.at-demo-notice__collapse",
       "role": "button",
-      "name": "Entendido",
-      "width": 118.3,
+      "name": "Ocultar el aviso",
+      "width": 155,
       "height": 44,
       "inlineTextLink": false,
       "fontSize": 16
@@ -121,29 +123,93 @@
     "overflows": false
   },
   "reflow": {
-    "method": "viewport resize to 320 CSS px; root font-size set to 200% via CSSOM (no inline style markup, so CSP does not interfere)",
+    "method": "scrollWidth vs innerWidth is recorded as its own signal: at360, then a 320 CSS px viewport resize. The 200 % root text size runs in a separate forced 360 px layout viewport so a widened layout cannot pass as a zoomed-out one.",
     "at360": {
-      "scrollWidth": 360,
       "innerWidth": 360,
-      "overflows": false
+      "visualViewportWidth": 360,
+      "scrollWidth": 360,
+      "bodyScrollWidth": 360,
+      "layoutWidth": 360,
+      "scrollWidthEqualsInnerWidth": true
     },
     "at320": {
-      "scrollWidth": 320,
       "innerWidth": 320,
-      "overflows": false
+      "visualViewportWidth": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "layoutWidth": 320,
+      "scrollWidthEqualsInnerWidth": true
     },
     "text200": {
-      "scrollWidth": 530,
-      "innerWidth": 530,
-      "overflows": false,
+      "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+      "nominalViewportWidth": 360,
+      "rootFontSize": "32px",
+      "innerWidth": 360,
+      "visualViewportWidth": 360,
+      "scrollWidth": 486,
+      "bodyScrollWidth": 486,
+      "layoutWidth": 486,
+      "scrollWidthEqualsInnerWidth": false,
+      "widened": true,
       "overflowingElements": [
-        "main.",
-        "div.app-view",
-        "at-scanner.scanner",
-        "span.at-visually-hidden",
-        "p.at-visually-hidden"
+        {
+          "selector": "span.at-chip.scanner__chip",
+          "left": 40,
+          "right": 378.4,
+          "width": 338.4,
+          "scrollWidth": 338,
+          "clientWidth": 338
+        },
+        {
+          "selector": "span.at-icon",
+          "left": 404.4,
+          "right": 444.4,
+          "width": 40,
+          "scrollWidth": 40,
+          "clientWidth": 40
+        },
+        {
+          "selector": "h1",
+          "left": 40,
+          "right": 446.4,
+          "width": 406.4,
+          "scrollWidth": 406,
+          "clientWidth": 406
+        },
+        {
+          "selector": "p.scanner__hint",
+          "left": 40,
+          "right": 446.4,
+          "width": 406.4,
+          "scrollWidth": 406,
+          "clientWidth": 406
+        },
+        {
+          "selector": "at-bottom-sheet",
+          "left": 0,
+          "right": 486.4,
+          "width": 486.4,
+          "scrollWidth": 486,
+          "clientWidth": 486
+        },
+        {
+          "selector": "at-bottom-sheet",
+          "left": 0,
+          "right": 486.4,
+          "width": 486.4,
+          "scrollWidth": 486,
+          "clientWidth": 486
+        },
+        {
+          "selector": "at-bottom-sheet",
+          "left": 0,
+          "right": 486.4,
+          "width": 486.4,
+          "scrollWidth": 486,
+          "clientWidth": 486
+        }
       ]
     }
   },
-  "ariaSnapshot": "- main:\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Escanea tus productos\" [level=1]\n  - paragraph: Apunta al código de barras\n  - status\n  - button \"¿Llevas fruta o verdura?\"\n  - navigation \"Ver carrito\":\n    - button \"Escribir código\"\n    - text: Carrito vacío $0.00\n    - link \"Ver carrito\":\n      - /url: /carrito\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Entendido\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
+  "ariaSnapshot": "- main:\n  - text: Súper Al Tiro Demo\n  - button \"Abrir el menú\"\n  - heading \"Escanea tus productos\" [level=1]\n  - paragraph: Apunta al código de barras\n  - status\n  - button \"¿Llevas fruta o verdura?\"\n  - navigation \"Ver carrito\":\n    - button \"Escribir código\"\n    - text: Carrito vacío $0.00\n    - link \"Ver carrito\":\n      - /url: /carrito\n- status\n- region \"Tienda de demostración\":\n  - paragraph: Tienda de demostración\n  - paragraph: Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada.\n  - button \"Ocultar el aviso\"\n- status: Tienda de demostración. Al Tiro todavía no cobra pagos reales aquí. Los pagos son simulados y no se te cobra nada."
 }

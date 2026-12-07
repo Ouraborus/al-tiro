@@ -9,12 +9,20 @@
     inset 0 0 0 1px color-mix(in srgb, var(--color-line) 55%, transparent);
 }
 
-/* Every feature screen is one 30 rem column on a full viewport height, centred. */
+/* Every feature screen is one 30 rem column on a full viewport height, centred.
+ * The track is `minmax(0, 1fr)` and the sections may shrink below their content, so a long word
+ * or an unbreakable value at 200 % text can never push the layout viewport wider than the
+ * screen: content reflows inside the 360 px column instead (WCAG 1.4.4/1.4.10). */
 .at-screen {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-block-size: 100dvh;
   max-inline-size: 30rem;
   margin-inline: auto;
+}
+
+.at-screen > * {
+  min-inline-size: 0;
 }
 
 /* Double-bezel: a surface seated in a tray. Reserved for the moment that matters on a screen
@@ -37,6 +45,7 @@
 /* ---------- List rows ---------- */
 .at-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
 }
 
@@ -66,6 +75,35 @@
   min-block-size: calc(var(--tap-min) + 2 * var(--nest));
   padding: var(--nest);
   border-radius: var(--radius-row);
+  /* Query the row, not the screen: whether the lead, the text and the trail fit depends on the
+     row's own width and font size. */
+  container: row / inline-size;
+}
+
+/* At 200 % text the lead + text + trail row cannot keep three columns: the trail (price,
+   quantity, remove) moves to its own row under the text, so the product name keeps a readable
+   measure instead of one character per line. */
+@container row (max-width: 13em) {
+  .at-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: start;
+  }
+
+  .at-row__lead {
+    grid-area: 1 / 1;
+  }
+
+  .at-row__body {
+    grid-area: 1 / 2;
+  }
+
+  .at-row__trail {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: end;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+  }
 }
 
 /* Divider starts under the text, like the rest of the row's content, and stops at the gap. */
@@ -113,9 +151,13 @@
   }
 }
 
+/* The body shrinks inside the row's flexible track, so a long product name at 200 % text wraps
+ * instead of pushing the row (and the screen) wider than the viewport. */
 .at-row__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.125rem;
+  min-inline-size: 0;
 }
 
 .at-row__title {

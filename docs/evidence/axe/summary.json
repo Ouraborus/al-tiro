@@ -1,7 +1,15 @@
 {
-  "measuredAt": "2026-12-04T19:16:11.567Z",
+  "measuredAt": "2026-12-07T19:13:15.893Z",
   "baseUrl": "http://localhost:3000",
-  "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+  "tags": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa",
+    "wcag22a",
+    "wcag22aa",
+    "best-practice"
+  ],
   "screens": [
     {
       "screen": "home",
@@ -22,27 +30,45 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 360,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
           "innerWidth": 360,
-          "overflows": false,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": [
-            "header.at-band home__band",
-            "span.home__store-text",
-            "span.home__store-text"
+            {
+              "selector": "header.at-band.home__band",
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "scrollWidth": 380,
+              "clientWidth": 360
+            }
           ]
         }
       },
-      "durationMs": 1601
+      "durationMs": 2833
     },
     {
       "screen": "store-entry",
@@ -63,34 +89,45 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 383,
-          "innerWidth": 383,
-          "overflows": false,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-store-entry.store-entry at-screen",
-            "section.store-entry__how",
-            "ol.at-list at-surface store-entry__steps",
-            "span.at-row__body",
-            "span.at-row__body",
-            "li.at-row",
-            "span.at-row__body",
-            "at-demo-notice."
+            {
+              "selector": "button.at-button.at-button--primary",
+              "left": 40,
+              "right": 320,
+              "width": 280,
+              "scrollWidth": 288,
+              "clientWidth": 280
+            }
           ]
         }
       },
-      "durationMs": 1585
+      "durationMs": 3055
     },
     {
       "screen": "store-unknown",
@@ -111,23 +148,36 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 360,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
           "innerWidth": 360,
-          "overflows": false,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": []
         }
       },
-      "durationMs": 1580
+      "durationMs": 2759
     },
     {
       "screen": "privacy",
@@ -148,23 +198,45 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 360,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
           "innerWidth": 360,
-          "overflows": false,
-          "overflowingElements": ["header.at-band privacy__band"]
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
+          "overflowingElements": [
+            {
+              "selector": "header.at-band.privacy__band",
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "scrollWidth": 363,
+              "clientWidth": 360
+            }
+          ]
         }
       },
-      "durationMs": 1632
+      "durationMs": 3038
     },
     {
       "screen": "not-found",
@@ -185,23 +257,36 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 360,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
           "innerWidth": 360,
-          "overflows": false,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": []
         }
       },
-      "durationMs": 1664
+      "durationMs": 2848
     },
     {
       "screen": "merchant-auth",
@@ -222,23 +307,36 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 360,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
           "innerWidth": 360,
-          "overflows": false,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": []
         }
       },
-      "durationMs": 1602
+      "durationMs": 2834
     },
     {
       "screen": "merchant-onboarding",
@@ -259,28 +357,36 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 429,
-          "innerWidth": 429,
-          "overflows": false,
-          "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-merchant-onboarding.onboarding at-screen",
-            "p.at-visually-hidden"
-          ]
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
+          "overflowingElements": []
         }
       },
-      "durationMs": 2285
+      "durationMs": 4308
     },
     {
       "screen": "merchant-payments",
@@ -301,30 +407,45 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 360,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
           "innerWidth": 360,
-          "overflows": false,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": [
-            "header.at-band merchant-payments__band",
-            "at-demo-notice.",
-            "section.at-demo-notice__card",
-            "div.at-demo-notice__text",
-            "button.at-demo-notice__collapse",
-            "p.at-visually-hidden"
+            {
+              "selector": "div.at-band__body",
+              "left": 40,
+              "right": 320,
+              "width": 280,
+              "scrollWidth": 282,
+              "clientWidth": 280
+            }
           ]
         }
       },
-      "durationMs": 2854
+      "durationMs": 3867
     },
     {
       "screen": "merchant-metrics",
@@ -345,29 +466,69 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 505,
-          "innerWidth": 505,
-          "overflows": false,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-merchant-metrics.merchant-metrics at-screen",
-            "p.at-visually-hidden",
-            "p.at-visually-hidden"
+            {
+              "selector": "div.merchant-metrics__fact",
+              "left": 80,
+              "right": 168,
+              "width": 88,
+              "scrollWidth": 118,
+              "clientWidth": 88
+            },
+            {
+              "selector": "div.merchant-metrics__fact",
+              "left": 192,
+              "right": 280,
+              "width": 88,
+              "scrollWidth": 125,
+              "clientWidth": 88
+            },
+            {
+              "selector": "div.merchant-metrics__fact",
+              "left": 80,
+              "right": 280,
+              "width": 200,
+              "scrollWidth": 208,
+              "clientWidth": 200
+            },
+            {
+              "selector": "div.merchant-metrics__fact",
+              "left": 80,
+              "right": 280,
+              "width": 200,
+              "scrollWidth": 202,
+              "clientWidth": 200
+            }
           ]
         }
       },
-      "durationMs": 2263
+      "durationMs": 3898
     },
     {
       "screen": "staff-auth",
@@ -388,23 +549,45 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 360,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
           "innerWidth": 360,
-          "overflows": false,
-          "overflowingElements": ["header.at-band staff-shell__band"]
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
+          "overflowingElements": [
+            {
+              "selector": "div.at-band__body",
+              "left": 40,
+              "right": 320,
+              "width": 280,
+              "scrollWidth": 299,
+              "clientWidth": 280
+            }
+          ]
         }
       },
-      "durationMs": 1587
+      "durationMs": 2438
     },
     {
       "screen": "staff-verify-signedout",
@@ -425,23 +608,36 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 405,
-          "innerWidth": 405,
-          "overflows": false,
-          "overflowingElements": ["main.", "div.app-view", "at-staff-verify-pass.staff-verify at-screen"]
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
+          "overflowingElements": []
         }
       },
-      "durationMs": 1659
+      "durationMs": 2446
     },
     {
       "screen": "scanner",
@@ -462,29 +658,93 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 530,
-          "innerWidth": 530,
-          "overflows": false,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 486,
+          "bodyScrollWidth": 486,
+          "layoutWidth": 486,
+          "scrollWidthEqualsInnerWidth": false,
+          "widened": true,
           "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-scanner.scanner",
-            "span.at-visually-hidden",
-            "p.at-visually-hidden"
+            {
+              "selector": "span.at-chip.scanner__chip",
+              "left": 40,
+              "right": 378.4,
+              "width": 338.4,
+              "scrollWidth": 338,
+              "clientWidth": 338
+            },
+            {
+              "selector": "span.at-icon",
+              "left": 404.4,
+              "right": 444.4,
+              "width": 40,
+              "scrollWidth": 40,
+              "clientWidth": 40
+            },
+            {
+              "selector": "h1",
+              "left": 40,
+              "right": 446.4,
+              "width": 406.4,
+              "scrollWidth": 406,
+              "clientWidth": 406
+            },
+            {
+              "selector": "p.scanner__hint",
+              "left": 40,
+              "right": 446.4,
+              "width": 406.4,
+              "scrollWidth": 406,
+              "clientWidth": 406
+            },
+            {
+              "selector": "at-bottom-sheet",
+              "left": 0,
+              "right": 486.4,
+              "width": 486.4,
+              "scrollWidth": 486,
+              "clientWidth": 486
+            },
+            {
+              "selector": "at-bottom-sheet",
+              "left": 0,
+              "right": 486.4,
+              "width": 486.4,
+              "scrollWidth": 486,
+              "clientWidth": 486
+            },
+            {
+              "selector": "at-bottom-sheet",
+              "left": 0,
+              "right": 486.4,
+              "width": 486.4,
+              "scrollWidth": 486,
+              "clientWidth": 486
+            }
           ]
         }
       },
-      "durationMs": 2157
+      "durationMs": 3280
     },
     {
       "screen": "cart",
@@ -505,34 +765,45 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 395,
-          "innerWidth": 395,
-          "overflows": false,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-cart.cart at-screen",
-            "div.cart__content",
-            "ul.at-list at-surface cart__lines",
-            "li.at-row cart-line",
-            "span.at-row__body",
-            "span.at-visually-hidden",
-            "li.at-row cart-line",
-            "span.at-row__body"
+            {
+              "selector": "button.at-button.at-button--ink",
+              "left": 120,
+              "right": 296,
+              "width": 176,
+              "scrollWidth": 192,
+              "clientWidth": 176
+            }
           ]
         }
       },
-      "durationMs": 6722
+      "durationMs": 12014
     },
     {
       "screen": "checkout",
@@ -553,33 +824,45 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 366,
-          "innerWidth": 366,
-          "overflows": false,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-checkout.checkout at-screen",
-            "span.at-visually-hidden",
-            "at-demo-notice.",
-            "section.at-demo-notice__card",
-            "div.at-demo-notice__text",
-            "button.at-demo-notice__collapse",
-            "p.at-visually-hidden"
+            {
+              "selector": "button.at-button.at-button--primary",
+              "left": 40,
+              "right": 320,
+              "width": 280,
+              "scrollWidth": 288,
+              "clientWidth": 280
+            }
           ]
         }
       },
-      "durationMs": 7430
+      "durationMs": 13971
     },
     {
       "screen": "checkout-waiting",
@@ -600,34 +883,36 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 373,
-          "innerWidth": 373,
-          "overflows": false,
-          "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-checkout.checkout at-screen",
-            "article.at-ticket",
-            "span.at-visually-hidden",
-            "div.at-ticket__part",
-            "ol.checkout__steps",
-            "li.checkout__step",
-            "span.checkout__step-text",
-            "at-demo-notice."
-          ]
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
+          "overflowingElements": []
         }
       },
-      "durationMs": 8281
+      "durationMs": 15267
     },
     {
       "screen": "exit-pass-empty",
@@ -648,30 +933,36 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 380,
-          "innerWidth": 380,
-          "overflows": false,
-          "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-exit-pass.exit-pass at-screen",
-            "at-demo-notice.",
-            "section.at-demo-notice__card",
-            "p.at-visually-hidden"
-          ]
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
+          "overflowingElements": []
         }
       },
-      "durationMs": 1920
+      "durationMs": 3229
     },
     {
       "screen": "exit-pass",
@@ -692,34 +983,36 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 405,
-          "innerWidth": 405,
-          "overflows": false,
-          "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-exit-pass.exit-pass at-screen",
-            "section.exit-pass__card",
-            "div.exit-pass__core",
-            "span.at-visually-hidden",
-            "ul.exit-pass__line-list",
-            "li.exit-pass__line",
-            "at-price.",
-            "span.at-price__visual"
-          ]
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
+          "overflowingElements": []
         }
       },
-      "durationMs": 10178
+      "durationMs": 19135
     },
     {
       "screen": "staff-home",
@@ -740,30 +1033,45 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 542,
-          "innerWidth": 542,
-          "overflows": false,
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
           "overflowingElements": [
-            "main.",
-            "div.app-view",
-            "at-staff-shell.staff-shell at-screen",
-            "p.at-visually-hidden staff-shell__differen",
-            "span.at-visually-hidden",
-            "span.at-visually-hidden"
+            {
+              "selector": "div.at-band__body",
+              "left": 40,
+              "right": 320,
+              "width": 280,
+              "scrollWidth": 299,
+              "clientWidth": 280
+            }
           ]
         }
       },
-      "durationMs": 1754
+      "durationMs": 2832
     },
     {
       "screen": "staff-verify",
@@ -784,24 +1092,45 @@
       },
       "reflow": {
         "at360": {
-          "scrollWidth": 360,
           "innerWidth": 360,
-          "overflows": false
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true
         },
         "at320": {
-          "scrollWidth": 320,
           "innerWidth": 320,
-          "overflows": false
+          "visualViewportWidth": 320,
+          "scrollWidth": 320,
+          "bodyScrollWidth": 320,
+          "layoutWidth": 320,
+          "scrollWidthEqualsInnerWidth": true
         },
         "text200": {
-          "scrollWidth": 405,
-          "innerWidth": 405,
-          "overflows": false,
-          "overflowingElements": ["main.", "div.app-view", "at-staff-verify-pass.staff-verify at-screen"]
+          "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+          "nominalViewportWidth": 360,
+          "rootFontSize": "32px",
+          "innerWidth": 360,
+          "visualViewportWidth": 360,
+          "scrollWidth": 360,
+          "bodyScrollWidth": 360,
+          "layoutWidth": 360,
+          "scrollWidthEqualsInnerWidth": true,
+          "widened": false,
+          "overflowingElements": []
         }
       },
-      "durationMs": 1833
+      "durationMs": 2968
     }
   ],
-  "uniqueViolationRules": []
+  "uniqueViolationRules": [],
+  "text200": {
+    "method": "forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)",
+    "nominalViewportWidth": 360,
+    "failingScreens": [
+      "scanner"
+    ],
+    "scrollWidthMismatchAt360": []
+  }
 }

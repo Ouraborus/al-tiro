@@ -110,6 +110,12 @@ Lighthouse 12 removed the **PWA category**, so installability is checked directl
   **320 px reflow** (WCAG 1.4.10) and **200 % root text size** (WCAG 1.4.4), and where focus sits
   after the screen renders. Results: [`a11y/`](a11y/), one JSON per screen (with the ARIA snapshot
   inline).
+- The **200 % text** check (fixed in #268) runs in its own **forced 360 px layout viewport**
+  (`isMobile: false`) with the root `font-size` set to `32px` through the CSSOM. It records the
+  layout width per screen and **fails (non-zero exit) when `max(document.scrollWidth,
+  body.scrollWidth)` exceeds `min(360, innerWidth, visualViewport.width)`**. `scrollWidth ===
+  innerWidth` stays a separate regression signal, measured at 360 px and after a 320 px resize,
+  because in Chrome's mobile emulation both widen together and a widened layout used to pass.
 - Keyboard-only checks (tab order, visible focus ring, app menu and checkout help sheet
   open/close/trap, focus after navigation) and the installability checks: [`checks/`](checks/).
 - One helper script, [`audit-harness.mjs`](audit-harness.mjs), reproduces all of it; it imports
@@ -408,19 +414,37 @@ Evidence: [`checks/keyboard-installability.json`](checks/keyboard-installability
 
 ### 5.4 Touch targets, reflow and text zoom
 
-Measured at 360×780 with `isMobile`, filtering to visible interactive elements and excluding
-inline links (WCAG 2.2 §2.5.8 exempts inline text links; the project budget in `AGENTS.md` §4.1 is
-44×44 px for pressables).
+Re-measured for #268 (2026-12-07) at 360×780, filtering to visible interactive elements and
+excluding inline links (WCAG 2.2 §2.5.8 exempts inline text links; the project budget in
+`AGENTS.md` §4.1 is 44×44 px for pressables). The 200 % figures below are **re-measured with the
+fixed harness**, not carried over from #26.
 
-- **All pressables are ≥ 44×44 px** on every screen, with one exception: the native
-  `<input type="checkbox">` on the checkout ("Recordar en este teléfono") is 20×20 px. Its
-  wrapping `<label>` is the clickable target and has `min-block-size: var(--tap-min)` (44 px), so
-  the effective target passes; the native input's own box is small. No change required unless the
-  design wants the control itself larger.
-- **320 px reflow** (WCAG 1.4.10): no horizontal overflow on any of the 19 screens
-  (`scrollWidth === innerWidth`).
-- **200 % root text size** (WCAG 1.4.4): no horizontal overflow and no clipped interactive control
-  on any screen.
+- **200 % root text size** (WCAG 1.4.4), forced 360 px layout viewport, root `font-size: 32px`:
+  **18 of the 19 screens keep `layoutWidth = 360` with `innerWidth = 360` and
+  `visualViewport.width = 360`** (`scrollWidth === innerWidth` holds on all of them at the same
+  time). The only failing screen is the **scanner**, `layoutWidth = 486` (530 before this pass):
+  its CSS is out of scope here (owned by #257), so the harness reports
+  `text200.failingScreens: ["scanner"]`, logs the list and **exits 1** until that issue lands.
+  Per-screen numbers: [`a11y/`](a11y/) (`reflow.text200`), aggregate in
+  [`axe/summary.json`](axe/summary.json) (`text200`).
+- **320 px reflow** (WCAG 1.4.10): no horizontal overflow on any of the 19 screens; the
+  `scrollWidth === innerWidth` signal is kept separately from the 200 % check and still passes on
+  every screen (`reflow.at360`, `reflow.at320`).
+- **No clipped interactive control** at 200 %: the text that cannot fit reflows or wraps (long store
+  names, headings, receipt lines, the demo notice) instead of being cut; the demo notice is capped
+  at `min(24rem, 55dvh)` with an internal scroll and a sticky collapse button so it never covers
+  the bottom thumb zone.
+- **All pressables are ≥ 44×44 px** on every screen. `--tap-min` / `--tap-primary` are now pinned
+  to 44/56 CSS px (unchanged at the default size): the user's 200 % text is spent on text, not on
+  doubling every hit area, which is what pushed rows and the dock past the viewport. With one
+  exception: the native `<input type="checkbox">` on the checkout ("Recordar en este teléfono") is
+  20×20 px; its wrapping `<label>` is the clickable target with `min-block-size: var(--tap-min)`,
+  so the effective target passes.
+- **Method change**: the #26 check compared `scrollWidth` to `innerWidth`; in Chrome's mobile
+  emulation both widen together (the #26 data recorded `scrollWidth = innerWidth = 530` on the
+  scanner), so a widened layout passed. The new check forces the layout viewport to 360 px and
+  compares against 360 / `visualViewport.width`; `scrollWidth === innerWidth` remains its own
+  signal.
 - Full numbers per screen: [`a11y/`](a11y/) (`targetSummary`, `reflow`).
 
 ## 6. Findings

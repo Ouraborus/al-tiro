@@ -2,13 +2,21 @@
   "screen": "merchant-metrics",
   "name": "Panel de métricas (sesión de comerciante)",
   "path": "/panel?tienda=store-demo",
-  "measuredAt": "2026-12-04T19:15:27.977Z",
+  "measuredAt": "2026-12-07T19:11:58.200Z",
   "reachedExpected": true,
   "url": "http://localhost:3000/panel?tienda=store-demo",
   "title": "Mis métricas · Al Tiro",
   "axe": {
     "engine": "4.14.1",
-    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+      "best-practice"
+    ],
     "violations": [],
     "incomplete": [
       {
@@ -30,22 +38,30 @@
         "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
         "nodes": [
           {
-            "target": [".at-wordmark"],
+            "target": [
+              ".at-wordmark"
+            ],
             "html": "<span class=\"at-wordmark\">",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": [".merchant-metrics__store"],
+            "target": [
+              ".merchant-metrics__store"
+            ],
             "html": "<p class=\"merchant-metrics__store\">Súper Al Tiro Demo</p>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": ["h1"],
+            "target": [
+              "h1"
+            ],
             "html": "<h1 class=\"at-display\" tabindex=\"-1\">Cómo va tu tienda</h1>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": [".at-band__lede"],
+            "target": [
+              ".at-band__lede"
+            ],
             "html": "<p class=\"at-band__lede\">Tus ventas, tus horas más fuertes y las revisiones de salida, sin hojas de cálculo.</p>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           }

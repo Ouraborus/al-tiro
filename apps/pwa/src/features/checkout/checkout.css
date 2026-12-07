@@ -86,6 +86,7 @@
 
 .checkout__step-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.125rem;
   padding-block-start: 0.2rem;
   font-size: var(--text-small);

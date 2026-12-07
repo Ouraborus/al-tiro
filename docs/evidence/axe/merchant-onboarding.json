@@ -2,13 +2,21 @@
   "screen": "merchant-onboarding",
   "name": "Alta · tu tienda (sesión de comerciante)",
   "path": "/alta",
-  "measuredAt": "2026-12-04T19:15:22.850Z",
+  "measuredAt": "2026-12-07T19:11:50.422Z",
   "reachedExpected": true,
   "url": "http://localhost:3000/alta",
   "title": "Alta de tienda · Al Tiro",
   "axe": {
     "engine": "4.14.1",
-    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+      "best-practice"
+    ],
     "violations": [],
     "incomplete": [
       {
@@ -30,23 +38,31 @@
         "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
         "nodes": [
           {
-            "target": [".at-wordmark"],
+            "target": [
+              ".at-wordmark"
+            ],
             "html": "<span class=\"at-wordmark\">",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": [".at-button--small"],
+            "target": [
+              ".at-button--small"
+            ],
             "html": "<button class=\"at-button at-button--ghost at-button--small\" type=\"button\">Cerrar sesión</button>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": ["h1"],
+            "target": [
+              "h1"
+            ],
             "html": "<h1 class=\"at-display\" tabindex=\"-1\">Da de alta tu tienda</h1>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           },
           {
-            "target": [".at-band__lede"],
-            "html": "<p class=\"at-band__lede\">En dos minutos tienes tu QR de entrada y tus clientes pueden comprar solos.</p>",
+            "target": [
+              ".at-band__lede"
+            ],
+            "html": "<p class=\"at-band__lede\">En dos minutos tienes tu QR de entrada. Tus clientes pueden comprar solos.</p>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined due to a pseudo element"
           }
         ],

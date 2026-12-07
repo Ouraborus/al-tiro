@@ -166,9 +166,13 @@
   --space-16: 4rem;
   --page-gutter: var(--space-5);
 
-  /* ---------- Touch targets ---------- */
-  --tap-min: 2.75rem; /* 44 px: every interactive element */
-  --tap-primary: 3.5rem; /* 56 px: the main action of a screen */
+  /* ---------- Touch targets ----------
+   * Pinned to CSS pixels on purpose: WCAG 2.5.5 asks for a physical 44 px target, and the user's
+   * 200 % text size must be spent on text, not on doubling every hit area. rem-based targets
+   * already double at 200 % (44 px -> 88 px) and that is what pushed rows and docks past the
+   * 360 px layout viewport (issue #268). At the default size these values are unchanged. */
+  --tap-min: 44px; /* every interactive element */
+  --tap-primary: 56px; /* the main action of a screen */
 
   /* ---------- Shape: concentric by construction ----------
    * Inner radius = outer radius - the gap between them, so nested corners share one centre.

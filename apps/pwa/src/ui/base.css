@@ -27,6 +27,10 @@ body {
   min-block-size: 100dvh;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  /* Long unbroken strings (store names, receipt lines) wrap instead of widening the layout at
+     large text sizes (WCAG 1.4.4/1.4.10). Inherited: a box too narrow for its longest word
+     breaks it rather than overflowing. */
+  overflow-wrap: break-word;
 }
 
 h1,

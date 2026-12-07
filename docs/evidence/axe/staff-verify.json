@@ -2,13 +2,21 @@
   "screen": "staff-verify",
   "name": "Personal · verificar con cámara (sesión de personal)",
   "path": "/staff/verificar",
-  "measuredAt": "2026-12-04T19:16:11.561Z",
+  "measuredAt": "2026-12-07T19:13:15.886Z",
   "reachedExpected": true,
   "url": "http://localhost:3000/staff/verificar",
   "title": "Verificar comprobante · Al Tiro",
   "axe": {
     "engine": "4.14.1",
-    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"],
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+      "best-practice"
+    ],
     "violations": [],
     "incomplete": [
       {
@@ -30,7 +38,9 @@
         "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
         "nodes": [
           {
-            "target": [".staff-verify__status"],
+            "target": [
+              ".staff-verify__status"
+            ],
             "html": "<p class=\"staff-verify__status\">Buscando el QR</p>",
             "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
           }
