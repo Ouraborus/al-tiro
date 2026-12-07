@@ -4,7 +4,7 @@ Status: accepted — see [ADR-0001](adr/0001-monorepo-and-hexagonal-architecture
 
 ## Diagrams
 
-Source-backed diagrams generated from the code at commit `eea551a` (2026-12-04). Each is a
+Source-backed diagrams generated from the code at commit `629a7c8` (2026-12-07). Each is a
 standalone HTML file that cites the files it was verified against.
 
 | Diagram | What it answers |

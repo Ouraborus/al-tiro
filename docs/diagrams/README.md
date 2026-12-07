@@ -3,7 +3,7 @@
 Standalone, source-backed diagrams of Al Tiro. Open any `.html` file in a browser: each is a
 self-contained viewer with light/dark themes, motion, a semantic passport per node and SVG export.
 
-Generated on 2026-12-04 from commit `eea551a1bff96b674db3b3a8ae12faa285230b2e`; every node carries
+Generated on 2026-12-07 from commit `629a7c81291793b5f83af365ecde3f947a5d32d4`; every node carries
 the repository file and line range it was verified against.
 
 | Diagram | Type | What it answers |
