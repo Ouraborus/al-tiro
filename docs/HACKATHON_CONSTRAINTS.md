@@ -193,6 +193,6 @@ reconciliation tools **are** admitted.
 - [x] No pey/Banxico/3B branding implying an official product or partnership (notice in
       `README.md`)
 - [x] Every number in our materials is sourced or labelled as an assumption
-      (`docs/IMPACT.md` §3–§4; `docs/EVALUATION_MAP.md`)
+      (`docs/IMPACT.md` §3 and §6; `docs/EVALUATION_MAP.md`)
 - [ ] Member list matches the portal
 - [ ] Demo stays online until at least Jan 31, 2027

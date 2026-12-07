@@ -44,11 +44,12 @@ describe('the app menu', () => {
     const dialog = open(menu);
 
     expect(dialog.querySelector('.app-menu__title')?.textContent).toBe(copy.title);
-    expect(labels(menu)).toEqual([copy.home, copy.merchantGuest, copy.staff]);
+    expect(labels(menu)).toEqual([copy.home, copy.impact, copy.merchantGuest, copy.staff]);
     expect(rows(menu)[0]?.getAttribute('href')).toBe('/');
     expect(rows(menu)[0]?.getAttribute('aria-current')).toBe('page');
-    expect(rows(menu)[1]?.getAttribute('href')).toBe('/alta/acceso');
-    expect(rows(menu)[2]?.getAttribute('href')).toBe('/staff');
+    expect(rows(menu)[1]?.getAttribute('href')).toBe('/impacto');
+    expect(rows(menu)[2]?.getAttribute('href')).toBe('/alta/acceso');
+    expect(rows(menu)[3]?.getAttribute('href')).toBe('/staff');
     // No merchant session: neither the panel nor "Cerrar sesión" are offered.
     expect(labels(menu)).not.toContain(copy.panel);
     expect(labels(menu)).not.toContain(copy.signOut);
@@ -62,11 +63,18 @@ describe('the app menu', () => {
     const { menu, services } = setup(setupServices.services);
     open(menu);
 
-    expect(labels(menu)).toEqual([copy.home, copy.merchant, copy.panel, copy.staff, copy.signOut]);
-    expect(rows(menu)[1]?.getAttribute('href')).toBe('/alta');
-    expect(rows(menu)[2]?.getAttribute('aria-current')).toBe('page');
+    expect(labels(menu)).toEqual([
+      copy.home,
+      copy.impact,
+      copy.merchant,
+      copy.panel,
+      copy.staff,
+      copy.signOut,
+    ]);
+    expect(rows(menu)[2]?.getAttribute('href')).toBe('/alta');
+    expect(rows(menu)[3]?.getAttribute('aria-current')).toBe('page');
 
-    const signOut = rows(menu)[4] as HTMLButtonElement;
+    const signOut = rows(menu)[5] as HTMLButtonElement;
     signOut.click();
     expect(services.merchantSession.load()).toBeNull();
     expect((menu.element as AtBottomSheet).open).toBe(false);

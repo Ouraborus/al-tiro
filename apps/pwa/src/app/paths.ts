@@ -6,6 +6,8 @@ export const PATHS = {
   home: '/',
   /** Public privacy notice (#118); also the Google consent screen's privacy policy URL. */
   privacy: '/privacidad',
+  /** Public impact case and savings calculator (#24). */
+  impactCalculator: '/impacto',
   storeEntry: (storeCode: string) => `/s/${encodeURIComponent(storeCode)}`,
   scanner: '/escanear',
   cart: '/carrito',

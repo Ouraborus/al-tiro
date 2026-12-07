@@ -16,8 +16,8 @@ registered at `/alta`, runs in **demo mode**: the merchant can try the whole pey
 the keys are not sent to pey or kept, and shoppers pay with the simulated bank
 (`LIVE_PAYMENT_STORES`, [rules decision](docs/BUSINESS_MODEL.md#rules-decision-31)).
 
-Discount supermarkets such as Tiendas 3B, which already accept only cash or CoDi,
-are the motivating case study. Sales go straight to each merchant's account; Al
+Discount supermarkets such as Tiendas 3B, which has publicly tested cash-and-CoDi-only
+checkout in some stores, are the motivating case study. Sales go straight to each merchant's account; Al
 Tiro is paid by merchants through a flat software subscription, never a commission
 ([business model](docs/BUSINESS_MODEL.md)).
 
@@ -189,6 +189,6 @@ docs/               Architecture, ADRs, plan, constraints
 ## Notice
 
 Al Tiro is an independent proposal. Tiendas 3B is cited only as a public case
-study of a retailer that already accepts only cash or CoDi. **It has no relationship or
-partnership with Tiendas 3B, pey or Banco de México.** The demo store is
+study of a retailer that has publicly tested giving up card payments. **It has no
+relationship or partnership with Tiendas 3B, pey or Banco de México.** The demo store is
 fictional.

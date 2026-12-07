@@ -9,6 +9,7 @@ import { home, storeEntry, scanner, cart, checkout, exitPass } from './es-MX/sho
 import { staff } from './es-MX/staff';
 import { merchantAuth, merchantOnboarding, merchantPayments, merchantMetrics } from './es-MX/merchant';
 import { privacy } from './es-MX/legal';
+import { impact } from './es-MX/impact';
 
 export const esMX = {
   app,
@@ -25,6 +26,7 @@ export const esMX = {
   merchantPayments,
   merchantMetrics,
   privacy,
+  impact,
   shell,
 } as const;
 

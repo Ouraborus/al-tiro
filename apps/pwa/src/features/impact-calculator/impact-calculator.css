@@ -1,0 +1,321 @@
+/*
+ * Impact calculator (`/impacto`, #24). Tokens and shared primitives only (DESIGN.md):
+ * one brand green for the selected state and the primary action, sunken surfaces for the grouped
+ * controls, the bezel for the result that matters, concentric radii derived from the tokens.
+ */
+
+.impact {
+  /* One full-width column that is allowed to shrink: without the `minmax(0, 1fr)` track the
+     band and the content take their min-content width and overflow at 200% text. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+}
+
+/* Some blocks are hidden with the `hidden` attribute (the chain reading for one store, the
+   chain value outside the Money range). A component class must not override the UA rule. */
+.impact [hidden] {
+  display: none !important;
+}
+
+.impact > *,
+.impact__content > * {
+  min-inline-size: 0;
+}
+
+.impact__band .at-display {
+  outline: none;
+}
+
+/* The display heading is the widest unbreakable piece of the band. At 200% text on a 320 px
+   phone its longest word no longer fits, so the band's own width decides the scale. */
+.impact__band {
+  container-type: inline-size;
+}
+
+@container (max-width: 8em) {
+  .impact__band .at-display {
+    font-size: var(--text-title-1);
+  }
+}
+
+.impact__content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--page-gutter) var(--space-8);
+  padding-block-end: max(var(--space-8), var(--safe-bottom));
+}
+
+.impact__hint {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+/* ---------- Scenario selector ---------- */
+
+.impact__scenario {
+  display: grid;
+  gap: var(--space-2);
+  container-type: inline-size;
+}
+
+.impact__scenario-title {
+  font-family: var(--font-text);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+}
+
+.impact__chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-sunken);
+}
+
+/* At 200% text the three labels no longer fit side by side: stack them as full-width options. */
+@container (max-width: 12em) {
+  .impact__chips {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The three scenarios and the two store presets share one pill treatment. */
+.impact__chip {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: var(--tap-min);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink-muted);
+  font-size: var(--text-caption);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.impact__chip[aria-pressed='true'] {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  box-shadow: var(--shadow-1);
+}
+
+.impact__chip:active {
+  transform: scale(0.98);
+}
+
+.impact__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.impact__presets .impact__chip {
+  background: var(--color-sunken);
+}
+
+.impact__presets .impact__chip[aria-pressed='true'] {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+/* ---------- Result ---------- */
+
+.impact__result-core {
+  display: grid;
+  gap: var(--space-3);
+  /* The big amount is the one string that cannot wrap mid-number, so below this width in the
+     container's own font size it drops to the title-3 scale (still doubled at 200% text). */
+  container-type: inline-size;
+}
+
+.impact__result-title {
+  font-family: var(--font-text);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+}
+
+.impact__block-title {
+  margin-block-start: var(--space-1);
+}
+
+.impact__value-label {
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.impact__price {
+  font-size: var(--text-display);
+}
+
+/* An amount is one nowrap token in the shared price primitive. If a very large value does not
+   fit even at the reduced scale, it wraps between pesos and cents instead of pushing the page
+   wider; `anywhere` on the whole part is the last-resort break for extreme inputs. */
+.impact__price at-price {
+  display: flex;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+.impact__price at-price .at-price__visual {
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+}
+
+.impact__price at-price .at-price__whole,
+.impact__price at-price .at-price__cents {
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 10em) {
+  .impact__price at-price {
+    font-size: var(--text-title-3);
+  }
+}
+
+.impact__stats {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.impact__stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.impact__stat-label {
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.impact__stat-value {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.impact__shift {
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+}
+
+/* The chain block is one level inside the bezel core: row radius = core radius - nest. */
+.impact__chain {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: calc(var(--radius-lg) - var(--nest));
+  background: var(--color-sunken);
+}
+
+.impact__subscription {
+  display: grid;
+  gap: var(--space-2);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.impact__detail {
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+/* ---------- Reading ---------- */
+
+.impact__reading {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.impact__reading-body {
+  color: var(--color-ink-muted);
+}
+
+/* ---------- Assumptions form ---------- */
+
+.impact__inputs {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.impact__form {
+  display: grid;
+  gap: var(--space-5);
+}
+
+/* Label plus its source badge: the badge is part of the label, so it is announced with it. */
+.impact__field .at-field__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.impact__status {
+  flex: none;
+  font-weight: var(--weight-medium);
+}
+
+/* ---------- Honesty note and sources ---------- */
+
+.impact__honesty,
+.impact__sources {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.impact__honesty-list,
+.impact__source-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: 1.1rem;
+}
+
+.impact__honesty-item {
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+}
+
+/* Sources are touch targets too: the whole 44 px row opens the link, not just the words. */
+.impact__source-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  color: var(--color-brand-text);
+  overflow-wrap: anywhere;
+}
+
+.impact__checked {
+  margin-block-start: var(--space-2);
+}
+
+/* ---------- Actions (thumb zone) ---------- */
+
+.impact__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-block-start: var(--space-2);
+}
+
+/* A long verb-first label must wrap inside the column, not widen the grid track. */
+.impact__actions > * {
+  min-inline-size: 0;
+}
+
+.impact__back {
+  font-size: var(--text-small);
+}
