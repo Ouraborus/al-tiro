@@ -88,6 +88,52 @@ test('the shopper journey runs end to end under the CSP with zero violations', a
 });
 
 /**
+ * The entry stylesheet is inlined into `index.html` at build time so the first screen paints
+ * without an extra stylesheet round trip (#263). It runs under the existing `style-src` policy
+ * (ADR-0018) with no style nonce, so Google's fallback inline styles keep working too.
+ */
+test('the inlined entry stylesheet applies under the CSP without a blocking stylesheet request (#263)', async ({
+  page,
+  context,
+}) => {
+  const { errors } = await watchCsp(context, page);
+  const entryCssRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'stylesheet' && /\/assets\/main-/.test(request.url())) {
+      entryCssRequests.push(request.url());
+    }
+  });
+
+  const response = await page.goto('/');
+  const html = await response?.text();
+  expect(html).toContain('<style>');
+  expect(html).not.toMatch(/<link\b[^>]*\brel="stylesheet"/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
+
+  // Verify the inlined tokens and base styles actually applied (not unstyled).
+  const styled = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const body = getComputedStyle(document.body);
+    const heading = document.querySelector('h1');
+    if (!heading) throw new Error('the first screen rendered without an h1');
+    const h1 = getComputedStyle(heading);
+    return {
+      canvasToken: root.getPropertyValue('--color-canvas').trim(),
+      backgroundColor: root.backgroundColor,
+      marginTop: body.marginTop,
+      h1FontSize: Number.parseFloat(h1.fontSize),
+    };
+  });
+  expect(styled.canvasToken).not.toBe('');
+  expect(styled.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+  expect(styled.marginTop).toBe('0px');
+  expect(styled.h1FontSize).toBeGreaterThan(20);
+  expect(entryCssRequests).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+  expect(cspErrors(errors)).toEqual([]);
+});
+
+/**
  * Google Identity Services renders its button as an iframe plus an HTML fallback, and the
  * fallback is what Safari shows when the cross-site iframe cannot render. That fallback is
  * styled by an inline `<style>` and inline style attributes, so blocking them leaves a 350 px
