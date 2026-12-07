@@ -2,7 +2,7 @@
   "screen": "staff-verify-signedout",
   "name": "Verificar · sesión terminada",
   "path": "/staff/verificar",
-  "measuredAt": "2026-12-07T19:16:47.354Z",
+  "measuredAt": "2026-12-07T20:05:30.911Z",
   "url": "http://localhost:3100/staff/verificar",
   "title": "Verificar comprobante · Al Tiro",
   "lang": "es-MX",

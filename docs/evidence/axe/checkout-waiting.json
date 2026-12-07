@@ -2,7 +2,7 @@
   "screen": "checkout-waiting",
   "name": "Pagar con CoDi (esperando al banco)",
   "path": "/pagar",
-  "measuredAt": "2026-12-07T19:17:31.672Z",
+  "measuredAt": "2026-12-07T20:06:16.731Z",
   "reachedExpected": true,
   "url": "http://localhost:3100/pagar",
   "title": "Pagar · Al Tiro",

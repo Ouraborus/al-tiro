@@ -2,7 +2,7 @@
   "screen": "merchant-metrics",
   "name": "Panel de métricas (sesión de comerciante)",
   "path": "/panel?tienda=store-demo",
-  "measuredAt": "2026-12-07T19:16:42.588Z",
+  "measuredAt": "2026-12-07T20:05:25.816Z",
   "reachedExpected": true,
   "url": "http://localhost:3100/panel?tienda=store-demo",
   "title": "Mis métricas · Al Tiro",

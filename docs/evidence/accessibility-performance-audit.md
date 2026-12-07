@@ -150,7 +150,7 @@ Weight is Lighthouse's `total-byte-weight`.
 | Merchant metrics | `/panel?tienda=store-demo` | 96 | **100** | **100** | 1.81 s | 2.30 s | 113 ms | 0.000 | 1.82 s | 145 KiB |
 | Staff sign-in | `/staff` | 98 | **100** | **100** | 1.80 s | 1.95 s | 70 ms | 0.000 | 1.80 s | 144 KiB |
 | Staff verify · session ended | `/staff/verificar` | 93 | **100** | **100** | 1.83 s | 2.17 s | 250 ms | 0.000 | 1.83 s | 141 KiB |
-| Scanner | `/escanear` | **77** | **100** | **100** | 1.76 s | 2.20 s | **900 ms** | 0.000 | **2.59 s** | 142 KiB |
+| Scanner (re-measured 2026-12-07) | `/escanear` | **94** | **100** | **100** | 1.76 s | 2.13 s | **237 ms** | 0.000 | **1.99 s** | 149 KiB |
 | Cart | `/carrito` | 90 | **100** | **100** | 1.71 s | 2.51 s | 306 ms | 0.000 | 1.71 s | 142 KiB |
 | Checkout form | `/pagar` | 96 | **100** | 96 | 1.82 s | 2.30 s | 140 ms | 0.000 | 1.85 s | 145 KiB |
 | Checkout waiting | `/pagar` | 95 | **100** | **100** | 1.79 s | 2.20 s | 150 ms | 0.000 | 1.79 s | 145 KiB |
@@ -159,16 +159,26 @@ Weight is Lighthouse's `total-byte-weight`.
 | Staff home (signed in) | `/staff` | — | — | — | — | — | — | — | — | axe only |
 | Staff verify, camera (signed in) | `/staff/verificar` | — | — | — | — | — | — | — | — | axe only |
 
+> **Scanner re-measure (2026-12-07, integrated build `8d9ad0e`, after #257).** Three Lighthouse runs:
+> performance **66 / 94 / 95** (median **94**), TBT **1604 / 237 / 205 ms** (median **237**), LCP
+> 2.12–2.14 s. The 66 run is a contended outlier (TBT 1.6 s); the two clean runs are 94 and 95.
+> The remaining main-thread time is **Script Evaluation of the entry bundle (~1.1 s under the 4×
+> throttle)**, not the camera decode: `mainthread-work-breakdown` attributes ~1.1 s to scripting,
+> 0.27 s to style/layout and ~0.05 s to rendering. Raw runs: `lighthouse/scanner-run*.json`,
+> aggregated in `lighthouse/summary.json` (`scannerRemeasuredAt`). Hardware attribution still
+> pending in #257.
+
 **Against the acceptance criteria** (Lighthouse PWA/Accessibility/Best Practices ≥ 95): Accessibility
 is 100 on every audited screen and Best Practices is 96–100 on every screen — **met**. The PWA
 category no longer exists in Lighthouse 12; installability is verified manually in §4 — **met**.
 
 Performance scores are not part of the acceptance criteria but are reported for honesty: the
-scanner is the one screen clearly below 95 (77), with a **900 ms Total Blocking Time** and a
-2.59 s Speed Index caused by the continuous camera stream + barcode decoder work under the 4×
-CPU throttle. The cart (90) and staff-verify-signed-out (93) scores were taken while the machine
-was under load above 30 and are the least reliable numbers; their TBT (306/250 ms) is the metric
-affected most by contention.
+scanner was the one screen clearly below 95 in the original audit (77, TBT 900 ms); after the #257
+decode-loop change it re-measured at median **94** (two clean runs at 94 and 95) with TBT
+**237 ms**, and the remaining cost is entry-bundle script evaluation, not the camera path. The
+cart (90) and staff-verify-signed-out (93) scores were taken while the machine was under load above
+30 and are the least reliable numbers; their TBT (306/250 ms) is the metric affected most by
+contention.
 
 ### 2.2 LCP against the 2.0 s budget, with ranges
 
@@ -188,7 +198,7 @@ min–max of the 3 runs; the medians are the table above.
 | Merchant metrics | 2.30 s | 2.23 s | 2.59 s | 96 (88–97) |
 | Staff sign-in | 1.95 s | 1.93 s | 2.20 s | 98 (95–98) |
 | Staff verify · ended | 2.17 s | 2.17 s | 2.19 s | 93 (89–93) |
-| Scanner | 2.20 s | 2.08 s | 2.26 s | 77 (59–84) |
+| Scanner (re-measured) | 2.13 s | 2.12 s | 2.14 s | 94 (66–95) |
 | Cart | 2.51 s | 2.33 s | 2.54 s | 90 (84–94) |
 | Checkout form | 2.30 s | 2.24 s | 2.51 s | 96 (89–96) |
 | Checkout waiting | 2.20 s | 2.19 s | 2.34 s | 95 (93–97) |
@@ -213,7 +223,8 @@ slower than the steady state.
 
 - **FCP** is 1.51–1.87 s on every screen (median), stable: the API-served shell is fully
   compressed and the initial JS is 42 KB gzip.
-- **TBT** is 18–150 ms on all non-camera screens; the scanner's 900 ms is the outlier (§6, F4).
+- **TBT** is 18–150 ms on all non-camera screens; the scanner's original 900 ms outlier dropped to
+  **237 ms median** after #257 (re-measured 2026-12-07; see §6, F4).
 - **CLS** is 0.000–0.036, all inside the 0.05 budget. The largest shifts are on merchant
   onboarding (0.036, the store list/live region arriving after first paint) and the receipt
   (0.032, the QR/clock area growing into place). Both are worth keeping an eye on but pass.
@@ -253,8 +264,9 @@ Practices at 96–100, so the accessibility conclusions above are unaffected.
 | Comprobante · aún sin pago | `/comprobante` | 98 | 100 | 96 | 1799 ms | **2158 ms** | 54 ms | 0.032 | 7.6–8.1 |
 | Comprobante pagado (QR en vivo) | `/comprobante` | 97 | 100 | 100 | 1794 ms | **2275 ms** | 96 ms | 0.032 | 7.5–11.3 |
 
-Reading the numbers: FCP is stable at ~1.7–1.9 s and TBT is low (17–96 ms; the scanner's 286 ms is
-the outlier, F4), so the LCP gap is the paint pipeline, not script execution. The LCP element is
+Reading the numbers: FCP is stable at ~1.7–1.9 s and TBT is low (17–96 ms; the scanner's 286 ms in
+this quiet sweep was re-measured after #257 at 237 ms median, §6 F4), so the LCP gap is the paint
+pipeline, not script execution. The LCP element is
 the store-entry `<h1>`, which cannot paint until the entry JS has built the screen **and** the
 render-blocking entry stylesheet has been fetched — one extra round trip on Slow 4G, which
 Lighthouse prices at 153 ms wasted and ~551 ms opportunity. Removing that request means inlining
@@ -420,12 +432,13 @@ excluding inline links (WCAG 2.2 §2.5.8 exempts inline text links; the project 
 fixed harness**, not carried over from #26.
 
 - **200 % root text size** (WCAG 1.4.4), forced 360 px layout viewport, root `font-size: 32px`:
-  **18 of the 19 screens keep `layoutWidth = 360` with `innerWidth = 360` and
+  **19 of the 19 screens keep `layoutWidth = 360` with `innerWidth = 360` and
   `visualViewport.width = 360`** (`scrollWidth === innerWidth` holds on all of them at the same
-  time). The only failing screen is the **scanner**, `layoutWidth = 486` (530 before this pass):
-  its CSS is out of scope here (owned by #257), so the harness reports
-  `text200.failingScreens: ["scanner"]`, logs the list and **exits 1** until that issue lands.
-  Per-screen numbers: [`a11y/`](a11y/) (`reflow.text200`), aggregate in
+  time). This includes the **scanner**, fixed in #257 (530 px → 360 px), so
+  `text200.failingScreens` is empty and the harness exits 0. Representative screenshots:
+  [`../screenshots/a11y-text-200/`](../screenshots/a11y-text-200/) (scanner, merchant metrics,
+  staff home, checkout, cart, exit pass, onboarding, store entry). Per-screen numbers:
+  [`a11y/`](a11y/) (`reflow.text200`), aggregate in
   [`axe/summary.json`](axe/summary.json) (`text200`).
 - **320 px reflow** (WCAG 1.4.10): no horizontal overflow on any of the 19 screens; the
   `scrollWidth === innerWidth` signal is kept separately from the 200 % check and still passes on
@@ -449,8 +462,9 @@ fixed harness**, not carried over from #26.
 
 ## 6. Findings
 
-No finding here was fixed: the issue's files in scope are `docs/evidence/**` only. The findings
-that need code changes are filed (labels `accessibility`/`area:pwa`):
+Findings F1–F3 (focus/title after in-place re-renders) were fixed in #255 and F4's decode-loop
+change landed in #257 (scanner TBT 900 → 237 ms median in the lab; hardware attribution pending).
+The remaining findings are still tracked by their issues:
 
 | Finding | Issue |
 |---|---|
@@ -468,7 +482,7 @@ F8 (gradient-backed contrast) needs a human spot-check, not code; no evidence of
 | F1 | Medium | `/pagar` (checkout) | Focus is lost to `document.body` after the loading state is replaced by the review form: the router focused the `<h1>`, then `render()` replaced the focused node and `setState` deliberately skips refocusing on `loading → review`. Screen-reader/keyboard users lose their place. | Focus management / WCAG 2.4.3 in spirit; not an axe violation | [`a11y/checkout.json`](a11y/checkout.json) (`focusAfterLoad: body`), [`axe/checkout.json`](axe/checkout.json) | **code**: in `apps/pwa/src/features/checkout/checkout-view.ts` `setState`, focus the new `<h1>` (or the form heading with `tabindex="-1"`) when the review render completes. |
 | F2 | Medium | `/panel`, `/alta/pagos/:id` | Same focus loss after the async load: `focusAfterLoad` is `body` although the router focused the heading before the data arrived. | Focus management | [`a11y/merchant-metrics.json`](a11y/merchant-metrics.json), [`a11y/merchant-payments.json`](a11y/merchant-payments.json) | **code**: `apps/pwa/src/features/merchant-metrics/merchant-metrics-view.ts` (`focusTitle` lands after a re-render or on a non-focusable node) and `apps/pwa/src/features/merchant-payments/merchant-payments-focus.ts` (`status-title` must exist and be `tabindex="-1"` before focusing; re-check after each phase render). |
 | F3 | Low | `/staff` (signed-in staff home) | The document title stays **"Entrar como personal · Al Tiro"** while the `<h1>` is "Personal de apoyo · Súper Al Tiro Demo": signing in replaces the screen without a navigation, so the title is never updated. | WCAG 2.4.2 Page Titled in spirit | [`a11y/staff-home.json`](a11y/staff-home.json) (`title` vs `h1`) | **code**: update `document.title` in `apps/pwa/src/features/staff/shell/staff-shell-view.ts` when the staff session changes (same for sign-out). |
-| F4 | Medium | `/escanear` | Performance 77, **TBT 900 ms**, Speed Index 2.59 s: the always-on camera stream + barcode decoding saturates the main thread under the 4× CPU throttle. | Performance budget / TBT (INP risk on the scanner) | [`lighthouse/scanner-run2.json`](lighthouse/scanner-run2.json), [`lighthouse/summary.json`](lighthouse/summary.json) | **code + hardware re-measure**: pause decoding when the tab is hidden or the screen is not visible, drive the decoder from `requestVideoFrameCallback` at a limited rate, and confirm on a real low-end phone before changing behaviour. |
+| F4 | Medium | `/escanear` | Original audit: Performance 77, **TBT 900 ms**, Speed Index 2.59 s. Re-measured on 2026-12-07 after #257: performance **median 94** (runs 94 and 95, plus one contended outlier at 66), **TBT median 237 ms**; the remaining main-thread time is entry-bundle **Script Evaluation (~1.1 s under the 4× throttle)**, not the camera decode. | Performance budget / TBT (INP risk on the scanner) | [`lighthouse/scanner-run1.json`](lighthouse/scanner-run1.json), [`lighthouse/scanner-run2.json`](lighthouse/scanner-run2.json), [`lighthouse/scanner-run3.json`](lighthouse/scanner-run3.json), [`lighthouse/summary.json`](lighthouse/summary.json) (`scannerRemeasuredAt`), `mainthread-work-breakdown` in the LHRs | **Decode loop fixed (#257)**: `requestVideoFrameCallback` at a 120 ms bound, pause when hidden/covered/rotating. **Pending #257**: DevTools trace on a real Android and either entry-script reduction or a documented fallback if the camera stream/compositing dominates. |
 | F5 | Medium | `/`, `/s/demo` and 10 more | **LCP above the 2.0 s budget, confirmed on a quiet machine** (§2.4): 2.08 s (`/s/demo`) and 2.09 s (`/`), 12 of 17 screens > 2.0 s. The LCP element is the `<h1>`; FCP is ~1.8 s and TBT 17–96 ms, so the gap is the render-blocking entry stylesheet (153 ms wasted, ~551 ms opportunity) plus the JS-built shell, not script execution. | Budget LCP < 2.0 s | [`lighthouse-quiet/summary.json`](lighthouse-quiet/summary.json), [`lighthouse/store-entry-run2.json`](lighthouse/store-entry-run2.json) (`render-blocking-resources`) | **code, tracked in #263**: inline the entry CSS. An experiment cut LCP to ~1.79 s but the API's CSP (`style-src 'self' …`, no nonce) blocked the inline `<style>` and the page rendered unstyled, so it was reverted; the fix is a per-response CSP nonce (or a build-time hash). |
 | F6 | Low | `/privacidad`, landing | **No skip link.** The router focuses the `<h1>` on load, so keyboard users start inside the content; on pages without a menu trigger (`/privacidad`) the only way back is the "Ir al inicio" link at the end. Landmarks + headings keep WCAG 2.4.1 satisfied (axe `bypass` passes), but a skip link is the expected affordance. | WCAG 2.4.1 — passes via landmarks; improvement | [`checks/keyboard-installability.json`](checks/keyboard-installability.json) (`skipLinks: []`) | **code**: add a visually-hidden skip link as the first focusable element in `apps/pwa/src/app/shell.ts`, targeting the outlet `<main>`. |
 | F7 | Low | unknown store, merchant screens, checkout, empty receipt | **Best Practices 96 instead of 100** on 6 screens because expected API responses are logged by Chrome as console errors: `401 GET /v1/merchant/stores` on the first merchant load (session hint with no cookie yet), `404 GET /sessions/:id/checkout` on the checkout probe, `409 GET /sessions/:id/receipt` on the empty receipt, `404` for the unknown store lookup. Not user-facing; the ≥95 criterion still passes. | Lighthouse Best Practices / `errors-in-console` | [`lighthouse/checkout-run1.json`](lighthouse/checkout-run1.json), [`lighthouse/merchant-metrics-run1.json`](lighthouse/merchant-metrics-run1.json), [`lighthouse/exit-pass-empty-run1.json`](lighthouse/exit-pass-empty-run1.json), [`lighthouse/store-unknown-run1.json`](lighthouse/store-unknown-run1.json) | **code (optional)**: for the merchant screens, only probe the session when a hint exists (or accept the first 401); for the checkout/receipt probes, ask the session DTO already in memory before calling the 404/409 endpoint. Browser-level console logging of a response cannot be suppressed from JS. |
@@ -489,7 +503,7 @@ F8 (gradient-backed contrast) needs a human spot-check, not code; no evidence of
 
 So #26's lab work is complete and its automated accessibility acceptance criteria are met. The
 open items are the LCP fix (#263), the hardware-bound screen-reader pass (#260) and the scanner's
-main-thread cost on real hardware (#257).
+hardware attribution (#257; the decode-loop fix is merged and the lab re-measure is 94/237 ms).
 
 ## 7. Limitations
 

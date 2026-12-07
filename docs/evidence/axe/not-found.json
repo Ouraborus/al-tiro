@@ -2,7 +2,7 @@
   "screen": "not-found",
   "name": "Página no encontrada (404)",
   "path": "/no-existe",
-  "measuredAt": "2026-12-07T19:16:28.656Z",
+  "measuredAt": "2026-12-07T20:05:11.066Z",
   "reachedExpected": true,
   "url": "http://localhost:3100/no-existe",
   "title": "No encontramos esta página · Al Tiro",

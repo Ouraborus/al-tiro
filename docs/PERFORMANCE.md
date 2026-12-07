@@ -58,12 +58,16 @@ and `docs/evidence/lighthouse*/`.
   on all 19 screens; installability checked manually (Lighthouse 12 has no PWA category).
 - **Best practices:** 96–100.
 - **CLS:** ≤ 0.036 (inside budget). **INP:** lab proxy p98 **112 ms** (inside budget; no field data).
-- **Initial JS:** **42.0 KB gzip** (inside the 100 KB gate, #190).
+- **Initial JS:** 42.0 KB gzip at the audit build; **44.5 KB gzip** on the 2026-12-07 integrated
+  build (inside the 100 KB gate, #190).
 - **LCP: above the 2.0 s budget.** The quiet-machine re-measure (medians of 3, load 5–18) gives
   **2.08 s on `/s/demo`** and **2.09 s on `/`**, and 12 of 17 screens are above 2.0 s. The LCP
   element is the `<h1>`; the gap is the render-blocking entry stylesheet plus the JS-built shell,
   not script execution (TBT 17–96 ms). Fix tracked in #263 (CSP nonce for the inlined entry CSS).
-- **Outlier:** the scanner (`/escanear`) scores performance **77** with **TBT 900 ms** (#257).
+- **Scanner:** re-measured on 2026-12-07 after #257: performance **median 94** (runs 94 and 95,
+  plus one contended outlier at 66), **TBT median 237 ms** (from 900 ms), LCP 2.12–2.14 s. The
+  remaining main-thread time is entry-bundle Script Evaluation (~1.1 s under the 4× throttle), not
+  the camera decode; hardware attribution is still pending (#257).
 - The audit measured build `31d8751` (2026-12-04). The impact calculator screen (#269) landed after
   it and is not part of these numbers.
 
@@ -77,7 +81,7 @@ build `31d8751`).
 | LCP | < 2.0 s | **Not met**: 2.08 s on `/s/demo`, 2.09 s on `/` (quiet re-measure); 1.76–2.28 s across screens; 12 of 17 above budget. Fix in #263 |
 | INP | < 200 ms | **Met as a lab proxy only**: p98 **112 ms** (no field data; TBT 17–96 ms on non-camera screens) |
 | CLS | < 0.05 | **Met**: ≤ 0.036 |
-| Initial JS | < 100 KB gzip | **Met**: **42.0 KB gzip** entry (build gate, #190); scanner decoder (~15 KB gzip) and each screen load on demand |
+| Initial JS | < 100 KB gzip | **Met**: **44.5 KB gzip** entry on the 2026-12-07 build (42.0 KB at the audit build; build gate #190); scanner decoder (~15 KB gzip) and each screen load on demand |
 | Accessibility score | ≥ 95 | **Met**: 100 on all 17 Lighthouse screens; 0 axe violations on 19 |
 | Best practices score | ≥ 95 | **Met**: 96–100 |
 | PWA score | ≥ 95 | **not scored**: Lighthouse 12 removed the PWA category. Installability is covered by the app-shell tests and the E2E suite (manifest, service worker, offline shell) |
@@ -87,7 +91,8 @@ build `31d8751`).
 - **Compression.** The API compresses the built PWA's static assets and JSON responses with
   Express `compression` (negotiated gzip/brotli, 1 KB threshold). At the 2026-12-03 build the
   entry bundle travelled as **130.5 KB raw → 39.9 KB gzip**; the 2026-12-05 audit measures the
-  same gate at **42.0 KB gzip**. Fonts are already woff2 and images are icons, so the win is on
+  same gate at **42.0 KB gzip** and the 2026-12-07 integrated build at **44.5 KB gzip**. Fonts are
+  already woff2 and images are icons, so the win is on
   JS/CSS/HTML and the JSON routes. Server-Sent Events are never compressed: zlib buffers, and the
   live checkout updates would stall until the stream ended. The middleware filters
   `text/event-stream` explicitly and the SSE route also sends `Cache-Control: no-transform`; both

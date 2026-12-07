@@ -15,6 +15,9 @@
  *
  * Modes: recon | axe | checks | cwv | lighthouse | all
  *
+ * Optional: `AUDIT_SHOT_DIR=/tmp/text200` (axe mode) also saves the 200 %-text screenshot of
+ * every screen, for the representative captures in `docs/screenshots/a11y-text-200/`.
+ *
  * Extra tooling is installed without touching the lockfile:
  *   npm i --no-save --package-lock=false axe-core@4 lighthouse@12.8.2
  *
@@ -47,6 +50,8 @@ const OUT = {
   cwv: join(HERE, 'cwv'),
   checks: join(HERE, 'checks'),
 };
+/** Optional: `AUDIT_SHOT_DIR=/tmp/text200` saves one 200 %-text screenshot per screen. */
+const SHOT_DIR = process.env.AUDIT_SHOT_DIR ?? null;
 
 // ---------------------------------------------------------------------------------------------
 // axe-core settings: WCAG 2.2 AA plus the `best-practice` rules, reported separately.
@@ -666,6 +671,10 @@ async function measureText200(browser, screen) {
       return { viewport, limit, overflowing };
     });
     const rootFontSize = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+    if (SHOT_DIR) {
+      mkdirSync(SHOT_DIR, { recursive: true });
+      await page.screenshot({ path: join(SHOT_DIR, `${screen.id}.png`) });
+    }
     return {
       method:
         'forced 360 px layout viewport (isMobile: false), root font-size set to 200% through the CSSOM; layout widening = max(document.scrollWidth, body.scrollWidth) beyond min(360, innerWidth, visualViewport.width)',

@@ -2,7 +2,7 @@
   "screen": "staff-auth",
   "name": "Personal · entrar (sin sesión)",
   "path": "/staff",
-  "measuredAt": "2026-12-07T19:16:45.018Z",
+  "measuredAt": "2026-12-07T20:05:28.403Z",
   "reachedExpected": true,
   "url": "http://localhost:3100/staff",
   "title": "Entrar como personal · Al Tiro",

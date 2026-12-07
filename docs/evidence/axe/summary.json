@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-12-07T19:17:59.434Z",
+  "measuredAt": "2026-12-07T20:06:45.541Z",
   "baseUrl": "http://localhost:3100",
   "tags": [
     "wcag2a",
@@ -68,7 +68,7 @@
           ]
         }
       },
-      "durationMs": 2477
+      "durationMs": 2712
     },
     {
       "screen": "store-entry",
@@ -127,7 +127,7 @@
           ]
         }
       },
-      "durationMs": 2382
+      "durationMs": 2715
     },
     {
       "screen": "store-unknown",
@@ -177,7 +177,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2328
+      "durationMs": 2525
     },
     {
       "screen": "privacy",
@@ -236,7 +236,7 @@
           ]
         }
       },
-      "durationMs": 2397
+      "durationMs": 2606
     },
     {
       "screen": "not-found",
@@ -286,7 +286,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2297
+      "durationMs": 2474
     },
     {
       "screen": "merchant-auth",
@@ -336,7 +336,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2380
+      "durationMs": 2647
     },
     {
       "screen": "merchant-onboarding",
@@ -386,7 +386,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 3949
+      "durationMs": 4002
     },
     {
       "screen": "merchant-payments",
@@ -445,7 +445,7 @@
           ]
         }
       },
-      "durationMs": 3740
+      "durationMs": 3997
     },
     {
       "screen": "merchant-metrics",
@@ -528,7 +528,7 @@
           ]
         }
       },
-      "durationMs": 3841
+      "durationMs": 4077
     },
     {
       "screen": "staff-auth",
@@ -587,7 +587,7 @@
           ]
         }
       },
-      "durationMs": 2424
+      "durationMs": 2579
     },
     {
       "screen": "staff-verify-signedout",
@@ -637,7 +637,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2331
+      "durationMs": 2502
     },
     {
       "screen": "scanner",
@@ -687,7 +687,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2916
+      "durationMs": 3429
     },
     {
       "screen": "cart",
@@ -746,7 +746,7 @@
           ]
         }
       },
-      "durationMs": 12204
+      "durationMs": 12739
     },
     {
       "screen": "checkout",
@@ -805,7 +805,7 @@
           ]
         }
       },
-      "durationMs": 13907
+      "durationMs": 14140
     },
     {
       "screen": "checkout-waiting",
@@ -855,7 +855,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 15257
+      "durationMs": 15470
     },
     {
       "screen": "exit-pass-empty",
@@ -905,7 +905,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2854
+      "durationMs": 3192
     },
     {
       "screen": "exit-pass",
@@ -955,7 +955,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 19499
+      "durationMs": 19410
     },
     {
       "screen": "staff-home",
@@ -1014,7 +1014,7 @@
           ]
         }
       },
-      "durationMs": 2607
+      "durationMs": 2987
     },
     {
       "screen": "staff-verify",
@@ -1064,7 +1064,7 @@
           "overflowingElements": []
         }
       },
-      "durationMs": 2769
+      "durationMs": 3175
     }
   ],
   "uniqueViolationRules": [],

@@ -2,7 +2,7 @@
   "screen": "staff-verify",
   "name": "Personal · verificar con cámara (sesión de personal)",
   "path": "/staff/verificar",
-  "measuredAt": "2026-12-07T19:17:59.428Z",
+  "measuredAt": "2026-12-07T20:06:45.531Z",
   "reachedExpected": true,
   "url": "http://localhost:3100/staff/verificar",
   "title": "Verificar comprobante · Al Tiro",

@@ -2,7 +2,7 @@
   "screen": "merchant-auth",
   "name": "Alta · entrar a tu cuenta",
   "path": "/alta/acceso",
-  "measuredAt": "2026-12-07T19:16:31.041Z",
+  "measuredAt": "2026-12-07T20:05:13.718Z",
   "reachedExpected": true,
   "url": "http://localhost:3100/alta/acceso",
   "title": "Entra a tu cuenta · Al Tiro",

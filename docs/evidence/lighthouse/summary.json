@@ -79,12 +79,28 @@
         "totalBytes": 143036
       },
       "ranges": {
-        "performance": [0.91, 0.98],
-        "lcpMs": [2102.8436, 2481.6942],
-        "tbtMs": [48.5, 280.163225],
-        "cls": [0.005723057180612934, 0.005723057180612934]
+        "performance": [
+          0.91,
+          0.98
+        ],
+        "lcpMs": [
+          2102.8436,
+          2481.6942
+        ],
+        "tbtMs": [
+          48.5,
+          280.163225
+        ],
+        "cls": [
+          0.005723057180612934,
+          0.005723057180612934
+        ]
       },
-      "loadAverage1m": [12.77, 11.19, 10.46]
+      "loadAverage1m": [
+        12.77,
+        11.19,
+        10.46
+      ]
     },
     {
       "screen": "store-entry",
@@ -160,12 +176,28 @@
         "totalBytes": 144510
       },
       "ranges": {
-        "performance": [0.95, 0.98],
-        "lcpMs": [2082.8646, 2312.6282],
-        "tbtMs": [20.391925000000015, 176],
-        "cls": [0, 0]
+        "performance": [
+          0.95,
+          0.98
+        ],
+        "lcpMs": [
+          2082.8646,
+          2312.6282
+        ],
+        "tbtMs": [
+          20.391925000000015,
+          176
+        ],
+        "cls": [
+          0,
+          0
+        ]
       },
-      "loadAverage1m": [9.87, 9.4, 8.47]
+      "loadAverage1m": [
+        9.87,
+        9.4,
+        8.47
+      ]
     },
     {
       "screen": "store-unknown",
@@ -241,12 +273,28 @@
         "totalBytes": 144374
       },
       "ranges": {
-        "performance": [0.98, 0.98],
-        "lcpMs": [2078.124, 2134.7282],
-        "tbtMs": [31.522899999999936, 68],
-        "cls": [0, 0]
+        "performance": [
+          0.98,
+          0.98
+        ],
+        "lcpMs": [
+          2078.124,
+          2134.7282
+        ],
+        "tbtMs": [
+          31.522899999999936,
+          68
+        ],
+        "cls": [
+          0,
+          0
+        ]
       },
-      "loadAverage1m": [8.01, 8.76, 11.94]
+      "loadAverage1m": [
+        8.01,
+        8.76,
+        11.94
+      ]
     },
     {
       "screen": "privacy",
@@ -322,12 +370,28 @@
         "totalBytes": 141208
       },
       "ranges": {
-        "performance": [0.88, 1],
-        "lcpMs": [981.0308990478516, 2176.5657],
-        "tbtMs": [32.389324999999985, 384.47810000000004],
-        "cls": [0, 0]
+        "performance": [
+          0.88,
+          1
+        ],
+        "lcpMs": [
+          981.0308990478516,
+          2176.5657
+        ],
+        "tbtMs": [
+          32.389324999999985,
+          384.47810000000004
+        ],
+        "cls": [
+          0,
+          0
+        ]
       },
-      "loadAverage1m": [13.31, 26.37, 33.11]
+      "loadAverage1m": [
+        13.31,
+        26.37,
+        33.11
+      ]
     },
     {
       "screen": "not-found",
@@ -403,12 +467,28 @@
         "totalBytes": 136528
       },
       "ranges": {
-        "performance": [0.97, 0.99],
-        "lcpMs": [1693.8377500000001, 1719.9725],
-        "tbtMs": [4.464899999999943, 169],
-        "cls": [0.008224437504284927, 0.008224437504284927]
+        "performance": [
+          0.97,
+          0.99
+        ],
+        "lcpMs": [
+          1693.8377500000001,
+          1719.9725
+        ],
+        "tbtMs": [
+          4.464899999999943,
+          169
+        ],
+        "cls": [
+          0.008224437504284927,
+          0.008224437504284927
+        ]
       },
-      "loadAverage1m": [37.73, 35.94, 31.69]
+      "loadAverage1m": [
+        37.73,
+        35.94,
+        31.69
+      ]
     },
     {
       "screen": "merchant-auth",
@@ -484,12 +564,28 @@
         "totalBytes": 145754
       },
       "ranges": {
-        "performance": [0.98, 0.99],
-        "lcpMs": [1922.40285, 1938.3365],
-        "tbtMs": [16.677349999999933, 28.52724999999998],
-        "cls": [0, 0]
+        "performance": [
+          0.98,
+          0.99
+        ],
+        "lcpMs": [
+          1922.40285,
+          1938.3365
+        ],
+        "tbtMs": [
+          16.677349999999933,
+          28.52724999999998
+        ],
+        "cls": [
+          0,
+          0
+        ]
       },
-      "loadAverage1m": [29.79, 26.38, 24.52]
+      "loadAverage1m": [
+        29.79,
+        26.38,
+        24.52
+      ]
     },
     {
       "screen": "merchant-onboarding",
@@ -565,12 +661,28 @@
         "totalBytes": 152448
       },
       "ranges": {
-        "performance": [0.97, 0.98],
-        "lcpMs": [2124.9172, 2236.0838],
-        "tbtMs": [25.635350000000017, 86.11452499999996],
-        "cls": [0.03605816082845516, 0.03605816082845516]
+        "performance": [
+          0.97,
+          0.98
+        ],
+        "lcpMs": [
+          2124.9172,
+          2236.0838
+        ],
+        "tbtMs": [
+          25.635350000000017,
+          86.11452499999996
+        ],
+        "cls": [
+          0.03605816082845516,
+          0.03605816082845516
+        ]
       },
-      "loadAverage1m": [82.28, 104.34, 112.12]
+      "loadAverage1m": [
+        82.28,
+        104.34,
+        112.12
+      ]
     },
     {
       "screen": "merchant-payments",
@@ -646,12 +758,28 @@
         "totalBytes": 148818
       },
       "ranges": {
-        "performance": [0.95, 0.96],
-        "lcpMs": [2299.6623999999997, 2398.0283999999997],
-        "tbtMs": [130.49654999999996, 152.5],
-        "cls": [0, 0]
+        "performance": [
+          0.95,
+          0.96
+        ],
+        "lcpMs": [
+          2299.6623999999997,
+          2398.0283999999997
+        ],
+        "tbtMs": [
+          130.49654999999996,
+          152.5
+        ],
+        "cls": [
+          0,
+          0
+        ]
       },
-      "loadAverage1m": [106.64, 93.46, 78.37]
+      "loadAverage1m": [
+        106.64,
+        93.46,
+        78.37
+      ]
     },
     {
       "screen": "merchant-metrics",
@@ -727,12 +855,28 @@
         "totalBytes": 147969
       },
       "ranges": {
-        "performance": [0.88, 0.97],
-        "lcpMs": [2230.9276, 2587.3186000000005],
-        "tbtMs": [81.88405000000023, 347.21017500000016],
-        "cls": [0, 0]
+        "performance": [
+          0.88,
+          0.97
+        ],
+        "lcpMs": [
+          2230.9276,
+          2587.3186000000005
+        ],
+        "tbtMs": [
+          81.88405000000023,
+          347.21017500000016
+        ],
+        "cls": [
+          0,
+          0
+        ]
       },
-      "loadAverage1m": [68.45, 56.86, 51.38]
+      "loadAverage1m": [
+        68.45,
+        56.86,
+        51.38
+      ]
     },
     {
       "screen": "staff-auth",
@@ -808,12 +952,28 @@
         "totalBytes": 147332
       },
       "ranges": {
-        "performance": [0.95, 0.98],
-        "lcpMs": [1926.47775, 2204.3905999999997],
-        "tbtMs": [21.738450000000057, 161.68489999999997],
-        "cls": [0, 0]
+        "performance": [
+          0.95,
+          0.98
+        ],
+        "lcpMs": [
+          1926.47775,
+          2204.3905999999997
+        ],
+        "tbtMs": [
+          21.738450000000057,
+          161.68489999999997
+        ],
+        "cls": [
+          0,
+          0
+        ]
       },
-      "loadAverage1m": [46.92, 42.28, 37.6]
+      "loadAverage1m": [
+        46.92,
+        42.28,
+        37.6
+      ]
     },
     {
       "screen": "staff-verify-signedout",
@@ -889,12 +1049,28 @@
         "totalBytes": 144796
       },
       "ranges": {
-        "performance": [0.89, 0.93],
-        "lcpMs": [2168.7984, 2190.03755],
-        "tbtMs": [237.24182500000006, 361.7836],
-        "cls": [0.0000927926949125568, 0.0000927926949125568]
+        "performance": [
+          0.89,
+          0.93
+        ],
+        "lcpMs": [
+          2168.7984,
+          2190.03755
+        ],
+        "tbtMs": [
+          237.24182500000006,
+          361.7836
+        ],
+        "cls": [
+          0.0000927926949125568,
+          0.0000927926949125568
+        ]
       },
-      "loadAverage1m": [35.39, 33.95, 50.5]
+      "loadAverage1m": [
+        35.39,
+        33.95,
+        50.5
+      ]
     },
     {
       "screen": "scanner",
@@ -904,78 +1080,94 @@
       "runs": [
         {
           "file": "scanner-run1.json",
-          "performance": 0.59,
+          "performance": 0.66,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1806.3362,
-          "lcpMs": 2255.6135,
-          "tbtMs": 10467.7773,
-          "cls": 0,
-          "speedIndexMs": 9598.777963763183,
-          "interactiveMs": 12488.390800000001,
-          "totalBytes": 145124,
-          "finalDisplayedUrl": "http://localhost:3000/escanear",
+          "fcpMs": 1762.8977,
+          "lcpMs": 2135.8977,
+          "tbtMs": 1604.26705,
+          "cls": 0.0002182450858122941,
+          "speedIndexMs": 6112.814615991476,
+          "interactiveMs": 3555.2817999999997,
+          "totalBytes": 148833,
+          "finalDisplayedUrl": "http://localhost:3100/escanear",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 93.9,
-          "durationMs": 26784
+          "loadAverage1m": 4.13,
+          "durationMs": 12759
         },
         {
           "file": "scanner-run2.json",
-          "performance": 0.84,
+          "performance": 0.94,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1760.35315,
-          "lcpMs": 2199.35315,
-          "tbtMs": 518.7744749999998,
+          "fcpMs": 1758.7350999999999,
+          "lcpMs": 2125.2351,
+          "tbtMs": 237.04414999999983,
           "cls": 0.0002182450858122941,
-          "speedIndexMs": 2590.8067846512613,
-          "interactiveMs": 2656.5521,
-          "totalBytes": 145644,
-          "finalDisplayedUrl": "http://localhost:3000/escanear",
+          "speedIndexMs": 1991.5390474671453,
+          "interactiveMs": 2471.633665,
+          "totalBytes": 148833,
+          "finalDisplayedUrl": "http://localhost:3100/escanear",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 135.56,
-          "durationMs": 17478
+          "loadAverage1m": 4.25,
+          "durationMs": 8713
         },
         {
           "file": "scanner-run3.json",
-          "performance": 0.77,
+          "performance": 0.95,
           "accessibility": 1,
           "bestPractices": 1,
-          "fcpMs": 1697.6386,
-          "lcpMs": 2081.1386,
-          "tbtMs": 899.9769,
+          "fcpMs": 1757.16715,
+          "lcpMs": 2123.66715,
+          "tbtMs": 205.30547500000023,
           "cls": 0.0002182450858122941,
-          "speedIndexMs": 2220.8464078723982,
-          "interactiveMs": 3005.8924,
-          "totalBytes": 145644,
-          "finalDisplayedUrl": "http://localhost:3000/escanear",
+          "speedIndexMs": 1905.9169346807162,
+          "interactiveMs": 2463.2031725000006,
+          "totalBytes": 148833,
+          "finalDisplayedUrl": "http://localhost:3100/escanear",
           "title": "Document has a `<title>` element",
           "runWarnings": [],
-          "loadAverage1m": 149.28,
-          "durationMs": 11290
+          "loadAverage1m": 4.69,
+          "durationMs": 8882
         }
       ],
       "median": {
-        "performance": 0.77,
+        "performance": 0.94,
         "accessibility": 1,
         "bestPractices": 1,
-        "fcpMs": 1760.35315,
-        "lcpMs": 2199.35315,
-        "tbtMs": 899.9769,
+        "fcpMs": 1758.7350999999999,
+        "lcpMs": 2125.2351,
+        "tbtMs": 237.04414999999983,
         "cls": 0.0002182450858122941,
-        "speedIndexMs": 2590.8067846512613,
-        "interactiveMs": 3005.8924,
-        "totalBytes": 145644
+        "speedIndexMs": 1991.5390474671453,
+        "interactiveMs": 2471.633665,
+        "totalBytes": 148833
       },
       "ranges": {
-        "performance": [0.59, 0.84],
-        "lcpMs": [2081.1386, 2255.6135],
-        "tbtMs": [518.7744749999998, 10467.7773],
-        "cls": [0, 0.0002182450858122941]
+        "performance": [
+          0.66,
+          0.95
+        ],
+        "lcpMs": [
+          2123.66715,
+          2135.8977
+        ],
+        "tbtMs": [
+          205.30547500000023,
+          1604.26705
+        ],
+        "cls": [
+          0.0002182450858122941,
+          0.0002182450858122941
+        ]
       },
-      "loadAverage1m": [93.9, 135.56, 149.28]
+      "loadAverage1m": [
+        4.13,
+        4.25,
+        4.69
+      ]
     },
     {
       "screen": "cart",
@@ -1051,12 +1243,28 @@
         "totalBytes": 145315
       },
       "ranges": {
-        "performance": [0.84, 0.94],
-        "lcpMs": [2327.1856, 2538.3557],
-        "tbtMs": [227.22680000000003, 491.7651000000001],
-        "cls": [0.00009077363660031442, 0.00009077363660031442]
+        "performance": [
+          0.84,
+          0.94
+        ],
+        "lcpMs": [
+          2327.1856,
+          2538.3557
+        ],
+        "tbtMs": [
+          227.22680000000003,
+          491.7651000000001
+        ],
+        "cls": [
+          0.00009077363660031442,
+          0.00009077363660031442
+        ]
       },
-      "loadAverage1m": [128.94, 112.44, 98.88]
+      "loadAverage1m": [
+        128.94,
+        112.44,
+        98.88
+      ]
     },
     {
       "screen": "checkout",
@@ -1132,12 +1340,28 @@
         "totalBytes": 148593
       },
       "ranges": {
-        "performance": [0.89, 0.96],
-        "lcpMs": [2242.0591999999997, 2509.7952],
-        "tbtMs": [96.5, 318.4999999999999],
-        "cls": [0, 0]
+        "performance": [
+          0.89,
+          0.96
+        ],
+        "lcpMs": [
+          2242.0591999999997,
+          2509.7952
+        ],
+        "tbtMs": [
+          96.5,
+          318.4999999999999
+        ],
+        "cls": [
+          0,
+          0
+        ]
       },
-      "loadAverage1m": [84.23, 72.52, 62.52]
+      "loadAverage1m": [
+        84.23,
+        72.52,
+        62.52
+      ]
     },
     {
       "screen": "checkout-waiting",
@@ -1213,12 +1437,28 @@
         "totalBytes": 148678
       },
       "ranges": {
-        "performance": [0.93, 0.97],
-        "lcpMs": [2189.0556, 2335.2928],
-        "tbtMs": [81.5, 258],
-        "cls": [0, 0]
+        "performance": [
+          0.93,
+          0.97
+        ],
+        "lcpMs": [
+          2189.0556,
+          2335.2928
+        ],
+        "tbtMs": [
+          81.5,
+          258
+        ],
+        "cls": [
+          0,
+          0
+        ]
       },
-      "loadAverage1m": [54.46, 57.9, 70.96]
+      "loadAverage1m": [
+        54.46,
+        57.9,
+        70.96
+      ]
     },
     {
       "screen": "exit-pass-empty",
@@ -1294,12 +1534,28 @@
         "totalBytes": 150750
       },
       "ranges": {
-        "performance": [0.98, 0.98],
-        "lcpMs": [2113.292, 2122.588],
-        "tbtMs": [24.338499999999954, 84],
-        "cls": [0.03203760653980562, 0.03203760653980562]
+        "performance": [
+          0.98,
+          0.98
+        ],
+        "lcpMs": [
+          2113.292,
+          2122.588
+        ],
+        "tbtMs": [
+          24.338499999999954,
+          84
+        ],
+        "cls": [
+          0.03203760653980562,
+          0.03203760653980562
+        ]
       },
-      "loadAverage1m": [8.51, 7.72, 7.59]
+      "loadAverage1m": [
+        8.51,
+        7.72,
+        7.59
+      ]
     },
     {
       "screen": "exit-pass",
@@ -1375,12 +1631,28 @@
         "totalBytes": 152359
       },
       "ranges": {
-        "performance": [0.96, 0.97],
-        "lcpMs": [2220.8362, 2285.5164],
-        "tbtMs": [75.00000000000023, 154.4999999999999],
-        "cls": [0.03203760653980562, 0.03203760653980562]
+        "performance": [
+          0.96,
+          0.97
+        ],
+        "lcpMs": [
+          2220.8362,
+          2285.5164
+        ],
+        "tbtMs": [
+          75.00000000000023,
+          154.4999999999999
+        ],
+        "cls": [
+          0.03203760653980562,
+          0.03203760653980562
+        ]
       },
-      "loadAverage1m": [59.84, 52.18, 48.88]
+      "loadAverage1m": [
+        59.84,
+        52.18,
+        48.88
+      ]
     },
     {
       "screen": "staff-home",
@@ -1396,5 +1668,7 @@
       "lighthouse": false,
       "note": "sessionStorage no sobrevive a un proceso nuevo: sólo axe"
     }
-  ]
+  ],
+  "scannerRemeasuredAt": "2026-12-07",
+  "scannerRemeasureNote": "Scanner re-measured on the integrated build after #257; the other screens are from the 2026-12-05 audit."
 }
