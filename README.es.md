@@ -76,7 +76,7 @@ estáticas de cada tabla se generan desde la misma fuente.
   <img src="docs/diagrams/export/system-architecture-light.svg" alt="Diagrama: el teléfono del comprador ejecuta la PWA de Al Tiro, que llama a los adaptadores HTTP; el núcleo de aplicación lee y escribe SQLite mediante repositorios y cobra con las pasarelas de pago de cada tienda, y esas pasarelas llaman a la API de pey. Un webhook firmado regresa de pey a los adaptadores HTTP.">
 </picture>
 
-*Generados el 2026-12-07 desde el commit `629a7c8`; cada nodo cita el archivo y las líneas del repositorio contra los que se verificó.*
+*Generados el 2026-12-07 desde el commit `a361943`; cada nodo cita el archivo y las líneas del repositorio contra los que se verificó.*
 
 | Diagrama | Tipo | Qué responde | SVG estático |
 |---|---|---|---|

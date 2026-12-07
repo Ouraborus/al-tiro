@@ -75,7 +75,7 @@ source.
   <img src="docs/diagrams/export/system-architecture-light.svg" alt="Diagram: the shopper's phone runs the Al Tiro PWA, which calls the HTTP adapters; the application core reads and writes SQLite through repositories and charges through the per-store payment gateways, and the gateways call the pey API. A signed webhook returns from pey to the HTTP adapters.">
 </picture>
 
-*Generated on 2026-12-07 from commit `629a7c8`; every node cites the repository file and line range it was verified against.*
+*Generated on 2026-12-07 from commit `a361943`; every node cites the repository file and line range it was verified against.*
 
 | Diagram | Type | What it answers | Static SVG |
 |---|---|---|---|

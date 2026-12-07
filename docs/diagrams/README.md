@@ -5,7 +5,7 @@ Pages at <https://ouraborus.github.io/al-tiro/diagrams/> (source: this folder on
 serves the files unchanged). Each is a self-contained viewer with light/dark themes, motion, a
 semantic passport per node and SVG export; it also opens locally in a browser.
 
-Generated on 2026-12-07 from commit `629a7c81291793b5f83af365ecde3f947a5d32d4`; every node carries
+Generated on 2026-12-07 from commit `a3619437b64f796a6cd00cf6cd650ebf7314cae7`; every node carries
 the repository file and line range it was verified against.
 
 | Diagram | Type | What it answers |
