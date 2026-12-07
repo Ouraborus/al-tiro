@@ -28,7 +28,7 @@ test('a simulated store shows the demo notice above the thumb zone, and a collap
   // The band's controls (the menu) stay reachable while it is open.
   expect(await overlaps(card, page.getByRole('button', { name: 'Abrir el menú' }))).toBe(false);
 
-  await notice.getByRole('button', { name: 'Entendido' }).click();
+  await notice.getByRole('button', { name: 'Ocultar el aviso' }).click();
   const chip = notice.getByRole('button', { name: /^Demo/ });
   await expect(chip).toBeVisible();
   await expect(chip).toBeFocused();
@@ -45,7 +45,7 @@ test('a simulated store shows the demo notice above the thumb zone, and a collap
 
   await chip.click();
   await expect(card).toBeVisible();
-  await expect(notice.getByRole('button', { name: 'Entendido' })).toBeFocused();
+  await expect(notice.getByRole('button', { name: 'Ocultar el aviso' })).toBeFocused();
 });
 
 test('pages that are not a store, like the landing page, show no demo notice', async ({ page }) => {

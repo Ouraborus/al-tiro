@@ -25,7 +25,7 @@ export const errorSystem = {
     retry: 'Intentar de nuevo',
     home: 'Ir al inicio',
     signIn: 'Entrar a mi cuenta',
-    continue: 'Continuar',
+    continue: 'Volver',
   },
   /**
    * Wording per error kind, used when the screen has no copy for the failure. A kind is a
@@ -56,7 +56,7 @@ export const errorSystem = {
     },
     conflict: {
       title: 'Tu compra cambió',
-      body: 'Actualiza la pantalla para ver el estado más reciente.',
+      body: 'Inténtalo de nuevo para ver el estado más reciente.',
     },
     'invalid-input': {
       title: 'Revisa los datos',
@@ -114,7 +114,7 @@ export const shell = {
    */
   demoNotice: {
     chip: 'Demo',
-    collapse: 'Entendido',
+    collapse: 'Ocultar el aviso',
     expand: 'Ver el aviso de demostración',
     /** Shopper screens of any simulated store, including `demo`. */
     shopper: {
@@ -124,7 +124,7 @@ export const shell = {
     /** Merchant screens of a store outside LIVE_PAYMENT_STORES. HACKATHON(#31): remove after Hackatón México 2026 */
     merchant: {
       heading: 'Estás en modo demostración',
-      body: 'Es una demo del Hackatón México 2026: Al Tiro todavía no procesa pagos reales para tu tienda.',
+      body: 'Es una demostración del Hackatón México 2026. Al Tiro todavía no procesa pagos reales para tu tienda.',
     },
   },
   /**
@@ -170,8 +170,8 @@ export const shell = {
     /** The visit ended while offline scans waited: they cannot reach a finished session (#195). */
     sessionEnded: (count: number) =>
       count === 1
-        ? 'Tu visita terminó y el producto que escaneaste sin conexión no se agregó. Escanea de nuevo el QR de la entrada.'
-        : `Tu visita terminó y ${count} productos que escaneaste sin conexión no se agregaron. Escanea de nuevo el QR de la entrada.`,
+        ? 'Tu visita terminó. El producto que escaneaste sin conexión no se agregó. Escanea de nuevo el QR de la entrada.'
+        : `Tu visita terminó. Los ${count} productos que escaneaste sin conexión no se agregaron. Escanea de nuevo el QR de la entrada.`,
     /** A scan kept offline that the server refused when the connection returned (#157). */
     rejected: (count: number) =>
       count === 1

@@ -42,7 +42,7 @@ export const merchantAuth = {
       providerUnavailable:
         'El servicio de Google no está disponible ahora. Entra con tu correo y contraseña mientras se restablece.',
       accountRequiresPassword:
-        'Ese correo ya tiene una cuenta con contraseña. Entra con tu correo y tu contraseña para abrir tu cuenta.',
+        'Ese correo ya tiene una cuenta con contraseña. Entra con tu correo y tu contraseña.',
       rateLimited:
         'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar. Tu cuenta sigue ahí.',
       offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
@@ -71,7 +71,7 @@ export const merchantAuth = {
       body: 'Entra con él o usa otro correo para crear otra cuenta.',
     },
     invalidCredentials: {
-      title: 'Ese correo o esa contraseña no coinciden',
+      title: 'Correo o contraseña no coinciden',
       body: 'Revísalos y vuelve a intentar. Tu cuenta sigue ahí.',
     },
     rateLimited: {
@@ -96,12 +96,12 @@ export const merchantAuth = {
 export const merchantOnboarding = {
   title: 'Alta de tienda',
   heading: 'Da de alta tu tienda',
-  lede: 'En dos minutos tienes tu QR de entrada y tus clientes pueden comprar solos.',
+  lede: 'En dos minutos tienes tu QR de entrada. Tus clientes pueden comprar solos.',
   signOut: 'Cerrar sesión',
   name: 'Nombre de la tienda',
   nameHint: 'Como aparece en tu fachada. Por ejemplo: Abarrotes La Esquina',
   branch: 'Sucursal (opcional)',
-  branchHint: 'Solo si tienes varias del mismo negocio',
+  branchHint: 'Solo si tienes más de una sucursal',
   submit: 'Crear mi tienda',
   submitting: 'Creando tu tienda',
   /**
@@ -133,7 +133,7 @@ export const merchantOnboarding = {
       /** A store outside LIVE_PAYMENT_STORES. HACKATHON(#31): remove after Hackatón México 2026 */
       demo: 'Modo demostración',
       waiting: 'En espera de pey',
-      processing: 'En proceso',
+      processing: 'En revisión de pey',
       active: 'Cobros activos',
       suspended: 'Cobros en pausa',
       attention: 'Necesita atención',
@@ -167,7 +167,7 @@ export const merchantOnboarding = {
      * HACKATHON(#31): remove after Hackatón México 2026
      */
     hackathonNote:
-      'Es una demo del Hackatón México 2026: tus clientes pagan en modo simulado. Puedes recorrer todo el alta, pero tus llaves no se envían a pey ni se guardan.',
+      'Es una demostración del Hackatón México 2026. Tus clientes pagan en modo simulado. Puedes recorrer todo el alta. Tus llaves no se envían a pey ni se guardan.',
   },
 } as const;
 
@@ -219,24 +219,24 @@ export const merchantPayments = {
       'El secreto anterior del webhook sigue aceptando entregas de pagos en curso durante 24 horas. Después se borra solo.',
     ],
     notice:
-      'Por seguridad no podemos mostrarte tus llaves actuales. Pega las nuevas; el ID de la llave y el de tu cuenta CoDi se conservan.',
+      'Por seguridad no podemos mostrarte tus llaves actuales. Pega las nuevas. El ID de la llave y el de tu cuenta CoDi se conservan.',
     submit: 'Cambiar mis llaves',
     submitting: 'Cambiando tus llaves',
-    cancel: 'Mejor no',
+    cancel: 'Cancelar',
     kept: 'No cambiamos tus llaves. Tus cobros siguen con la llave que tenías.',
     success: (deadline: string) =>
-      `Listo. Ya guardamos tu llave nueva. El secreto anterior sigue aceptando pagos en curso hasta el ${deadline}`,
+      `Listo. Ya guardamos tu llave nueva. El secreto anterior sigue aceptando pagos en curso hasta el ${deadline}.`,
     successNoDeadline: 'Listo. Ya guardamos tu llave nueva.',
     overlap: (deadline: string) =>
-      `El secreto anterior de tu webhook sigue aceptando pagos en curso hasta el ${deadline}`,
+      `El secreto anterior de tu webhook sigue aceptando pagos en curso hasta el ${deadline}.`,
   },
   disconnect: 'Dar de baja mi cuenta de cobro',
   disconnecting: 'Dando de baja tu cuenta',
   disconnectConfirm: {
-    heading: '¿Dar de baja tu cuenta de cobro?',
-    body: 'Borramos tu llave de pey y el secreto del webhook de nuestros servidores. Tu tienda regresa al modo simulado y no se cobra nada a tus clientes. Puedes volver a conectarla cuando quieras.',
+    heading: '¿Dar de baja tu cuenta?',
+    body: 'Borramos tu llave de pey y el secreto del webhook de nuestros servidores. Tu tienda regresa al modo simulado. No se cobra nada a tus clientes. Puedes volver a conectarla cuando quieras.',
     confirm: 'Sí, dar de baja',
-    cancel: 'Mejor no',
+    cancel: 'Cancelar',
   },
   saved: 'Guardamos tus llaves de forma segura. Ya no las mostramos.',
   checked: 'Revisamos tu cuenta con pey.',
@@ -246,16 +246,16 @@ export const merchantPayments = {
    * instead of `activation`. HACKATHON(#31): remove after Hackatón México 2026
    */
   hackathon: {
-    heading: 'Esto es una demo del Hackatón México 2026',
-    body: 'Puedes probar todo el alta. Tus llaves no se envían a pey ni se guardan, y Al Tiro todavía no procesa pagos reales: tus clientes pagan en modo simulado.',
+    heading: 'Demostración del Hackatón México 2026',
+    body: 'Al Tiro todavía no procesa pagos reales. Tus clientes pagan en modo simulado. Puedes probar todo el alta. Tus llaves no se envían a pey ni se guardan.',
     submit: 'Probar la conexión',
     submitting: 'Probando la conexión',
-    saved: 'Listo. No guardamos tus llaves: en esta demo no las necesitamos.',
+    saved: 'Listo. No guardamos tus llaves. En esta demostración no las necesitamos.',
     checked: 'Revisamos tu cuenta de demostración.',
-    rotated: 'Listo. Cambiamos tus llaves en la demo. No las guardamos.',
+    rotated: 'Listo. Cambiamos tus llaves en la demostración. No las guardamos.',
   },
   activation: {
-    heading: 'La activación de CoDi tarda hasta 5 días hábiles',
+    heading: 'CoDi tarda hasta 5 días hábiles',
     body: 'Mientras pey activa tu cuenta, tu tienda cobra en modo simulado. Ningún cliente paga de verdad en ese tiempo.',
   },
   states: {
@@ -265,7 +265,7 @@ export const merchantPayments = {
       body: 'Cuando pey active tu cuenta CoDi, tus cobros pasan a modo real. Revisa de nuevo en uno o dos días.',
     },
     processing: {
-      badge: 'En proceso',
+      badge: 'En revisión de pey',
       heading: 'Pey está procesando tu cuenta',
       body: 'La cuenta CoDi todavía no está activa. Revisa de nuevo más tarde.',
     },
@@ -276,13 +276,13 @@ export const merchantPayments = {
     },
     suspended: {
       badge: 'Cobros en pausa',
-      heading: 'Tu cobro con CoDi está en pausa',
+      heading: 'Tus cobros están en pausa',
       body: 'No haremos ningún cobro con tus llaves actuales. Revisa tu cuenta en pey y toca Revisar de nuevo. Si tu llave cambió, actualiza tus datos de cobro.',
     },
     /** A store outside LIVE_PAYMENT_STORES. HACKATHON(#31): remove after Hackatón México 2026 */
     restricted: {
       badge: 'Modo demostración',
-      heading: 'Tu demo de cobros está lista',
+      heading: 'Tus cobros ya están listos',
       body: 'Tu tienda funciona completa en modo simulado: tus clientes prueban el pago con CoDi y nadie paga de verdad.',
     },
     live: {
@@ -358,7 +358,7 @@ export const merchantMetrics = {
   },
   checks: {
     heading: 'Revisiones en la salida',
-    lede: 'Cuando tu personal revisa una bolsa, registramos si coincidió con el comprobante.',
+    lede: 'Cuando tu personal revisa una compra, registramos si coincidió con el comprobante.',
     total: 'Revisiones',
     matched: 'Coincidieron',
     mismatch: 'No coincidieron',
