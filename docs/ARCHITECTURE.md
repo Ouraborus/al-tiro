@@ -53,6 +53,7 @@ al-tiro/
 │           ├─ home/, privacy/, store-entry/, scanner/, cart/, checkout/
 │           ├─ exit-pass/                 digital receipt (shopper)
 │           ├─ staff/shell/, staff/verify-pass/
+│           ├─ admin/                     read-only platform overview
 │           └─ merchant-auth/, merchant-onboarding/, merchant-payments/,
 │              merchant-metrics/
 ├─ packages/
@@ -141,11 +142,11 @@ random, logger, counters, event bus, SSE registry), `persistence.ts` (database, 
 store directory), `payments.ts` (live-payments policy, store-resolved gateways, secret store,
 settlement, webhooks, reconciliation), `auth.ts` (staff and merchant credentials, throttle,
 Google identity), `invoicing.ts` (PAC and global invoices), `maintenance.ts`,
-`merchant.ts`/`shopper.ts` (the dependencies of each router family), `http.ts` (the Express app)
-and `seeding.ts` (the demonstration stores). Each module takes typed inputs and returns a typed
-object, so one area can be built and exercised without the rest (`wiring/wiring.test.ts` does that
-for the runtime, persistence, invoicing and auth modules). No adapter is instantiated outside
-`apps/api/src/main/` (AGENTS.md §2.5).
+`merchant.ts`/`shopper.ts`/`admin.ts` (the dependencies of each router family), `http.ts` (the
+Express app) and `seeding.ts` (the demonstration stores). Each module takes typed inputs and
+returns a typed object, so one area can be built and exercised without the rest
+(`wiring/wiring.test.ts` does that for the runtime, persistence, invoicing and auth modules). No
+adapter is instantiated outside `apps/api/src/main/` (AGENTS.md §2.5).
 
 Readability is enforced, not aspirational: ESLint applies `complexity: 25` and
 `max-lines-per-function: 140` to `apps/*/src` (tests exempt) with a documented, intentionally
@@ -365,7 +366,7 @@ never through markup built inside a screen:
   classified. Expected failures stay `Result` values; `AppError` exists only at the UI edge.
 - `present-error.ts` decides the copy (the screen's own, else the fallback for the kind), the
   tone, the actions and the recovery rule: an ended visit goes to the store entry, a locked cart
-  to checkout, a sign-in failure to `/alta/acceso`. A screen may override copy and recovery.
+  to checkout, a sign-in failure to `/entrar`. A screen may override copy and recovery.
 - `render-error.ts` builds `<at-error-state>` (`apps/pwa/src/ui`), the only error markup: a
   focusable heading, `role="alert"`, one primary action, the `ALT-XXXXX` reference and "Copiar
   detalles", and `retry-on-online` so an offline failure recovers when the signal returns.

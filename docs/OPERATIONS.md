@@ -52,11 +52,12 @@ The public demo sets `SEED_DEMO_SALES=true`. On boot the API publishes one accou
 all with the password **`al-tiro-demo`** (ADR-0020): seller **`demo@al-tiro.mx`** (owns only the
 fictional `demo` store), buyer **`comprador@al-tiro.mx`**, reviewer **`revisor@al-tiro.mx`**
 (linked to `demo`) and admin **`admin@al-tiro.mx`** (read-only `/admin`). Every role signs in at
-`/entrar`; the stored role decides the home and the menu. When the demo store has no seeded
-receipts yet, the seed also writes a deterministic week of paid checkouts with their receipts and
-a sample of exit checks (matched and mismatch). Identifiers are prefixed `demo-sales-`, so the
-seed recognises its own rows. A judge signs in with that credential and opens `/panel`: the week
-is labelled **"Datos de demostración"**.
+`/entrar`; the stored role decides the home and the menu. That admin reads every store’s owner
+email and numbers at `/admin` (`GET /v1/admin/overview`), so never enable this flag on a deployment
+with real tenants. When the demo store has no seeded receipts yet, the seed also writes a
+deterministic week of paid checkouts with their receipts and a sample of exit checks (matched and
+mismatch). Identifiers are prefixed `demo-sales-`, so the seed recognises its own rows. A judge
+signs in with that credential and opens `/panel`: the week is labelled **"Datos de demostración"**.
 
 - **Idempotent**: a restart or a redeploy writes nothing twice; a database that already holds the
   seeded receipts is left alone. The four accounts are created by id, so a durable database keeps
@@ -85,7 +86,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `PORT` | No | `3000` | HTTP port the API listens on. |
 | `DATABASE_PATH` | No | `:memory:` | SQLite file path. `:memory:` keeps everything in memory (lost on restart); production points at the persistent disk (/var/data/al-tiro.db, ADR-0007). |
 | `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in. |
-| `SEED_DEMO_SALES` | No | — | Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant’s store, and the demo store stays simulated so it can never charge real money. |
+| `SEED_DEMO_SALES` | No | — | Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store’s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant’s store, and the demo store stays simulated so it can never charge real money. Never enable it on a deployment with real tenants. |
 | `PWA_DIST_PATH` | No | — | Directory of the built PWA to serve from the API (single-origin deployment). Empty = API only. |
 | `ALLOWED_ORIGINS` | No | `http://localhost:5173` | Comma-separated browser origins allowed to call the API. Only needed when the PWA calls the API cross-origin. |
 | `BUILD_SHA` | No | — | Commit SHA reported by /health. Optional: falls back to Render’s RENDER_GIT_COMMIT, then unknown. |
@@ -785,9 +786,9 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 - **Mutaciones con cookie** need `x-al-tiro-csrf: 1`; without it they answer `403 forbidden`. The
   PWA sends it on every merchant call; curl/API clients that use the cookie must add it.
 - **Sign-out** is `POST /v1/merchant/sessions/sign-out`: revokes the session row and clears the
-  cookie, idempotent even with no session. The `/alta` and `/alta/acceso` flows also clear the
-  device's store record; the app-menu sign-out clears only the session hint (the store record is a
-  view preference, never a credential).
+  cookie, idempotent even with no session. The `/alta`, `/entrar`, staff and app-menu flows clear
+  the account hint, the device's store record, a reviewer's staff hint, the open visit and any
+  queued scan, so the next person on the phone starts clean (#195).
 - **Primer inicio de sesión tras este despliegue**: the browser still has the old token in
   `localStorage`, which is no longer used; the store drops it and the first API call answers `401`,
   so the merchant signs in once. Nothing to clean up by hand.
@@ -865,7 +866,8 @@ Setup (once):
 3. Render → `al-tiro` → Environment: set **`GOOGLE_CLIENT_ID`** (API, runtime) and
    **`VITE_GOOGLE_CLIENT_ID`** (same value; the PWA inlines it at build time) and redeploy. Both are
    public values, not secrets.
-4. Open `/alta/acceso`: the "Continuar con Google" button appears above the email form.
+4. Open `/entrar` (the old `/alta/acceso` alias redirects there): the "Continuar con Google" button
+   appears above the email form.
 
 Verify: sign in with a Google account → lands on `/alta`; the account appears with its verified
 email. A password account with the **same email** keeps working and gets the Google identity linked

@@ -87,8 +87,8 @@ with the published password (`al-tiro-demo`): seller `demo@al-tiro.mx`, buyer
 - **Migration is silent.** A database written before this ADR has no role column; every account
   restores as `seller`, and the seller's existing screens keep working. No session is invalidated.
 - **One credential per device.** Signing out clears the account hint, the reviewer's staff hint,
-  the device's store record and the open visit, so the next person on a shared phone starts
-  clean (#195).
+  the device's store record, the open visit and any queued scan, so the next person on a shared
+  phone starts clean (#195).
 - **A seller cannot shop and a buyer cannot sell** with the same account. That is the cost of a
   single `role` field and a single set of role-specific screens; multi-role would need a role
   switcher and a second authorization dimension everywhere.

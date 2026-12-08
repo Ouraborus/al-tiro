@@ -574,7 +574,7 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     name: 'SEED_DEMO_SALES',
     group: 'Adapters and deployment',
     description:
-      'Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant\u2019s store, and the demo store stays simulated so it can never charge real money.',
+      'Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store\u2019s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant\u2019s store, and the demo store stays simulated so it can never charge real money. Never enable it on a deployment with real tenants.',
     example: '',
   },
   {
