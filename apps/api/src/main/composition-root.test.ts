@@ -53,3 +53,34 @@ describe('composeApp merchant secrets (#177)', () => {
     composed.close();
   });
 });
+
+describe('composeApp scheduled-job wiring (#221)', () => {
+  it('exposes the pinned process instance id and an empty job-run registry', () => {
+    const composed = composeApp(loadConfig({}), {
+      logger: new MemoryLogger(),
+      repositories: inMemoryRepositories(),
+      instanceId: 'api-test-1',
+    });
+
+    // `/health` and the leases use the same id, so a run can be traced back to this process.
+    expect(composed.instanceId).toBe('api-test-1');
+    expect(composed.jobRuns.snapshot()).toEqual([]);
+    composed.close();
+  });
+
+  it('generates a fresh instance id per composition when the test does not pin one', () => {
+    const first = composeApp(loadConfig({}), {
+      logger: new MemoryLogger(),
+      repositories: inMemoryRepositories(),
+    });
+    const second = composeApp(loadConfig({}), {
+      logger: new MemoryLogger(),
+      repositories: inMemoryRepositories(),
+    });
+
+    expect(first.instanceId).toMatch(/^api-[0-9a-f-]{36}$/);
+    expect(second.instanceId).not.toBe(first.instanceId);
+    first.close();
+    second.close();
+  });
+});

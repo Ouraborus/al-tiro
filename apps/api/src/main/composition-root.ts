@@ -66,6 +66,8 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     secrets: payments.secrets,
     sseClients: runtime.sseClients,
     logger: runtime.logger,
+    instanceId: runtime.instanceId,
+    jobRuns: runtime.jobRuns,
     counters: runtime.counters,
     invoicing: invoicing.gateway,
     ready,

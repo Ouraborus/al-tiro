@@ -37,6 +37,21 @@ describe('wiring modules', () => {
     runtime.sseClients.closeAll();
   });
 
+  it('gives each runtime a process instance id and an empty job-run registry (#221)', () => {
+    const pinned = wireRuntime({ instanceId: 'api-test' });
+    expect(pinned.instanceId).toBe('api-test');
+    expect(pinned.jobRuns.snapshot()).toEqual([]);
+    pinned.sseClients.closeAll();
+
+    // Generated per process, never from the scripted `IdGenerator`; two compositions differ.
+    const first = wireRuntime({});
+    const second = wireRuntime({});
+    expect(first.instanceId).toMatch(/^api-[0-9a-f-]{36}$/);
+    expect(second.instanceId).not.toBe(first.instanceId);
+    first.sseClients.closeAll();
+    second.sseClients.closeAll();
+  });
+
   it('leaves invoicing off by default and wires the simulated PAC when asked', () => {
     const off = wireInvoicing({
       config: loadConfig({}),

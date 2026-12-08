@@ -2,6 +2,7 @@ import type { Clock, IdGenerator, Random } from '@al-tiro/domain';
 import type { Express } from 'express';
 import type { SseClients } from '../../adapters/http/sse-clients.js';
 import type { FakeGoogleIdentityVerifier } from '../../adapters/auth/fake-google-identity-verifier.js';
+import type { InMemoryJobRunRegistry } from '../../adapters/observability/job-run-registry.js';
 import type { FakePaymentAccountVerifier } from '../../adapters/payments/fake-payment-account-verifier.js';
 import type { FakePaymentGateway } from '../../adapters/payments/fake-payment-gateway.js';
 import type { InvoicingGateway } from '../../application/ports/invoicing-gateway.js';
@@ -19,6 +20,11 @@ export interface CompositionOverrides {
   readonly logger?: Logger;
   readonly repositories?: Repositories;
   readonly sseHeartbeatMs?: number;
+  /**
+   * This process's instance id: the `JobLease` owner and the `instanceId` `/health` reports
+   * (#221). Generated once per process when omitted; tests pin it so payloads are reproducible.
+   */
+  readonly instanceId?: string;
   /** Randomness for the exit check; scripted in tests so a decision is reproducible. */
   readonly random?: Random;
   /**
@@ -54,6 +60,10 @@ export interface ComposedApp {
   readonly sseClients: SseClients;
   /** The application logger, for process-level shutdown and fatal-error lines. */
   readonly logger: Logger;
+  /** This process's instance id: the `JobLease` owner and the `instanceId` `/health` reports (#221). */
+  readonly instanceId: string;
+  /** The last tick of every scheduled job, written by `server.ts` and served by `/health` (#221). */
+  readonly jobRuns: InMemoryJobRunRegistry;
   /** Money-path counters served by `/health` (#187); counts only, no personal data. */
   readonly counters: OperationCounters;
   /**
