@@ -154,6 +154,63 @@ describe('Merchant', () => {
     expect(restored.storeId).toBeNull();
   });
 
+  it('drops a store id from a restored account whose role is not reviewer', () => {
+    // A row written by an older/buggy caller: a seller with a store id must not keep it, exactly
+    // like `register` refuses to persist one.
+    const restored = Merchant.restore({
+      id: merchantId('merchant-seller'),
+      name: 'Katia Pérez',
+      email: 'katia@example.com',
+      password,
+      role: 'seller',
+      storeId: storeId('store-demo'),
+      createdAt: now,
+    });
+    expect(restored.role).toBe('seller');
+    expect(restored.storeId).toBeNull();
+    expect(restored.toSnapshot().storeId).toBeNull();
+  });
+
+  it('keeps the store of a restored reviewer and leaves one without a store scoped to null', () => {
+    const reviewer = Merchant.restore({
+      id: merchantId('merchant-reviewer'),
+      name: 'Revisor',
+      email: 'revisor@example.com',
+      password,
+      role: 'reviewer',
+      storeId: storeId('store-demo'),
+      createdAt: now,
+    });
+    expect(reviewer.role).toBe('reviewer');
+    expect(reviewer.storeId).toBe('store-demo');
+
+    // Fails closed: the staff authenticator rejects a reviewer without a store, so a corrupted
+    // row cannot verify against an arbitrary one.
+    const unscoped = Merchant.restore({
+      id: merchantId('merchant-reviewer'),
+      name: 'Revisor',
+      email: 'revisor@example.com',
+      password,
+      role: 'reviewer',
+      createdAt: now,
+    });
+    expect(unscoped.storeId).toBeNull();
+  });
+
+  it('restores an unknown stored role as a seller and drops any store id it carried', () => {
+    const restored = Merchant.restore({
+      id: merchantId('merchant-unknown'),
+      name: 'Cuenta antigua',
+      email: 'antigua@example.com',
+      password,
+      role: 'owner' as AccountRole,
+      storeId: storeId('store-demo'),
+      createdAt: now,
+    });
+    expect(restored.role).toBe('seller');
+    expect(restored.storeId).toBeNull();
+  });
+
   it('normalizes and validates emails the same way everywhere', () => {
     expect(normalizeMerchantEmail('  KATIA@Example.COM ')).toBe('katia@example.com');
     expect(isValidMerchantEmail('  KATIA@Example.COM ')).toBe(true);

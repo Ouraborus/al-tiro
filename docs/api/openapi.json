@@ -21,6 +21,10 @@
     {
       "name": "merchant",
       "description": "Used by the merchant dashboard; the HttpOnly cookie (browser) or a bearer session (API clients) is the credential. Cookies authenticate but mutations must also send the x-al-tiro-csrf header"
+    },
+    {
+      "name": "admin",
+      "description": "Read-only platform operator; accepts the same cookie or bearer session as the merchant surface, but only an admin account answers"
     }
   ],
   "paths": {
@@ -230,6 +234,26 @@
           },
           "400": {
             "description": "Error: validation-failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -1891,28 +1915,6 @@
         "tags": [
           "merchant"
         ],
-        "parameters": [
-          {
-            "name": "x-al-tiro-csrf",
-            "in": "header",
-            "required": false,
-            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2062,28 +2064,6 @@
         "tags": [
           "merchant"
         ],
-        "parameters": [
-          {
-            "name": "x-al-tiro-csrf",
-            "in": "header",
-            "required": false,
-            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2217,28 +2197,6 @@
         "summary": "Sign a merchant in with a Google ID token, creating the account on first use",
         "tags": [
           "merchant"
-        ],
-        "parameters": [
-          {
-            "name": "x-al-tiro-csrf",
-            "in": "header",
-            "required": false,
-            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
         ],
         "requestBody": {
           "required": true,
@@ -2667,6 +2625,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3014,6 +2982,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -4186,6 +4164,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found",
             "content": {
@@ -4374,6 +4362,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -4612,6 +4610,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found, product-not-found",
             "content": {
@@ -4785,6 +4793,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -5051,6 +5069,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found",
             "content": {
@@ -5302,6 +5330,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found",
             "content": {
@@ -5361,28 +5399,6 @@
         "summary": "Sign a staff member in with the store code and PIN",
         "tags": [
           "staff"
-        ],
-        "parameters": [
-          {
-            "name": "x-al-tiro-csrf",
-            "in": "header",
-            "required": false,
-            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
         ],
         "requestBody": {
           "required": true,
@@ -5530,6 +5546,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error: not-found",
             "content": {
               "application/json": {
                 "schema": {
@@ -5820,6 +5846,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5927,6 +5963,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: receipt-not-found",
             "content": {
@@ -5982,6 +6028,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -6088,6 +6144,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -6254,6 +6320,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: receipt-not-found",
             "content": {
@@ -6373,6 +6449,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {

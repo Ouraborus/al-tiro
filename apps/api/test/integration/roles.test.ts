@@ -227,6 +227,29 @@ describe('account roles across the API (ADR-0020)', () => {
       // The boot fixtures are nobody's: no seller owns them.
       expect(overview.stores.every((store) => store.owner === null)).toBe(true);
       expect(overview.totals.accounts).toEqual({ sellers: 1, buyers: 1, reviewers: 0, admins: 1 });
+
+      // Every total is exactly the sum of the rows below it.
+      const sum = (pick: (store: (typeof overview.stores)[number]) => number) =>
+        overview.stores.reduce((total, store) => total + pick(store), 0);
+      expect(overview.totals.salesCentavos).toBe(sum((store) => store.salesCentavos));
+      expect(overview.totals.transactions).toBe(sum((store) => store.transactions));
+      expect(overview.totals.checks).toEqual({
+        total: sum((store) => store.checks.total),
+        matched: sum((store) => store.checks.matched),
+        mismatch: sum((store) => store.checks.mismatch),
+      });
+
+      // An empty or inverted window is a client error, not an internal one.
+      for (const [from, to] of [
+        ['2026-12-02T00:00:00.000Z', '2026-12-01T00:00:00.000Z'],
+        ['2026-12-02T00:00:00.000Z', '2026-12-02T00:00:00.000Z'],
+      ] as const) {
+        const invalidWindow = await http.get(
+          `/v1/admin/overview?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+          authorization(adminAccount.token),
+        );
+        expect([invalidWindow.status, errorCode(invalidWindow.body)]).toEqual([400, 'validation-failed']);
+      }
     }));
 
   it('stamps the buyer account on a shopping session, and leaves an anonymous visit unowned', () =>

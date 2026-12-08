@@ -18,8 +18,11 @@ export class InMemoryMerchantRepository implements MerchantRepository {
   }
 
   async list(): Promise<readonly Merchant[]> {
+    // The id tiebreak is a code-unit comparison, not `localeCompare`: SQLite orders the id with
+    // its BINARY collation, and both adapters must answer the same order for the same rows.
+    const byId = (a: Merchant, b: Merchant): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     return [...this.merchants.values()].sort(
-      (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || byId(a, b),
     );
   }
 

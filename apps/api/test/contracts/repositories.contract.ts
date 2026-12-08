@@ -23,6 +23,7 @@ import {
   staffTokenId,
   storeId,
   paymentAccount,
+  type AccountRole,
   type Product,
   type StoreId,
 } from '@al-tiro/domain';
@@ -1653,13 +1654,19 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
     });
 
     describe('merchants', () => {
-      const aMerchant = (id: string, email: string) => {
+      const aMerchant = (
+        id: string,
+        email: string,
+        overrides: { role?: AccountRole; store?: StoreId; now?: Date } = {},
+      ) => {
         const merchant = Merchant.register({
           id: merchantId(id),
           name: `Comercio ${id}`,
           email,
           password: { hash: 'a'.repeat(128), salt: 'b'.repeat(32) },
-          now: new Date('2026-12-01T10:00:00.000Z'),
+          ...(overrides.role === undefined ? {} : { role: overrides.role }),
+          ...(overrides.store === undefined ? {} : { storeId: overrides.store }),
+          now: overrides.now ?? new Date('2026-12-01T10:00:00.000Z'),
         });
         if (!merchant.ok) throw new Error(`fixture: ${merchant.error}`);
         return merchant.value;
@@ -1692,6 +1699,70 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         await expect(
           repos.merchants.save(aMerchant('merchant-a', 'katia@example.com')),
         ).resolves.toBeUndefined();
+      });
+
+      it('lists every account oldest first', async () => {
+        await repos.merchants.save(
+          aMerchant('merchant-new', 'nueva@example.com', {
+            now: new Date('2026-12-01T11:00:00.000Z'),
+          }),
+        );
+        await repos.merchants.save(
+          aMerchant('merchant-old', 'vieja@example.com', {
+            now: new Date('2026-12-01T09:00:00.000Z'),
+          }),
+        );
+
+        expect((await repos.merchants.list()).map((merchant) => merchant.id)).toEqual([
+          'merchant-old',
+          'merchant-new',
+        ]);
+      });
+
+      it('breaks a createdAt tie by code unit of the id, matching the SQLite BINARY order', async () => {
+        const sameInstant = new Date('2026-12-01T10:00:00.000Z');
+        // Inserted in an order that is neither the createdAt order nor the code-unit order.
+        await repos.merchants.save(
+          aMerchant('merchant-late', 'late@example.com', {
+            now: new Date('2026-12-01T12:00:00.000Z'),
+          }),
+        );
+        await repos.merchants.save(
+          aMerchant('merchant-c', 'c@example.com', { now: new Date('2026-12-01T11:00:00.000Z') }),
+        );
+        await repos.merchants.save(
+          aMerchant('Merchant-Z', 'z@example.com', { now: new Date('2026-12-01T11:00:00.000Z') }),
+        );
+        await repos.merchants.save(aMerchant('merchant-b', 'b@example.com', { now: sameInstant }));
+        await repos.merchants.save(aMerchant('merchant-a', 'a@example.com', { now: sameInstant }));
+
+        // `Merchant-Z` sorts before `merchant-c` by code unit (uppercase 77 < lowercase 109);
+        // `localeCompare` would answer the opposite, so this pins both adapters together.
+        expect((await repos.merchants.list()).map((merchant) => merchant.id)).toEqual([
+          'merchant-a',
+          'merchant-b',
+          'Merchant-Z',
+          'merchant-c',
+          'merchant-late',
+        ]);
+      });
+
+      it('round-trips the role and store id of a buyer and a reviewer', async () => {
+        await repos.merchants.save(aMerchant('merchant-buyer', 'compra@example.com', { role: 'buyer' }));
+        await repos.merchants.save(
+          aMerchant('merchant-reviewer', 'revisa@example.com', {
+            role: 'reviewer',
+            store: DEMO_STORE,
+          }),
+        );
+
+        const buyer = await repos.merchants.findById(merchantId('merchant-buyer'));
+        expect(buyer?.role).toBe('buyer');
+        expect(buyer?.storeId).toBeNull();
+
+        const reviewer = await repos.merchants.findById(merchantId('merchant-reviewer'));
+        expect(reviewer?.role).toBe('reviewer');
+        expect(reviewer?.storeId).toBe(DEMO_STORE);
       });
     });
 

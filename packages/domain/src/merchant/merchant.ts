@@ -83,13 +83,18 @@ export class Merchant {
   private constructor(private readonly state: MerchantSnapshot) {}
 
   static restore(snapshot: MerchantSnapshot): Merchant {
+    // Accounts stored before roles existed were all sellers; an unknown stored value is
+    // treated the same way instead of granting a role the database never granted.
+    const role = isAccountRole(snapshot.role) ? snapshot.role : DEFAULT_ROLE;
     return new Merchant({
       ...snapshot,
       email: normalizeMerchantEmail(snapshot.email),
-      // Accounts stored before roles existed were all sellers; an unknown stored value is
-      // treated the same way instead of granting a role the database never granted.
-      role: isAccountRole(snapshot.role) ? snapshot.role : DEFAULT_ROLE,
-      storeId: snapshot.storeId ?? null,
+      role,
+      // Stored rows must satisfy the same invariant `register` enforces: only a reviewer is
+      // scoped to a store. A store id on any other role is dropped (never a permission), and a
+      // reviewer without one stays `null`, which fails closed downstream instead of verifying
+      // against an arbitrary store.
+      storeId: roleRequiresStore(role) ? (snapshot.storeId ?? null) : null,
     });
   }
 

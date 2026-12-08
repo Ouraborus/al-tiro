@@ -5,6 +5,7 @@ import { inMemoryRepositories } from '../../adapters/persistence/in-memory/in-me
 import type { PasswordHasher } from '../../application/ports/password-hasher.js';
 import { DEMO_STORE } from '../demo-store.js';
 import {
+  DEMO_ACCOUNTS,
   DEMO_MERCHANT_EMAIL,
   DEMO_MERCHANT_ID,
   DEMO_MERCHANT_NAME,
@@ -106,6 +107,66 @@ describe('demo sales seed (#108)', () => {
     const local = plannedDemoSales(new Date(NOW))[0];
     // 6 local days before 2026-12-04 12:00 is 2026-11-28 09:10 in America/Mexico_City.
     expect(local?.paidAt.toISOString()).toBe('2026-11-28T15:10:00.000Z');
+  });
+
+  it('creates the buyer, reviewer and admin demonstrations with their stored roles', async () => {
+    const repos = inMemoryRepositories();
+    await repos.stores.save(fixtureStore());
+
+    await seedDemoSales(seedDeps(repos));
+
+    // One account per role, each with the store scope its role requires (only the reviewer has one).
+    for (const account of DEMO_ACCOUNTS) {
+      const stored = await repos.merchants.findById(account.id);
+      expect(stored?.role, account.email).toBe(account.role);
+      expect(stored?.email, account.email).toBe(account.email);
+      expect(stored?.storeId, account.email).toBe(account.storeId ?? null);
+    }
+    expect((await repos.merchants.findById(DEMO_MERCHANT_ID))?.role).toBe('seller');
+    expect(await repos.merchants.findByEmail(DEMO_MERCHANT_EMAIL)).not.toBeNull();
+  });
+
+  it('writes the demo accounts once: a second run leaves every account untouched', async () => {
+    const repos = inMemoryRepositories();
+    await repos.stores.save(fixtureStore());
+    await seedDemoSales(seedDeps(repos));
+    const before = (await repos.merchants.list()).map((merchant) => merchant.toSnapshot());
+
+    const second = await seedDemoSales(seedDeps(repos));
+
+    expect(second.skipped).toBe('already-seeded');
+    expect(second.receipts).toBe(0);
+    // Idempotent by id: the same rows, not a second copy per account.
+    expect((await repos.merchants.list()).map((merchant) => merchant.toSnapshot())).toEqual(before);
+    expect(await repos.merchants.list()).toHaveLength(DEMO_ACCOUNTS.length);
+  });
+
+  it('never overwrites an existing account that already uses a demo email', async () => {
+    const repos = inMemoryRepositories();
+    await repos.stores.save(fixtureStore());
+    const buyerDemo = DEMO_ACCOUNTS.find((account) => account.role === 'buyer');
+    if (!buyerDemo) throw new Error('fixture: the seed has no buyer account');
+    // A real person signed up first with the address the seed would publish: leave it alone.
+    const realAccount = Merchant.register({
+      id: merchantId('merchant-real'),
+      name: 'Cuenta real',
+      email: buyerDemo.email,
+      password: { hash: 'real-hash', salt: 'real-salt' },
+      role: 'seller',
+      now: clockNow,
+    });
+    if (!realAccount.ok) throw new Error('fixture');
+    await repos.merchants.save(realAccount.value);
+    const before = realAccount.value.toSnapshot();
+
+    const result = await seedDemoSales(seedDeps(repos));
+
+    // The sales seed itself still runs: only the colliding account is skipped.
+    expect(result.skipped).toBeNull();
+    expect(await repos.merchants.findById(buyerDemo.id)).toBeNull();
+    const stored = await repos.merchants.findByEmail(buyerDemo.email);
+    expect(stored?.id).toBe('merchant-real');
+    expect(stored?.toSnapshot()).toEqual(before);
   });
 
   it('is idempotent: a second boot writes nothing twice', async () => {
