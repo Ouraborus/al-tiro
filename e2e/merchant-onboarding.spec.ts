@@ -38,21 +38,20 @@ test('step 1 links to connecting the pey account', async ({ page }) => {
   await expect(page.locator('.merchant-payments__url')).toContainText('/v1/webhooks/payments');
 });
 
-test("the store entry's merchant link cannot take a buyer to another role's screen", async ({ page }) => {
+test("the store entry does not offer a buyer another role's screen", async ({ page }) => {
   await enterStore(page, 'demo');
 
-  // The link stays in the shopper UI as discovery, but the guard is the account's role: a buyer
-  // is sent back to their own home instead of the seller screen (ADR-0020).
-  await page.getByRole('link', { name: 'Da de alta tu tienda en Al Tiro' }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
+  // One account, one role (ADR-0020): the shopper UI must not render a seller CTA that the guard
+  // would bounce. The buyer's way in is the scanner and the app menu, nothing else.
+  await expect(page.getByRole('link', { name: 'Da de alta tu tienda en Al Tiro' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeVisible();
 });
 
 test('the account screen has no Google UI when the build has no client id', async ({ page }) => {
   // The E2E build runs without VITE_GOOGLE_CLIENT_ID (ADR-0012): the screen is exactly the
   // password form, so the whole existing merchant journey above still works unchanged.
   await page.goto('/alta');
-  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Falta$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Falta$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Google/ })).toHaveCount(0);
   await expect(page.getByText('o usa tu correo y contraseña')).toHaveCount(0);
@@ -113,13 +112,11 @@ test('the merchant credential is an HttpOnly cookie, never anything the page can
   await expect(page.getByRole('heading', { level: 1, name: 'Da de alta tu tienda' })).toBeVisible();
 
   // Signing out revokes the server session and clears the local hint. A protected screen then
-  // sends the visitor to the one login, explaining that the session ended and where they were
-  // going (ADR-0020).
+  // sends the visitor to the one login with the way back (ADR-0020).
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   expect(await page.evaluate(() => localStorage.getItem('al-tiro:merchant-session'))).toBeNull();
 
   await page.goto('/panel');
-  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Fpanel$/);
-  await expect(page.getByText('Tu sesión terminó. Entra de nuevo para seguir donde ibas.')).toBeVisible();
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Fpanel$/);
 });

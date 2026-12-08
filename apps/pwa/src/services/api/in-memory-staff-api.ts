@@ -18,6 +18,8 @@ export interface InMemoryStaffApiOptions {
   readonly verification?: VerificationDto | ((qrToken: string) => VerificationDto);
   /** When set, sign-in fails with this API code (429 for `rate-limited`, 400 otherwise). */
   readonly fail?: ApiErrorCode | null;
+  /** When set, the reviewer's account-session read fails with this API code (ADR-0020). */
+  readonly meFail?: ApiErrorCode | null;
   /** When set, receipt verification fails with this API code. */
   readonly verifyFail?: ApiErrorCode | null;
   /** Seeded differences for the staff panel (#85); newest first, empty by default. */
@@ -77,6 +79,8 @@ export class InMemoryStaffApi implements StaffApi {
 
   /** The reviewer's store, as the cookie call answers it (ADR-0020). */
   async me(): Promise<ApiResult<StaffStoreDto>> {
+    const fail = this.options.meFail ?? null;
+    if (fail !== null) return failure(fail, fail === 'unauthorized' ? 401 : 500);
     return success({ store: this.options.store ?? { id: 'store-demo', name: 'Súper Al Tiro Demo' } }, 200);
   }
 

@@ -131,7 +131,7 @@
 }
 
 /*
- * Sign-up role choice (ADR-0017): two cards with a native radio. The card only adds the visual
+ * Sign-up role choice (ADR-0020): two cards with a native radio. The card only adds the visual
  * selection; the control is the platform's, so keyboard, screen readers and autofill behave as
  * they should. `:has` paints the selected card; without support the radio still shows the state.
  */

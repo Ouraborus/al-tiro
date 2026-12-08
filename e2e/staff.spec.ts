@@ -42,9 +42,9 @@ test('the reviewer session survives a reload and one sign out closes the account
   await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('al-tiro:merchant-session'))).toBeNull();
 
-  // The guard now sends the device to the login, with the reason.
+  // The guard now sends the device to the login with the way back.
   await page.goto('/staff');
-  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Fstaff$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Fstaff$/);
 });
 
 test('a buyer cannot open the reviewer screens', async ({ page }) => {
@@ -56,10 +56,9 @@ test('a buyer cannot open the reviewer screens', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('a guarded staff screen sends a visitor to the login, saying why', async ({ page }) => {
+test('a guarded staff screen sends a visitor to the login with the way back', async ({ page }) => {
   await page.goto('/staff/verificar');
 
-  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Fstaff%2Fverificar$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Fstaff%2Fverificar$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
-  await expect(page.getByText('Tu sesión terminó. Entra de nuevo para seguir donde ibas.')).toBeVisible();
 });

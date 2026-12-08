@@ -75,7 +75,12 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     if (!this.isConnected) return;
     if (!ready) {
       // The session expired or the account is no longer a reviewer: the login is the only way in.
-      void context.navigate(`${PATHS.access}?motivo=sesion`, { replace: true });
+      // The local hint goes with it — an unverified hint would auto-forward the next visit back
+      // here and bounce the reviewer in a `/staff ↔ /entrar` loop.
+      clearMerchantState(context.services);
+      void context.navigate(`${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.staff)}`, {
+        replace: true,
+      });
       return;
     }
     const session = service.session();
@@ -282,16 +287,16 @@ export class StaffShellView extends HTMLElement implements FeatureView {
    */
   private signOut(): void {
     const services = this.context?.services;
-    this.service?.signOut();
     const account = services?.merchantSession.load() ?? null;
     if (services && account !== null) {
-      // One login, one sign-out: the account session goes too, and the next visit starts there.
+      // One login, one sign-out: the account session and every other shared-device trace go too
+      // (staff hint, open visit, queued scans), and the next visit starts at the login.
       clearMerchantState(services);
-      services.session.clear();
       void services.merchantApi.signOut();
       void this.context?.navigate(PATHS.access, { replace: true });
       return;
     }
+    this.service?.signOut();
     // Legacy staff token only: there is no account to close, so the PIN form comes back.
     this.values = { ...this.values, pin: '' };
     this.setState(SIGNED_OUT);

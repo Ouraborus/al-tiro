@@ -188,11 +188,9 @@ export function createAppMenu({ strings, services, navigate, win = window }: App
     button.append(leadIcon('sign-out'), text(copy.signOut, copy.signOutHint), trail('caret-right', false));
     button.addEventListener('click', () => {
       close();
-      // The account and the store record, the staff token of a reviewer and the open visit all
-      // belong to the person who is leaving: the next account on this phone starts clean (#195).
+      // The account, the store record, a reviewer's staff token, the open visit and any queued
+      // scan belong to the person who is leaving: the next account starts clean (#195).
       clearMerchantState(services);
-      services.staffSession.clear();
-      services.session.clear();
       void services.merchantApi.signOut();
       void navigate(PATHS.access, { replace: true });
     });

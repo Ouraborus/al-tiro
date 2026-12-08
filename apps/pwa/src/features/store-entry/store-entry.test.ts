@@ -7,6 +7,7 @@ import { testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
 import { defineElements } from '../../ui';
 import { storeEntryFeature } from './index';
+import type { InMemoryShopperApi } from '../../services/api/in-memory-shopper-api';
 
 import { StoreEntryView } from './store-entry-view';
 import { StoreEntryService } from './store-entry.service';
@@ -80,6 +81,29 @@ describe('store entry service', () => {
       error: expect.objectContaining({ kind: 'offline', code: 'network-unavailable' }),
     });
   });
+
+  it('clears the stale account hint and asks for a sign-in when the API rejects the buyer', async () => {
+    const setup = testServices();
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    setup.services.merchantSession.save({
+      token: 'opaque',
+      expiresAt,
+      merchant: {
+        id: 'account-1',
+        name: 'Compradora',
+        email: 'compradora@ejemplo.mx',
+        role: 'buyer',
+        storeId: null,
+      },
+    });
+    (setup.services.api as InMemoryShopperApi).startSessionFail = 'unauthorized';
+
+    const state = await new StoreEntryService(setup.services).enter('demo');
+
+    expect(state).toEqual({ kind: 'session' });
+    // The hint outlived its cookie: keeping it would loop the buyer between the home and here.
+    expect(setup.services.merchantSession.load()).toBeNull();
+  });
 });
 
 describe('store entry screen', () => {
@@ -119,6 +143,21 @@ describe('store entry screen', () => {
     expect(view.querySelector('.store-entry__actions button')?.getAttribute('aria-describedby')).toBe(
       note?.id,
     );
+  });
+
+  it('sends a buyer whose account session is gone to the login, remembering the store', async () => {
+    const setup = testServices();
+    (setup.services.api as InMemoryShopperApi).startSessionFail = 'unauthorized';
+    const { view, navigate } = mount('demo', setup);
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.storeEntry('demo'))}`,
+        { replace: true },
+      ),
+    );
+    expect(setup.services.merchantSession.load()).toBeNull();
+    expect(view.textContent).not.toContain(copy.heading);
   });
 
   it('does not claim simulated payments in a store that charges real CoDi', async () => {

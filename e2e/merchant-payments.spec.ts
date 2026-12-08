@@ -65,7 +65,6 @@ test('step 2 asks the merchant to sign in when there is no session', async ({ pa
   await page.goto('/alta/pagos/store-1');
 
   // The router guard sends the visitor to the one login with the way back (ADR-0020).
-  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Falta%2Fpagos%2Fstore-1$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Falta%2Fpagos%2Fstore-1$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
-  await expect(page.getByText('Tu sesión terminó. Entra de nuevo para seguir donde ibas.')).toBeVisible();
 });

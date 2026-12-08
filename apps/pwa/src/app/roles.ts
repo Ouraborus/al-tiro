@@ -16,8 +16,3 @@ export const ROLE_HOME: Readonly<Record<AccountRoleDto, string>> = {
 export function roleHome(role: AccountRoleDto): string {
   return ROLE_HOME[role];
 }
-
-/** The role as a value, for stored hints written by an older app version. */
-export function isAccountRole(value: unknown): value is AccountRoleDto {
-  return value === 'buyer' || value === 'seller' || value === 'reviewer' || value === 'admin';
-}

@@ -1,6 +1,7 @@
 import type { VerificationDto } from '@al-tiro/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewContext } from '../../../app/feature';
+import { PATHS } from '../../../app/paths';
 import { testServices } from '../../../app/test-support';
 import { esMX } from '../../../i18n/es-MX';
 import { InMemoryStaffApi } from '../../../services/api/in-memory-staff-api';
@@ -26,6 +27,24 @@ const shell = (setup = testServices(true, 'granted')) => {
   view.context = context;
   document.body.replaceChildren(view);
   return { view, navigate, ...setup };
+};
+
+/** Stores the reviewer account hint the one login would have written. */
+const saveReviewerSession = (
+  services: ReturnType<typeof testServices>['services'],
+  role: 'reviewer' | 'seller' = 'reviewer',
+): void => {
+  services.merchantSession.save({
+    token: 'opaque',
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    merchant: {
+      id: 'merchant-reviewer',
+      name: 'Revisor',
+      email: 'revisor@ejemplo.mx',
+      role,
+      storeId: role === 'reviewer' ? 'store-demo' : null,
+    },
+  });
 };
 
 const submit = (view: HTMLElement, storeCode: string, pin: string): void => {
@@ -72,6 +91,37 @@ describe('staff shell screen', () => {
     expect(pin?.getAttribute('inputmode')).toBe('numeric');
     expect(pin?.type).toBe('password');
     expect(view.querySelector('[aria-live], [role="status"]')).not.toBeNull();
+  });
+
+  it('turns the reviewer account session into the store, with no PIN', async () => {
+    const staffApi = new InMemoryStaffApi();
+    const setup = testServices(true, 'granted', null, { staffApi });
+    saveReviewerSession(setup.services);
+    const { view } = shell(setup);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+    );
+    // No second credential: the account session names the store and the token stays null.
+    expect(view.querySelector('#staff-pin')).toBeNull();
+    expect(view.querySelector('form')).toBeNull();
+    expect(setup.services.staffSession.load()?.token).toBeNull();
+  });
+
+  it('sends a reviewer whose cookie is gone to the login and clears the stale hint', async () => {
+    const staffApi = new InMemoryStaffApi({ meFail: 'unauthorized' });
+    const setup = testServices(true, 'granted', null, { staffApi });
+    saveReviewerSession(setup.services);
+    const { view, navigate } = shell(setup);
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.staff)}`,
+        { replace: true },
+      ),
+    );
+    expect(setup.services.merchantSession.load()).toBeNull();
+    expect(view.querySelector('h1')).not.toBeNull();
   });
 
   it('shows what to fix and keeps the form when the PIN is wrong', async () => {

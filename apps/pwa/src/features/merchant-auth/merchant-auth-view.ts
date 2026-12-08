@@ -65,9 +65,11 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     this.classList.add('merchant-auth', 'at-screen');
     this.service = new MerchantAuthService(context.services);
     this.google = context.services.googleSignIn;
-    // Already signed in: the account screen is not a place to linger.
+    // Already signed in: the account screen is not a place to linger. Not when the address says
+    // the session expired (`motivo=sesion`): the hint can outlive the cookie, and auto-forwarding
+    // it would bounce the visitor between this screen and a guarded one forever.
     const existing = this.service.session();
-    if (existing) {
+    if (existing && context.query.get('motivo') === null) {
       void this.continueTo(existing);
       return;
     }
@@ -231,11 +233,8 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   /** Where a signed-in account goes next: its role home, or the buyer's original destination. */
   private async continueTo(session: MerchantSession): Promise<void> {
     const back = this.context?.query.get('volver') ?? null;
-    const target =
-      session.merchant.role === 'buyer' && back !== null && isSafeReturnPath(back)
-        ? back
-        : roleHome(session.merchant.role);
-    await this.context?.navigate(target, { replace: true });
+    const returnPath = session.merchant.role === 'buyer' && back !== null ? safeReturnPath(back) : null;
+    await this.context?.navigate(returnPath ?? roleHome(session.merchant.role), { replace: true });
   }
 
   private band(copy: Copy): HTMLElement {
@@ -579,10 +578,31 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
 }
 
 /**
- * Only a same-origin path is a return destination. A crafted `volver` must never send the browser
- * to another site after a successful sign-in (an open redirect); anything else falls back to the
- * role home.
+ * The same-origin path a signed-in buyer may return to, normalised; `null` for anything else.
+ *
+ * Rejects absolute URLs, protocol-relative `//`, `/\`, control characters and the login itself.
+ * The control-character check matters: the URL parser strips tabs and newlines, so a crafted
+ * `volver="/\t//evil.example"` would resolve to `https://evil.example/` and turn the login into an
+ * open redirect. The final origin comparison is the authority, not the string shape.
  */
-function isSafeReturnPath(value: string): boolean {
-  return value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\');
+function safeReturnPath(value: string): string | null {
+  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return null;
+  if (
+    [...value].some((char) => {
+      const code = char.charCodeAt(0);
+      return code < 0x20 || code === 0x7f;
+    })
+  ) {
+    return null;
+  }
+  try {
+    const base = globalThis.location?.origin;
+    if (base === undefined) return null;
+    const url = new URL(value, base);
+    if (url.origin !== base) return null;
+    if (url.pathname === PATHS.access) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
 }

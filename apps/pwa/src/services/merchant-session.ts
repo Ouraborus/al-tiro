@@ -17,17 +17,23 @@ export interface MerchantSession {
  * Reads a stored value, ignoring anything that is not the hint: the store is user-editable and
  * may hold data written by an older version of the app. Only `merchant` and `expiresAt` are read,
  * so a value stored before ADR-0011 (`{token, merchant, expiresAt}`) still loads with its token
- * dropped. The browser has no cookie yet after that deploy, so the first API call answers 401 and
- * the merchant signs in once more; the new value written then has no token at all.
+ * dropped. A value written before roles existed (ADR-0020) has no `role` or `storeId`: it restores
+ * as the seller the product only had, exactly like the server does, so the deploy does not sign
+ * anybody out. The browser has no cookie yet after that deploy, so the first API call answers 401
+ * and the merchant signs in once more; the new value written then has no token at all.
  */
 const parseStored = (value: unknown): MerchantSession | null => {
   if (typeof value !== 'object' || value === null) return null;
   const candidate = value as { readonly merchant?: unknown; readonly expiresAt?: unknown };
-  const merchant = MerchantDto.safeParse(candidate.merchant);
+  const merchant = candidate.merchant;
+  const parsed = MerchantDto.safeParse(merchant);
+  // A hint from before the role field: fill the historical default instead of dropping the hint.
+  const legacy =
+    parsed.success || typeof merchant !== 'object' || merchant === null
+      ? parsed
+      : MerchantDto.safeParse({ role: 'seller', storeId: null, ...merchant });
   const expiresAt = Instant.safeParse(candidate.expiresAt);
-  return merchant.success && expiresAt.success
-    ? { merchant: merchant.data, expiresAt: expiresAt.data }
-    : null;
+  return legacy.success && expiresAt.success ? { merchant: legacy.data, expiresAt: expiresAt.data } : null;
 };
 
 /**

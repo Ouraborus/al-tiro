@@ -221,7 +221,7 @@ test('the merchant and login journeys run under the CSP with zero violations', a
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto('/staff');
-  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Fstaff$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Fstaff$/);
 
   expect(await violations(page)).toEqual([]);
   expect(cspErrors(errors)).toEqual([]);

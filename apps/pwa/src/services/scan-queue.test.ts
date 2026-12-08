@@ -96,6 +96,19 @@ describe('ScanQueue', () => {
     expect(queue.pending()).toBe(1);
   });
 
+  it('forgets every queued scan when the account signs out (#195)', async () => {
+    const { queue, sessionId, store } = await setup(false);
+    await queue.scan(sessionId, BARCODES.ean13);
+    await queue.scan('another-visit', BARCODES.ean8);
+    expect(queue.pending()).toBe(2);
+
+    queue.clear();
+
+    expect(queue.pending()).toBe(0);
+    // Nothing is left on the device for the next person on a shared phone.
+    expect(store.read('scan-queue')).toBeNull();
+  });
+
   it('drops the whole queue and reports the end when the API says the visit is gone', async () => {
     const { api, queue, store, sessionId } = await setup(false);
     await queue.scan(sessionId, BARCODES.ean13);

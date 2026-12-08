@@ -371,6 +371,65 @@ describe('merchant auth screen', () => {
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
   });
 
+  it('ignores a return address that escape the origin through control characters', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({
+      name: 'Katia',
+      email: 'katia@ejemplo.mx',
+      password: 'frijoles con pan',
+      role: 'buyer',
+    });
+    // The URL parser strips the tab, so "/\t//evil.example" would become https://evil.example/.
+    const { view, navigate } = mount({
+      merchantApi,
+      query: 'volver=%2F%09%2F%2Fevil.example',
+    });
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+  });
+
+  it('does not return the buyer to the login itself (no redirect loop)', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({
+      name: 'Katia',
+      email: 'katia@ejemplo.mx',
+      password: 'frijoles con pan',
+      role: 'buyer',
+    });
+    const { view, navigate } = mount({ merchantApi, query: 'volver=%2Fentrar' });
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+  });
+
+  it('shows the form instead of auto-forwarding when the address says the session ended', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = testServices(true, 'granted', null, { merchantApi });
+    await signInTestMerchant(merchantApi, setup.services);
+    const view = document.createElement('at-merchant-auth') as MerchantAuthView;
+    const navigate = vi.fn(() => Promise.resolve());
+    view.context = {
+      params: {},
+      query: new URLSearchParams('motivo=sesion&volver=%2Falta'),
+      strings: esMX,
+      services: setup.services,
+      navigate,
+    };
+    document.body.replaceChildren(view);
+
+    // The hint can outlive its cookie: re-authenticating is the only correct next step.
+    expect(navigate).not.toHaveBeenCalled();
+    expect(view.querySelector('form')).not.toBeNull();
+    expect(view.textContent).toContain(copy.sessionEnded);
+  });
+
   it('explains a taken email and focuses it', async () => {
     const merchantApi = new InMemoryMerchantApi();
     await merchantApi.signUp({ name: 'Katia', email: 'katia@ejemplo.mx', password: 'frijoles con pan' });

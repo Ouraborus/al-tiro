@@ -14,7 +14,6 @@ export const home = {
   storesRetry: 'Intentar de nuevo',
   simulated: 'Pagos simulados',
   live: 'Pagos reales con CoDi',
-  merchantLink: 'Da de alta tu tienda en Al Tiro',
   privacyLink: 'Aviso de privacidad',
 } as const;
 
@@ -52,7 +51,6 @@ export const storeEntry = {
     continue: 'Seguir comprando',
     startOver: 'Empezar una compra nueva',
   },
-  merchantLink: 'Da de alta tu tienda en Al Tiro',
   errors: {
     notFound: {
       title: 'No encontramos esta tienda',

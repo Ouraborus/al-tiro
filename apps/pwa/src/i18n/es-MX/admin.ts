@@ -34,7 +34,7 @@ export const admin = {
     emptyTitle: 'Todavía no hay tiendas',
     emptyBody: 'Cuando un vendedor dé de alta su tienda, aparecerá aquí.',
     owner: 'Dueño',
-    noOwner: 'Tienda de demostración',
+    noOwner: 'Sin dueño',
     entryCode: 'Código de entrada',
     paymentMode: 'Cobro',
     transactions: 'Compras',

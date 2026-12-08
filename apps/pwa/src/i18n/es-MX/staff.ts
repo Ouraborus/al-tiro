@@ -30,8 +30,6 @@ export const staff = {
   },
   home: {
     title: 'Personal',
-    /** Shown for the instant a reviewer's store is resolved from the account session. */
-    loading: 'Abriendo tu tienda',
     heading: (store: string) => `Personal de apoyo · ${store}`,
     lede: 'Desde aquí verificas el comprobante de cada cliente en la salida.',
     verify: 'Verificar comprobante',
@@ -135,7 +133,7 @@ export const staff = {
     },
     sessionLost: {
       title: 'Tu sesión terminó',
-      body: 'Entra de nuevo con tu código de tienda y tu PIN.',
+      body: 'Entra de nuevo con tu cuenta para seguir verificando en la salida.',
       action: 'Entrar',
     },
     verdicts: {

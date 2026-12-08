@@ -69,6 +69,8 @@ export class InMemoryShopperApi implements ShopperApi {
   private readonly watchers = new Map<string, Set<(checkout: CheckoutDto) => void>>();
   /** Applied scan ids per session, for retry idempotency (#183). */
   private readonly appliedScans = new Map<string, Set<string>>();
+  /** When set, opening a visit fails with this API code (a rejected buyer account, ADR-0020). */
+  startSessionFail: ApiErrorCode | null = null;
   private sequence = 0;
 
   constructor(
@@ -85,6 +87,9 @@ export class InMemoryShopperApi implements ShopperApi {
   }
 
   async startSession(storeCode: string): Promise<ApiResult<SessionDto>> {
+    if (this.startSessionFail !== null) {
+      return failure(this.startSessionFail, this.startSessionFail === 'unauthorized' ? 401 : 500);
+    }
     if (storeCode !== this.store.entryCode) return failure('store-not-found', 404);
     this.sequence += 1;
     const id = `session-${this.sequence}`;

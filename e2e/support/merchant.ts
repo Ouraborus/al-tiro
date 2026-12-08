@@ -23,7 +23,7 @@ const LOGIN_HEADING = 'Entra a Al Tiro';
 export const signUpMerchant = async (page: Page, email: string): Promise<void> => {
   await page.goto('/alta');
   // No session: the router sends the visitor to the unified login with the way back to `/alta`.
-  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Falta$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Falta$/);
   await expect(page.getByRole('heading', { level: 1, name: LOGIN_HEADING })).toBeVisible();
 
   await page.getByRole('button', { name: 'Todavía no tengo cuenta' }).click();
@@ -63,7 +63,7 @@ export const createStore = async (
  */
 export const signInMerchant = async (page: Page, email: string): Promise<void> => {
   await page.goto('/alta');
-  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Falta$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Falta$/);
   await expect(page.getByRole('heading', { level: 1, name: LOGIN_HEADING })).toBeVisible();
 
   await page.getByLabel('Correo electrónico').fill(email);

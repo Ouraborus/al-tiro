@@ -134,11 +134,10 @@ test('signing out from the menu clears the account and guarded screens send you 
   await expect(menuButton(page)).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('al-tiro:merchant-session'))).toBeNull();
 
-  // Back does not resurrect the seller panel: the guard sends the visitor to the login, saying
-  // why and where they were going.
+  // Back does not resurrect the seller panel: the guard sends the visitor to the login with the
+  // way back to where they were going.
   await page.goBack();
-  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Falta$/);
-  await expect(page.getByText('Tu sesión terminó. Entra de nuevo para seguir donde ibas.')).toBeVisible();
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Falta$/);
 
   // A visitor's menu only offers the public screens and the way in (ADR-0020).
   const sheet = await openMenu(page);

@@ -97,6 +97,16 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
         );
         return;
       }
+      case 'session':
+        this.removeAttribute('aria-busy');
+        this.replaceChildren(this.band(null, null, null), this.loadingBody());
+        // The account cookie is gone: the one login is the only way back into this store, and it
+        // returns the buyer to the same QR afterwards (ADR-0020).
+        void this.context?.navigate(
+          `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.storeEntry(this.code))}`,
+          { replace: true },
+        );
+        return;
       case 'error':
         this.removeAttribute('aria-busy');
         this.replaceChildren(this.band(null, null, null), this.errorPanel(copy, state.error));
@@ -159,10 +169,6 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
       content.append(details);
     }
 
-    // Merchant discovery: a store owner who opens the shopper link can register their own store.
-    const merchant = el('a', 'store-entry__merchant-link', copy.merchantLink);
-    merchant.href = PATHS.merchantOnboarding;
-    content.append(merchant);
     return content;
   }
 

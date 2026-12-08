@@ -235,8 +235,11 @@ export class Router {
     if (access === 'public') return null;
     const hint = this.options.services.merchantSession.load();
     if (hint === null) {
+      // No hint means "the visitor never signed in on this device" (or signed out on purpose).
+      // Only a screen that saw the API reject a credential sends `motivo=sesion`: claiming the
+      // session ended to a first-time visitor would be false.
       const back = `${pathname}${search}`;
-      return `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(back)}`;
+      return `${PATHS.access}?volver=${encodeURIComponent(back)}`;
     }
     if (access === 'account') return null;
     if (hint.merchant.role === access) return null;

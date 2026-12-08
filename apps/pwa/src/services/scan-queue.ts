@@ -139,6 +139,14 @@ export class ScanQueue {
     this.write(this.read().filter((s) => s.sessionId !== sessionId));
   }
 
+  /**
+   * Forgets every waiting scan, whatever visit it belonged to. Signing out leaves nothing behind
+   * for the next person on a shared phone (#195); a new account's scans start from an empty queue.
+   */
+  clear(): void {
+    this.write([]);
+  }
+
   /** Drops a visit the API declared gone and tells the app, so no scan is retried forever (#195). */
   private endSession(sessionId: string): void {
     this.discard(sessionId);

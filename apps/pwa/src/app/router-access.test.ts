@@ -48,7 +48,8 @@ describe('role routing (ADR-0020)', () => {
     await router.start();
 
     expect(location.pathname).toBe('/entrar');
-    expect(new URLSearchParams(location.search).get('motivo')).toBe('sesion');
+    // A first-time visitor never had a session: no "session ended" excuse, only the way back.
+    expect(new URLSearchParams(location.search).get('motivo')).toBeNull();
     expect(new URLSearchParams(location.search).get('volver')).toBe('/');
     router.stop();
   });
@@ -76,6 +77,20 @@ describe('role routing (ADR-0020)', () => {
     await router.start();
 
     expect(location.pathname).toBe('/alta');
+    router.stop();
+  });
+
+  it.each([
+    ['reviewer', '/alta', '/staff'],
+    ['admin', '/staff', '/admin'],
+    ['buyer', '/staff', '/'],
+  ] as const)('sends a %s opening another role screen to its own home', async (role, path, home) => {
+    const { router, services } = setup();
+    signIn(services, role, role === 'reviewer' ? 'store-demo' : null);
+    history.replaceState(null, '', path);
+    await router.start();
+
+    expect(location.pathname).toBe(home);
     router.stop();
   });
 
