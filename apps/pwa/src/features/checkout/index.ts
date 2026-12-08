@@ -5,6 +5,7 @@ export const checkoutFeature: FeatureDefinition = {
   id: 'checkout',
   path: '/pagar',
   order: 40,
+  access: 'buyer',
   audience: 'shopper',
   title: (strings) => strings.checkout.title,
   load: async () => {

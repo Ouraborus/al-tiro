@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterStore, signInBuyer } from './support/roles';
 
 /**
  * Visual baseline for the shopper screens at the reference viewport (360×780, `mobile-360` project).
@@ -29,14 +30,14 @@ for (const theme of THEMES) {
   test(`shopper screens at 360×780 (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
 
-    // 0. Landing page: the door QR, the demonstration stores and the merchant links.
-    await page.goto('/');
+    // 0. Landing page: the door QR and the demonstration stores, as the signed-in buyer sees it.
+    await signInBuyer(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
     await expect(page.locator('.home__store').first()).toBeVisible();
     await shoot(page, `home-${theme}`);
 
     // 1. Store entry, first visit: the door QR explains the flow before asking for the camera.
-    await page.goto('/s/demo');
+    await enterStore(page, 'demo');
     await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeFocused();
     await expect(page.getByText('Súper Al Tiro Demo')).toBeVisible();
     await shoot(page, `store-entry-${theme}`);

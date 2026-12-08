@@ -3,11 +3,26 @@ import { MexicanTimeZoneDto } from './invoicing.js';
 import { Id, Instant } from './primitives.js';
 import { PaymentModeDto } from './store.js';
 
-/** The merchant account: the principal that owns one or more stores. */
+/**
+ * What a signed-in account is (ADR-0020). One account has exactly one role, and the API is the
+ * only authority: the PWA uses it to pick the home screen and the menu, never to grant itself
+ * access to a server resource — every privileged route checks the stored role again.
+ */
+export const AccountRoleDto = z.enum(['buyer', 'seller', 'reviewer', 'admin']);
+export type AccountRoleDto = z.infer<typeof AccountRoleDto>;
+
+/**
+ * The account principal: the person who signs in. It keeps the historical `Merchant` name because
+ * stores, sessions and identities are keyed by it; `role` is what makes it a buyer, seller,
+ * reviewer or admin. A seller owns stores; a reviewer points at the one store where they verify.
+ */
 export const MerchantDto = z.object({
   id: Id,
   name: z.string(),
   email: z.string(),
+  role: AccountRoleDto,
+  /** The reviewer's store; `null` for every other role. */
+  storeId: z.nullable(Id),
 });
 export type MerchantDto = z.infer<typeof MerchantDto>;
 
@@ -16,6 +31,12 @@ export const MerchantSignUpRequest = z.object({
   name: z.string().check(z.minLength(2), z.maxLength(80)),
   email: z.string().check(z.minLength(5), z.maxLength(254)),
   password: z.string().check(z.minLength(10), z.maxLength(200)),
+  /**
+   * The role the person chooses for their own account (`buyer` or `seller`). Omitted keeps the
+   * historical `seller`, so an older client still creates a store owner. `reviewer` and `admin`
+   * are never self-assigned: they are provisioned by the operator.
+   */
+  role: z.optional(AccountRoleDto),
 });
 export type MerchantSignUpRequest = z.infer<typeof MerchantSignUpRequest>;
 

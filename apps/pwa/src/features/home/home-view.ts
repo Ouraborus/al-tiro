@@ -95,11 +95,11 @@ export class HomeView extends HTMLElement implements FeatureView {
     title.tabIndex = -1;
     content.append(title, el('p', 'home__body', copy.body), this.demoStoresSection(copy));
 
-    const merchant = el('a', 'home__merchant-link', copy.merchantLink);
-    merchant.href = PATHS.merchantOnboarding;
+    // The buyer's home has no seller link: the account already has one role (ADR-0020), and the
+    // menu shows the destinations that role can reach. Only the legal notice stays.
     const privacy = el('a', 'home__merchant-link home__privacy-link', copy.privacyLink);
     privacy.href = PATHS.privacy;
-    content.append(merchant, privacy);
+    content.append(privacy);
 
     this.replaceChildren(band, content);
   }

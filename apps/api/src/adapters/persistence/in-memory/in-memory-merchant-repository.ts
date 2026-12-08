@@ -17,6 +17,12 @@ export class InMemoryMerchantRepository implements MerchantRepository {
     return id === undefined ? null : (this.merchants.get(id) ?? null);
   }
 
+  async list(): Promise<readonly Merchant[]> {
+    return [...this.merchants.values()].sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
+    );
+  }
+
   async save(merchant: Merchant): Promise<void> {
     const owner = this.byEmail.get(merchant.email);
     if (owner !== undefined && owner !== merchant.id) throw new EmailInUseError(merchant.email);

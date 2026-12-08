@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
+import { signUpBuyer } from './support/roles';
 
 /**
  * The API sends a Content-Security-Policy (and HSTS, Referrer-Policy, Permissions-Policy, COOP)
@@ -49,6 +50,11 @@ const directive = (csp: string, name: string): string =>
 test('the shopper journey runs end to end under the CSP with zero violations', async ({ page, context }) => {
   test.setTimeout(90_000);
   const { errors } = await watchCsp(context, page);
+
+  // This origin serves the PWA from the API with `ADAPTERS=fake` but without `SEED_DEMO_SALES`,
+  // so the demonstration accounts do not exist here: the shopper signs a fresh buyer up through
+  // the one login, the only way to get a buyer account on this origin (ADR-0020).
+  await signUpBuyer(page, `csp-buyer-${uniqueSuffix()}@ejemplo.mx`);
 
   const document = await page.goto('/');
   expect(document?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
@@ -108,7 +114,8 @@ test('the inlined entry stylesheet applies under the CSP without a blocking styl
   const html = await response?.text();
   expect(html).toContain('<style>');
   expect(html).not.toMatch(/<link\b[^>]*\brel="stylesheet"/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
+  // The first screen for a visitor is the one login (the shopper screens need the account).
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
 
   // Verify the inlined tokens and base styles actually applied (not unstyled).
   const styled = await page.evaluate(() => {
@@ -146,6 +153,8 @@ test("the policy allows the inline styles Google's fallback button needs (#274)"
 }) => {
   const { errors } = await watchCsp(context, page);
   await page.goto('/alta/acceso');
+  // `/alta/acceso` is the legacy alias of the one login (ADR-0020).
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
 
   const applied = await page.evaluate(() => {
     const sheet = document.createElement('style');
@@ -174,7 +183,7 @@ test("the policy allows the inline styles Google's fallback button needs (#274)"
  */
 test('the Google button iframe is pinned to the light color scheme (#276)', async ({ page }) => {
   await page.goto('/alta/acceso');
-  await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
 
   const scheme = await page.evaluate(() => {
     const slot = document.createElement('div');
@@ -188,25 +197,31 @@ test('the Google button iframe is pinned to the light color scheme (#276)', asyn
   expect(scheme).toBe('light');
 });
 
-test('the staff and merchant journeys run under the CSP with zero violations', async ({ page, context }) => {
+test('the merchant and login journeys run under the CSP with zero violations', async ({ page, context }) => {
   test.setTimeout(60_000);
   const { errors } = await watchCsp(context, page);
 
-  // Staff: PIN sign-in and the verification screen (QR reader), same policy.
-  await page.goto('/staff');
-  await page.getByLabel('Código de tienda').fill('demo');
-  await page.getByLabel('PIN', { exact: true }).fill('4821');
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Personal de apoyo · Súper Al Tiro Demo' }),
-  ).toBeFocused();
-  await page.getByRole('link', { name: /Verificar comprobante/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el comprobante' })).toBeVisible();
+  // The one login under the real policy: it is what every role sees first (ADR-0020).
+  await page.goto('/entrar');
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
 
   // Merchant: sign up, create a store and see its entry QR (the onboarding flow).
   const suffix = uniqueSuffix();
   await signUpMerchant(page, `csp-${suffix}@example.com`);
   await createStore(page, `Tienda CSP ${suffix}`);
+
+  // The reviewer screens are not reachable from this origin: their account can only be
+  // provisioned by the operator and this webServer does not seed the demonstration accounts
+  // (SEED_DEMO_SALES is off for it). The shopper journey above already proves the QR/ZXing
+  // WebAssembly path under the policy, which is the staff verification screen's risk too.
+  // A signed-in seller opening the reviewer screen is sent to their own home, and a visitor is
+  // sent to the one login: the guard, under the real policy.
+  await page.goto('/staff');
+  await expect(page).toHaveURL(/\/alta$/);
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await page.goto('/staff');
+  await expect(page).toHaveURL(/\/entrar\?motivo=sesion&volver=%2Fstaff$/);
 
   expect(await violations(page)).toEqual([]);
   expect(cspErrors(errors)).toEqual([]);

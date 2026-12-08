@@ -15,7 +15,8 @@ import {
 } from './schemas/receipt.js';
 import { NeedsReviewPaymentsDto } from './schemas/operations.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
-import { StaffSessionDto, StaffSignInRequest } from './schemas/staff.js';
+import { StaffSessionDto, StaffSignInRequest, StaffStoreDto } from './schemas/staff.js';
+import { AdminOverviewDto, AdminOverviewQuery } from './schemas/admin.js';
 import {
   ConnectPaymentAccountRequest,
   GoogleSignInRequest,
@@ -43,7 +44,7 @@ import {
 } from './schemas/invoicing.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant';
+export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant' | 'admin';
 
 export interface Endpoint {
   readonly method: HttpMethod;
@@ -389,6 +390,14 @@ export const ENDPOINTS = {
     response: StaffSessionDto,
     errors: ['validation-failed', 'invalid-credentials', 'rate-limited'],
   },
+  staffMe: {
+    method: 'GET',
+    path: '/v1/staff/session',
+    summary: 'The store a signed-in reviewer works at (the unified account session or a staff token)',
+    audience: 'staff',
+    response: StaffStoreDto,
+    errors: ['unauthorized'],
+  },
   verifyReceipt: {
     method: 'POST',
     path: '/v1/staff/receipts/verify',
@@ -441,6 +450,15 @@ export const ENDPOINTS = {
     audience: 'staff',
     response: NeedsReviewPaymentsDto,
     errors: ['unauthorized'],
+  },
+  adminOverview: {
+    method: 'GET',
+    path: '/v1/admin/overview',
+    summary: 'Read-only platform picture: every store, its numbers and the account counts (admin only)',
+    audience: 'admin',
+    query: AdminOverviewQuery,
+    response: AdminOverviewDto,
+    errors: ['validation-failed', 'unauthorized', 'forbidden'],
   },
   paymentWebhook: {
     method: 'POST',

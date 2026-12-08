@@ -1,10 +1,12 @@
 import {
   Merchant,
   err,
+  isSelfSignupRole,
   isValidMerchantEmail,
   merchantId,
   normalizeMerchantEmail,
   ok,
+  type AccountRole,
   type IdGenerator,
   type Result,
 } from '@al-tiro/domain';
@@ -19,6 +21,11 @@ export interface SignUpMerchantInput {
   readonly name: string;
   readonly email: string;
   readonly password: string;
+  /**
+   * What the person is joining as. Only `buyer` and `seller` are self-assigned; a reviewer or an
+   * admin account is provisioned by the operator, never by the sign-up form (ADR-0020).
+   */
+  readonly role?: AccountRole | undefined;
 }
 
 export type SignUpMerchantError = 'validation-failed' | 'email-taken';
@@ -42,6 +49,11 @@ export class SignUpMerchant {
   constructor(private readonly deps: SignUpMerchantDependencies) {}
 
   async execute(input: SignUpMerchantInput): Promise<Result<OpenedMerchantSession, SignUpMerchantError>> {
+    const role = input.role ?? 'seller';
+    // `reviewer`/`admin` are never self-assigned: refusing here keeps the HTTP route from
+    // becoming a privilege-escalation endpoint.
+    if (!isSelfSignupRole(role)) return err('validation-failed');
+
     const email = normalizeMerchantEmail(input.email);
     if (!isValidMerchantEmail(email)) return err('validation-failed');
     if (await this.deps.merchants.findByEmail(email)) return err('email-taken');
@@ -52,6 +64,7 @@ export class SignUpMerchant {
       name: input.name,
       email,
       password,
+      role,
       now: this.deps.clock.now(),
     });
     if (!merchant.ok) return err('validation-failed');

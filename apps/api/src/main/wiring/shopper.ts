@@ -1,4 +1,8 @@
 import type { Router } from 'express';
+import {
+  AccountStaffAuthenticator,
+  CompositeStaffAuthenticator,
+} from '../../adapters/auth/account-staff-authenticator.js';
 import { HashedStaffTokens } from '../../adapters/auth/hashed-staff-tokens.js';
 import { RepositoryStaffAuthenticator } from '../../adapters/auth/repository-staff-authenticator.js';
 import { StaticStaffAuthenticator } from '../../adapters/auth/static-staff-authenticator.js';
@@ -47,6 +51,7 @@ export function shopperRouter({
   const repos = persistence.repositories;
   return shopperRoutes({
     startSession: new StartSession({ repos, stores: persistence.directory, clock, secureIds: ids }),
+    accounts: auth.merchantAuth,
     throttle: auth.throttle,
     cart: new ShopperCart({ repos, stores: persistence.directory, clock }),
     createCheckout: new CreateCheckout({
@@ -85,16 +90,21 @@ export function staffRouter({
   const { clock, ids, events, random } = runtime;
   const repos = persistence.repositories;
   return staffRoutes({
-    // Repository-issued staff tokens first (#191); the environment list is the deprecated
-    // bootstrap fallback that keeps the demo working without a database write.
-    auth: new RepositoryStaffAuthenticator({
-      tokens: repos.staffTokens,
-      secrets: new HashedStaffTokens(),
-      clock,
-      fallback: new StaticStaffAuthenticator(
-        config.staffTokens.map((t) => ({ token: t.token, storeId: storeId(t.storeId) })),
-      ),
-    }),
+    // Two credentials reach the staff endpoints, in this order: a store-scoped staff token
+    // (repository-issued #191, with the deprecated env bootstrap as fallback) and the unified
+    // reviewer account session (ADR-0020). Neither is interchangeable with the other roles.
+    auth: new CompositeStaffAuthenticator([
+      new RepositoryStaffAuthenticator({
+        tokens: repos.staffTokens,
+        secrets: new HashedStaffTokens(),
+        clock,
+        fallback: new StaticStaffAuthenticator(
+          config.staffTokens.map((t) => ({ token: t.token, storeId: storeId(t.storeId) })),
+        ),
+      }),
+      new AccountStaffAuthenticator(auth.merchantAuth),
+    ]),
+    stores: repos.stores,
     signIn: new StaffSignIn({ stores: persistence.directory, credentials: auth.staffCredentials }),
     throttle: auth.throttle,
     verifyReceipt: new VerifyReceipt({

@@ -5,6 +5,7 @@ export const staffShellFeature: FeatureDefinition = {
   id: 'staff-shell',
   path: '/staff',
   order: 60,
+  access: 'reviewer',
   title: (strings) => strings.staff.signIn.title,
   load: async () => {
     const [{ StaffShellView }] = await Promise.all([

@@ -3,7 +3,8 @@ import { checkoutFeature } from './checkout';
 import { exitPassFeature } from './exit-pass';
 import { homeFeature } from './home';
 import { impactCalculatorFeature } from './impact-calculator';
-import { merchantAuthFeature } from './merchant-auth';
+import { accessFeature } from './merchant-auth';
+import { adminFeature } from './admin';
 import { merchantMetricsFeature } from './merchant-metrics';
 import { merchantOnboardingFeature } from './merchant-onboarding';
 import { merchantPaymentsFeature } from './merchant-payments';
@@ -26,10 +27,11 @@ export const FEATURES: readonly FeatureDefinition[] = [
   homeFeature,
   privacyFeature,
   impactCalculatorFeature,
-  merchantAuthFeature,
+  accessFeature,
   merchantOnboardingFeature,
   merchantPaymentsFeature,
   merchantMetricsFeature,
+  adminFeature,
   storeEntryFeature,
   scannerFeature,
   cartFeature,

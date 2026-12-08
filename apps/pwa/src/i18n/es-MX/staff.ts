@@ -8,6 +8,8 @@
  */
 export const staff = {
   title: 'Personal',
+  /** Shown for the instant a reviewer's store is resolved from the account session. */
+  loading: 'Abriendo tu tienda',
   signIn: {
     title: 'Entrar como personal',
     heading: 'Entra como personal',
@@ -28,6 +30,8 @@ export const staff = {
   },
   home: {
     title: 'Personal',
+    /** Shown for the instant a reviewer's store is resolved from the account session. */
+    loading: 'Abriendo tu tienda',
     heading: (store: string) => `Personal de apoyo · ${store}`,
     lede: 'Desde aquí verificas el comprobante de cada cliente en la salida.',
     verify: 'Verificar comprobante',

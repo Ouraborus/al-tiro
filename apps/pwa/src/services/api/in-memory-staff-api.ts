@@ -3,6 +3,7 @@ import type {
   RecentDifferenceDto,
   RecentDifferencesDto,
   StaffReceiptDto,
+  StaffStoreDto,
   VerificationDto,
 } from '@al-tiro/contracts';
 import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
@@ -74,6 +75,11 @@ export class InMemoryStaffApi implements StaffApi {
 
   constructor(private readonly options: InMemoryStaffApiOptions = {}) {}
 
+  /** The reviewer's store, as the cookie call answers it (ADR-0020). */
+  async me(): Promise<ApiResult<StaffStoreDto>> {
+    return success({ store: this.options.store ?? { id: 'store-demo', name: 'Súper Al Tiro Demo' } }, 200);
+  }
+
   async signIn(storeCode: string, pin: string): Promise<ApiResult<ReturnType<typeof session>>> {
     this.signInRequests.push(`${storeCode}:${pin}`);
     const fail = this.options.fail ?? null;
@@ -85,25 +91,37 @@ export class InMemoryStaffApi implements StaffApi {
   }
 
   async recordCheck(
-    token: string,
+    token: string | null,
     receiptId: string,
     outcome: 'matched' | 'mismatch',
   ): Promise<ApiResult<AuditSummaryDto>> {
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+    // `null` is the reviewer's cookie session: the fake trusts it, like the real API trusts the
+    // account cookie after checking the role.
+    if (token !== null && token !== (this.options.token ?? 'staff-token')) {
+      return failure('unauthorized', 401);
+    }
     this.checkOutcomes.push(`${receiptId}:${outcome}`);
     this.checks += 1;
     if (outcome === 'mismatch') this.mismatches += 1;
     return success({ checks: this.checks, mismatches: this.mismatches }, 200);
   }
 
-  async getAuditSummary(token: string): Promise<ApiResult<AuditSummaryDto>> {
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+  async getAuditSummary(token: string | null): Promise<ApiResult<AuditSummaryDto>> {
+    // `null` is the reviewer's cookie session: the fake trusts it, like the real API trusts the
+    // account cookie after checking the role.
+    if (token !== null && token !== (this.options.token ?? 'staff-token')) {
+      return failure('unauthorized', 401);
+    }
     return success({ checks: this.checks, mismatches: this.mismatches }, 200);
   }
 
-  async getRecentDifferences(token: string, limit = 20): Promise<ApiResult<RecentDifferencesDto>> {
+  async getRecentDifferences(token: string | null, limit = 20): Promise<ApiResult<RecentDifferencesDto>> {
     this.recentDifferencesLimits.push(limit);
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+    // `null` is the reviewer's cookie session: the fake trusts it, like the real API trusts the
+    // account cookie after checking the role.
+    if (token !== null && token !== (this.options.token ?? 'staff-token')) {
+      return failure('unauthorized', 401);
+    }
     const fail = this.options.differencesFail ?? null;
     if (fail !== null) return failure(fail, statusFor(fail));
     return success(
@@ -115,18 +133,26 @@ export class InMemoryStaffApi implements StaffApi {
     );
   }
 
-  async getReceipt(token: string, receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
+  async getReceipt(token: string | null, receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
     this.receiptRequests.push(receiptId);
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+    // `null` is the reviewer's cookie session: the fake trusts it, like the real API trusts the
+    // account cookie after checking the role.
+    if (token !== null && token !== (this.options.token ?? 'staff-token')) {
+      return failure('unauthorized', 401);
+    }
     const fail = this.options.differencesFail ?? null;
     if (fail !== null) return failure(fail, statusFor(fail));
     const receipt = this.options.receipts?.[receiptId];
     return receipt === undefined ? failure('receipt-not-found', 404) : success(receipt, 200);
   }
 
-  async verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>> {
+  async verifyReceipt(token: string | null, qrToken: string): Promise<ApiResult<VerificationDto>> {
     this.verifyRequests.push(qrToken);
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+    // `null` is the reviewer's cookie session: the fake trusts it, like the real API trusts the
+    // account cookie after checking the role.
+    if (token !== null && token !== (this.options.token ?? 'staff-token')) {
+      return failure('unauthorized', 401);
+    }
     const verifyFail = this.options.verifyFail ?? null;
     if (verifyFail !== null) return failure(verifyFail, statusFor(verifyFail));
     const scripted = this.options.verification ?? VALID_RECEIPT;

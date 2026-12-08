@@ -6,23 +6,34 @@
  * Merchant account (`/alta/acceso`): create the account or sign in before managing a store.
  * A merchant session is one credential per device; it is not the shopper's session.
  */
-export const merchantAuth = {
-  title: 'Entra a tu cuenta',
+export const access = {
+  title: 'Entrar',
   signIn: {
-    heading: 'Entra a tu cuenta',
-    lede: 'Administra tus tiendas y conecta tus cobros con CoDi.',
+    heading: 'Entra a Al Tiro',
+    lede: 'Compra en tu tienda o administra la tuya. Todo con una sola cuenta.',
     submit: 'Entrar',
     submitting: 'Entrando',
   },
   signUp: {
     heading: 'Crea tu cuenta',
-    lede: 'Con tu cuenta das de alta tu tienda y conectas tus cobros.',
+    lede: 'Elige cómo vas a usar Al Tiro. Es tu cuenta para comprar o para vender.',
     submit: 'Crear mi cuenta',
     submitting: 'Creando tu cuenta',
   },
+  /**
+   * Sign-up only: the API assigns a role to the account, so the choice is made once and the app
+   * opens the right home afterwards (ADR-0020). Reviewer and admin accounts are provisioned.
+   */
+  role: {
+    label: '¿Cómo vas a usar Al Tiro?',
+    buyer: 'Compro en tiendas',
+    buyerHint: 'Escanea, paga con CoDi y sal con tu comprobante.',
+    seller: 'Vendo en mi tienda',
+    sellerHint: 'Da de alta tu tienda, conecta tus cobros y ve tus ventas.',
+  },
   switchToSignUp: 'Todavía no tengo cuenta',
   switchToSignIn: 'Ya tengo cuenta',
-  sessionEnded: 'Tu sesión terminó. Entra de nuevo para seguir con tu tienda.',
+  sessionEnded: 'Tu sesión terminó. Entra de nuevo para seguir donde ibas.',
   privacyLink: 'Lee el aviso de privacidad',
   /**
    * Sign in with Google (#117). The button itself is Google's official one, so its text comes

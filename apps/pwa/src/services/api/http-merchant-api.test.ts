@@ -2,7 +2,13 @@ import { MERCHANT_CSRF_HEADER, MERCHANT_CSRF_HEADER_VALUE } from '@al-tiro/contr
 import { describe, expect, it, vi } from 'vitest';
 import { HttpMerchantApi } from './merchant-api';
 
-const merchant = { id: 'merchant-1', name: 'Katia', email: 'katia@ejemplo.mx' };
+const merchant = {
+  id: 'merchant-1',
+  name: 'Katia',
+  email: 'katia@ejemplo.mx',
+  role: 'seller',
+  storeId: null,
+};
 const session = {
   token: 'opaque-merchant-token',
   expiresAt: '2026-12-02T23:00:00.000Z',

@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { CAMERA_BARCODE } from './support/fake-camera';
+import { enterStore } from './support/roles';
 
 test('the camera reads a real barcode and adds the product once', async ({ page }) => {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await expect(page.locator('.scanner__stage')).toHaveAttribute('data-camera', 'live');
 

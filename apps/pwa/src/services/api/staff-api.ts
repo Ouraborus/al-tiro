@@ -2,9 +2,12 @@ import {
   AuditSummaryDto,
   ENDPOINTS,
   ErrorDto,
+  MERCHANT_CSRF_HEADER,
+  MERCHANT_CSRF_HEADER_VALUE,
   RecentDifferencesDto,
   StaffReceiptDto,
   StaffSessionDto,
+  StaffStoreDto,
   VerificationDto,
   type AuditOutcomeDto,
   type Endpoint,
@@ -20,23 +23,28 @@ import { failure, responseMeta, success, type ApiResult } from './shopper-api';
 export interface StaffApi {
   /** Store code + counter PIN → the bearer token the staff endpoints accept. */
   signIn(storeCode: string, pin: string): Promise<ApiResult<StaffSessionDto>>;
+  /**
+   * The store of the signed-in reviewer. With a reviewer account this is a cookie call: the
+   * unified session proves the role, and the response names the store for the staff home.
+   */
+  me(): Promise<ApiResult<StaffStoreDto>>;
   /** Asks the server whether a scanned receipt QR is genuine and paid. */
-  verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>>;
+  verifyReceipt(token: string | null, qrToken: string): Promise<ApiResult<VerificationDto>>;
   /** Records what the quick check found; returns the store's recent numbers. */
   recordCheck(
-    token: string,
+    token: string | null,
     receiptId: string,
     outcome: AuditOutcomeDto,
   ): Promise<ApiResult<AuditSummaryDto>>;
   /** Checks performed recently at the store, for the staff panel. */
-  getAuditSummary(token: string): Promise<ApiResult<AuditSummaryDto>>;
+  getAuditSummary(token: string | null): Promise<ApiResult<AuditSummaryDto>>;
   /**
    * The store's last differences, newest first (#85): receipt id, amount and time only, no
    * shopper data. `limit` defaults to the contract's 20 on the server.
    */
-  getRecentDifferences(token: string, limit?: number): Promise<ApiResult<RecentDifferencesDto>>;
+  getRecentDifferences(token: string | null, limit?: number): Promise<ApiResult<RecentDifferencesDto>>;
   /** The basket lines behind one difference, so the panel opens the same receipt the check saw. */
-  getReceipt(token: string, receiptId: string): Promise<ApiResult<StaffReceiptDto>>;
+  getReceipt(token: string | null, receiptId: string): Promise<ApiResult<StaffReceiptDto>>;
 }
 
 export interface HttpStaffApiOptions {
@@ -98,14 +106,15 @@ export class HttpStaffApi implements StaffApi {
     return failure(error.success ? error.data.error.code : 'invalid-response', response.status, meta);
   }
 
-  async verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>> {
+  me(): Promise<ApiResult<StaffStoreDto>> {
+    return this.send(ENDPOINTS.staffMe, null, StaffStoreDto);
+  }
+
+  async verifyReceipt(token: string | null, qrToken: string): Promise<ApiResult<VerificationDto>> {
     const init: RequestInit = {
       method: ENDPOINTS.verifyReceipt.method,
-      headers: {
-        accept: 'application/json',
-        'content-type': 'application/json',
-        authorization: `Bearer ${token}`,
-      },
+      headers: this.headers(token, true),
+      credentials: 'same-origin',
       body: JSON.stringify({ qrToken }),
     };
     if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
@@ -133,33 +142,45 @@ export class HttpStaffApi implements StaffApi {
   }
 
   async recordCheck(
-    token: string,
+    token: string | null,
     receiptId: string,
     outcome: AuditOutcomeDto,
   ): Promise<ApiResult<AuditSummaryDto>> {
     return this.send(ENDPOINTS.recordAuditCheck, token, AuditSummaryDto, { receiptId, outcome });
   }
 
-  async getAuditSummary(token: string): Promise<ApiResult<AuditSummaryDto>> {
+  async getAuditSummary(token: string | null): Promise<ApiResult<AuditSummaryDto>> {
     return this.send(ENDPOINTS.getAuditSummary, token, AuditSummaryDto);
   }
 
-  async getRecentDifferences(token: string, limit?: number): Promise<ApiResult<RecentDifferencesDto>> {
+  async getRecentDifferences(token: string | null, limit?: number): Promise<ApiResult<RecentDifferencesDto>> {
     const search = limit === undefined ? '' : `?limit=${encodeURIComponent(String(limit))}`;
     return this.send(ENDPOINTS.getRecentDifferences, token, RecentDifferencesDto, undefined, search);
   }
 
-  async getReceipt(token: string, receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
+  async getReceipt(token: string | null, receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
     return this.send(ENDPOINTS.getStaffReceipt, token, StaffReceiptDto, undefined, '', { receiptId });
   }
 
+  /** Bearer when the session has a legacy staff token; cookie (plus CSRF) when it does not. */
+  private headers(token: string | null, hasBody: boolean): Record<string, string> {
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      [MERCHANT_CSRF_HEADER]: MERCHANT_CSRF_HEADER_VALUE,
+    };
+    if (hasBody) headers['content-type'] = 'application/json';
+    if (token !== null && token.length > 0) headers['authorization'] = `Bearer ${token}`;
+    return headers;
+  }
+
   /**
-   * A staff call with the bearer token. `body` is omitted for GETs, `search` carries the query
-   * string (already encoded) and `pathParams` fills the path template.
+   * A staff call with the bearer token (or the account cookie when it is `null`). `body` is
+   * omitted for GETs, `search` carries the query string (already encoded) and `pathParams` fills
+   * the path template.
    */
   private async send<T>(
     endpoint: Endpoint,
-    token: string,
+    token: string | null,
     schema: ContractSchema<T>,
     body?: unknown,
     search = '',
@@ -167,12 +188,12 @@ export class HttpStaffApi implements StaffApi {
   ): Promise<ApiResult<T>> {
     const init: RequestInit = {
       method: endpoint.method,
-      headers: { accept: 'application/json', authorization: `Bearer ${token}` },
+      headers: this.headers(token, body !== undefined),
+      // A reviewer has no staff token: the account session cookie travels with the request. The
+      // CSRF header makes a cookie-authenticated mutation impossible to forge cross-site.
+      credentials: 'same-origin',
     };
-    if (body !== undefined) {
-      init.headers = { ...init.headers, 'content-type': 'application/json' };
-      init.body = JSON.stringify(body);
-    }
+    if (body !== undefined) init.body = JSON.stringify(body);
     if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
 
     let response: Response;

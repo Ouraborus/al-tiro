@@ -29,6 +29,20 @@ export class StaffShellService {
     return { ok: true, session: result.value };
   }
 
+  /**
+   * The reviewer's session, from the one login (ADR-0020). The account cookie proves the role
+   * and names the store; no PIN is typed and no second token is kept. Returns `false` when the
+   * account session is gone or the account is not a reviewer, so the screen sends them to
+   * `/entrar` instead of showing a store they cannot verify at.
+   */
+  async provisionFromAccount(): Promise<boolean> {
+    if (this.session()) return true;
+    const result = await this.services.staffApi.me();
+    if (!result.ok) return false;
+    this.services.staffSession.save({ token: null, store: result.value.store });
+    return true;
+  }
+
   signOut(): void {
     this.services.staffSession.clear();
   }

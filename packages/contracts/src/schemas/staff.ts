@@ -14,8 +14,22 @@ export const StaffSignInRequest = z.object({
 export type StaffSignInRequest = z.infer<typeof StaffSignInRequest>;
 
 export const StaffSessionDto = z.object({
-  /** Bearer credential for the staff endpoints. */
-  token: z.string(),
+  /**
+   * Bearer credential for the staff endpoints when the account used a legacy store PIN. A
+   * reviewer signed in through `/entrar` has no separate token: the account session cookie is
+   * the credential, so this is `null` and the browser sends the cookie (ADR-0020).
+   */
+  token: z.nullable(z.string()),
   store: z.object({ id: Id, name: z.string() }),
 });
 export type StaffSessionDto = z.infer<typeof StaffSessionDto>;
+
+/**
+ * `GET /v1/staff/session`: the store a signed-in reviewer works at. The unified login returns the
+ * role and the store id; this read gives the store name the staff home greets them with. It is
+ * also the cheapest way for a reloaded tab to prove the account session is still valid.
+ */
+export const StaffStoreDto = z.object({
+  store: z.object({ id: Id, name: z.string() }),
+});
+export type StaffStoreDto = z.infer<typeof StaffStoreDto>;

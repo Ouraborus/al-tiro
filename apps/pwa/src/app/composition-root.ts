@@ -1,5 +1,6 @@
 import { HttpShopperApi } from '../services/api/http-shopper-api';
 import type { ShopperApi } from '../services/api/shopper-api';
+import { HttpAdminApi, type AdminApi } from '../services/api/admin-api';
 import { HttpMerchantApi, type MerchantApi } from '../services/api/merchant-api';
 import { HttpStaffApi, type StaffApi } from '../services/api/staff-api';
 import { BrowserCameraPermission, type CameraPermission } from '../services/camera-permission';
@@ -39,6 +40,8 @@ export interface AppServices {
   readonly staffApi: StaffApi;
   /** Merchant onboarding: the only port that creates stores and connects payment accounts. */
   readonly merchantApi: MerchantApi;
+  /** Read-only platform overview for the admin role (ADR-0020). */
+  readonly adminApi: AdminApi;
   /** Google sign-in for merchants (#117): the official button and the ID token, behind a port. */
   readonly googleSignIn: GoogleSignIn;
   /** The merchant's session hint (merchant, expiry), kept on the device. Never the credential:
@@ -68,6 +71,7 @@ export interface AdapterOverrides {
   readonly api?: ShopperApi;
   readonly staffApi?: StaffApi;
   readonly merchantApi?: MerchantApi;
+  readonly adminApi?: AdminApi;
   readonly googleSignIn?: GoogleSignIn;
   readonly staffStore?: KeyValueStore;
   readonly qr?: QrScanner;
@@ -98,6 +102,7 @@ export function createAppServices(
   const api = overrides.api ?? new HttpShopperApi({ baseUrl: config.apiBaseUrl });
   const staffApi = overrides.staffApi ?? new HttpStaffApi({ baseUrl: config.apiBaseUrl });
   const merchantApi = overrides.merchantApi ?? new HttpMerchantApi({ baseUrl: config.apiBaseUrl });
+  const adminApi = overrides.adminApi ?? new HttpAdminApi({ baseUrl: config.apiBaseUrl });
   // Without a client id the feature is off (ADR-0012): the fake stays available=false, so the
   // account screen renders exactly as before Google sign-in existed.
   const googleSignIn =
@@ -128,6 +133,7 @@ export function createAppServices(
     api,
     staffApi,
     merchantApi,
+    adminApi,
     googleSignIn,
     merchantSession,
     merchantStoreRecord,

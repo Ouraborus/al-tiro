@@ -5,6 +5,7 @@ import { PATHS } from '../../../app/paths';
 import type { SignedOutState, StaffShellState } from './staff-shell-state';
 import { fieldProblem, formatCheckedAt, RECENT_DIFFERENCES_LOADING, SIGNED_OUT } from './staff-shell-state';
 import { StaffShellService } from './staff-shell.service';
+import { clearMerchantState } from '../../../services/merchant-state';
 import { renderReceiptLines } from '../receipt-lines';
 import { announce, announcer, createBand, el, formatMoney, icon, type AtBottomSheet } from '../../../ui';
 
@@ -16,15 +17,18 @@ type ReceiptSheetCopy = DifferencesCopy['receipt'];
 type Copy = ViewContext['strings']['staff'];
 
 /**
- * Staff entry (`/staff`). One screen, two states: the sign-in form until the store PIN is
- * accepted, then the short staff home. The session lives in `sessionStorage`, so a reload keeps
- * staff inside and closing the tab signs them out.
+ * The reviewer's home (`/staff`). The account already signed in at `/entrar`; this screen turns
+ * that session into the store to verify at, then shows the short staff home and the evidence.
+ * The legacy PIN form stays as the last-resort path for a store token, but a reviewer never sees
+ * it: the one login is the front door (ADR-0020).
  */
 export class StaffShellView extends HTMLElement implements FeatureView {
   context: ViewContext | null = null;
   private service: StaffShellService | null = null;
   private state: StaffShellState = SIGNED_OUT;
   private storeCodeInput: HTMLInputElement | null = null;
+  /** A reviewer's store is being resolved from the account session (no PIN involved). */
+  private connecting = false;
   /** What was typed, kept across the re-render a failed sign-in triggers (store code is prefilled). */
   private values = { storeCode: 'demo', pin: '' };
   /** The differences section of the staff home, so its list can be repainted without a re-render. */
@@ -38,12 +42,51 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     this.classList.add('staff-shell', 'at-screen');
     this.service = new StaffShellService(context.services);
     const session = this.service.session();
-    this.state = session
-      ? { kind: 'signed-in', storeName: session.store.name, recent: RECENT_DIFFERENCES_LOADING }
-      : SIGNED_OUT;
+    if (session) {
+      this.state = {
+        kind: 'signed-in',
+        storeName: session.store.name,
+        recent: RECENT_DIFFERENCES_LOADING,
+      };
+      this.render();
+      // The evidence is a second read: the staff home opens immediately and the list fills in.
+      void this.loadRecent();
+      return;
+    }
+    // A reviewer arrives with the account session (cookie) and no staff token yet: ask the API
+    // which store the account verifies at, then continue as signed in. A device with only a
+    // legacy staff token (no account) keeps the PIN form, so the old counter flow still works.
+    this.state = SIGNED_OUT;
+    if (context.services.merchantSession.load()?.merchant.role === 'reviewer') {
+      this.connecting = true;
+      this.render();
+      void this.connectFromAccount();
+      return;
+    }
     this.render();
-    // The evidence is a second read: the staff home opens immediately and the list fills in.
-    if (session) void this.loadRecent();
+  }
+
+  private async connectFromAccount(): Promise<void> {
+    const service = this.service;
+    const context = this.context;
+    if (!service || !context) return;
+    const ready = await service.provisionFromAccount();
+    this.connecting = false;
+    if (!this.isConnected) return;
+    if (!ready) {
+      // The session expired or the account is no longer a reviewer: the login is the only way in.
+      void context.navigate(`${PATHS.access}?motivo=sesion`, { replace: true });
+      return;
+    }
+    const session = service.session();
+    if (!session) return;
+    this.setState({
+      kind: 'signed-in',
+      storeName: session.store.name,
+      recent: RECENT_DIFFERENCES_LOADING,
+    });
+    this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+    void this.loadRecent();
   }
 
   private setState(next: StaffShellState): void {
@@ -60,7 +103,11 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     this.receiptSheetElement = null;
     this.replaceChildren(
       this.band(copy),
-      this.state.kind === 'signed-in' ? this.home(copy) : this.form(copy),
+      this.connecting
+        ? this.connectingContent(copy)
+        : this.state.kind === 'signed-in'
+          ? this.home(copy)
+          : this.form(copy),
     );
     this.updateDocumentTitle(copy);
   }
@@ -92,9 +139,24 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       appName: context?.strings.app.name ?? '',
       className: 'staff-shell__band',
       actions,
-      title: state.kind === 'signed-in' ? copy.home.heading(state.storeName) : copy.signIn.heading,
-      lede: state.kind === 'signed-in' ? copy.home.lede : copy.signIn.lede,
+      title: this.connecting
+        ? copy.loading
+        : state.kind === 'signed-in'
+          ? copy.home.heading(state.storeName)
+          : copy.signIn.heading,
+      lede: state.kind === 'signed-in' || this.connecting ? copy.home.lede : copy.signIn.lede,
     });
+  }
+
+  /** The brief wait while the reviewer's store is read; never the PIN form, which is not theirs. */
+  private connectingContent(copy: Copy): HTMLElement {
+    const content = el('div', 'staff-shell__content');
+    content.setAttribute('aria-busy', 'true');
+    const status = el('p', 'staff-shell__hint');
+    status.setAttribute('role', 'status');
+    status.textContent = copy.loading;
+    content.append(status);
+    return content;
   }
 
   private form(copy: Copy): HTMLElement {
@@ -213,8 +275,24 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     }
   }
 
+  /**
+   * Leaving the staff screens ends the account session too: one login means one sign-out. The
+   * router guard would send the next visit to `/entrar` anyway; doing it here keeps the reason
+   * visible and clears the staff hint in the same tap.
+   */
   private signOut(): void {
+    const services = this.context?.services;
     this.service?.signOut();
+    const account = services?.merchantSession.load() ?? null;
+    if (services && account !== null) {
+      // One login, one sign-out: the account session goes too, and the next visit starts there.
+      clearMerchantState(services);
+      services.session.clear();
+      void services.merchantApi.signOut();
+      void this.context?.navigate(PATHS.access, { replace: true });
+      return;
+    }
+    // Legacy staff token only: there is no account to close, so the PIN form comes back.
     this.values = { ...this.values, pin: '' };
     this.setState(SIGNED_OUT);
     this.storeCodeInput?.focus();

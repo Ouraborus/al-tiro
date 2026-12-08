@@ -1,4 +1,6 @@
 import type {
+  AdminOverviewDto,
+  AdminStoreDto,
   CartDto,
   InvoicingSetupDto,
   NeedsReviewPaymentsDto,
@@ -33,6 +35,7 @@ import type { ShopperContext } from '../../application/use-cases/shopping/sessio
 import type { RecentDifferences } from '../../application/use-cases/audit/read-recent-differences.js';
 import type { NeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import type { VerifyReceiptOutput } from '../../application/use-cases/verify-receipt/verify-receipt.js';
+import type { PlatformOverview } from '../../application/use-cases/admin/read-platform-overview.js';
 
 /** Domain → public DTOs. The only place that knows both shapes. */
 
@@ -40,6 +43,40 @@ export const merchantToDto = (merchant: Merchant): MerchantDto => ({
   id: merchant.id,
   name: merchant.name,
   email: merchant.email,
+  role: merchant.role,
+  storeId: merchant.storeId,
+});
+
+/** The admin's read-only overview (ADR-0020): stores, owners and platform totals. */
+export const adminOverviewToDto = (overview: PlatformOverview): AdminOverviewDto => ({
+  generatedAt: overview.generatedAt.toISOString(),
+  from: overview.from.toISOString(),
+  to: overview.to.toISOString(),
+  totals: {
+    stores: overview.stores.length,
+    accounts: {
+      sellers: overview.accounts.seller,
+      buyers: overview.accounts.buyer,
+      reviewers: overview.accounts.reviewer,
+      admins: overview.accounts.admin,
+    },
+    salesCentavos: overview.salesCentavos,
+    transactions: overview.transactions,
+    checks: overview.checks,
+  },
+  stores: overview.stores.map(({ store, owner, salesCentavos, transactions, checks }): AdminStoreDto => ({
+    id: store.id,
+    name: store.name,
+    branch: store.branch,
+    entryCode: store.entryCode,
+    paymentMode: store.paymentMode,
+    demoData: store.hasDemoData,
+    owner: owner === null ? null : { id: owner.id, name: owner.name, email: owner.email },
+    salesCentavos,
+    transactions,
+    checks,
+    createdAt: store.createdAt.toISOString(),
+  })),
 });
 
 /**

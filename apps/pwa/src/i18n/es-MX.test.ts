@@ -3,6 +3,7 @@ import * as appNamespaces from './es-MX/app';
 import * as legalNamespaces from './es-MX/legal';
 import * as impactNamespaces from './es-MX/impact';
 import * as merchantNamespaces from './es-MX/merchant';
+import * as adminNamespaces from './es-MX/admin';
 import * as shopperNamespaces from './es-MX/shopper';
 import * as staffNamespaces from './es-MX/staff';
 import { esMX } from './es-MX';
@@ -18,10 +19,11 @@ const EXPECTED = [
   'checkout',
   'exitPass',
   'staff',
-  'merchantAuth',
+  'access',
   'merchantOnboarding',
   'merchantPayments',
   'merchantMetrics',
+  'admin',
   'privacy',
   'impact',
   'shell',
@@ -32,6 +34,7 @@ const NAMESPACE_MODULES = [
   shopperNamespaces,
   staffNamespaces,
   merchantNamespaces,
+  adminNamespaces,
   legalNamespaces,
   impactNamespaces,
 ];

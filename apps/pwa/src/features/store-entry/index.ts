@@ -5,6 +5,7 @@ export const storeEntryFeature: FeatureDefinition = {
   id: 'store-entry',
   path: '/s/:storeCode',
   order: 10,
+  access: 'buyer',
   audience: 'shopper',
   title: (strings) => strings.storeEntry.title,
   load: async () => {

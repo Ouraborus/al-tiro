@@ -520,6 +520,13 @@ export class SqliteMerchantRepository implements MerchantRepository {
     );
   }
 
+  async list(): Promise<readonly Merchant[]> {
+    const rows = this.db.prepare('SELECT data FROM merchants ORDER BY created_at ASC, id ASC').all() as {
+      data: string;
+    }[];
+    return rows.map((row) => Merchant.restore(decode<MerchantSnapshot>(row.data)));
+  }
+
   async save(merchant: Merchant): Promise<void> {
     // Same answer as the in-memory adapter instead of a raw constraint error from the index.
     const owner = this.db.prepare('SELECT id FROM merchants WHERE email = ?').get(merchant.email) as

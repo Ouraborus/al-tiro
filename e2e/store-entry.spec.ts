@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterStore, signInBuyer } from './support/roles';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 
 test('first visit: the QR opens the store, explains the flow and asks for the camera in context', async ({
   page,
 }) => {
-  await page.goto('/s/demo');
+  // The door QR needs the buyer account now (ADR-0020): `enterStore` signs in and comes back.
+  await enterStore(page, 'demo');
   await expect(heading(page, 'Compra sin hacer fila')).toBeFocused();
   await expect(page).toHaveTitle('Entrada · Al Tiro');
   await expect(page.getByText('Súper Al Tiro Demo')).toBeVisible();
@@ -19,7 +21,7 @@ test('first visit: the QR opens the store, explains the flow and asks for the ca
 });
 
 test('return visit: the same QR resumes the open visit, or starts a new one', async ({ page }) => {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   await expect(heading(page, 'Compra sin hacer fila')).toBeVisible();
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await expect(page).toHaveURL(/\/escanear$/);
@@ -38,6 +40,7 @@ test('return visit: the same QR resumes the open visit, or starts a new one', as
 });
 
 test('unknown store: says so and offers the way home', async ({ page }) => {
+  await signInBuyer(page);
   await page.goto('/s/no-existe');
   await expect(heading(page, 'No encontramos esta tienda')).toBeFocused();
   await page.getByRole('link', { name: 'Ir al inicio' }).click();
@@ -48,6 +51,8 @@ test('no connection at the door: explains it and enters as soon as the signal re
   page,
   context,
 }) => {
+  // Sign in while there is signal, then lose it before opening the door.
+  await signInBuyer(page);
   await page.goto('/');
   await expect
     .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state))

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { signInBuyer } from './support/roles';
 
 /**
  * The shared error system (ADR-0015). A bug is simulated by dispatching the same `error` event the
@@ -6,7 +7,7 @@ import { expect, test } from '@playwright/test';
  * without provoking a real crash that would poison the rest of the suite.
  */
 test('a bug replaces the app with a last-resort screen that says what to do', async ({ page }) => {
-  await page.goto('/');
+  await signInBuyer(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
 
   await page.evaluate(() => {
@@ -29,7 +30,7 @@ test('a bug replaces the app with a last-resort screen that says what to do', as
 
 test('the last-resort screen fits the 360 px reference phone with no sideways scroll', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto('/');
+  await signInBuyer(page);
   await page.evaluate(() => {
     window.dispatchEvent(new ErrorEvent('error', { error: new Error('e2e crash') }));
   });

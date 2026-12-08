@@ -84,7 +84,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       ...(endpoint.query ? queryParameters(endpoint.query) : []),
       // A cookie-authenticated mutation must prove it is not a cross-site form (§ merchant
       // session transport): same-origin clients send the header, bearer clients do not need it.
-      ...(endpoint.audience === 'merchant' && endpoint.method !== 'GET'
+      ...((endpoint.audience === 'merchant' || endpoint.audience === 'staff') && endpoint.method !== 'GET'
         ? [
             {
               name: MERCHANT_CSRF_HEADER,
@@ -130,9 +130,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       summary: endpoint.summary,
       tags: [endpoint.audience],
       ...(parameters.length ? { parameters } : {}),
-      // Merchant endpoints accept either transport: the HttpOnly cookie used by the browser or
-      // the bearer token used by API clients, tests and the future MCP server.
-      ...(endpoint.audience === 'merchant' ? { security: [{ bearerAuth: [] }, { cookieAuth: [] }] } : {}),
+      // Merchant, admin and staff endpoints accept either transport: the HttpOnly account cookie
+      // used by the browser or the bearer token used by API clients, tests and the MCP server.
+      ...(endpoint.audience === 'merchant' || endpoint.audience === 'admin' || endpoint.audience === 'staff'
+        ? { security: [{ bearerAuth: [] }, { cookieAuth: [] }] }
+        : {}),
       ...(endpoint.request
         ? {
             requestBody: {

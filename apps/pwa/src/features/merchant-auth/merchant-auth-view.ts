@@ -8,6 +8,8 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
+import { roleHome } from '../../app/roles';
+import type { MerchantSession } from '../../services/merchant-session';
 import type { GoogleSignIn, GoogleSignInFailure } from '../../services/google-sign-in';
 import { createBand, createField, el, type FieldParts } from '../../ui';
 import {
@@ -17,17 +19,22 @@ import {
   type AuthMode,
   type AuthState,
   type GoogleAuthError,
+  type SignupRole,
 } from './merchant-auth-state';
 import { MerchantAuthService } from './merchant-auth.service';
 
-type Copy = ViewContext['strings']['merchantAuth'];
+type Copy = ViewContext['strings']['access'];
 type FieldName = 'name' | 'email' | 'password';
 
 /**
- * Merchant entry (`/alta/acceso`): one form that creates an account or opens an existing one,
- * plus "Continuar con Google" above it when the build has a Google client id (#117, ADR-0012).
+ * The one login (`/entrar`). Every role signs in here with the same email and password; creating
+ * an account also chooses `buyer` or `seller` (reviewers and admins are provisioned). After a
+ * successful sign-in the view sends the account to its role's home, or back to the screen that
+ * asked for the login when a buyer scanned a store QR (ADR-0020).
+ *
+ * "Continuar con Google" stays above the form when the build has a client id (#117, ADR-0012).
  * A successful sign-up/sign-in keeps only the display hint on the device — the credential is the
- * API's HttpOnly cookie — and continues to the store form.
+ * API's HttpOnly cookie.
  *
  * Validation is done after submitting (never while typing), with `aria-invalid` on the field,
  * the message announced through one `role="status"` region, and focus moved to what needs fixing.
@@ -59,8 +66,9 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     this.service = new MerchantAuthService(context.services);
     this.google = context.services.googleSignIn;
     // Already signed in: the account screen is not a place to linger.
-    if (this.service.session()) {
-      void context.navigate(PATHS.merchantOnboarding, { replace: true });
+    const existing = this.service.session();
+    if (existing) {
+      void this.continueTo(existing);
       return;
     }
     this.state = { ...EMPTY_AUTH, sessionEnded: context.query.get('motivo') === 'sesion' };
@@ -86,7 +94,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   private render(): void {
     const context = this.context;
     if (!context) return;
-    const copy = context.strings.merchantAuth;
+    const copy = context.strings.access;
     this.inputs = {};
     this.replaceChildren(this.band(copy), this.content(copy));
     // After insertion: Google's button needs a laid-out container to measure its width.
@@ -208,7 +216,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
       this.setState({ ...this.state, googlePending: false, googleError: result.error });
       return;
     }
-    await this.context?.navigate(PATHS.merchantOnboarding, { replace: true });
+    await this.continueTo(result.session);
   }
 
   /**
@@ -218,6 +226,16 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   private usePasswordInstead(): void {
     if (this.state.mode === 'sign-up') this.switchMode('sign-in');
     this.inputs.password?.focus();
+  }
+
+  /** Where a signed-in account goes next: its role home, or the buyer's original destination. */
+  private async continueTo(session: MerchantSession): Promise<void> {
+    const back = this.context?.query.get('volver') ?? null;
+    const target =
+      session.merchant.role === 'buyer' && back !== null && isSafeReturnPath(back)
+        ? back
+        : roleHome(session.merchant.role);
+    await this.context?.navigate(target, { replace: true });
   }
 
   private band(copy: Copy): HTMLElement {
@@ -241,6 +259,8 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
       const notice = el('p', 'merchant-auth__notice', copy.sessionEnded);
       form.append(notice);
     }
+
+    if (signUp) form.append(this.rolePicker(copy));
 
     if (signUp) {
       const name = this.field(copy.fields.name, copy.fields.nameHint, {
@@ -336,6 +356,38 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   }
 
   /**
+   * The sign-up role choice. Two native radios in a fieldset: one tap, no custom listbox to learn,
+   * and a screen reader reads the group and each option with its consequence. Changing it does
+   * not re-render, so the choice is not stolen while the form is being filled.
+   */
+  private rolePicker(copy: Copy): HTMLElement {
+    const fieldset = el('fieldset', 'merchant-auth__roles');
+    const legend = el('legend', 'merchant-auth__legend', copy.role.label);
+    fieldset.append(legend);
+    const options: readonly SignupRole[] = ['buyer', 'seller'];
+    for (const role of options) {
+      const label = el('label', 'merchant-auth__role');
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'account-role';
+      input.value = role;
+      input.checked = this.state.role === role;
+      input.className = 'merchant-auth__role-input';
+      input.addEventListener('change', () => {
+        if (input.checked) this.state = { ...this.state, role };
+      });
+      const text = el('span', 'merchant-auth__role-text');
+      text.append(
+        el('span', 'merchant-auth__role-title', copy.role[role]),
+        el('span', 'merchant-auth__role-hint', role === 'buyer' ? copy.role.buyerHint : copy.role.sellerHint),
+      );
+      label.append(input, text);
+      fieldset.append(label);
+    }
+    return fieldset;
+  }
+
+  /**
    * A field plus this screen's value persistence: what the merchant types survives a re-render,
    * and the ids keep the `merchant-auth-*` names the tests assert. Markup is `createField`'s.
    */
@@ -413,7 +465,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   private failurePanel(error: AppError): HTMLElement {
     const strings = this.context?.strings;
     if (!strings) return el('div');
-    const copy = strings.merchantAuth;
+    const copy = strings.access;
     const byCode: Partial<Record<string, { copy: ErrorCopy; icon: ErrorIcon; support: boolean }>> = {
       'email-taken': { copy: copy.errors.emailTaken, icon: 'info', support: false },
       'invalid-credentials': { copy: copy.errors.invalidCredentials, icon: 'warning', support: false },
@@ -427,7 +479,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     };
     const presentation = presentError(error, {
       strings,
-      route: typeof location === 'undefined' ? PATHS.merchantAuth : location.pathname,
+      route: typeof location === 'undefined' ? PATHS.access : location.pathname,
       at: new Date(),
       online: this.context?.services.connectivity.online ?? true,
       userAgent: navigator.userAgent,
@@ -456,7 +508,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
 
     const result =
       this.state.mode === 'sign-up'
-        ? await service.signUp(this.values.name, this.values.email, this.values.password)
+        ? await service.signUp(this.values.name, this.values.email, this.values.password, this.state.role)
         : await service.signIn(this.values.email, this.values.password);
     if (!this.isConnected) return;
 
@@ -469,7 +521,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
       this.announceError();
       return;
     }
-    await this.context?.navigate(PATHS.merchantOnboarding, { replace: true });
+    await this.continueTo(result.session);
   }
 
   /** Reads every field that exists in the current mode into the values that survive re-renders. */
@@ -524,4 +576,13 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   private errorText(copy: Copy, error: AuthError): string {
     return copy.errors[error];
   }
+}
+
+/**
+ * Only a same-origin path is a return destination. A crafted `volver` must never send the browser
+ * to another site after a successful sign-in (an open redirect); anything else falls back to the
+ * role home.
+ */
+function isSafeReturnPath(value: string): boolean {
+  return value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\');
 }

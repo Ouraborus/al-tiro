@@ -11,6 +11,7 @@ import {
   passwordProblem,
   type AuthFailure,
   type GoogleAuthError,
+  type SignupRole,
 } from './merchant-auth-state';
 
 export type AuthResult =
@@ -41,7 +42,7 @@ export class MerchantAuthService {
     return this.keep(result);
   }
 
-  async signUp(name: string, email: string, password: string): Promise<AuthResult> {
+  async signUp(name: string, email: string, password: string, role: SignupRole): Promise<AuthResult> {
     if (nameProblem(name)) return { ok: false, failure: { kind: 'field', field: 'name' } };
     if (emailProblem(email)) return { ok: false, failure: { kind: 'field', field: 'email' } };
     if (passwordProblem(password)) return { ok: false, failure: { kind: 'field', field: 'newPassword' } };
@@ -50,6 +51,7 @@ export class MerchantAuthService {
       name: name.trim(),
       email: email.trim(),
       password,
+      role,
     });
     return this.keep(result);
   }

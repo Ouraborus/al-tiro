@@ -243,6 +243,41 @@ export async function merchantIdentity(
 }
 
 /**
+ * A signed-in **seller**: the role that owns and manages stores. A buyer, reviewer or admin
+ * session answers `403 forbidden` instead of silently running a use case written for a tenant
+ * owner (ADR-0020). The role is re-read from the stored account on every request, never trusted
+ * from a header or the PWA.
+ */
+export async function sellerIdentity(
+  req: Request,
+  res: Response,
+  auth: MerchantAuthenticator,
+): Promise<Merchant | null> {
+  const account = await merchantIdentity(req, res, auth);
+  if (!account) return null;
+  if (account.role !== 'seller') {
+    sendError(res, 'forbidden', 'This action requires a seller account');
+    return null;
+  }
+  return account;
+}
+
+/** A signed-in **admin**: read-only platform access (ADR-0020). */
+export async function adminIdentity(
+  req: Request,
+  res: Response,
+  auth: MerchantAuthenticator,
+): Promise<Merchant | null> {
+  const account = await merchantIdentity(req, res, auth);
+  if (!account) return null;
+  if (account.role !== 'admin') {
+    sendError(res, 'forbidden', 'This action requires an admin account');
+    return null;
+  }
+  return account;
+}
+
+/**
  * The exact webhook URL the merchant pastes into pey for this store. pey ties the URL to the
  * API key, so it has to be the deployment's public URL as seen by this request (TLS terminated
  * in front of the API, `trust proxy`).

@@ -26,7 +26,7 @@ import type {
   RotatePaymentAccountError,
 } from '../../../application/use-cases/merchant/rotate-payment-account.js';
 import { paymentAccountToDto } from '../dto-mappers.js';
-import { body, merchantIdentity, route, sendError, storeParam, webhookUrlFor } from '../http-support.js';
+import { body, sellerIdentity, route, sendError, storeParam, webhookUrlFor } from '../http-support.js';
 
 const CONNECT_ERRORS: Record<ConnectPaymentAccountError, ErrorCode> = {
   'store-not-found': 'store-not-found',
@@ -90,7 +90,7 @@ export function merchantPaymentAccountsRouter(deps: MerchantPaymentAccountsRoute
     );
 
   router.get(route(ENDPOINTS.getPaymentAccount), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;
@@ -103,7 +103,7 @@ export function merchantPaymentAccountsRouter(deps: MerchantPaymentAccountsRoute
   });
 
   router.patch(route(ENDPOINTS.connectPaymentAccount), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;
@@ -125,7 +125,7 @@ export function merchantPaymentAccountsRouter(deps: MerchantPaymentAccountsRoute
   });
 
   router.post(route(ENDPOINTS.refreshPaymentAccount), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;
@@ -140,7 +140,7 @@ export function merchantPaymentAccountsRouter(deps: MerchantPaymentAccountsRoute
   });
 
   router.post(route(ENDPOINTS.rotatePaymentAccount), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;
@@ -161,7 +161,7 @@ export function merchantPaymentAccountsRouter(deps: MerchantPaymentAccountsRoute
   });
 
   router.delete(route(ENDPOINTS.disconnectPaymentAccount), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;

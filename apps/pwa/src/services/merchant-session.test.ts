@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { isSessionInvalid, MerchantSessionStore } from './merchant-session';
 import { MemoryStore } from './storage/key-value-store';
 
-const merchant = { id: 'merchant-1', name: 'Katia', email: 'katia@ejemplo.mx' };
+const merchant = {
+  id: 'merchant-1',
+  name: 'Katia',
+  email: 'katia@ejemplo.mx',
+  role: 'seller' as const,
+  storeId: null,
+};
 const session = {
   token: 'opaque-merchant-token',
   expiresAt: '2026-12-02T23:00:00.000Z',

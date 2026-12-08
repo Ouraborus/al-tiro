@@ -18,7 +18,7 @@ import type {
   RegisterInvoicingCertificateError,
 } from '../../../application/use-cases/merchant/register-invoicing-certificate.js';
 import { invoicingSetupToDto } from '../dto-mappers.js';
-import { body, merchantIdentity, route, sendError, storeParam } from '../http-support.js';
+import { body, sellerIdentity, route, sendError, storeParam } from '../http-support.js';
 
 /** Developer-facing messages: the console shows its own copy per field. */
 const CONFIGURE_INVOICING_MESSAGES: Record<ConfigureInvoicingError, string> = {
@@ -62,7 +62,7 @@ export function merchantInvoicingRouter(deps: MerchantInvoicingRouterDependencie
   const setupDto = (store: Store) => invoicingSetupToDto(store, deps.invoicingAvailable, deps.clock.now());
 
   router.get(route(ENDPOINTS.getInvoicingSetup), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;
@@ -75,7 +75,7 @@ export function merchantInvoicingRouter(deps: MerchantInvoicingRouterDependencie
   });
 
   router.patch(route(ENDPOINTS.configureInvoicing), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;
@@ -99,7 +99,7 @@ export function merchantInvoicingRouter(deps: MerchantInvoicingRouterDependencie
   });
 
   router.post(route(ENDPOINTS.registerInvoicingCertificate), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;

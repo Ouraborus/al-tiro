@@ -647,7 +647,7 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     name: 'STAFF_PINS',
     group: 'Staff credentials',
     description:
-      'Counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia.',
+      'Legacy counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia. The intended path is a `reviewer` account signing in at `/entrar` (ADR-0020); the PIN only serves a device that has no account.',
     example: '',
   },
   {

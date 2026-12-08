@@ -6,7 +6,7 @@ import type {
   RegisterStore,
   RegisterStoreError,
 } from '../../application/use-cases/merchant/register-store.js';
-import { body, merchantIdentity, route, sendError } from './http-support.js';
+import { body, sellerIdentity, route, sendError } from './http-support.js';
 
 const ERROR_CODES: Record<RegisterStoreError, ErrorCode> = {
   'invalid-name': 'validation-failed',
@@ -32,7 +32,7 @@ export function storeRoutes(deps: StoreRoutesDependencies): Router {
   const router = Router();
 
   router.post(route(ENDPOINTS.createStore), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.merchantAuth);
+    const merchant = await sellerIdentity(req, res, deps.merchantAuth);
     if (!merchant) return;
     const input = body(CreateStoreRequest, req, res);
     if (!input) return;

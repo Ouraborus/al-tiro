@@ -48,15 +48,19 @@ so a judge can open its dashboard; shoppers still enter it with the same `demo` 
 
 ### Demonstration data for the dashboard (#108)
 
-The public demo sets `SEED_DEMO_SALES=true`. On boot the API publishes one merchant account,
-**`demo@al-tiro.mx` / `al-tiro-demo`**, owns only the fictional `demo` store and, when that store
-has no seeded receipts yet, writes a deterministic week of paid checkouts with their receipts and
+The public demo sets `SEED_DEMO_SALES=true`. On boot the API publishes one account per role,
+all with the password **`al-tiro-demo`** (ADR-0020): seller **`demo@al-tiro.mx`** (owns only the
+fictional `demo` store), buyer **`comprador@al-tiro.mx`**, reviewer **`revisor@al-tiro.mx`**
+(linked to `demo`) and admin **`admin@al-tiro.mx`** (read-only `/admin`). Every role signs in at
+`/entrar`; the stored role decides the home and the menu. When the demo store has no seeded
+receipts yet, the seed also writes a deterministic week of paid checkouts with their receipts and
 a sample of exit checks (matched and mismatch). Identifiers are prefixed `demo-sales-`, so the
 seed recognises its own rows. A judge signs in with that credential and opens `/panel`: the week
 is labelled **"Datos de demostración"**.
 
 - **Idempotent**: a restart or a redeploy writes nothing twice; a database that already holds the
-  seeded receipts is left alone.
+  seeded receipts is left alone. The four accounts are created by id, so a durable database keeps
+  the ones it has and an email that belongs to a real account is never overwritten.
 - **Isolated**: it never touches a store registered by a real merchant. The demo store keeps
   `paymentMode: demo`, has no pey credentials and is outside `LIVE_PAYMENT_STORES`, so it cannot
   charge real money.
@@ -91,7 +95,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` | No | — | Previous signing keys still accepted while their receipts are live: kid=PUBLIC_PEM;kid=PUBLIC_PEM. |
 | `RECEIPT_HMAC_SECRET` | Yes (ADAPTERS != fake (without Ed25519)) | — | HMAC secret (at least 32 characters) used when no Ed25519 key is set. Required outside fake mode. Secret: never commit or log it. |
 | `STAFF_TOKENS` | Yes (ADAPTERS != fake) | — | Deprecated bootstrap bearer tokens: store:token,store:token (token at least 12 characters). Runtime tokens issued with `npm run staff:tokens` (#191) take precedence; keep this only for the demo bootstrap. |
-| `STAFF_PINS` | No | — | Counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia. |
+| `STAFF_PINS` | No | — | Legacy counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia. The intended path is a `reviewer` account signing in at `/entrar` (ADR-0020); the PIN only serves a device that has no account. |
 | `FAKE_WEBHOOK_SECRET` | No | — | Secret the simulated provider signs its own webhooks with. Unset: a published development value with ADAPTERS=fake, a random one per boot otherwise (nothing outside the process ever needs it). Secret: never commit or log it. |
 | `PEY_API_KEY` | Yes (ADAPTERS != fake) | — | The demonstration store’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every other live store uses its own key from the secret store. Secret: never commit or log it. |
 | `PEY_API_BASE_URL` | No | `https://api.pey.mx` | pey API base URL; must use HTTPS. Defaults to https://api.pey.mx. |
@@ -128,7 +132,8 @@ single-origin setup the browser does not need CORS headers.
    `al-tiro` service from `render.yaml`.
 2. Fill the `sync: false` secrets (`STAFF_TOKENS`, `STAFF_PINS`, `PEY_API_KEY`,
    `PEY_WEBHOOK_SECRET`, `SECRETS_MASTER_KEY`). `STAFF_PINS` is optional: without it the
-   published demo PINs (`4821` for `demo`, `4822` for `katia`) sign staff in. Generate the
+   published demo PINs (`4821` for `demo`, `4822` for `katia`) still sign a legacy staff device
+   in; the reviewer role is the primary path (ADR-0020). Generate the
    master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep a copy
    outside Render: without it every stored merchant secret is unreadable.
 3. Plan and disk (ADR-0007): the service must be on **`0.5c-512mb`** (the $7/month Starter

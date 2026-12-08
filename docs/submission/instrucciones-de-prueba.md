@@ -11,14 +11,15 @@ pantalla de inicio (https://al-tiro.onrender.com) enlaza a las dos.
 | URL | https://al-tiro.onrender.com |
 | Navegador | Chrome o Safari en móvil; cámara con permiso |
 | Primera carga | El servicio queda despierto (plan Starter): no hay arranque en frío |
-| Credenciales | Código `katia` (real) o `demo` (simulada) · Personal, PIN `4822` o `4821` · Panel, `demo@al-tiro.mx` / `al-tiro-demo` |
+| Credenciales | Un solo login en `/entrar`, contraseña `al-tiro-demo` para las cuatro cuentas demo: `comprador@`, `demo@` (vendedor), `revisor@` y `admin@al-tiro.mx`. El PIN de mostrador `4822`/`4821` sigue como respaldo heredado. |
 
 Si algo no responde, recarga una vez y avísanos: el servicio no duerme, así que una demora no es normal.
 
 ## 1. Flujo del cliente (≈5 minutos)
 
 1. Abre **https://al-tiro.onrender.com/s/katia** para el cobro real, o **/s/demo** para probar sin
-   mover dinero (o escanea el QR de la entrada).
+   mover dinero (o escanea el QR de la entrada). Te manda a **`/entrar`**: usa
+   **`comprador@al-tiro.mx`** / **`al-tiro-demo`** y volverás a esa tienda.
 2. Pulsa **“Empezar a escanear”** y permite la cámara. Si no quieres usar la cámara, elige
    **“Escribir código”** y teclea el número del código de barras.
 3. Escanea **dos productos**. Puedes usar estos del catálogo de prueba:
@@ -45,8 +46,9 @@ checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exacta
 ## 2. Personal de la tienda (≈2 minutos)
 
 1. Abre **https://al-tiro.onrender.com/staff**.
-2. Entra con el código de tienda **`katia`** y el PIN **`4822`** (o **`demo`** / **`4821`** para la
-   tienda simulada).
+2. Entra en **`/entrar`** con **`revisor@al-tiro.mx`** / **`al-tiro-demo`** (ligado a la tienda
+   `demo`). El PIN de mostrador (**`demo`** / **`4821`**, **`katia`** / **`4822`**) queda como
+   respaldo en un dispositivo sin cuenta.
 3. Pulsa **“Verificar comprobante”** y apunta la cámara al QR del comprobante del cliente.
 4. El servidor responde con uno de estos resultados:
    - **“Comprobante válido”**: puede pasar.
@@ -60,8 +62,8 @@ checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exacta
 
 1. Abre **https://al-tiro.onrender.com/alta** (también hay un enlace al pie de la pantalla de la
    tienda).
-2. Crea tu cuenta de comercio (nombre, correo y una contraseña de al menos 10 caracteres) o entra
-   si ya la tienes.
+2. Crea tu cuenta (nombre, correo y una contraseña de al menos 10 caracteres) y elige
+   **“Vendo en mi tienda”**, o entra si ya la tienes.
 3. Escribe el nombre del negocio y, si quieres, la sucursal.
 4. Pulsa **“Crear mi tienda”**: obtienes el **QR de entrada**, el **código** y la liga para abrirla.
 5. Pulsa **“Conectar mis cobros con pey”** si tienes llaves de pey: la pantalla te da la URL exacta
@@ -72,9 +74,9 @@ checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exacta
 
 ## 4. Panel de ventas con datos de demostración (≈1 minuto)
 
-1. Abre **https://al-tiro.onrender.com/panel**.
+1. Abre **https://al-tiro.onrender.com/entrar**.
 2. Entra con el comercio de demostración publicado: correo **`demo@al-tiro.mx`**, contraseña
-   **`al-tiro-demo`**.
+   **`al-tiro-demo`**; te lleva al alta de tienda y desde ahí a **`/panel`**.
 3. Verás la tienda **`demo`** con una semana de ventas, comprobantes y revisiones de salida, y
    arriba el aviso **“Datos de demostración”**.
 4. Prueba los periodos **Hoy**, **7 días** y **30 días**, el gráfico por hora y la tabla
@@ -83,6 +85,14 @@ checkout muestra **“Aprobar pago”**, que simula a tu banco y ejercita exacta
 Esa semana es **ficticia**: existe para mostrar el panel sin cobrar nada y no debe contarse como
 evidencia de uso real. La tienda de demostración nunca cobra dinero real. Las métricas de una
 tienda que des de alta en `/alta` empiezan en cero y no muestran ese aviso.
+
+## 4-bis. Vista de administración (≈1 minuto)
+
+1. Abre **https://al-tiro.onrender.com/entrar**.
+2. Entra con **`admin@al-tiro.mx`** / **`al-tiro-demo`**.
+3. Verás **`/admin`**: todas las tiendas con su dueño, código de entrada, modo de cobro, ventas y
+   revisiones de los últimos 30 días, más el conteo de cuentas por rol. Es **solo lectura**: no
+   cambia tiendas, cuentas ni pagos.
 
 ## 5. Qué observar mientras pruebas
 

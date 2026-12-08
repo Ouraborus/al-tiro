@@ -7,6 +7,7 @@ import {
   sessionId,
   type Clock,
   type IdGenerator,
+  type MerchantId,
 } from '@al-tiro/domain';
 import type { Repositories } from '../../ports/repositories/index.js';
 import type { StoreDirectory } from '../../ports/store-directory.js';
@@ -25,7 +26,12 @@ export interface StartSessionDependencies {
 export class StartSession {
   constructor(private readonly deps: StartSessionDependencies) {}
 
-  async execute(storeCode: string): Promise<AppResult<ShopperContext>> {
+  /**
+   * `buyerAccountId` is set when the request carries a valid buyer account session (ADR-0020).
+   * It is optional because the API also serves clients that open a visit without one; the PWA
+   * always signs the buyer in first.
+   */
+  async execute(storeCode: string, buyerAccountId?: MerchantId): Promise<AppResult<ShopperContext>> {
     const store = await this.deps.stores.findByEntryCode(storeCode);
     if (!store) return err('store-not-found');
 
@@ -33,6 +39,7 @@ export class StartSession {
       id: sessionId(this.deps.secureIds.next()),
       storeId: store.id,
       now: this.deps.clock.now(),
+      ...(buyerAccountId === undefined ? {} : { buyerAccountId }),
     });
     const cart = Cart.open({
       id: cartId(this.deps.secureIds.next()),

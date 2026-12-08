@@ -12,6 +12,7 @@ import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { AppConfig } from '../config.js';
 import type { Auth } from './auth.js';
 import type { Invoicing } from './invoicing.js';
+import { adminRouter } from './admin.js';
 import { merchantRouter, storeRouter } from './merchant.js';
 import type { Payments } from './payments.js';
 import type { Persistence } from './persistence.js';
@@ -68,6 +69,7 @@ export function wireHttp({
       staffRouter({ config, runtime, persistence, payments, auth }),
       devRoutes(simulation.simulatePayment, simulation.simulateSessionPayment),
       merchantRouter({ config, runtime, persistence, payments, auth, invoicing }),
+      adminRouter({ runtime, persistence, auth }),
       storeRouter({ runtime, persistence, payments, auth }),
     ],
   });

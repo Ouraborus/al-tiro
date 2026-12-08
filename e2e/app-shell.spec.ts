@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { signInBuyer } from './support/roles';
 
 /** Fails the test on any console error or uncaught exception. */
 const watchErrors = (page: Page) => {
@@ -20,7 +21,8 @@ const waitForServiceWorker = (page: Page) =>
 
 test('home: the landing explains how to start, with the heading focused', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  // The shopper landing is a buyer screen now (ADR-0020): the demo buyer signs in first.
+  await signInBuyer(page);
   const heading = page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' });
   await expect(heading).toBeVisible();
   await expect(heading).toBeFocused();
@@ -30,6 +32,8 @@ test('home: the landing explains how to start, with the heading focused', async 
 });
 
 test('routing: an unknown address offers a way home without reloading the page', async ({ page }) => {
+  // "Ir al inicio" points at the buyer home, which needs the buyer session.
+  await signInBuyer(page);
   await page.goto('/no-existe');
   await expect(page.getByRole('heading', { level: 1, name: 'No encontramos esta página' })).toBeFocused();
   await page.evaluate(() => Object.assign(window, { sameDocument: true }));
@@ -44,6 +48,7 @@ test('routing: an unknown address offers a way home without reloading the page',
 });
 
 test('install: manifest, icons and an active service worker', async ({ page, request }) => {
+  await signInBuyer(page);
   await page.goto('/');
   const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = (await (await request.get(manifestHref ?? '')).json()) as {
@@ -68,6 +73,8 @@ test('install: manifest, icons and an active service worker', async ({ page, req
 });
 
 test('offline: after one visit the app opens without a connection and says so', async ({ page, context }) => {
+  // Sign in while there is signal: the visit needs the account, the offline part needs the shell.
+  await signInBuyer(page);
   await page.goto('/');
   await waitForServiceWorker(page);
   await page.reload();

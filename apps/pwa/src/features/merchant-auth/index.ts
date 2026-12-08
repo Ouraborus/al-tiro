@@ -1,14 +1,17 @@
+import { PATHS } from '../../app/paths';
 import { defineView, type FeatureDefinition } from '../../app/feature';
 
 /**
- * Screen — merchant account (`/alta/acceso`): create an account or sign in. The only way into
- * `/alta`: stores belong to a merchant, so every call after this carries the merchant's session.
+ * Screen — the one login (`/entrar`). Every role signs in here with the same email and password;
+ * the role stored on the account decides the UI inside (ADR-0020). `/alta/acceso` was the
+ * seller-only address and keeps working through the router's legacy redirect.
  */
-export const merchantAuthFeature: FeatureDefinition = {
-  id: 'merchant-auth',
-  path: '/alta/acceso',
+export const accessFeature: FeatureDefinition = {
+  id: 'access',
+  path: PATHS.access,
   order: 4,
-  title: (strings) => strings.merchantAuth.title,
+  access: 'public',
+  title: (strings) => strings.access.title,
   load: async () => {
     const [{ MerchantAuthView }] = await Promise.all([
       import('./merchant-auth-view'),

@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterStore } from './support/roles';
 
 const ALPURA = '7501055901425'; // $28.50
 const PHONE = '5512345678';
 
 /** Door QR → scan one product → cart → pay screen. */
 async function reachCheckout(page: Page) {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.getByRole('button', { name: 'Escribir código' }).first().click();
   await page.getByLabel('Número del código de barras').fill(ALPURA);

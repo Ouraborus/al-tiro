@@ -35,7 +35,14 @@ describe('merchant auth over HTTP', () => {
       expect(response.status).toBe(200);
 
       const session = MerchantSessionDto.parse(response.body);
-      expect(session.merchant).toEqual({ id: expect.any(String), name: 'Katia Pérez', email: EMAIL });
+      // No role in the body: the historical default is a seller (ADR-0020).
+      expect(session.merchant).toEqual({
+        id: expect.any(String),
+        name: 'Katia Pérez',
+        email: EMAIL,
+        role: 'seller',
+        storeId: null,
+      });
       expect(session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(JSON.stringify(response.body)).not.toContain(PASSWORD);
 

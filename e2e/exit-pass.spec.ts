@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterStore } from './support/roles';
 
 const API = 'http://localhost:3000';
 const STAFF = { authorization: 'Bearer demo-staff-token' }; // development default (fake mode)
 
 /** The whole shopper journey up to the receipt: door QR → scan → cart → pay → bank approves. */
 async function payAndReachReceipt(page: Page) {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.getByRole('button', { name: 'Escribir código' }).first().click();
   await page.getByLabel('Número del código de barras').fill('7501055901425');
@@ -58,7 +59,7 @@ test('the QR is replaced by a new signed code every 15 seconds', async ({ page }
 });
 
 test('the receipt never appears before the payment is confirmed', async ({ page }) => {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.goto('/comprobante');
   await expect(
