@@ -371,4 +371,26 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX checkouts_store_created ON checkouts (store_id, created_at);
     `,
   },
+  {
+    version: 19,
+    name: 'provider webhook deliveries',
+    // #222: the provider event identity, persisted so a duplicate delivery handled by another API
+    // instance is a no-op in the database instead of a side effect of the receipt/checkout state.
+    // The primary key scopes the id to its store and provider; `status` is `processing` while a
+    // delivery is being settled and `completed` once it was (never claimable again). A processing
+    // row carries the claim expiry, so a delivery whose process died becomes claimable again after
+    // the TTL (at-least-once delivery, at-most-once effects). ISO instants compare as text.
+    sql: `
+      CREATE TABLE provider_events (
+        store_id    TEXT NOT NULL,
+        provider    TEXT NOT NULL,
+        event_id    TEXT NOT NULL,
+        status      TEXT NOT NULL,
+        claimed_at  TEXT NOT NULL,
+        expires_at  TEXT NOT NULL,
+        PRIMARY KEY (store_id, provider, event_id)
+      ) STRICT;
+      CREATE INDEX provider_events_expiry ON provider_events (status, expires_at);
+    `,
+  },
 ];

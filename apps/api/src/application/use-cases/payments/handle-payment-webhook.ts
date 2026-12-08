@@ -1,7 +1,8 @@
-import type { Checkout, StoreId } from '@al-tiro/domain';
+import type { Checkout, Clock, StoreId } from '@al-tiro/domain';
 import type { Logger } from '../../ports/logger.js';
 import type { PaymentWebhookEvent, RawWebhook } from '../../ports/payment-gateway.js';
 import type { PaymentGatewayResolver } from '../../ports/payment-gateway-resolver.js';
+import { PROVIDER_EVENT_CLAIM_TTL_MS, type ProviderEventIdentity } from '../../ports/provider-event-store.js';
 import type { Repositories } from '../../ports/repositories/index.js';
 import type { WebhookAccountHint } from '../../ports/webhook-account-hint.js';
 import type {
@@ -22,13 +23,20 @@ export interface HandlePaymentWebhookDependencies {
   readonly logger: Logger;
   /** Reads the provider account a delivery claims, so it can be routed without the URL. */
   readonly accountHint: WebhookAccountHint;
+  /** The claim lease is measured against this clock, never the process clock. */
+  readonly clock: Clock;
 }
+
+/** Provider family recorded with the delivery identity when the store uses the simulated provider. */
+const SIMULATED_PROVIDER = 'simulated';
 
 /** Which store's credentials verify a delivery, and which account the event must carry. */
 interface Route {
   readonly storeId: StoreId;
   /** The store's provider key id; the verified event must match it. `null`: no account linked. */
   readonly expectedAccountId: string | null;
+  /** Provider family that assigned the event id, so identities of different providers never mix. */
+  readonly provider: string;
 }
 
 /**
@@ -41,6 +49,16 @@ interface Route {
  * back to the store in the URL (the path the first merchants configured). Either way the
  * verified event must carry the store's own key and settle one of that store's checkouts, so one
  * store's credentials can never settle another store's checkout.
+ *
+ * Idempotency (#222): once the delivery is authenticated and matched to a store's payment, its
+ * identity `(storeId, provider, eventId)` is claimed in the database before any effect. A duplicate
+ * — a retry, or the same event delivered to another API instance — is answered
+ * `{ status: 'duplicate' }` without touching the checkout. The claim is completed on every
+ * successful settlement (`applied`, `duplicate`, `needs-review`) and released if settlement throws,
+ * so the provider's retry can process the delivery without waiting for the lease to expire.
+ * Deliveries that cannot be matched to a checkout are ignored **without claiming**, so they stay
+ * processable if the checkout appears later (e.g. a webhook arriving before its checkout write
+ * becomes visible).
  */
 export class HandlePaymentWebhook {
   constructor(private readonly deps: HandlePaymentWebhookDependencies) {}
@@ -105,6 +123,32 @@ export class HandlePaymentWebhook {
       return { status: 'ignored' };
     }
 
+    // Authenticated and matched to one of this store's payments: from here on the delivery can
+    // have effects, so its identity is claimed in the database before any of them. The claim is
+    // what makes a duplicate handled by another instance a no-op; the settlement guards (#174/#175)
+    // remain the last line of defence for a replay whose claim expired after a crash.
+    const eventIdentity: ProviderEventIdentity = {
+      storeId,
+      provider: route.provider,
+      eventId: event.eventId,
+    };
+    const claimed = await this.deps.repos.providerEvents.claim(
+      eventIdentity,
+      this.deps.clock.now(),
+      PROVIDER_EVENT_CLAIM_TTL_MS,
+    );
+    if (claimed.outcome === 'duplicate') {
+      // The provider retries until it gets a 2xx answer, and it may deliver the same event to
+      // whichever instance answers first. Opaque ids only: no shopper data in the line.
+      this.deps.logger.info('duplicate webhook delivery', {
+        storeId,
+        checkoutId: checkout.id,
+        eventId: event.eventId,
+        reason: claimed.reason,
+      });
+      return { status: 'duplicate' };
+    }
+
     const outcome: PaymentOutcome =
       event.type === 'paid'
         ? {
@@ -118,14 +162,26 @@ export class HandlePaymentWebhook {
           ? { type: 'expired', paymentRequestId }
           : { type: 'failed', paymentRequestId, reason: event.reason ?? 'failed' };
 
-    const result = await this.deps.settlement.apply(checkout, outcome);
-    this.deps.logger.info('webhook processed', {
-      storeId,
-      checkoutId: checkout.id,
-      eventId: event.eventId,
-      result,
-    });
-    return { status: result };
+    try {
+      const result = await this.deps.settlement.apply(checkout, outcome);
+      // Applied, already settled by another writer, or flagged for review: this delivery did its
+      // work and must never be processed again. Completed before logging: a log failure after a
+      // completed settlement would otherwise leave the delivery claimable and replayed.
+      await this.deps.repos.providerEvents.complete(eventIdentity);
+      this.deps.logger.info('webhook processed', {
+        storeId,
+        checkoutId: checkout.id,
+        eventId: event.eventId,
+        result,
+      });
+      return { status: result };
+    } catch (error) {
+      // Settlement threw: release the claim so the provider's retry processes the same delivery
+      // immediately instead of waiting for the lease to expire. Replaying is safe even if the
+      // settlement wrote something before throwing: it is idempotent (#174/#175).
+      await this.deps.repos.providerEvents.release(eventIdentity);
+      throw error;
+    }
   }
 
   private async route(pathStoreId: StoreId | null, webhook: RawWebhook): Promise<Route | null> {
@@ -140,7 +196,11 @@ export class HandlePaymentWebhook {
             apiKeyId: claimed,
           });
         }
-        return { storeId: owner.id, expectedAccountId: claimed };
+        return {
+          storeId: owner.id,
+          expectedAccountId: claimed,
+          provider: owner.paymentAccount?.provider ?? SIMULATED_PROVIDER,
+        };
       }
       // The key id is not a secret: logging it lets an operator link the key to its store.
       this.deps.logger.warn('webhook for an unregistered payment account', {
@@ -150,7 +210,13 @@ export class HandlePaymentWebhook {
     }
     if (pathStoreId === null) return null;
     const store = await this.deps.repos.stores.findById(pathStoreId);
-    return { storeId: pathStoreId, expectedAccountId: store?.paymentAccount?.apiKeyId ?? null };
+    return {
+      storeId: pathStoreId,
+      expectedAccountId: store?.paymentAccount?.apiKeyId ?? null,
+      // A store without a pey account is served by the simulated provider, whose event ids are
+      // namespaced apart from pey's.
+      provider: store?.paymentAccount?.provider ?? SIMULATED_PROVIDER,
+    };
   }
 
   /**

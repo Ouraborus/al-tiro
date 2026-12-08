@@ -237,6 +237,43 @@ lose one verification count, which is a loss-prevention signal, not money. New a
 use the versioned contract and the concurrency helpers in
 `apps/api/test/support/concurrency.ts`.
 
+## Webhook idempotency across instances (#222)
+
+A provider delivers a webhook **at least once**: it retries calls it could not answer and may
+deliver the same event to whichever API instance the load balancer picks. `HandlePaymentWebhook`
+therefore persists the delivery identity `(store, provider, event id)` in the `provider_events`
+table (migration 19), through the `ProviderEventStore` port
+(`apps/api/src/application/ports/provider-event-store.ts`):
+
+- Once a delivery is authenticated and matched to one of the store's checkouts, it is **claimed**
+  before any effect. The claim is one atomic statement, so of two instances claiming the same
+  identity exactly one wins; the loser answers `{ status: 'duplicate' }`, logs once and touches
+  nothing.
+- A completed identity is never claimed again, so at-least-once delivery yields at-most-once
+  effects: one settlement, one receipt, one `PaymentConfirmed`, no matter how many deliveries
+  arrive or which instance handles them.
+- A claim is a **lease with a TTL** (`PROVIDER_EVENT_CLAIM_TTL_MS`). If a process dies between the
+  claim and the completion, the delivery becomes claimable again and the provider's retry can
+  finish it; trusting the claim forever would instead silence a real payment. If settlement
+  throws, the handler releases the claim immediately for the same reason.
+- Identities are store-scoped: the same provider event id in another store, or from another
+  provider, is a different delivery, so one tenant's traffic can never suppress another's.
+- A delivery that cannot be matched to a checkout (`ignored`) is **not** claimed, so a later retry
+  can still process it once the state is visible.
+
+The checkout state machine keeps its guarantees independently of this layer: `paid` is terminal
+(#174), there is one receipt per checkout, and versioned saves (#175) make a replay that slips past
+a claim (for example after a crash, once the lease expired) a no-op rather than a second charge or
+receipt. Bank-account webhooks (`bank.account.updated`) do not use this store yet: that handler is
+idempotent on its own (the account status update is an upsert) and was out of scope for #222.
+
+The provider-request side is symmetric. `CreateCheckout` derives the `idempotencyKey` from the
+checkout id — deterministic, not process memory — and the one-active-checkout-per-session invariant
+(#174, migration 13) means only one instance can create a checkout, and therefore a provider
+request, for a session. The `PeyGatewayFactory` cache only saves latency: a restart or a second
+instance with an empty cache cannot duplicate a charge, and settlement comes from the verified
+webhook or from reconciliation over the stored request id.
+
 ## Critical flow: pay and leave
 
 Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
@@ -255,6 +292,9 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    adapter for tests (the simulated provider sends no account unless asked to). The same URL
    also receives `bank.account.updated` (see [Payment-account lifecycle](#payment-account-lifecycle-suspension-and-offboarding)):
    `HandleProviderWebhook` reads the claimed `type` only to route it to `HandleBankAccountWebhook`.
+   A delivery matched to one of the store's checkouts claims its identity in the database before
+   any effect, so a duplicate — from a provider retry or handled by another instance — is a
+   database-backed no-op (see [Webhook idempotency across instances](#webhook-idempotency-across-instances-222)).
    Then `PaymentSettlement` applies the outcome idempotently: `paid` →
    signed `Receipt` issued once and session completed; `expired` / `failed` → cart unlocked
    for a retry; anything inconsistent (e.g. a different amount) → a persisted `needsReview` mark
@@ -661,7 +701,10 @@ each adapter must guarantee before the count can grow.
   included) acquires a persisted `JobLease` with this process's `instanceId` and a TTL above its
   longest run (#221); the local overlap guard stays as defence in depth. `/health` reports the last
   tick of each job, so a skip is visible from outside.
-- Webhook/provider idempotency must not depend on process memory (#222).
+- Webhook deliveries are de-duplicated in the database (`provider_events`, migration 19, #222) and
+  the provider idempotency key is deterministic, so the in-process gateway cache is a latency
+  optimization only. Persistence and the realtime bus are what still wait on the Postgres adapter
+  (#219) and the shared bus (#220) before the replica count can grow.
 
 ## Testing strategy
 

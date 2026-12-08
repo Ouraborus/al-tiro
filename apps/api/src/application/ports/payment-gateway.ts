@@ -7,7 +7,13 @@ import type { CheckoutId, Money, PaymentRequestId, Result, StoreId } from '@al-t
  * Contract (verified for every adapter by `apps/api/test/contracts/payment-gateway.contract.ts`):
  * - Adapters validate input before calling the provider and answer `invalid-request` when it
  *   breaks the limits below.
- * - `createRequest` is idempotent per `idempotencyKey`: retrying returns the same request.
+ * - `createRequest` may reuse the answer it remembers for an `idempotencyKey`, which makes a retry
+ *   inside one process reuse the same request. That memory is an optimization, never a guarantee
+ *   across instances: the provider may not support an idempotency header at all, and a second
+ *   process starts with an empty cache. What protects the money path is deterministic keys plus
+ *   the checkout invariants (#174): `CreateCheckout` derives the key from the checkout id and the
+ *   one-active-checkout-per-session rule means a second instance cannot create a second checkout
+ *   (therefore a second request) for one session.
  * - `parseWebhook` authenticates the payload first; anything unsigned or tampered is
  *   `invalid-signature`. Each event has a stable `eventId` so callers can de-duplicate.
  * - An event carries our `checkoutId` when the provider echoes it back, and the provider's
@@ -15,7 +21,9 @@ import type { CheckoutId, Money, PaymentRequestId, Result, StoreId } from '@al-t
  *   no request id at all, only the charge metadata we sent.
  * - An event carries `accountId`, the provider account (pey: `apiKeyId`) it was delivered for,
  *   when the provider sends one. It is read only after the signature is verified.
- * - `getStatus` is the source of truth used by reconciliation when a webhook is late.
+ * - `getStatus` is the source of truth used by reconciliation when a webhook is late. It may only
+ *   answer for requests this process created when the provider has no "get by id" (pey push); the
+ *   webhook still settles the others.
  * - Network failures map to `provider-unavailable` or `timeout`; they never throw.
  */
 export interface PaymentGateway {
@@ -39,7 +47,11 @@ export interface CreatePaymentRequest {
   readonly channel: PaymentChannel;
   /** Between 60 and 3600 seconds. */
   readonly expiresInSeconds: number;
-  /** Retrying with the same key never creates a second request. */
+  /**
+   * Deterministic key for retries of this request. `CreateCheckout` passes the checkout id, so a
+   * repeated call for the same checkout is recognisable without process state; an adapter may keep
+   * the answer it returned for a key as a latency optimization.
+   */
   readonly idempotencyKey: string;
 }
 

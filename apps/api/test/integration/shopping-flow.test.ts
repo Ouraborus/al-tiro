@@ -255,7 +255,13 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     expect(receipt).not.toBeNull();
     expect(
       server.logger.entries.filter((e) => e.message === 'webhook processed').map((e) => e.context['result']),
-    ).toEqual(['applied', 'duplicate']);
+    ).toEqual(['applied']);
+    // The replay is a no-op caught by the persisted delivery identity, before settlement (#222).
+    expect(
+      server.logger.entries
+        .filter((e) => e.message === 'duplicate webhook delivery')
+        .map((e) => e.context['reason']),
+    ).toEqual(['completed']);
 
     const forged = await deliver({ [FAKE_SIGNATURE_HEADER]: 'deadbeef' }, webhook.body);
     expect([forged.status, errorCode(await forged.json())]).toEqual([401, 'invalid-webhook']);

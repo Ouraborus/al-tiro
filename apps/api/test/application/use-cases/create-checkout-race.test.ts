@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   Checkout,
   EntryCode,
@@ -17,10 +20,12 @@ import {
   aUnitProduct,
   anOpenCart,
 } from '@al-tiro/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
 import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
+import { openSqliteDatabase } from '../../../src/adapters/persistence/sqlite/sqlite-database.js';
+import { sqliteRepositories } from '../../../src/adapters/persistence/sqlite/sqlite-repositories.js';
 import { RepositoryStoreDirectory } from '../../../src/adapters/stores/repository-store-directory.js';
 import type { PaymentGateway } from '../../../src/application/ports/payment-gateway.js';
 import type {
@@ -177,5 +182,105 @@ describe('CreateCheckout under a concurrent request (#174)', () => {
     expect(calls).toHaveLength(0);
     expect(await repos.checkouts.listRequested()).toHaveLength(1);
     expect(logger.entries.map((entry) => entry.message)).toContain('checkout creation lost the race');
+  });
+});
+
+/**
+ * Provider request idempotency does not depend on process memory (#222, second bullet).
+ *
+ * The deterministic idempotency key is the checkout id (`CreateCheckout`), and the one-active-
+ * checkout-per-session invariant (#174, migration 13) is what stops a second instance from
+ * creating a *second checkout* — therefore a second provider request — even though the in-process
+ * gateway cache (and the request it remembers) is lost between instances. These instances share
+ * only the database file.
+ */
+describe('CreateCheckout provider idempotency across instances (#222)', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  const tempFile = (): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-tiro-checkout-idem-'));
+    dirs.push(dir);
+    return join(dir, 'al-tiro.db');
+  };
+
+  /** One API instance: its own connection, repositories, gateway and id generator. */
+  const instance = (file: string, gateway: PaymentGateway, idsPrefix: string) => {
+    const db = openSqliteDatabase(file);
+    const repos = sqliteRepositories(db);
+    const clock = new FixedClock(NOW.toISOString());
+    const createCheckout = new CreateCheckout({
+      repos,
+      stores: new RepositoryStoreDirectory(repos.stores),
+      gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]]),
+      clock,
+      ids: new SequentialIds(idsPrefix),
+      events: new RecordingEventPublisher(),
+      logger: new MemoryLogger(),
+      counters: new InMemoryOperationCounters(),
+    });
+    return { db, repos, createCheckout };
+  };
+
+  it('creates exactly one provider request for one session across two instances', async () => {
+    const file = tempFile();
+    const setup = instance(file, gatewayStub().gateway, 'setup');
+    const store = Store.register({
+      id: DEMO_STORE,
+      name: 'Súper Al Tiro Demo',
+      branch: null,
+      entryCode: unwrapCode('demo'),
+      paymentMode: 'demo',
+      now: new Date(0),
+    });
+    if (!store.ok) throw new Error(store.error);
+    await setup.repos.stores.save(store.value);
+    await setup.repos.sessions.save(ShoppingSession.start({ id: SESSION, storeId: DEMO_STORE, now: NOW }));
+    const withItem = anOpenCart().addUnits(aUnitProduct(), 1);
+    if (!withItem.ok) throw new Error(withItem.error);
+    await setup.repos.carts.save(withItem.value);
+    await setup.repos.catalog.save(aUnitProduct());
+
+    const gatewayA = gatewayStub();
+    const gatewayB = gatewayStub();
+    const first = instance(file, gatewayA.gateway, 'instance-a');
+    const second = instance(file, gatewayB.gateway, 'instance-b');
+    const channel = { kind: 'push' as const, phone: '5512345678' };
+
+    const results = await Promise.all([
+      first.createCheckout.execute(SESSION, channel),
+      second.createCheckout.execute(SESSION, channel),
+    ]);
+
+    // Exactly one checkout was created (the other request lost the active-checkout invariant),
+    // so exactly one provider request left the API: two gateway caches did not duplicate it.
+    const winners = results.filter((result) => result.ok);
+    expect(winners).toHaveLength(1);
+    const calls = [...gatewayA.calls, ...gatewayB.calls];
+    expect(calls).toHaveLength(1);
+    const winner = winners[0];
+    if (!winner?.ok) throw new Error('a checkout must win');
+    // The key is the checkout id, deterministic without any in-process state.
+    expect(calls[0]).toMatchObject({
+      checkoutId: winner.value.id,
+      idempotencyKey: winner.value.id,
+    });
+    expect((await first.repos.checkouts.listRequested()).map((checkout) => checkout.id)).toEqual([
+      winner.value.id,
+    ]);
+
+    // A later attempt from either instance is refused before it can reach the provider.
+    expect(await second.createCheckout.execute(SESSION, channel)).toEqual({
+      ok: false,
+      error: 'checkout-in-progress',
+    });
+    expect([...gatewayA.calls, ...gatewayB.calls]).toHaveLength(1);
+
+    first.db.close();
+    second.db.close();
+    setup.db.close();
   });
 });

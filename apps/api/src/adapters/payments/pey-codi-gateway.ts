@@ -96,8 +96,10 @@ type Attempt =
  *   supported. `link` lives on another resource and is not implemented.
  * - pey has no idempotency header: retries after a *lost* response can create a second
  *   request. The adapter remembers every answer per idempotency key and never sends the
- *   same key twice, which covers retries inside one process. Reconciliation settles by the
- *   stored request id, so an orphan request expires on its own.
+ *   same key twice, which covers retries inside one process. This memory is a latency
+ *   optimization only (#222): `PeyGatewayFactory` documents what protects the money path when a
+ *   second instance or a restart has an empty cache. Reconciliation settles by the stored request
+ *   id, so an orphan request expires on its own.
  * - pey's push webhook carries no request id: events are correlated through the charge
  *   metadata (`checkoutId`), never through the provider's id.
  * - `getStatus` can only be answered for requests created by this process (see

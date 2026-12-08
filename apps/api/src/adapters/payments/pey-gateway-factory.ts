@@ -45,13 +45,21 @@ export interface PeyGatewayFactoryOptions {
  * One `PeyCodiGateway` per store, built from **that store's** credentials (AGENTS.md §2.11):
  * a sale can only ever be charged to the merchant's own key and account.
  *
- * Gateways are cached per store because they remember the requests they created (idempotency
- * and status polling). The cache entry is keyed by a hash of the credentials and destination,
- * so a rotated key, secret or bank account builds a fresh gateway on the next request and the
- * stale one is never used again. The hash and the cache stay in process memory; credentials
- * are never logged. A rotation therefore starts a gateway that does not know the requests the
- * old key created: those settle by their webhook (verified with the secret in force when it
- * arrives), not by status polling.
+ * Gateways are cached per store because that instance remembers the requests it created: a retried
+ * call reuses the same provider request and `getStatus` can answer for it. The cache is a **latency
+ * optimization, not a correctness guarantee** (#222): it is process memory, so a restart or a second
+ * instance starts empty. Losing it is safe for the money path — the idempotency key is the
+ * deterministic checkout id (`CreateCheckout`), the one-active-checkout-per-session invariant
+ * (#174) means only one instance can create a checkout for a session, and a paid sale is settled by
+ * its signed webhook or by reconciliation over the stored request id, never by this memory. With an
+ * empty cache `getStatus` answers `not-found` for requests this process did not create (a
+ * documented pey limitation); the webhook remains the path that settles them.
+ *
+ * The cache entry is keyed by a hash of the credentials and destination, so a rotated key, secret or
+ * bank account builds a fresh gateway on the next request and the stale one is never used again.
+ * The hash and the cache stay in process memory; credentials are never logged. A rotation therefore
+ * starts a gateway that does not know the requests the old key created: those settle by their
+ * webhook (verified with the secret in force when it arrives), not by status polling.
  *
  * A rotation (#109) also leaves the **retired webhook secret** readable for the overlap window.
  * The fingerprint includes it (and its retirement instant), so a cached gateway never verifies

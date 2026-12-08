@@ -9,6 +9,7 @@ import { InMemoryCartRepository } from './in-memory-cart-repository.js';
 import { InMemoryCatalogRepository } from './in-memory-catalog-repository.js';
 import { InMemoryCheckoutRepository } from './in-memory-checkout-repository.js';
 import { InMemoryMetricsRepository } from './in-memory-metrics-repository.js';
+import { InMemoryProviderEventStore } from './in-memory-provider-event-store.js';
 import { InMemoryPurchaseData } from './in-memory-purchase-data.js';
 import { InMemoryReceiptRepository } from './in-memory-receipt-repository.js';
 import { InMemoryStoreRepository } from './in-memory-store-repository.js';
@@ -40,5 +41,6 @@ export function inMemoryRepositories(): Repositories {
     metrics: new InMemoryMetricsRepository({ receipts, auditChecks }),
     globalInvoices: new InMemoryGlobalInvoiceRepository(),
     jobLeases: new InMemoryJobLease(),
+    providerEvents: new InMemoryProviderEventStore(),
   };
 }

@@ -24,6 +24,7 @@ import {
   storeId,
   paymentAccount,
   type Product,
+  type StoreId,
 } from '@al-tiro/domain';
 import {
   BARCODES,
@@ -1514,6 +1515,90 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
       it('keeps leases of different names apart', async () => {
         expect(await repos.jobLeases.acquire('one', 'a', t0, 60_000)).toBe(true);
         expect(await repos.jobLeases.acquire('two', 'b', t0, 60_000)).toBe(true);
+      });
+    });
+
+    describe('provider event deliveries (#222)', () => {
+      const t0 = new Date('2026-12-03T07:00:00.000Z');
+      const later = (ms: number) => new Date(t0.getTime() + ms);
+      const identity = (overrides: { storeId?: StoreId; provider?: string; eventId?: string } = {}) => ({
+        storeId: overrides.storeId ?? DEMO_STORE,
+        provider: overrides.provider ?? 'pey',
+        eventId: overrides.eventId ?? 'evt-1',
+      });
+      const TTL = 60_000;
+
+      it('claims a delivery once and answers duplicate while the claim is live', async () => {
+        expect(await repos.providerEvents.claim(identity(), t0, TTL)).toEqual({ outcome: 'new' });
+        expect(await repos.providerEvents.claim(identity(), later(1_000), TTL)).toEqual({
+          outcome: 'duplicate',
+          reason: 'in-progress',
+        });
+      });
+
+      it('never re-claims a completed delivery, even after its claim TTL passed', async () => {
+        await repos.providerEvents.claim(identity(), t0, TTL);
+        await repos.providerEvents.complete(identity());
+        // Completion is final whatever the clock says; completing twice stays a no-op.
+        expect(await repos.providerEvents.claim(identity(), later(3_600_000), TTL)).toEqual({
+          outcome: 'duplicate',
+          reason: 'completed',
+        });
+        await expect(repos.providerEvents.complete(identity())).resolves.toBeUndefined();
+        expect(await repos.providerEvents.claim(identity(), later(3_600_000), TTL)).toEqual({
+          outcome: 'duplicate',
+          reason: 'completed',
+        });
+      });
+
+      it('re-claims a processing delivery whose claimant died once the TTL passed', async () => {
+        expect(await repos.providerEvents.claim(identity(), t0, TTL)).toEqual({ outcome: 'new' });
+        // The lease is live until (and including) its expiry instant.
+        expect(await repos.providerEvents.claim(identity(), later(TTL - 1), TTL)).toEqual({
+          outcome: 'duplicate',
+          reason: 'in-progress',
+        });
+        // Expired: a provider retry may process the delivery again.
+        expect(await repos.providerEvents.claim(identity(), later(TTL), TTL)).toEqual({ outcome: 'new' });
+      });
+
+      it('releases a failed attempt so the delivery can be retried immediately', async () => {
+        await repos.providerEvents.claim(identity(), t0, TTL);
+        await repos.providerEvents.release(identity());
+        expect(await repos.providerEvents.claim(identity(), later(1_000), TTL)).toEqual({ outcome: 'new' });
+        // Releasing a completed delivery cannot re-open it.
+        await repos.providerEvents.complete(identity());
+        await repos.providerEvents.release(identity());
+        expect(await repos.providerEvents.claim(identity(), later(2_000), TTL)).toEqual({
+          outcome: 'duplicate',
+          reason: 'completed',
+        });
+      });
+
+      it('keeps the same event id of another store or provider a different delivery', async () => {
+        expect(await repos.providerEvents.claim(identity(), t0, TTL)).toEqual({ outcome: 'new' });
+        expect(await repos.providerEvents.claim(identity({ storeId: OTHER_STORE }), t0, TTL)).toEqual({
+          outcome: 'new',
+        });
+        expect(await repos.providerEvents.claim(identity({ provider: 'simulated' }), t0, TTL)).toEqual({
+          outcome: 'new',
+        });
+        // Completing one identity does not complete the others.
+        await repos.providerEvents.complete(identity());
+        expect(
+          await repos.providerEvents.claim(identity({ storeId: OTHER_STORE }), later(1_000), TTL),
+        ).toEqual({ outcome: 'duplicate', reason: 'in-progress' });
+        expect(
+          await repos.providerEvents.claim(identity({ provider: 'simulated' }), later(1_000), TTL),
+        ).toEqual({ outcome: 'duplicate', reason: 'in-progress' });
+      });
+
+      it('gives exactly one winner to two simultaneous claims of one delivery', async () => {
+        const [first, second] = await Promise.all([
+          repos.providerEvents.claim(identity(), t0, TTL),
+          repos.providerEvents.claim(identity(), t0, TTL),
+        ]);
+        expect([first.outcome, second.outcome].sort()).toEqual(['duplicate', 'new']);
       });
     });
 
