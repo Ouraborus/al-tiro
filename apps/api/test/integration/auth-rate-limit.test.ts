@@ -119,23 +119,6 @@ describe('authentication rate limiting over HTTP (#110)', () => {
     }),
   );
 
-  it('blocks the eleventh staff sign-in for one store code', { timeout: 20_000 }, () =>
-    withServer(async (http) => {
-      for (let attempt = 0; attempt < 10; attempt += 1) {
-        const wrong = await http.post('/v1/staff/sessions', { storeCode: 'demo', pin: '0000' });
-        expect([wrong.status, errorCode(wrong.body)]).toEqual([401, 'invalid-credentials']);
-      }
-
-      const blocked = await http.post('/v1/staff/sessions', { storeCode: 'demo', pin: '4821' });
-      expect([blocked.status, errorCode(blocked.body)]).toEqual([429, 'rate-limited']);
-      expect(blocked.headers.get('retry-after')).toBe('900');
-
-      // Another store from the same client IP still signs in (the IP bucket is at 10 of 20).
-      const otherStore = await http.post('/v1/staff/sessions', { storeCode: 'katia', pin: '4822' });
-      expect(otherStore.status).toBe(200);
-    }),
-  );
-
   it('limits merchant sign-ups per IP, counting every accepted request', { timeout: 20_000 }, () =>
     withServer(async (http) => {
       for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -157,19 +140,16 @@ describe('authentication rate limiting over HTTP (#110)', () => {
     }),
   );
 
-  it('persists only digests of the email and the store code', () =>
+  it('persists only a digest of the email', () =>
     withServer(async (http, server) => {
       await signUpMerchant(http, { email: EMAIL, password: PASSWORD });
       await merchantSignIn(http, EMAIL, WRONG_PASSWORD);
-      await http.post('/v1/staff/sessions', { storeCode: 'demo', pin: '0000' });
 
       const attempts = server.repositories.authAttempts;
       if (!(attempts instanceof InMemoryAuthAttemptStore)) throw new Error('expected in-memory attempts');
       const keys = attempts.snapshot().map((row) => row.key);
       expect(keys).toContain(`merchant-sign-in:email:${sha256(EMAIL)}`);
-      expect(keys).toContain(`staff-sign-in:store:${sha256('demo')}`);
       const stored = JSON.stringify(keys);
       expect(stored).not.toContain(EMAIL);
-      expect(stored).not.toContain('staff-sign-in:store:demo');
     }));
 });

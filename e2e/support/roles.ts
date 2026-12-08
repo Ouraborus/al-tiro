@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 /**
  * Signing in as each of the four roles (ADR-0020). The PWA has one login (`/entrar`) and the
@@ -14,6 +14,9 @@ import { expect, type Page } from '@playwright/test';
  * origin does not seed them, so a journey there signs a fresh buyer up (see `signUpBuyer`).
  */
 export const DEMO_PASSWORD = 'al-tiro-demo';
+
+/** The fake-mode API origin the Playwright webServer starts (playwright.config.ts). */
+const API_ORIGIN = 'http://localhost:3000';
 
 export const DEMO_ACCOUNTS = {
   buyer: { email: 'comprador@al-tiro.mx' },
@@ -118,6 +121,19 @@ export const signUpBuyer = async (page: Page, email: string, name = 'Compradora 
 };
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Signs the published reviewer in over the API and returns its account bearer token, the only
+ * credential the `/v1/staff/*` endpoints accept (ADR-0020): there is no staff token or PIN.
+ */
+export const signInReviewerApi = async (request: APIRequestContext): Promise<string> => {
+  const response = await request.post(`${API_ORIGIN}/v1/merchant/sessions`, {
+    data: { email: DEMO_ACCOUNTS.reviewer.email, password: DEMO_PASSWORD },
+  });
+  expect(response.ok(), `reviewer API sign-in failed (${response.status()})`).toBe(true);
+  const session = (await response.json()) as { token: string };
+  return session.token;
+};
 
 /**
  * Opens a store from its entry code, the way the door QR does. A visitor is sent to the one

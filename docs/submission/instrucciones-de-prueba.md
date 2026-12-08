@@ -11,7 +11,7 @@ pantalla de inicio (https://al-tiro.onrender.com) enlaza a las dos.
 | URL | https://al-tiro.onrender.com |
 | Navegador | Chrome o Safari en móvil; cámara con permiso |
 | Primera carga | El servicio queda despierto (plan Starter): no hay arranque en frío |
-| Credenciales | Un solo login en `/entrar`, contraseña `al-tiro-demo` para las cuatro cuentas demo: `comprador@`, `demo@` (vendedor), `revisor@` y `admin@al-tiro.mx`. El PIN de mostrador `4822`/`4821` sigue como respaldo heredado. |
+| Credenciales | Un solo login en `/entrar`, contraseña `al-tiro-demo` para las cuatro cuentas demo: `comprador@`, `demo@` (vendedor), `revisor@` y `admin@al-tiro.mx`. |
 
 Si algo no responde, recarga una vez y avísanos: el servicio no duerme.
 
@@ -47,8 +47,7 @@ Si algo no responde, recarga una vez y avísanos: el servicio no duerme.
 
 1. Abre **https://al-tiro.onrender.com/staff**.
 2. Entra en **`/entrar`** con **`revisor@al-tiro.mx`** / **`al-tiro-demo`** (ligado a la tienda
-   `demo`). El PIN de mostrador (**`demo`** / **`4821`**, **`katia`** / **`4822`**) queda como
-   respaldo en un dispositivo sin cuenta.
+   `demo`). Es la única credencial del mostrador: no hay código de tienda ni PIN.
 3. Pulsa **“Verificar comprobante”** y apunta la cámara al QR del comprobante del cliente.
 4. El servidor responde con uno de estos resultados:
    - **“Comprobante válido”**: puede pasar.
@@ -122,8 +121,8 @@ Para correr las pruebas del repositorio:
 
 ```bash
 npm run build
-npm test                  # 2,004 pruebas de unidad, integración y arquitectura
-npm run test:e2e          # 65 pruebas de navegador a 360×780
+npm test                  # 1,969 pruebas de unidad, integración y arquitectura
+npm run test:e2e          # 68 pruebas de navegador a 360×780
 ```
 
 ## 7. Límites conocidos

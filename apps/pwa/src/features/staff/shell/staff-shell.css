@@ -1,4 +1,4 @@
-/* Staff entry — sign in at the counter, then the staff home. Tokens and primitives only (DESIGN.md). */
+/* Staff home — the reviewer's account session resolves the store. Tokens and primitives only (DESIGN.md). */
 
 .staff-shell {
   grid-template-rows: auto 1fr;
@@ -15,63 +15,19 @@
 .staff-shell__content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  /* The form sits low: the primary button lands in the thumb zone, not mid-screen. `safe` keeps
-     the top of the home reachable once the evidence list makes the content taller than the
-     screen: an overflowing track falls back to start instead of being clipped above the viewport. */
+  /* `safe` keeps the top of the home reachable once the evidence list makes the content taller
+     than the screen: an overflowing track falls back to start instead of being clipped above the
+     viewport. */
   align-content: safe end;
   gap: var(--space-5);
   padding: var(--space-6) var(--page-gutter) var(--space-8);
   padding-block-end: max(var(--space-8), var(--safe-bottom));
 }
 
-/* ---------- Sign in ---------- */
-.staff-shell__form {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5);
-}
-
-.staff-shell__field {
-  display: grid;
-  gap: var(--space-2);
-  min-inline-size: 0;
-}
-
-.staff-shell__label {
-  font-weight: var(--weight-semibold);
-}
-
-.staff-shell__input {
-  inline-size: 100%;
-  min-inline-size: 0;
-  min-block-size: var(--tap-primary);
-  padding-inline: var(--space-4);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font-family: var(--font-text);
-  font-size: var(--text-title-2);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
-}
-
-.staff-shell__input[aria-invalid='true'] {
-  border-color: var(--color-danger);
-}
-
-.staff-shell__hint,
-.staff-shell__error {
+.staff-shell__hint {
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-ink-subtle);
-}
-
-.staff-shell__error {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-danger-soft);
-  color: var(--color-danger-text);
-  font-weight: var(--weight-semibold);
 }
 
 /* ---------- Staff home ---------- */

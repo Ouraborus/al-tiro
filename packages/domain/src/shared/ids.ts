@@ -11,7 +11,6 @@ export type CartId = Id<'CartId'>;
 export type CheckoutId = Id<'CheckoutId'>;
 export type ReceiptId = Id<'ReceiptId'>;
 export type PaymentRequestId = Id<'PaymentRequestId'>;
-export type StaffTokenId = Id<'StaffTokenId'>;
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -31,4 +30,3 @@ export const cartId = (value: string): CartId => id<'CartId'>(value);
 export const checkoutId = (value: string): CheckoutId => id<'CheckoutId'>(value);
 export const receiptId = (value: string): ReceiptId => id<'ReceiptId'>(value);
 export const paymentRequestId = (value: string): PaymentRequestId => id<'PaymentRequestId'>(value);
-export const staffTokenId = (value: string): StaffTokenId => id<'StaffTokenId'>(value);

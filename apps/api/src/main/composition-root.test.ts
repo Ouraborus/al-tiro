@@ -9,7 +9,6 @@ const MASTER_KEY = Buffer.alloc(32, 7).toString('base64');
 /** A complete environment for a deployment with the real pey adapter. */
 const baseEnv = {
   RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-  STAFF_TOKENS: 'store-demo:demo-staff-token',
   PEY_API_KEY: 'key',
   PEY_WEBHOOK_SECRET: 'whsec_x',
 } as const;

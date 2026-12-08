@@ -7,7 +7,7 @@ import { esMX } from '../../../i18n/es-MX';
 import { InMemoryStaffApi } from '../../../services/api/in-memory-staff-api';
 import { defineElements, formatMoney } from '../../../ui';
 import { StaffShellView } from './staff-shell-view';
-import { fieldProblem, formatCheckedAt, signInFailure, SIGNED_OUT } from './staff-shell-state';
+import { formatCheckedAt, LOADING } from './staff-shell-state';
 import { StaffShellService } from './staff-shell.service';
 
 defineElements();
@@ -47,68 +47,59 @@ const saveReviewerSession = (
   });
 };
 
-const submit = (view: HTMLElement, storeCode: string, pin: string): void => {
-  (view.querySelector('#staff-storeCode') as HTMLInputElement).value = storeCode;
-  (view.querySelector('#staff-pin') as HTMLInputElement).value = pin;
-  view.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+/**
+ * Mounts `/staff` the way a reviewer arrives from the one login: the account hint is saved and
+ * the screen resolves its store from the account session. Waits for the staff home to render.
+ */
+const openAsReviewer = async (
+  options: Parameters<typeof testServices>[3] = {},
+): Promise<ReturnType<typeof shell>> => {
+  const setup = testServices(true, 'granted', null, options);
+  saveReviewerSession(setup.services);
+  const mounted = shell(setup);
+  await vi.waitFor(() =>
+    expect(mounted.view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+  );
+  return mounted;
 };
 
 describe('staff shell service', () => {
-  it('maps failures to what the counter needs to know', () => {
-    expect(signInFailure('invalid-credentials')).toBe('invalid');
-    expect(signInFailure('rate-limited')).toBe('rateLimited');
-    expect(signInFailure('network-unavailable')).toBe('offline');
-    expect(signInFailure('internal-error')).toBe('unavailable');
-    // Only a rejected credential points at the PIN; a rate limit does not.
-    expect(fieldProblem('invalid')).toBe(true);
-    expect(fieldProblem('rateLimited')).toBe(false);
-  });
-
-  it('keeps the session while the tab lives and drops it on sign out', async () => {
-    const { services, staffRecorder } = testServices();
+  it('turns the reviewer account session into the stored store, with no credential', async () => {
+    const { services } = testServices();
     const service = new StaffShellService(services);
 
-    expect(await service.signIn('demo', '0000')).toEqual({ ok: false, error: 'invalid' });
     expect(service.session()).toBeNull();
-
-    const signedIn = await service.signIn(' demo ', '4821');
-    expect(signedIn.ok).toBe(true);
-    expect(staffRecorder?.signInRequests).toEqual(['demo:0000', 'demo:4821']);
-    expect(service.session()?.store.name).toBe('Súper Al Tiro Demo');
+    expect(await service.provisionFromAccount()).toBe(true);
+    // No second credential: only the store the staff home greets the reviewer with.
+    expect(service.session()).toEqual({ store: { id: 'store-demo', name: 'Súper Al Tiro Demo' } });
 
     service.signOut();
+    expect(service.session()).toBeNull();
+  });
+
+  it('stores nothing when the account session is rejected', async () => {
+    const staffApi = new InMemoryStaffApi({ meFail: 'unauthorized' });
+    const { services } = testServices(true, 'granted', null, { staffApi });
+    const service = new StaffShellService(services);
+
+    expect(await service.provisionFromAccount()).toBe(false);
     expect(service.session()).toBeNull();
   });
 });
 
 describe('staff shell screen', () => {
-  it('asks for the store code and the PIN', () => {
-    const { view } = shell();
+  it('resolves the store from the reviewer account session, with no form at all', async () => {
+    const { view, services } = await openAsReviewer();
 
-    expect(view.querySelector('h1')?.textContent).toBe(copy.signIn.heading);
-    expect(view.querySelector('label[for="staff-storeCode"]')?.textContent).toBe(copy.signIn.storeCode);
-    const pin = view.querySelector<HTMLInputElement>('#staff-pin');
-    expect(pin?.getAttribute('inputmode')).toBe('numeric');
-    expect(pin?.type).toBe('password');
-    expect(view.querySelector('[aria-live], [role="status"]')).not.toBeNull();
-  });
-
-  it('turns the reviewer account session into the store, with no PIN', async () => {
-    const staffApi = new InMemoryStaffApi();
-    const setup = testServices(true, 'granted', null, { staffApi });
-    saveReviewerSession(setup.services);
-    const { view } = shell(setup);
-
-    await vi.waitFor(() =>
-      expect(view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
-    );
-    // No second credential: the account session names the store and the token stays null.
     expect(view.querySelector('#staff-pin')).toBeNull();
     expect(view.querySelector('form')).toBeNull();
-    expect(setup.services.staffSession.load()?.token).toBeNull();
+    expect(view.querySelector('input')).toBeNull();
+    expect(services.staffSession.load()).toEqual({
+      store: { id: 'store-demo', name: 'Súper Al Tiro Demo' },
+    });
   });
 
-  it('sends a reviewer whose cookie is gone to the login and clears the stale hint', async () => {
+  it('sends a reviewer whose account session is gone to the one login and clears the stale hint', async () => {
     const staffApi = new InMemoryStaffApi({ meFail: 'unauthorized' });
     const setup = testServices(true, 'granted', null, { staffApi });
     saveReviewerSession(setup.services);
@@ -121,37 +112,8 @@ describe('staff shell screen', () => {
       ),
     );
     expect(setup.services.merchantSession.load()).toBeNull();
+    expect(setup.services.staffSession.load()).toBeNull();
     expect(view.querySelector('h1')).not.toBeNull();
-  });
-
-  it('shows what to fix and keeps the form when the PIN is wrong', async () => {
-    const { view } = shell();
-    submit(view, 'demo', '0000');
-
-    await vi.waitFor(() =>
-      expect(view.querySelector('.staff-shell__error')?.textContent).toBe(copy.signIn.errors.invalid),
-    );
-    expect(view.querySelector('form')).not.toBeNull();
-    expect(view.querySelector('#staff-pin')?.getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(view.querySelector('.staff-shell__error'));
-  });
-
-  it('explains a rate limit, keeps the typed PIN and leaves the form usable', async () => {
-    const staffApi = new InMemoryStaffApi({ fail: 'rate-limited' });
-    const { view } = shell(testServices(true, 'granted', null, { staffApi }));
-    submit(view, 'demo', '4821');
-
-    await vi.waitFor(() =>
-      expect(view.querySelector('.staff-shell__error')?.textContent).toBe(copy.signIn.errors.rateLimited),
-    );
-    expect(view.querySelector('form')).not.toBeNull();
-    // What they typed survives, so the next attempt after the wait is one tap away.
-    expect(view.querySelector<HTMLInputElement>('#staff-storeCode')?.value).toBe('demo');
-    expect(view.querySelector<HTMLInputElement>('#staff-pin')?.value).toBe('4821');
-    // The PIN is not the problem: no field is marked invalid.
-    expect(view.querySelector('#staff-pin')?.getAttribute('aria-invalid')).toBeNull();
-    expect(document.activeElement).toBe(view.querySelector('.staff-shell__error'));
-    expect(view.querySelector<HTMLButtonElement>('.at-button--primary')?.disabled).toBe(false);
   });
 
   it('shows the checks the store has performed', async () => {
@@ -159,52 +121,44 @@ describe('staff shell screen', () => {
     if (!setup.staffRecorder) throw new Error('the test needs the in-memory staff api');
     setup.staffRecorder.checks = 3;
     setup.staffRecorder.mismatches = 1;
+    saveReviewerSession(setup.services);
     const { view } = shell(setup);
-    submit(view, 'demo', '4821');
 
     await vi.waitFor(() =>
       expect(view.querySelector('.staff-shell__checks-line')?.textContent).toBe(copy.home.checks.line(3, 1)),
     );
   });
 
-  it('opens the staff home after a correct PIN', async () => {
-    const { view } = shell();
-    submit(view, 'demo', '4821');
+  it('opens the staff home after the account resolves the store', async () => {
+    const { view } = await openAsReviewer();
 
-    await vi.waitFor(() =>
-      expect(view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
-    );
     expect(document.activeElement).toBe(view.querySelector('h1'));
     const action = view.querySelector<HTMLAnchorElement>('.staff-shell__action');
     expect(action?.textContent).toContain(copy.home.verify);
     expect(action?.getAttribute('href')).toBe('/staff/verificar');
   });
 
-  it('keeps the document title on the visible screen across sign-in and sign-out (#255)', async () => {
-    const { view } = shell();
-    expect(document.title).toBe(`${copy.signIn.title} · ${esMX.app.name}`);
-
-    submit(view, 'demo', '4821');
-    await vi.waitFor(() =>
-      expect(view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
-    );
-    expect(document.title).toBe(`${copy.home.title} · ${esMX.app.name}`);
+  it('one sign out closes the account session and the staff hint together', async () => {
+    const { view, services, navigate } = await openAsReviewer();
 
     [...view.querySelectorAll<HTMLButtonElement>('.staff-shell__band button')]
       .find((button) => button.textContent === copy.home.signOut)
       ?.click();
-    await vi.waitFor(() => expect(view.querySelector('form')).not.toBeNull());
-    expect(document.title).toBe(`${copy.signIn.title} · ${esMX.app.name}`);
+
+    expect(services.merchantSession.load()).toBeNull();
+    expect(services.staffSession.load()).toBeNull();
+    expect(navigate).toHaveBeenCalledWith(PATHS.access, { replace: true });
   });
 
-  it('titles a fresh mount by the session it restores (#255)', async () => {
+  it('titles a fresh mount by the store it restores (#255)', async () => {
     const setup = testServices();
+    saveReviewerSession(setup.services);
     const first = shell(setup);
-    submit(first.view, 'demo', '4821');
     await vi.waitFor(() =>
       expect(first.view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
     );
 
+    // A reload keeps `sessionStorage`: the home paints without waiting for another `me()` read.
     const second = shell(setup);
     await vi.waitFor(() =>
       expect(second.view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
@@ -248,8 +202,7 @@ describe('recent differences panel (#85)', () => {
   const staffApi = () => new InMemoryStaffApi({ differences, receipts });
 
   it('lists amount and time, newest first, and announces the count', async () => {
-    const { view } = shell(testServices(true, 'granted', null, { staffApi: staffApi() }));
-    submit(view, 'demo', '4821');
+    const { view } = await openAsReviewer({ staffApi: staffApi() });
 
     await vi.waitFor(() => expect(view.querySelectorAll('.staff-shell__difference')).toHaveLength(2));
     const rows = [...view.querySelectorAll<HTMLElement>('.staff-shell__difference')];
@@ -271,8 +224,7 @@ describe('recent differences panel (#85)', () => {
   });
 
   it('opens the receipt behind a row with the same lines the verify screen shows', async () => {
-    const { view } = shell(testServices(true, 'granted', null, { staffApi: staffApi() }));
-    submit(view, 'demo', '4821');
+    const { view } = await openAsReviewer({ staffApi: staffApi() });
     await vi.waitFor(() => expect(view.querySelectorAll('.staff-shell__difference')).toHaveLength(2));
 
     view.querySelector<HTMLButtonElement>('.staff-shell__difference')?.click();
@@ -295,8 +247,7 @@ describe('recent differences panel (#85)', () => {
   });
 
   it('shows a neutral empty state when the store has no differences', async () => {
-    const { view } = shell();
-    submit(view, 'demo', '4821');
+    const { view } = await openAsReviewer();
 
     await vi.waitFor(() =>
       expect(view.querySelector('.staff-shell__differences-empty h3')?.textContent).toBe(
@@ -316,12 +267,9 @@ describe('recent differences panel (#85)', () => {
   });
 
   it('says the list could not load and offers a retry, instead of pretending it is empty', async () => {
-    const { view } = shell(
-      testServices(true, 'granted', null, {
-        staffApi: new InMemoryStaffApi({ differencesFail: 'internal-error' }),
-      }),
-    );
-    submit(view, 'demo', '4821');
+    const { view } = await openAsReviewer({
+      staffApi: new InMemoryStaffApi({ differencesFail: 'internal-error' }),
+    });
 
     await vi.waitFor(() =>
       expect(view.querySelector('.staff-shell__differences-note')?.textContent).toBe(
@@ -363,7 +311,7 @@ describe('verify pass decision', () => {
     }
   });
 
-  it('never leaves a signed-out visitor on the verify screen without a session', () => {
-    expect(SIGNED_OUT).toEqual({ kind: 'signed-out', submitting: false, error: null });
+  it('starts the staff shell in the loading state, never in a form', () => {
+    expect(LOADING).toEqual({ kind: 'loading' });
   });
 });

@@ -1,4 +1,4 @@
-import type { AuditSample, Clock, IdGenerator, ReceiptId, StaffTokenId, StoreId } from '@al-tiro/domain';
+import type { AuditSample, Clock, IdGenerator, ReceiptId, StoreId } from '@al-tiro/domain';
 import type { AuditCheckRepository, AuditOutcome } from '../../ports/repositories/audit-check-repository.js';
 import type { ReceiptRepository } from '../../ports/repositories/receipt-repository.js';
 import { auditWindowStart } from '../../services/audit-window.js';
@@ -8,10 +8,11 @@ export interface RecordAuditCheckInput {
   readonly staffStoreId: StoreId;
   readonly outcome: AuditOutcome;
   /**
-   * Which staff credential performed the check (#191), for accountability; `null` for the
-   * deprecated environment bootstrap token.
+   * The credential that performed the check, for the audit row's nullable attribution column.
+   * The staff bearer token that used to fill it is gone, so every account-session check passes
+   * `null` until a reviewer identity is decided.
    */
-  readonly staffTokenId?: StaffTokenId | null;
+  readonly staffTokenId?: string | null;
 }
 
 export interface RecordAuditCheckDependencies {

@@ -12,10 +12,6 @@ describe('loadConfig', () => {
       adapters: 'fake',
       databasePath: ':memory:',
       allowedOrigins: ['http://localhost:5173'],
-      staffTokens: [
-        { storeId: 'store-demo', token: 'demo-staff-token' },
-        { storeId: 'store-katia', token: 'demo-staff-token-katia' },
-      ],
     });
     expect(config.receiptSigning.kind).toBe('hmac');
   });
@@ -24,7 +20,6 @@ describe('loadConfig', () => {
   const productionEnv = (): NodeJS.ProcessEnv => ({
     ADAPTERS: 'production',
     RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-    STAFF_TOKENS: 'store-demo:demo-staff-token',
     PEY_API_KEY: 'key',
     PEY_WEBHOOK_SECRET: 'whsec_x',
     SECRETS_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
@@ -61,16 +56,6 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...productionEnv(), APP_ENV: 'debug', SEED_DEMO_SALES: 'true' }).seedDemoSales).toBe(
       true,
     );
-  });
-
-  it('keeps the published demo staff PINs inside the debug environment', () => {
-    expect(loadConfig({}).staffPins).toHaveLength(2);
-    // A production deployment has no legacy PIN unless its operator configures one.
-    expect(loadConfig(productionEnv()).staffPins).toEqual([]);
-    expect(loadConfig({ ...productionEnv(), APP_ENV: 'debug' }).staffPins).toHaveLength(2);
-    expect(loadConfig({ ...productionEnv(), STAFF_PINS: 'store-demo:9999' }).staffPins).toEqual([
-      { storeId: 'store-demo', pin: '9999' },
-    ]);
   });
 
   it("reports the deployed commit for /health, from BUILD_SHA or Render's own variable", () => {
@@ -145,8 +130,6 @@ describe('loadConfig', () => {
     expect(raised.merchantSignUpIp.limit).toBe(1000);
     expect(raised.googleSignInIp.limit).toBe(50);
     expect(raised.merchantSignUpIp.windowMs).toBe(60 * 60_000);
-    // Untouched buckets keep the default.
-    expect(raised.staffSignInStore.limit).toBe(10);
 
     for (const invalid of ['0', '-1', 'abc', '3.5']) {
       expect(() => loadConfig({ AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: invalid })).toThrow(
@@ -182,17 +165,8 @@ describe('loadConfig', () => {
     );
     expect(() =>
       loadConfig({ ADAPTERS: 'production', SECRETS_MASTER_KEY: master, RECEIPT_HMAC_SECRET: 'x'.repeat(40) }),
-    ).toThrow(/STAFF_TOKENS is required/);
+    ).toThrow(/PEY_API_KEY is required/);
     expect(() => loadConfig({ RECEIPT_HMAC_SECRET: 'short' })).toThrow(/at least 32/);
-  });
-
-  it('parses staff tokens and rejects weak or malformed ones', () => {
-    expect(loadConfig({ STAFF_TOKENS: 'a:token-aaaaaaaa, b:token-bbbbbbbb' }).staffTokens).toEqual([
-      { storeId: 'a', token: 'token-aaaaaaaa' },
-      { storeId: 'b', token: 'token-bbbbbbbb' },
-    ]);
-    expect(() => loadConfig({ STAFF_TOKENS: 'a:short' })).toThrow(/Invalid STAFF_TOKENS/);
-    expect(() => loadConfig({ STAFF_TOKENS: 'no-separator' })).toThrow(/Invalid STAFF_TOKENS/);
   });
 
   it('prefers an Ed25519 key, unescaping PEM newlines, with previous public keys for rotation', () => {
@@ -224,7 +198,6 @@ describe('loadConfig', () => {
     const production = {
       ADAPTERS: 'production',
       RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-      STAFF_TOKENS: 'store-demo:demo-staff-token',
       PEY_API_KEY: 'key',
       PEY_WEBHOOK_SECRET: 'whsec_x',
       SECRETS_MASTER_KEY: randomBytes(32).toString('base64'),
@@ -255,7 +228,6 @@ describe('loadConfig', () => {
     const production = {
       ADAPTERS: 'production',
       RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-      STAFF_TOKENS: 'store-demo:demo-staff-token',
       PEY_API_KEY: 'key',
       PEY_WEBHOOK_SECRET: 'whsec_x',
     };
@@ -345,7 +317,6 @@ describe('loadConfig', () => {
       loadConfig({
         ADAPTERS: 'production',
         RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-        STAFF_TOKENS: 'store-demo:demo-staff-token',
         PEY_API_KEY: 'key',
         PEY_WEBHOOK_SECRET: 'whsec_x',
         SECRETS_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),

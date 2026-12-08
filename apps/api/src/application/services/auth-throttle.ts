@@ -15,8 +15,6 @@ export interface AuthThrottleLimits {
   /** Anonymous Google ID-token sign-in (#117): no identity to key on, so per client IP only. */
   readonly googleSignInIp: AuthAttemptLimit;
   readonly merchantSignUpIp: AuthAttemptLimit;
-  readonly staffSignInIp: AuthAttemptLimit;
-  readonly staffSignInStore: AuthAttemptLimit;
   /** Shopper session start, per client IP: a short burst window (#182). */
   readonly shopperSessionBurst: AuthAttemptLimit;
   /** Shopper session start, per client IP: a sustained window on top of the burst one (#182). */
@@ -37,10 +35,6 @@ export const AUTH_THROTTLE_LIMITS: AuthThrottleLimits = {
   googleSignInIp: { limit: 20, windowMs: 15 * 60_000 },
   /** Merchant sign-up, per client IP: 5 accepted requests / 60 min (every request counts). */
   merchantSignUpIp: { limit: 5, windowMs: 60 * 60_000 },
-  /** Staff sign-in, per client IP: 20 failures / 15 min. */
-  staffSignInIp: { limit: 20, windowMs: 15 * 60_000 },
-  /** Staff sign-in, per store code identity: 10 failures / 15 min. */
-  staffSignInStore: { limit: 10, windowMs: 15 * 60_000 },
   /**
    * Shopper session start, per client IP: 10 creations / minute (#182). Starting a session is
    * anonymous and writes rows, so a burst is the cheapest way to grow the database; real shoppers
@@ -52,7 +46,7 @@ export const AUTH_THROTTLE_LIMITS: AuthThrottleLimits = {
 };
 
 export type AuthThrottleKind =
-  'merchant-sign-in' | 'merchant-google-sign-in' | 'merchant-sign-up' | 'staff-sign-in' | 'shopper-session';
+  'merchant-sign-in' | 'merchant-google-sign-in' | 'merchant-sign-up' | 'shopper-session';
 
 /** A request without a usable client IP shares one bucket instead of escaping the limiter. */
 const UNKNOWN_IP = 'unknown';
@@ -104,16 +98,6 @@ const merchantSignUpIpBucket = (ip: string | null, limits: AuthThrottleLimits): 
   limit: limits.merchantSignUpIp,
 });
 
-const staffSignInStoreBucket = (storeCode: string, limits: AuthThrottleLimits): Bucket => ({
-  key: `staff-sign-in:store:${digest(storeCode.trim().toLowerCase())}`,
-  limit: limits.staffSignInStore,
-});
-
-const staffSignInIpBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
-  key: `staff-sign-in:ip:${clientIp(ip)}`,
-  limit: limits.staffSignInIp,
-});
-
 const shopperSessionBurstBucket = (ip: string | null, limits: AuthThrottleLimits): Bucket => ({
   key: `shopper-session:ip:${clientIp(ip)}:burst`,
   limit: limits.shopperSessionBurst,
@@ -125,10 +109,10 @@ const shopperSessionHourlyBucket = (ip: string | null, limits: AuthThrottleLimit
 });
 
 /**
- * Composes the anonymous authentication attempts into the buckets the limiter needs: an email or
- * store-code identity so one account cannot be guessed forever from many IPs, and a client IP so
- * one host cannot spread guesses across accounts. It owns the policy and the hashing; the routes
- * only ask and report.
+ * Composes the anonymous authentication attempts into the buckets the limiter needs: an email
+ * identity so one account cannot be guessed forever from many IPs, and a client IP so one host
+ * cannot spread guesses across accounts. It owns the policy and the hashing; the routes only ask
+ * and report.
  */
 export class AuthThrottle {
   private readonly limits: AuthThrottleLimits;
@@ -183,27 +167,6 @@ export class AuthThrottle {
    */
   async countMerchantSignUpAttempt(ip: string | null): Promise<void> {
     await this.register([merchantSignUpIpBucket(ip, this.limits)]);
-  }
-
-  /** Whether a staff sign-in may run: the store code and the client IP must both be under their limits. */
-  async checkStaffSignIn(storeCode: string, ip: string | null): Promise<AuthAttemptDecision> {
-    return this.check('staff-sign-in', [
-      staffSignInStoreBucket(storeCode, this.limits),
-      staffSignInIpBucket(ip, this.limits),
-    ]);
-  }
-
-  /** One rejected store code or PIN: counts against the store code identity and the client IP. */
-  async registerStaffSignInFailure(storeCode: string, ip: string | null): Promise<void> {
-    await this.register([
-      staffSignInStoreBucket(storeCode, this.limits),
-      staffSignInIpBucket(ip, this.limits),
-    ]);
-  }
-
-  /** A successful sign-in proves the store's PIN: forget that store's failures, keep the IP ones. */
-  async clearStaffSignIn(storeCode: string): Promise<void> {
-    await this.deps.attempts.clear(staffSignInStoreBucket(storeCode, this.limits).key);
   }
 
   /**

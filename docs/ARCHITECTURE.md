@@ -54,6 +54,7 @@ al-tiro/
 │           ├─ exit-pass/                 digital receipt (shopper)
 │           ├─ staff/shell/, staff/verify-pass/
 │           ├─ admin/                     read-only platform overview
+│           ├─ merchant-entry/            seller's read-only entry QR (ADR-0023)
 │           └─ merchant-auth/, merchant-onboarding/, merchant-payments/,
 │              merchant-metrics/
 ├─ packages/
@@ -500,13 +501,11 @@ it. A password account is never linked until it verifies its email (#111): the a
 stays the fallback. The feature is optional (`GOOGLE_CLIENT_ID`); without it the button is hidden and
 the endpoint answers `503`.
 
-Staff access accepts either the unified account session of a `reviewer` (the cookie is the
-credential, and the store comes from the account, never from the request) or a legacy staff bearer
-token. A staff token authenticates the counter endpoints and is a runtime-issued aggregate (`StaffToken`: store, label, SHA-256 digest,
-created/last-used/revoked instants, #191). `RepositoryStaffAuthenticator` looks the digest up,
-compares in constant time, fails closed on a revoked row, records `lastUsedAt` and returns the
-token id so an exit check can store which credential performed it; `STAFF_TOKENS` from the
-environment remains as the deprecated bootstrap fallback for the demo.
+Staff access accepts only the unified account session of a `reviewer`: the cookie is the
+credential in the browser, the account bearer token is the credential for API clients, and the
+store comes from the account's `storeId`, never from the request (ADR-0020, ADR-0022). There is no
+staff PIN and no staff token: the counter has exactly one credential, and the retired token tables
+remain only in the migration history.
 
 Anonymous credential endpoints are rate limited (#110): `AuthThrottle` composes a per-identity and
 a per-client-IP fixed window on top of `AuthAttemptStore`, merchant sign-in and sign-up and staff

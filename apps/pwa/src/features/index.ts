@@ -6,6 +6,7 @@ import { impactCalculatorFeature } from './impact-calculator';
 import { accessFeature } from './merchant-auth';
 import { adminFeature } from './admin';
 import { merchantMetricsFeature } from './merchant-metrics';
+import { merchantEntryFeature } from './merchant-entry';
 import { merchantOnboardingFeature } from './merchant-onboarding';
 import { merchantPaymentsFeature } from './merchant-payments';
 import { privacyFeature } from './privacy';
@@ -29,6 +30,7 @@ export const FEATURES: readonly FeatureDefinition[] = [
   impactCalculatorFeature,
   accessFeature,
   merchantOnboardingFeature,
+  merchantEntryFeature,
   merchantPaymentsFeature,
   merchantMetricsFeature,
   adminFeature,

@@ -22,7 +22,13 @@ export const PATHS = {
   access: '/entrar',
   /** Legacy address of the seller login, kept as an alias of `/entrar`. */
   merchantAuth: '/entrar',
+  /** Merchant onboarding: register a store and see its entry QR. */
   merchantOnboarding: '/alta',
+  /**
+   * The entry QR of one of the seller's own stores, read-only (ADR-0023): a seller may own several
+   * stores, so the id is in the address and the API list decides whether it is theirs.
+   */
+  merchantEntry: (storeId: string) => `/alta/tienda/${encodeURIComponent(storeId)}/entrada`,
   /** `/alta` step 2: connect the store's payment account (pey). */
   merchantPayments: (storeId: string) => `/alta/pagos/${encodeURIComponent(storeId)}`,
   /** Merchant dashboard: the store's sales, peak hours and exit-check numbers. */

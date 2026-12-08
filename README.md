@@ -52,8 +52,8 @@ On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 - **Demo data is opt-in:** the public demo runs as the debug environment (`APP_ENV=debug`,
   ADR-0021). A production deployment (`APP_ENV=production`) starts empty and never seeds the
   demonstration stores or those accounts.
-- **Legacy counter PIN:** `/staff` with `demo` / `4821`, or `katia` / `4822`, still works on a
-  device without an account; the four roles above are the intended path.
+- **One credential at the counter:** staff verify with the reviewer account at `/staff`; there is
+  no store code or PIN (ADR-0022).
 - **Test catalog:** [`docs/demo/barcodes.html`](docs/demo/barcodes.html) is printable.
 - **Locally:** `cp .env.example .env && npm install && npm run dev` (API on `:3000`, PWA on
   `:5173`). Setup, scripts and tests: [development guide](docs/DEVELOPMENT.md).

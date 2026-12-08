@@ -7,7 +7,13 @@
 import { app, errorSystem, shell } from './es-MX/app';
 import { home, storeEntry, scanner, cart, checkout, exitPass } from './es-MX/shopper';
 import { staff } from './es-MX/staff';
-import { access, merchantOnboarding, merchantPayments, merchantMetrics } from './es-MX/merchant';
+import {
+  access,
+  merchantOnboarding,
+  merchantPayments,
+  merchantMetrics,
+  merchantEntry,
+} from './es-MX/merchant';
 import { admin } from './es-MX/admin';
 import { privacy } from './es-MX/legal';
 import { impact } from './es-MX/impact';
@@ -24,6 +30,7 @@ export const esMX = {
   staff,
   access,
   merchantOnboarding,
+  merchantEntry,
   merchantPayments,
   merchantMetrics,
   admin,

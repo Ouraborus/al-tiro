@@ -404,3 +404,35 @@ export const merchantMetrics = {
   },
   retry: 'Intentar de nuevo',
 } as const;
+
+/**
+ * The seller's read-only entry QR of one of their stores (ADR-0022). A seller may own several
+ * stores, so the screen names the store and shows the same QR, code and link a shopper uses.
+ */
+export const merchantEntry = {
+  title: 'Entrada de la tienda',
+  heading: 'La entrada de tu tienda',
+  lede: 'Este es el QR que tus clientes escanean en la puerta. Compártelo o imprímelo.',
+  loading: 'Cargando la entrada',
+  qrLabel: (store: string) => `QR de entrada de ${store}`,
+  codeLabel: 'Código de entrada',
+  urlLabel: 'Enlace de la entrada',
+  back: 'Volver a mis tiendas',
+  missing: {
+    title: 'No encontramos esa tienda',
+    body: 'No está en tu cuenta o ya no existe. Elige una de tus tiendas e inténtalo de nuevo.',
+    action: 'Volver a mis tiendas',
+  },
+  /** Load failures, rendered by the shared error state (ADR-0015). */
+  errors: {
+    offline: {
+      title: 'Sin conexión',
+      body: 'Revisa tu señal y vuelve a intentarlo. No se perdió nada.',
+    },
+    unavailable: {
+      title: 'No pudimos abrir la entrada',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+    },
+  },
+  retry: 'Intentar de nuevo',
+} as const;

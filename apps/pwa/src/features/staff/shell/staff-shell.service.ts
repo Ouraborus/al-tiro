@@ -1,19 +1,12 @@
 import type { StaffReceiptDto } from '@al-tiro/contracts';
 import type { AppServices } from '../../../app/composition-root';
 import type { StaffSession } from '../../../services/staff-session';
-import {
-  recentDifferencesState,
-  signInFailure,
-  type RecentDifferencesState,
-  type StaffError,
-} from './staff-shell-state';
-
-export type SignInResult =
-  { readonly ok: true; readonly session: StaffSession } | { readonly ok: false; readonly error: StaffError };
+import { recentDifferencesState, type RecentDifferencesState } from './staff-shell-state';
 
 /**
- * Sign-in for the staff screens. Holds no state of its own: the session lives in
- * `sessionStorage`, so a reload keeps staff signed in and closing the tab signs them out.
+ * The reviewer's staff home data. Holds no credential: the account session (HttpOnly cookie) is
+ * the one credential (ADR-0020), and the store it resolves is kept in `sessionStorage` so a reload
+ * does not have to re-read it.
  */
 export class StaffShellService {
   constructor(private readonly services: AppServices) {}
@@ -22,24 +15,17 @@ export class StaffShellService {
     return this.services.staffSession.load();
   }
 
-  async signIn(storeCode: string, pin: string): Promise<SignInResult> {
-    const result = await this.services.staffApi.signIn(storeCode.trim(), pin);
-    if (!result.ok) return { ok: false, error: signInFailure(result.error) };
-    this.services.staffSession.save(result.value);
-    return { ok: true, session: result.value };
-  }
-
   /**
-   * The reviewer's session, from the one login (ADR-0020). The account cookie proves the role
-   * and names the store; no PIN is typed and no second token is kept. Returns `false` when the
-   * account session is gone or the account is not a reviewer, so the screen sends them to
-   * `/entrar` instead of showing a store they cannot verify at.
+   * The reviewer's store, from the one login (ADR-0020). The account cookie proves the role and
+   * names the store; no PIN is typed and no second token is kept. Returns `false` when the account
+   * session is gone or the account is not a reviewer, so the screen sends them to `/entrar`
+   * instead of showing a store they cannot verify at.
    */
   async provisionFromAccount(): Promise<boolean> {
     if (this.session()) return true;
     const result = await this.services.staffApi.me();
     if (!result.ok) return false;
-    this.services.staffSession.save({ token: null, store: result.value.store });
+    this.services.staffSession.save({ store: result.value.store });
     return true;
   }
 
@@ -49,17 +35,15 @@ export class StaffShellService {
 
   /** Recent checks at the store, for the staff home. `null` when there is no session. */
   async summary(): Promise<{ checks: number; mismatches: number } | null> {
-    const session = this.session();
-    if (!session) return null;
-    const result = await this.services.staffApi.getAuditSummary(session.token);
+    if (!this.session()) return null;
+    const result = await this.services.staffApi.getAuditSummary();
     return result.ok ? result.value : null;
   }
 
   /** The store's latest differences, with the amount behind each one (#85). */
   async differences(): Promise<RecentDifferencesState> {
-    const session = this.session();
-    if (!session) return { kind: 'unavailable' };
-    return recentDifferencesState(await this.services.staffApi.getRecentDifferences(session.token));
+    if (!this.session()) return { kind: 'unavailable' };
+    return recentDifferencesState(await this.services.staffApi.getRecentDifferences());
   }
 
   /**
@@ -67,9 +51,8 @@ export class StaffShellService {
    * store's receipt, or a receipt that retention removed); the sheet says so and offers a retry.
    */
   async receipt(receiptId: string): Promise<StaffReceiptDto | null> {
-    const session = this.session();
-    if (!session) return null;
-    const result = await this.services.staffApi.getReceipt(session.token, receiptId);
+    if (!this.session()) return null;
+    const result = await this.services.staffApi.getReceipt(receiptId);
     return result.ok ? result.value : null;
   }
 }

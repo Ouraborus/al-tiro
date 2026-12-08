@@ -12,7 +12,6 @@ import {
   Store,
   Receipt,
   ShoppingSession,
-  StaffToken,
   cartId,
   checkoutId,
   merchantId,
@@ -20,7 +19,6 @@ import {
   productId,
   receiptId,
   sessionId,
-  staffTokenId,
   storeId,
   paymentAccount,
   type AccountRole,
@@ -689,82 +687,6 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.checkouts.findById(checkoutId('co-unpaid-recent'))).not.toBeNull();
         expect(await repos.checkouts.findById(checkoutId('co-unpaid-other'))).not.toBeNull();
         expect(await repos.checkouts.deleteUnpaidBefore(DEMO_STORE, cutoff, 10)).toBe(0);
-      });
-    });
-
-    describe('staff tokens', () => {
-      const aStaffToken = (
-        overrides: {
-          id?: string;
-          store?: typeof DEMO_STORE;
-          label?: string;
-          createdAt?: Date;
-          tokenHash?: string;
-        } = {},
-      ): StaffToken => {
-        const issued = StaffToken.issue({
-          id: staffTokenId(overrides.id ?? 'staff-token-1'),
-          storeId: overrides.store ?? DEMO_STORE,
-          label: overrides.label ?? 'Katia mostrador',
-          tokenHash: overrides.tokenHash ?? 'a'.repeat(64),
-          now: overrides.createdAt ?? new Date('2026-12-01T12:00:00.000Z'),
-        });
-        if (!issued.ok) throw new Error(issued.error);
-        return issued.value;
-      };
-
-      it('round-trips a staff token by id and by its SHA-256 hash', async () => {
-        const token = aStaffToken();
-        await repos.staffTokens.save(token);
-
-        expect((await repos.staffTokens.findById(token.id))?.toSnapshot()).toEqual(token.toSnapshot());
-        expect((await repos.staffTokens.findByTokenHash(token.tokenHash))?.id).toBe(token.id);
-        expect(await repos.staffTokens.findByTokenHash('b'.repeat(64))).toBeNull();
-        expect(await repos.staffTokens.findById(staffTokenId('missing'))).toBeNull();
-      });
-
-      it('lists one store’s tokens oldest first and never another store’s', async () => {
-        await repos.staffTokens.save(
-          aStaffToken({
-            id: 'staff-new',
-            createdAt: new Date('2026-12-01T13:00:00.000Z'),
-            tokenHash: 'a'.repeat(64),
-          }),
-        );
-        await repos.staffTokens.save(
-          aStaffToken({
-            id: 'staff-old',
-            createdAt: new Date('2026-12-01T11:00:00.000Z'),
-            tokenHash: 'b'.repeat(64),
-          }),
-        );
-        await repos.staffTokens.save(
-          aStaffToken({ id: 'staff-other', store: OTHER_STORE, tokenHash: 'c'.repeat(64) }),
-        );
-
-        expect((await repos.staffTokens.listByStore(DEMO_STORE)).map((t) => t.id)).toEqual([
-          'staff-old',
-          'staff-new',
-        ]);
-        expect((await repos.staffTokens.listByStore(OTHER_STORE)).map((t) => t.id)).toEqual(['staff-other']);
-      });
-
-      it('persists the last use and the revocation, and keeps them across a second save', async () => {
-        const token = aStaffToken();
-        await repos.staffTokens.save(token);
-
-        const used = token.recordUse(new Date('2026-12-01T12:05:00.000Z'));
-        await repos.staffTokens.save(used);
-        expect((await repos.staffTokens.findById(token.id))?.lastUsedAt).toEqual(
-          new Date('2026-12-01T12:05:00.000Z'),
-        );
-
-        const revoked = used.revoke(new Date('2026-12-01T12:06:00.000Z'));
-        await repos.staffTokens.save(revoked);
-        const stored = await repos.staffTokens.findById(token.id);
-        expect(stored?.isRevoked).toBe(true);
-        expect(stored?.revokedAt).toEqual(new Date('2026-12-01T12:06:00.000Z'));
-        expect(stored?.lastUsedAt).toEqual(new Date('2026-12-01T12:05:00.000Z'));
       });
     });
 

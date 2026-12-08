@@ -10,10 +10,8 @@ import { composeApp, type ComposedApp } from '../../src/main/composition-root.js
 import { loadConfig } from '../../src/main/config.js';
 import { DEMO_STORE } from '../../src/main/demo-store.js';
 
-export const STAFF_TOKEN = 'demo-staff-token';
-
-/** The contract error code of a response body. */
-export const errorCode = (body: unknown): string => ErrorDto.parse(body).error.code;
+/** The contract error code of a response body. */ export const errorCode = (body: unknown): string =>
+  ErrorDto.parse(body).error.code;
 
 const unwrap = <T>(r: { ok: true; value: T } | { ok: false; error: string }): T => {
   if (!r.ok) throw new Error(r.error);

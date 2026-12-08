@@ -6,7 +6,6 @@ import {
   MERCHANT_CSRF_HEADER_VALUE,
   RecentDifferencesDto,
   StaffReceiptDto,
-  StaffSessionDto,
   StaffStoreDto,
   VerificationDto,
   type AuditOutcomeDto,
@@ -16,35 +15,32 @@ import { fillPath } from './fill-path';
 import { failure, responseMeta, success, type ApiResult } from './shopper-api';
 
 /**
- * Port: the staff side of the Al Tiro API. Separate from `ShopperApi` because it carries a
- * different credential (a staff token, never the shopper's session) and because the shopper flow
- * must never depend on staff code.
+ * Port: the staff side of the Al Tiro API. Separate from `ShopperApi` because it is only wired
+ * for the reviewer screens and because the shopper flow must never depend on staff code.
+ *
+ * There is exactly one credential: the account session from the unified login (ADR-0020). In the
+ * browser that is the HttpOnly cookie, which travels with `credentials: 'same-origin'`; API
+ * clients send the same account bearer token the login returned. No staff token exists.
  */
 export interface StaffApi {
-  /** Store code + counter PIN → the bearer token the staff endpoints accept. */
-  signIn(storeCode: string, pin: string): Promise<ApiResult<StaffSessionDto>>;
   /**
-   * The store of the signed-in reviewer. With a reviewer account this is a cookie call: the
-   * unified session proves the role, and the response names the store for the staff home.
+   * The store of the signed-in reviewer. This is a cookie call: the unified session proves the
+   * role, and the response names the store for the staff home.
    */
   me(): Promise<ApiResult<StaffStoreDto>>;
   /** Asks the server whether a scanned receipt QR is genuine and paid. */
-  verifyReceipt(token: string | null, qrToken: string): Promise<ApiResult<VerificationDto>>;
+  verifyReceipt(qrToken: string): Promise<ApiResult<VerificationDto>>;
   /** Records what the quick check found; returns the store's recent numbers. */
-  recordCheck(
-    token: string | null,
-    receiptId: string,
-    outcome: AuditOutcomeDto,
-  ): Promise<ApiResult<AuditSummaryDto>>;
+  recordCheck(receiptId: string, outcome: AuditOutcomeDto): Promise<ApiResult<AuditSummaryDto>>;
   /** Checks performed recently at the store, for the staff panel. */
-  getAuditSummary(token: string | null): Promise<ApiResult<AuditSummaryDto>>;
+  getAuditSummary(): Promise<ApiResult<AuditSummaryDto>>;
   /**
    * The store's last differences, newest first (#85): receipt id, amount and time only, no
    * shopper data. `limit` defaults to the contract's 20 on the server.
    */
-  getRecentDifferences(token: string | null, limit?: number): Promise<ApiResult<RecentDifferencesDto>>;
+  getRecentDifferences(limit?: number): Promise<ApiResult<RecentDifferencesDto>>;
   /** The basket lines behind one difference, so the panel opens the same receipt the check saw. */
-  getReceipt(token: string | null, receiptId: string): Promise<ApiResult<StaffReceiptDto>>;
+  getReceipt(receiptId: string): Promise<ApiResult<StaffReceiptDto>>;
 }
 
 export interface HttpStaffApiOptions {
@@ -76,44 +72,14 @@ export class HttpStaffApi implements StaffApi {
     this.timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   }
 
-  async signIn(storeCode: string, pin: string): Promise<ApiResult<StaffSessionDto>> {
-    const init: RequestInit = {
-      method: ENDPOINTS.staffSignIn.method,
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify({ storeCode, pin }),
-    };
-    if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
-
-    let response: Response;
-    try {
-      response = await this.fetchFn(
-        `${this.options.baseUrl}${fillPath(ENDPOINTS.staffSignIn.path, {})}`,
-        init,
-      );
-    } catch {
-      return failure('network-unavailable', 0);
-    }
-
-    const meta = responseMeta(response);
-    const json = await response.json().catch(() => undefined);
-    if (response.ok) {
-      const parsed = StaffSessionDto.safeParse(json);
-      return parsed.success
-        ? success(parsed.data, response.status)
-        : failure('invalid-response', response.status, meta);
-    }
-    const error = ErrorDto.safeParse(json);
-    return failure(error.success ? error.data.error.code : 'invalid-response', response.status, meta);
-  }
-
   me(): Promise<ApiResult<StaffStoreDto>> {
-    return this.send(ENDPOINTS.staffMe, null, StaffStoreDto);
+    return this.send(ENDPOINTS.staffMe, StaffStoreDto);
   }
 
-  async verifyReceipt(token: string | null, qrToken: string): Promise<ApiResult<VerificationDto>> {
+  async verifyReceipt(qrToken: string): Promise<ApiResult<VerificationDto>> {
     const init: RequestInit = {
       method: ENDPOINTS.verifyReceipt.method,
-      headers: this.headers(token, true),
+      headers: this.headers(true),
       credentials: 'same-origin',
       body: JSON.stringify({ qrToken }),
     };
@@ -141,46 +107,42 @@ export class HttpStaffApi implements StaffApi {
     return failure(error.success ? error.data.error.code : 'invalid-response', response.status, meta);
   }
 
-  async recordCheck(
-    token: string | null,
-    receiptId: string,
-    outcome: AuditOutcomeDto,
-  ): Promise<ApiResult<AuditSummaryDto>> {
-    return this.send(ENDPOINTS.recordAuditCheck, token, AuditSummaryDto, { receiptId, outcome });
+  async recordCheck(receiptId: string, outcome: AuditOutcomeDto): Promise<ApiResult<AuditSummaryDto>> {
+    return this.send(ENDPOINTS.recordAuditCheck, AuditSummaryDto, { receiptId, outcome });
   }
 
-  async getAuditSummary(token: string | null): Promise<ApiResult<AuditSummaryDto>> {
-    return this.send(ENDPOINTS.getAuditSummary, token, AuditSummaryDto);
+  async getAuditSummary(): Promise<ApiResult<AuditSummaryDto>> {
+    return this.send(ENDPOINTS.getAuditSummary, AuditSummaryDto);
   }
 
-  async getRecentDifferences(token: string | null, limit?: number): Promise<ApiResult<RecentDifferencesDto>> {
+  async getRecentDifferences(limit?: number): Promise<ApiResult<RecentDifferencesDto>> {
     const search = limit === undefined ? '' : `?limit=${encodeURIComponent(String(limit))}`;
-    return this.send(ENDPOINTS.getRecentDifferences, token, RecentDifferencesDto, undefined, search);
+    return this.send(ENDPOINTS.getRecentDifferences, RecentDifferencesDto, undefined, search);
   }
 
-  async getReceipt(token: string | null, receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
-    return this.send(ENDPOINTS.getStaffReceipt, token, StaffReceiptDto, undefined, '', { receiptId });
+  async getReceipt(receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
+    return this.send(ENDPOINTS.getStaffReceipt, StaffReceiptDto, undefined, '', { receiptId });
   }
 
-  /** Bearer when the session has a legacy staff token; cookie (plus CSRF) when it does not. */
-  private headers(token: string | null, hasBody: boolean): Record<string, string> {
+  /**
+   * Every staff call rides the account session cookie; the CSRF header makes a cookie-
+   * authenticated mutation impossible to forge cross-site (ADR-0011, ADR-0020).
+   */
+  private headers(hasBody: boolean): Record<string, string> {
     const headers: Record<string, string> = {
       accept: 'application/json',
       [MERCHANT_CSRF_HEADER]: MERCHANT_CSRF_HEADER_VALUE,
     };
     if (hasBody) headers['content-type'] = 'application/json';
-    if (token !== null && token.length > 0) headers['authorization'] = `Bearer ${token}`;
     return headers;
   }
 
   /**
-   * A staff call with the bearer token (or the account cookie when it is `null`). `body` is
-   * omitted for GETs, `search` carries the query string (already encoded) and `pathParams` fills
-   * the path template.
+   * A staff call with the account cookie. `body` is omitted for GETs, `search` carries the query
+   * string (already encoded) and `pathParams` fills the path template.
    */
   private async send<T>(
     endpoint: Endpoint,
-    token: string | null,
     schema: ContractSchema<T>,
     body?: unknown,
     search = '',
@@ -188,9 +150,8 @@ export class HttpStaffApi implements StaffApi {
   ): Promise<ApiResult<T>> {
     const init: RequestInit = {
       method: endpoint.method,
-      headers: this.headers(token, body !== undefined),
-      // A reviewer has no staff token: the account session cookie travels with the request. The
-      // CSRF header makes a cookie-authenticated mutation impossible to forge cross-site.
+      headers: this.headers(body !== undefined),
+      // The reviewer has no staff token: the account session cookie travels with the request.
       credentials: 'same-origin',
     };
     if (body !== undefined) init.body = JSON.stringify(body);

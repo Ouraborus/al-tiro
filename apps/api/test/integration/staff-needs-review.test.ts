@@ -2,10 +2,9 @@ import { NeedsReviewPaymentsDto } from '@al-tiro/contracts';
 import { Checkout, checkoutId, sessionId, type StoreId } from '@al-tiro/domain';
 import { DEMO_STORE, OTHER_STORE, aRequestedCheckout } from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
-import { authorization, client, errorCode, startTestServer, type TestServer } from './support.js';
+import { client, errorCode, startTestServer, type TestServer } from './support.js';
+import { reviewerHeaders, signUpReviewer } from './reviewer.js';
 
-/** The fake-mode staff credential of the seeded demo store (`STAFF_TOKENS` in config.ts). */
-const STAFF_TOKEN = 'demo-staff-token';
 const PATH = '/v1/staff/payments/needs-review';
 
 const marked = (id: string, store: StoreId, reason: string, recordedAt: Date): Checkout => {
@@ -52,7 +51,8 @@ describe('GET /v1/staff/payments/needs-review (#180)', () => {
           marked('co-other', OTHER_STORE, 'amount-mismatch', new Date('2026-12-01T11:10:00.000Z')),
         );
 
-        const response = await http.get(PATH, authorization(STAFF_TOKEN));
+        const reviewer = await signUpReviewer(server);
+        const response = await http.get(PATH, reviewerHeaders(reviewer));
         expect(response.status).toBe(200);
 
         const body = NeedsReviewPaymentsDto.parse(response.body);
@@ -76,8 +76,9 @@ describe('GET /v1/staff/payments/needs-review (#180)', () => {
   );
 
   it('answers an empty list when nothing needs review', { timeout: 20_000 }, () =>
-    withServer(async (http) => {
-      const response = await http.get(PATH, authorization(STAFF_TOKEN));
+    withServer(async (http, server) => {
+      const reviewer = await signUpReviewer(server);
+      const response = await http.get(PATH, reviewerHeaders(reviewer));
       expect(NeedsReviewPaymentsDto.parse(response.body)).toEqual({
         storeId: 'store-demo',
         count: 0,

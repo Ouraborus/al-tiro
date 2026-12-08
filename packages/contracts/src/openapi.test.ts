@@ -56,10 +56,10 @@ describe('OpenAPI document', () => {
   });
 
   it('documents no credentials on the anonymous sign-up and sign-in operations', () => {
-    // These four are how a credential is obtained: documenting the cookie or the CSRF header
-    // would imply a caller must already be signed in.
+    // These are how a credential is obtained: documenting the cookie or the CSRF header would
+    // imply a caller must already be signed in. There is no separate staff sign-in: the reviewer
+    // signs in through the one merchant login like every other role (ADR-0020).
     for (const [path, method] of [
-      ['/v1/staff/sessions', 'post'],
       ['/v1/merchant/accounts', 'post'],
       ['/v1/merchant/sessions', 'post'],
       ['/v1/merchant/sessions/google', 'post'],

@@ -53,8 +53,8 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 - **Los datos de demostración son opt-in:** el demo público corre como entorno de depuración
   (`APP_ENV=debug`, ADR-0021). Un despliegue de producción (`APP_ENV=production`) arranca vacío y
   nunca siembra las tiendas de demostración ni esas cuentas.
-- **PIN de mostrador (heredado):** `/staff` con `demo` / `4821`, o `katia` / `4822`, sigue
-  funcionando en un dispositivo sin cuenta; la ruta recomendada son los cuatro roles.
+- **Una sola credencial en el mostrador:** el personal verifica con la cuenta de revisor en
+  `/staff`; no hay código de tienda ni PIN (ADR-0022).
 - **Catálogo de prueba:** [`docs/demo/barcodes.html`](docs/demo/barcodes.html) es imprimible.
 - **En local:** `cp .env.example .env && npm install && npm run dev` (API en `:3000`, PWA en
   `:5173`). Instalación, comandos y pruebas: [guía de desarrollo](docs/DEVELOPMENT.md).

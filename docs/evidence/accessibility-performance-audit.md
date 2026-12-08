@@ -6,6 +6,10 @@ an axe-core WCAG 2.2 AA audit of every screen (including the authenticated ones)
 accessibility-tree, keyboard, touch-target and reflow checks, and a manual screen-reader script
 for the pass that still needs a physical phone.
 
+**Note (2026-12-08):** the staff sign-in and `/staff/verificar` screens were measured with the
+counter PIN form, retired by ADR-0022. The reviewer account at `/entrar` replaces it; the staff
+home and verification results below are otherwise unchanged.
+
 | | |
 |---|---|
 | Date | 2026-12-04 (America/Mexico_City); **§2.6 addendum re-measured 2026-12-07** |
@@ -70,8 +74,8 @@ the staff token lives in `sessionStorage`, which never survives the new process 
 | Checkout waiting | `/pagar` | cart → phone → send CoDi | 3 | yes |
 | Receipt · before payment | `/comprobante` | store → receipt | 3 | yes |
 | Receipt · paid, live QR | `/comprobante` | full journey → demo approve | 3 | yes |
-| Staff home (signed in) | `/staff` | staff PIN `4821` | — | yes |
-| Staff verify with camera (signed in) | `/staff/verificar` | staff PIN → verify | — | yes |
+| Staff home (signed in) | `/staff` | reviewer account (PIN form at measurement time, ADR-0022) | — | yes |
+| Staff verify with camera (signed in) | `/staff/verificar` | reviewer account → verify | — | yes |
 
 ### 1.3 Lighthouse method
 

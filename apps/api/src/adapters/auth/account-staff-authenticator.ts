@@ -6,8 +6,9 @@ import type { StaffAuthenticator, StaffIdentity } from '../../application/ports/
  * session then authenticates the staff endpoints, scoped to the one store the account points at;
  * there is no second PIN ceremony and no second credential to leak.
  *
- * Only the `reviewer` role resolves here: a seller's cookie is a valid account session but must
- * never reach a store's exit checks, and a buyer's neither.
+ * This is the only staff authenticator: the legacy store-scoped staff token and its PIN sign-in
+ * are gone. Only the `reviewer` role resolves here: a seller's cookie is a valid account session
+ * but must never reach a store's exit checks, and a buyer's neither.
  */
 export class AccountStaffAuthenticator implements StaffAuthenticator {
   constructor(private readonly accounts: MerchantAuthenticator) {}
@@ -16,24 +17,6 @@ export class AccountStaffAuthenticator implements StaffAuthenticator {
     if (credential.length === 0) return null;
     const account = await this.accounts.authenticate(credential);
     if (!account || account.role !== 'reviewer' || account.storeId === null) return null;
-    return { storeId: account.storeId, tokenId: null, label: account.name };
-  }
-}
-
-/**
- * Tries each staff authenticator in order and answers the first identity found. Used to accept
- * both the legacy store-scoped staff token and the unified reviewer account session while the
- * PIN bootstrap is phased out.
- */
-export class CompositeStaffAuthenticator implements StaffAuthenticator {
-  constructor(private readonly parts: readonly StaffAuthenticator[]) {}
-
-  async authenticate(credential: string): Promise<StaffIdentity | null> {
-    if (credential.length === 0) return null;
-    for (const part of this.parts) {
-      const identity = await part.authenticate(credential);
-      if (identity !== null) return identity;
-    }
-    return null;
+    return { storeId: account.storeId };
   }
 }

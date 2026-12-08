@@ -2,8 +2,8 @@ import type { RecentDifferenceDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../../app/feature';
 import { PATHS } from '../../../app/paths';
-import type { SignedOutState, StaffShellState } from './staff-shell-state';
-import { fieldProblem, formatCheckedAt, RECENT_DIFFERENCES_LOADING, SIGNED_OUT } from './staff-shell-state';
+import type { StaffShellState } from './staff-shell-state';
+import { formatCheckedAt, LOADING, RECENT_DIFFERENCES_LOADING } from './staff-shell-state';
 import { StaffShellService } from './staff-shell.service';
 import { clearMerchantState } from '../../../services/merchant-state';
 import { renderReceiptLines } from '../receipt-lines';
@@ -19,18 +19,13 @@ type Copy = ViewContext['strings']['staff'];
 /**
  * The reviewer's home (`/staff`). The account already signed in at `/entrar`; this screen turns
  * that session into the store to verify at, then shows the short staff home and the evidence.
- * The legacy PIN form stays as the last-resort path for a store token, but a reviewer never sees
- * it: the one login is the front door (ADR-0020).
+ * There is no PIN form and no staff token: the account session is the only credential, and a
+ * rejected session sends the device to the one login (ADR-0020).
  */
 export class StaffShellView extends HTMLElement implements FeatureView {
   context: ViewContext | null = null;
   private service: StaffShellService | null = null;
-  private state: StaffShellState = SIGNED_OUT;
-  private storeCodeInput: HTMLInputElement | null = null;
-  /** A reviewer's store is being resolved from the account session (no PIN involved). */
-  private connecting = false;
-  /** What was typed, kept across the re-render a failed sign-in triggers (store code is prefilled). */
-  private values = { storeCode: 'demo', pin: '' };
+  private state: StaffShellState = LOADING;
   /** The differences section of the staff home, so its list can be repainted without a re-render. */
   private differencesSection: HTMLElement | null = null;
   /** The bottom sheet that shows the receipt behind a difference; created on first open. */
@@ -53,17 +48,11 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       void this.loadRecent();
       return;
     }
-    // A reviewer arrives with the account session (cookie) and no staff token yet: ask the API
-    // which store the account verifies at, then continue as signed in. A device with only a
-    // legacy staff token (no account) keeps the PIN form, so the old counter flow still works.
-    this.state = SIGNED_OUT;
-    if (context.services.merchantSession.load()?.merchant.role === 'reviewer') {
-      this.connecting = true;
-      this.render();
-      void this.connectFromAccount();
-      return;
-    }
+    // A reviewer arrives with the account session (cookie) and no staff token: ask the API which
+    // store the account verifies at, then continue as signed in.
+    this.state = LOADING;
     this.render();
+    void this.connectFromAccount();
   }
 
   private async connectFromAccount(): Promise<void> {
@@ -71,7 +60,6 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     const context = this.context;
     if (!service || !context) return;
     const ready = await service.provisionFromAccount();
-    this.connecting = false;
     if (!this.isConnected) return;
     if (!ready) {
       // The session expired or the account is no longer a reviewer: the login is the only way in.
@@ -108,25 +96,20 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     this.receiptSheetElement = null;
     this.replaceChildren(
       this.band(copy),
-      this.connecting
-        ? this.connectingContent(copy)
-        : this.state.kind === 'signed-in'
-          ? this.home(copy)
-          : this.form(copy),
+      this.state.kind === 'loading' ? this.loadingContent(copy) : this.home(copy),
     );
     this.updateDocumentTitle(copy);
   }
 
   /**
    * Signing in and out swaps the screen in place, with no router navigation to update the tab
-   * title, so a signed-in staff home kept "Entrar como personal" (#255). This path also covers a
-   * fresh mount with a session already in `sessionStorage`.
+   * title, so a signed-in staff home kept the login title (#255). This path also covers a fresh
+   * mount with a session already in `sessionStorage`.
    */
   private updateDocumentTitle(copy: Copy): void {
     const appName = this.context?.strings.app.name;
     if (!appName) return;
-    const screenTitle = this.state.kind === 'signed-in' ? copy.home.title : copy.signIn.title;
-    document.title = `${screenTitle} · ${appName}`;
+    document.title = `${copy.home.title} · ${appName}`;
   }
 
   private band(copy: Copy): HTMLElement {
@@ -144,17 +127,13 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       appName: context?.strings.app.name ?? '',
       className: 'staff-shell__band',
       actions,
-      title: this.connecting
-        ? copy.loading
-        : state.kind === 'signed-in'
-          ? copy.home.heading(state.storeName)
-          : copy.signIn.heading,
-      lede: state.kind === 'signed-in' || this.connecting ? copy.home.lede : copy.signIn.lede,
+      title: state.kind === 'signed-in' ? copy.home.heading(state.storeName) : copy.loading,
+      lede: copy.home.lede,
     });
   }
 
-  /** The brief wait while the reviewer's store is read; never the PIN form, which is not theirs. */
-  private connectingContent(copy: Copy): HTMLElement {
+  /** The brief wait while the reviewer's store is read from the account session. */
+  private loadingContent(copy: Copy): HTMLElement {
     const content = el('div', 'staff-shell__content');
     content.setAttribute('aria-busy', 'true');
     const status = el('p', 'staff-shell__hint');
@@ -164,122 +143,6 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     return content;
   }
 
-  private form(copy: Copy): HTMLElement {
-    const state: SignedOutState = this.state.kind === 'signed-out' ? this.state : SIGNED_OUT;
-    const form = el('form', 'staff-shell__content staff-shell__form');
-    form.noValidate = true;
-
-    const storeCode = this.field(copy.signIn.storeCode, copy.signIn.storeCodeHint, {
-      name: 'storeCode',
-      autocomplete: 'off',
-      enterKeyHint: 'next',
-      value: this.values.storeCode,
-    });
-    this.storeCodeInput = storeCode.input;
-    const pin = this.field(copy.signIn.pin, copy.signIn.pinHint, {
-      name: 'pin',
-      type: 'password',
-      inputmode: 'numeric',
-      autocomplete: 'current-password',
-      pattern: '\\d{4,8}',
-      enterKeyHint: 'done',
-      value: this.values.pin,
-    });
-
-    const error = el('p', 'staff-shell__error');
-    error.setAttribute('role', 'status');
-    error.hidden = state.error === null;
-    if (state.error !== null) error.textContent = copy.signIn.errors[state.error];
-
-    const submit = el(
-      'button',
-      'at-button at-button--primary at-button--block',
-      state.submitting ? copy.signIn.submitting : copy.signIn.submit,
-    );
-    submit.type = 'submit';
-    submit.disabled = state.submitting;
-    if (state.submitting) submit.setAttribute('aria-busy', 'true');
-
-    if (state.error !== null && fieldProblem(state.error)) {
-      storeCode.input.setAttribute('aria-invalid', 'true');
-      pin.input.setAttribute('aria-invalid', 'true');
-    }
-
-    form.append(storeCode.field, pin.field, error, submit);
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      void this.submit(storeCode.input.value, pin.input.value);
-    });
-    return form;
-  }
-
-  private field(
-    label: string,
-    hint: string,
-    options: {
-      readonly name: string;
-      readonly type?: string;
-      readonly inputmode?: string;
-      readonly autocomplete: AutoFill;
-      readonly pattern?: string;
-      readonly enterKeyHint: string;
-      readonly value?: string;
-    },
-  ): { field: HTMLElement; input: HTMLInputElement } {
-    const field = el('div', 'staff-shell__field');
-    const id = `staff-${options.name}`;
-    const labelNode = el('label', 'staff-shell__label', label);
-    labelNode.htmlFor = id;
-
-    const input = el('input', 'staff-shell__input');
-    input.id = id;
-    input.name = options.name;
-    input.type = options.type ?? 'text';
-    input.required = true;
-    input.autocomplete = options.autocomplete;
-    if (options.inputmode) input.inputMode = options.inputmode;
-    if (options.pattern) input.pattern = options.pattern;
-    if (options.value !== undefined) input.value = options.value;
-    input.enterKeyHint = options.enterKeyHint as 'next' | 'done';
-    input.setAttribute('aria-describedby', `${id}-hint`);
-
-    const hintNode = el('p', 'staff-shell__hint', hint);
-    hintNode.id = `${id}-hint`;
-    field.append(labelNode, input, hintNode);
-    return { field, input };
-  }
-
-  private async submit(storeCode: string, pin: string): Promise<void> {
-    if (!this.service || this.state.kind !== 'signed-out' || this.state.submitting) return;
-    this.values = { storeCode, pin };
-    this.setState({ kind: 'signed-out', submitting: true, error: null });
-
-    const result = await this.service.signIn(storeCode, pin);
-    if (!result.ok) {
-      this.setState({ kind: 'signed-out', submitting: false, error: result.error });
-      this.announceError();
-      return;
-    }
-    this.setState({
-      kind: 'signed-in',
-      storeName: result.session.store.name,
-      recent: RECENT_DIFFERENCES_LOADING,
-    });
-    this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
-    void this.loadRecent();
-  }
-
-  /** Move focus to the error so a screen reader reads it, and a sighted user sees what to fix. */
-  private announceError(): void {
-    const error = this.querySelector<HTMLElement>('.staff-shell__error');
-    if (error) {
-      error.tabIndex = -1;
-      error.focus({ preventScroll: true });
-    } else {
-      this.storeCodeInput?.focus();
-    }
-  }
-
   /**
    * Leaving the staff screens ends the account session too: one login means one sign-out. The
    * router guard would send the next visit to `/entrar` anyway; doing it here keeps the reason
@@ -287,20 +150,12 @@ export class StaffShellView extends HTMLElement implements FeatureView {
    */
   private signOut(): void {
     const services = this.context?.services;
-    const account = services?.merchantSession.load() ?? null;
-    if (services && account !== null) {
-      // One login, one sign-out: the account session and every other shared-device trace go too
-      // (staff hint, open visit, queued scans), and the next visit starts at the login.
-      clearMerchantState(services);
-      void services.merchantApi.signOut();
-      void this.context?.navigate(PATHS.access, { replace: true });
-      return;
-    }
-    this.service?.signOut();
-    // Legacy staff token only: there is no account to close, so the PIN form comes back.
-    this.values = { ...this.values, pin: '' };
-    this.setState(SIGNED_OUT);
-    this.storeCodeInput?.focus();
+    if (!services) return;
+    // One login, one sign-out: the account session and every other shared-device trace go too
+    // (staff hint, open visit, queued scans), and the next visit starts at the login.
+    clearMerchantState(services);
+    void services.merchantApi.signOut();
+    void this.context?.navigate(PATHS.access, { replace: true });
   }
 
   private home(copy: Copy): HTMLElement {

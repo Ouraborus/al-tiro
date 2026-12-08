@@ -57,7 +57,6 @@ curl localhost:3000/health
 | `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` | — | `kid=PEM;kid=PEM` still accepted after rotating |
 | `RECEIPT_KEY_ID` | `k1` | Key id embedded in receipt QRs |
 | `RECEIPT_HMAC_SECRET` | dev secret | Used when no Ed25519 key is set (≥ 32 chars; required outside fake mode) |
-| `STAFF_TOKENS` | `store-demo:demo-staff-token,store-katia:demo-staff-token-katia` | Bootstrap `store:token` pairs; the PWA signs staff in with the store code + PIN and then sends the token |
 | `FAKE_WEBHOOK_SECRET` | dev secret | Secret of the simulated provider |
 | `SECRETS_MASTER_KEY` | — | 32 bytes, base64. Encrypts stored secrets; required when `ADAPTERS=production` (#177), boot fails if missing there or malformed |
 | `SECRETS_MASTER_KEY_ID` | `k1` | Id stored with each encrypted value |

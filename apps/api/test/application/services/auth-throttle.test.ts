@@ -35,24 +35,20 @@ describe('AuthThrottle', () => {
     await throttle.registerMerchantSignInFailure(email, ip);
   };
 
-  it('stores only a SHA-256 digest of the lowercased/trimmed email and store code', async () => {
+  it('stores only a SHA-256 digest of the lowercased/trimmed email', async () => {
     await throttle.registerMerchantSignInFailure('  KATIA@Example.COM ', IP);
-    await throttle.registerStaffSignInFailure(' Demo ', IP);
 
     const keys = attempts.snapshot().map((row) => row.key);
     expect(keys).toContain(`merchant-sign-in:email:${sha256('katia@example.com')}`);
-    expect(keys).toContain(`staff-sign-in:store:${sha256('demo')}`);
     const stored = JSON.stringify(keys);
     expect(stored).not.toContain('katia');
     expect(stored).not.toContain('KATIA');
-    expect(stored).not.toContain('demo');
   });
 
   it('writes no plaintext identifier to the SQLite attempt table', async () => {
     const db = openSqliteDatabase(':memory:');
     const sqliteThrottle = new AuthThrottle({ attempts: sqliteRepositories(db).authAttempts, clock, logger });
     await sqliteThrottle.registerMerchantSignInFailure('  KATIA@Example.COM ', IP);
-    await sqliteThrottle.registerStaffSignInFailure(' Demo ', IP);
 
     const rows = db.prepare('SELECT key, failures, expires_at FROM auth_throttle').all() as {
       key: string;
@@ -60,14 +56,12 @@ describe('AuthThrottle', () => {
       expires_at: string;
     }[];
     // Two buckets per rejected attempt: the identity and the client IP.
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(2);
     const keys = rows.map((row) => row.key);
     expect(keys).toContain(`merchant-sign-in:email:${sha256('katia@example.com')}`);
-    expect(keys).toContain(`staff-sign-in:store:${sha256('demo')}`);
     const stored = JSON.stringify(rows);
     expect(stored).not.toContain('katia');
     expect(stored).not.toContain('KATIA');
-    expect(stored).not.toContain('demo');
     db.close();
   });
 
@@ -120,22 +114,6 @@ describe('AuthThrottle', () => {
       allowed: false,
       retryAfterSeconds: 15 * 60,
     });
-  });
-
-  it('blocks the eleventh staff sign-in for one store, then frees it on success', async () => {
-    for (let failure = 0; failure < AUTH_THROTTLE_LIMITS.staffSignInStore.limit; failure += 1) {
-      expect(await throttle.checkStaffSignIn('demo', IP)).toEqual({ allowed: true });
-      await throttle.registerStaffSignInFailure('demo', IP);
-    }
-    expect(await throttle.checkStaffSignIn('demo', IP)).toEqual({
-      allowed: false,
-      retryAfterSeconds: 15 * 60,
-    });
-    // Another store from the same client is untouched (the IP bucket is at 10 of 20).
-    expect(await throttle.checkStaffSignIn('katia', IP)).toEqual({ allowed: true });
-
-    await throttle.clearStaffSignIn('demo');
-    expect(await throttle.checkStaffSignIn('demo', IP)).toEqual({ allowed: true });
   });
 
   it('blocks the twenty-first Google sign-in from one IP and logs only the bucket kind', async () => {

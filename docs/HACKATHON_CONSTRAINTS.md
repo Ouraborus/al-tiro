@@ -183,7 +183,7 @@ reconciliation tools **are** admitted.
 - [ ] Real CoDi charge generated in production and reacted to via webhook
 - [x] Public demo URL works on mobile without invitation; test credentials listed
       (`https://al-tiro.onrender.com/entrar`, one login and the four demo roles, in `README.md`;
-      the legacy staff PIN `demo` / `4821` still works)
+      the reviewer account enters `/staff`)
 - [ ] Video ≤ 3 min shows the full CoDi charge
 - [ ] Description ≤ 500 words, explains pey usage explicitly
 - [ ] Test instructions ≤ 1000 words

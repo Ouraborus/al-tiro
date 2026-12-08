@@ -14,8 +14,7 @@ can walk every screen without creating anything. Those pieces are demonstration 
 - two fixture stores (`demo`, simulated, and `katia`, the team's store with real CoDi);
 - the fictional catalog loaded into them (`SEED_DEMO_CATALOG`);
 - the deterministic sales week, receipts, exit checks and the four published accounts
-  (`SEED_DEMO_SALES`, ADR-0020);
-- the published staff tokens and counter PINs used by the demo bootstrap.
+  (`SEED_DEMO_SALES`, ADR-0020).
 
 Before this decision the only switch was per feature (`SEED_DEMO_*`), and the published admin
 account could be created on any deployment that turned the sales flag on. A real tenant
@@ -40,8 +39,8 @@ flag: it is that "demo" had no single, explicit meaning for a deployment.
 - Turning a demonstration flag on in production is a **boot error**, not a warning and not a
   silent no-op: `SEED_DEMO_CATALOG=true` or `SEED_DEMO_SALES=true` without `APP_ENV=debug` stops
   the server with a message naming both variables. A misconfigured deployment fails loudly.
-- The published demo `STAFF_PINS` are part of the same rule: they are a debug default only. A
-  production deployment gets no legacy PIN unless its operator configures one explicitly.
+- The published staff tokens and counter PINs are gone entirely (ADR-0022): demo data never
+  implies a second credential, in any environment.
 - `APP_ENV` is not a license to run unsafe code in production: it only gates demonstration data
   and credentials. Adapter choice (`ADAPTERS`), secret requirements and the live-payments policy
   keep their own rules.

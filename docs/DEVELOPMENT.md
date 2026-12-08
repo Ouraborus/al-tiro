@@ -50,7 +50,6 @@ docs/               Architecture, ADRs, plan, constraints, diagrams, screenshots
 | `npm run docs:check` | Documentation gate: generated docs, ADR numbering, links, diagram inventory and exports, README blocks, documented test counts and the EVALUATION_MAP reviewed marker |
 | `npm run docs:sync` | Regenerates OpenAPI, env docs and diagram exports, refreshes the README blocks, then runs `docs:check` |
 | `npm run docs:counts` / `docs:review` | Re-runs the suites and rewrites the documented counts / marks `docs/EVALUATION_MAP.md` reviewed (used by the docs-sync skill) |
-| `npm run staff:tokens` | Rotatable staff tokens (#191) |
 | `npm run db:backup` | Backs up the SQLite database |
 | `npm run demo:catalog` / `demo:barcodes` | Imports the demo catalog / renders the printable barcode sheet |
 | `npm run ui:icons` / `pwa:icons` | Regenerates the icon sets |

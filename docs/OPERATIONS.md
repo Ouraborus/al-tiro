@@ -101,8 +101,6 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `RECEIPT_ED25519_PRIVATE_KEY` | No | — | PKCS#8 Ed25519 private key PEM with literal \n newlines. Setting it switches receipt signing from HMAC to Ed25519. Secret: never commit or log it. |
 | `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` | No | — | Previous signing keys still accepted while their receipts are live: kid=PUBLIC_PEM;kid=PUBLIC_PEM. |
 | `RECEIPT_HMAC_SECRET` | Yes (ADAPTERS != fake (without Ed25519)) | — | HMAC secret (at least 32 characters) used when no Ed25519 key is set. Required outside fake mode. Secret: never commit or log it. |
-| `STAFF_TOKENS` | Yes (ADAPTERS != fake) | — | Deprecated bootstrap bearer tokens: store:token,store:token (token at least 12 characters). Runtime tokens issued with `npm run staff:tokens` (#191) take precedence; keep this only for the demo bootstrap. |
-| `STAFF_PINS` | No | — | Legacy counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia. The intended path is a `reviewer` account signing in at `/entrar` (ADR-0020); the PIN only serves a device that has no account. |
 | `FAKE_WEBHOOK_SECRET` | No | — | Secret the simulated provider signs its own webhooks with. Unset: a published development value with ADAPTERS=fake, a random one per boot otherwise (nothing outside the process ever needs it). Secret: never commit or log it. |
 | `PEY_API_KEY` | Yes (ADAPTERS != fake) | — | The demonstration store’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every other live store uses its own key from the secret store. Secret: never commit or log it. |
 | `PEY_API_BASE_URL` | No | `https://api.pey.mx` | pey API base URL; must use HTTPS. Defaults to https://api.pey.mx. |
@@ -124,8 +122,6 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX` | No | `20` | Overrides the merchant sign-in per IP limit (default 20); the window stays policy. Keep unset in production. |
 | `AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX` | No | `20` | Overrides the Google sign-in per IP limit (default 20); the window stays policy. Keep unset in production. |
 | `AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX` | No | `5` | Overrides the merchant sign-up per IP limit (default 5); the window stays policy. Keep unset in production. |
-| `AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX` | No | `20` | Overrides the staff sign-in per IP limit (default 20); the window stays policy. Keep unset in production. |
-| `AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX` | No | `10` | Overrides the staff sign-in per store limit (default 10); the window stays policy. Keep unset in production. |
 | `AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX` | No | `10` | Overrides the shopper session burst limit (default 10); the window stays policy. Keep unset in production. |
 | `AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX` | No | `120` | Overrides the shopper session hourly limit (default 120); the window stays policy. Keep unset in production. |
 <!-- env-docs:end -->
@@ -137,12 +133,10 @@ single-origin setup the browser does not need CORS headers.
 
 1. Render → **New → Blueprint** → pick this repository → **Apply**. It creates the
    `al-tiro` service from `render.yaml`.
-2. Fill the `sync: false` secrets (`STAFF_TOKENS`, `STAFF_PINS`, `PEY_API_KEY`,
-   `PEY_WEBHOOK_SECRET`, `SECRETS_MASTER_KEY`). `STAFF_PINS` is optional: without it the
-   published demo PINs (`4821` for `demo`, `4822` for `katia`) still sign a legacy staff device
-   in; the reviewer role is the primary path (ADR-0020). Generate the
-   master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep a copy
-   outside Render: without it every stored merchant secret is unreadable.
+2. Fill the `sync: false` secrets (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `SECRETS_MASTER_KEY`).
+   Generate the master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep
+   a copy outside Render: without it every stored merchant secret is unreadable. Staff do not need
+   a secret: a reviewer signs in at `/entrar` with its account (ADR-0020, ADR-0022).
 3. Plan and disk (ADR-0007): the service must be on **`0.5c-512mb`** (the $7/month Starter
    instance type; Free cannot attach disks) with a **1 GB disk mounted at `/var/data`** and
    `DATABASE_PATH=/var/data/al-tiro.db`. Apply it from the dashboard or a blueprint sync after
@@ -738,8 +732,6 @@ window, later failures count inside it and do not extend it.
 | `POST /v1/merchant/sessions` | per email identity | 5 failures / 15 min |
 | `POST /v1/merchant/sessions` | per client IP | 20 failures / 15 min |
 | `POST /v1/merchant/accounts` | per client IP | 5 accepted requests / 60 min |
-| `POST /v1/staff/sessions` | per store code identity | 10 failures / 15 min |
-| `POST /v1/staff/sessions` | per client IP | 20 failures / 15 min |
 | `POST /v1/sessions` | per client IP, burst | 10 creations / 1 min |
 | `POST /v1/sessions` | per client IP, sustained | 120 creations / 1 h |
 
@@ -807,49 +799,28 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 - **Offline sign-out**: the PWA clears local state and calls the API best-effort; if the network is
   down the cookie may survive until its expiry, but the device shows the sign-in screen and the
   next sign-in overwrites it.
-- Staff sessions are **not** part of this: staff bearer tokens are runtime-issued and revocable
-  ([Staff tokens](#staff-tokens-issue-rotate-revoke-191)), not merchant-route cookies.
+- Staff access is **not** a separate credential: `/v1/staff/*` authenticates the reviewer's
+  account session (cookie in the browser, account bearer token for API clients), and signing the
+  account out revokes it like any other (ADR-0022).
 
-## Staff tokens (issue, rotate, revoke, #191)
+## Staff access (reviewer accounts, ADR-0022)
 
-Staff bearer tokens used to come only from `STAFF_TOKENS` in the environment, so removing a staff
-member or a leaked token required editing the environment and redeploying. Now each staff
-credential is a row in `staff_tokens`: only its **SHA-256 digest** is stored, it carries a label
-and store, it records `lastUsedAt`, and it can be revoked at runtime. The plaintext token is shown
-**once** at issuance; the API never logs it.
+The counter has no separate credential. A store's reviewer signs in at `/entrar` like every other
+role; the account's `role: 'reviewer'` and `storeId` decide which store the staff calls may read
+and write.
 
-Run these from the Render **Shell** (runs on the instance with the disk, so it sees the real
-database; same caveat as `npm run db:backup`):
-
-```bash
-cd /opt/render/project/src
-
-# Issue: copy the printed token now, it is not shown again. Hand it to that person over a
-# password-manager share, never chat or email.
-npm run staff:tokens -- issue --store store-katia --label "Guardia turno tarde"
-
-# Who has a token, and when was it last used?
-npm run staff:tokens -- list --store store-katia
-
-# Rotate: issue a new token, hand it over, then revoke the old one.
-npm run staff:tokens -- revoke --id staff-token-...
-```
-
-- **Revocation is immediate**: the next request with that token answers `401 unauthorized`. A
-  revoked token never falls back to the environment token, even if the strings match.
-- **Lost or leaked token**: `list` finds the id (label + last use tell you which one), then
-  `revoke`. No redeploy is involved.
-- **Per-token identity in the audit trail**: an exit check recorded with a runtime token stores
-  `audit_checks.staff_token_id`, so support can match a check to a person/label. Checks made with
-  the environment bootstrap token store `NULL` (there is no per-token identity there).
-- **Bootstrap fallback (deprecated)**: `STAFF_TOKENS` is still accepted so the seeded demo and the
-  E2E suite work without provisioning a token. Prefer a runtime token anywhere a person or device
-  can hold one; the environment list is the demo's safety net, not the plan.
-- **Store PIN sign-in** (`POST /v1/staff/sessions`) still exchanges the counter PIN for the
-  environment token; repository tokens are used as bearer credentials directly (staff devices or
-  scripts). Rotating the PIN still requires a redeploy; rotating a bearer token does not.
-- The database file must exist (`DATABASE_PATH` set, persistent disk attached). The script refuses
-  to run without it and never prints a hash or a token on list/revoke.
+- **Authentication**: `POST /v1/merchant/sessions` returns the session token for API clients; the
+  PWA uses the HttpOnly cookie. `/v1/staff/*` accepts either one and never a store code, PIN or
+  staff bearer token: those were removed by ADR-0022.
+- **Store scope**: always the account's `storeId`, never a request parameter. A seller or buyer
+  account answers `401 unauthorized` on the staff routes, never a staff screen.
+- **Revocation**: signing the account out (`POST /v1/merchant/sessions/sign-out`) revokes its
+  session; a role or store change takes effect on the next request because the role is re-read
+  from the account.
+- **Audit trail**: every check stores the store and the outcome. An account session has no staff
+  token id, so `audit_checks.staff_token_id` stays `NULL` (issue #288 tracks giving the reviewer a
+  real identity). The retired token tables remain in the migration history only; nothing reads or
+  writes them.
 
 ## Sign in with Google (optional, #117)
 
@@ -922,7 +893,7 @@ not one warn line:
 - Staff of the store can list it, oldest first, with the age in minutes:
 
   ```bash
-  # Bearer token from POST /v1/staff/sessions (or the configured STAFF_TOKENS value).
+  # Reviewer account bearer token from POST /v1/merchant/sessions (ADR-0022).
   curl -s https://<service>.onrender.com/v1/staff/payments/needs-review \
     -H "authorization: Bearer <staff-token>"
   ```

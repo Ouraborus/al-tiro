@@ -21,6 +21,7 @@ const EXPECTED = [
   'staff',
   'access',
   'merchantOnboarding',
+  'merchantEntry',
   'merchantPayments',
   'merchantMetrics',
   'admin',

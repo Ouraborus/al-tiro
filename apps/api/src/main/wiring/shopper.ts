@@ -1,11 +1,5 @@
 import type { Router } from 'express';
-import {
-  AccountStaffAuthenticator,
-  CompositeStaffAuthenticator,
-} from '../../adapters/auth/account-staff-authenticator.js';
-import { HashedStaffTokens } from '../../adapters/auth/hashed-staff-tokens.js';
-import { RepositoryStaffAuthenticator } from '../../adapters/auth/repository-staff-authenticator.js';
-import { StaticStaffAuthenticator } from '../../adapters/auth/static-staff-authenticator.js';
+import { AccountStaffAuthenticator } from '../../adapters/auth/account-staff-authenticator.js';
 import { shopperRoutes } from '../../adapters/http/shopper-routes.js';
 import { staffRoutes } from '../../adapters/http/staff-routes.js';
 import { RecordAuditCheck } from '../../application/use-cases/audit/record-audit-check.js';
@@ -17,9 +11,8 @@ import { ShopperReceipt } from '../../application/use-cases/receipts/shopper-rec
 import { CreateCheckout } from '../../application/use-cases/shopping/create-checkout.js';
 import { ShopperCart } from '../../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../../application/use-cases/shopping/start-session.js';
-import { StaffSignIn } from '../../application/use-cases/staff/staff-sign-in.js';
 import { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
-import { RiskBasedAuditPolicy, storeId } from '@al-tiro/domain';
+import { RiskBasedAuditPolicy } from '@al-tiro/domain';
 import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { AppConfig } from '../config.js';
 import type { Auth } from './auth.js';
@@ -77,8 +70,9 @@ export function shopperRouter({
 }
 
 /**
- * Staff verification: one staff token authenticates the store; the scan either produces an exit
- * pass or a recorded audit check, and operations see the checkouts waiting for a human (#180).
+ * Staff verification: the reviewer's account session authenticates the store; the scan either
+ * produces an exit pass or a recorded audit check, and operations see the checkouts waiting for a
+ * human (#180).
  */
 export function staffRouter({
   config,
@@ -90,23 +84,10 @@ export function staffRouter({
   const { clock, ids, events, random } = runtime;
   const repos = persistence.repositories;
   return staffRoutes({
-    // Two credentials reach the staff endpoints, in this order: a store-scoped staff token
-    // (repository-issued #191, with the deprecated env bootstrap as fallback) and the unified
-    // reviewer account session (ADR-0020). Neither is interchangeable with the other roles.
-    auth: new CompositeStaffAuthenticator([
-      new RepositoryStaffAuthenticator({
-        tokens: repos.staffTokens,
-        secrets: new HashedStaffTokens(),
-        clock,
-        fallback: new StaticStaffAuthenticator(
-          config.staffTokens.map((t) => ({ token: t.token, storeId: storeId(t.storeId) })),
-        ),
-      }),
-      new AccountStaffAuthenticator(auth.merchantAuth),
-    ]),
+    // The unified reviewer account session (ADR-0020) is the only staff credential: a seller's or
+    // a buyer's session is a valid account but never resolves here.
+    auth: new AccountStaffAuthenticator(auth.merchantAuth),
     stores: repos.stores,
-    signIn: new StaffSignIn({ stores: persistence.directory, credentials: auth.staffCredentials }),
-    throttle: auth.throttle,
     verifyReceipt: new VerifyReceipt({
       qr: payments.qr,
       receipts: repos.receipts,

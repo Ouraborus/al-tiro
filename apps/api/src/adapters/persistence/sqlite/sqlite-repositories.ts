@@ -7,7 +7,6 @@ import {
   MerchantSession,
   Receipt,
   ShoppingSession,
-  StaffToken,
   Store,
   err,
   ok,
@@ -30,8 +29,6 @@ import {
   type Result,
   type SessionId,
   type ShoppingSessionSnapshot,
-  type StaffTokenId,
-  type StaffTokenSnapshot,
   type StoreId,
   type StoreSnapshot,
 } from '@al-tiro/domain';
@@ -52,7 +49,6 @@ import {
   type MerchantIdentityRepository,
   type MerchantRepository,
   type MerchantSessionRepository,
-  type StaffTokenRepository,
 } from '../../../application/ports/repositories/index.js';
 import {
   ApiKeyInUseError,
@@ -688,7 +684,6 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     merchantIdentities: new SqliteMerchantIdentityRepository(db),
     merchantSessions: new SqliteMerchantSessionRepository(db),
     authAttempts: new SqliteAuthAttemptStore(db),
-    staffTokens: new SqliteStaffTokenRepository(db),
     metrics: new SqliteMetricsRepository(db),
     globalInvoices: new SqliteGlobalInvoiceRepository(db),
     jobLeases: new SqliteJobLease(db),
@@ -839,56 +834,6 @@ export class SqliteStoreRepository implements StoreRepository {
         store.merchantId,
         store.createdAt.toISOString(),
         encode(store.toSnapshot()),
-      );
-  }
-}
-
-export class SqliteStaffTokenRepository implements StaffTokenRepository {
-  constructor(private readonly db: DatabaseSync) {}
-
-  async findById(id: StaffTokenId): Promise<StaffToken | null> {
-    return one(
-      this.db.prepare('SELECT data FROM staff_tokens WHERE id = ?').get(id),
-      (snapshot: StaffTokenSnapshot) => StaffToken.restore(snapshot),
-    );
-  }
-
-  async findByTokenHash(tokenHash: string): Promise<StaffToken | null> {
-    return one(
-      this.db.prepare('SELECT data FROM staff_tokens WHERE token_hash = ?').get(tokenHash),
-      (snapshot: StaffTokenSnapshot) => StaffToken.restore(snapshot),
-    );
-  }
-
-  async listByStore(storeId: StoreId): Promise<readonly StaffToken[]> {
-    const rows = this.db
-      .prepare('SELECT data FROM staff_tokens WHERE store_id = ? ORDER BY created_at, id')
-      .all(storeId) as { data: string }[];
-    return rows.map((row) => StaffToken.restore(decode<StaffTokenSnapshot>(row.data)));
-  }
-
-  async save(token: StaffToken): Promise<void> {
-    this.db
-      .prepare(
-        `INSERT INTO staff_tokens
-           (id, store_id, token_hash, label, created_at, last_used_at, revoked_at, data)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET
-           token_hash = excluded.token_hash,
-           label = excluded.label,
-           last_used_at = excluded.last_used_at,
-           revoked_at = excluded.revoked_at,
-           data = excluded.data`,
-      )
-      .run(
-        token.id,
-        token.storeId,
-        token.tokenHash,
-        token.label,
-        token.createdAt.toISOString(),
-        token.lastUsedAt?.toISOString() ?? null,
-        token.revokedAt?.toISOString() ?? null,
-        encode(token.toSnapshot()),
       );
   }
 }

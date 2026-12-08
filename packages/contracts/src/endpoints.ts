@@ -15,7 +15,7 @@ import {
 } from './schemas/receipt.js';
 import { NeedsReviewPaymentsDto } from './schemas/operations.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
-import { StaffSessionDto, StaffSignInRequest, StaffStoreDto } from './schemas/staff.js';
+import { StaffStoreDto } from './schemas/staff.js';
 import { AdminOverviewDto, AdminOverviewQuery } from './schemas/admin.js';
 import {
   ConnectPaymentAccountRequest,
@@ -396,20 +396,10 @@ export const ENDPOINTS = {
       'certificate-revoked',
     ],
   },
-  staffSignIn: {
-    method: 'POST',
-    path: '/v1/staff/sessions',
-    summary: 'Sign a staff member in with the store code and PIN',
-    audience: 'staff',
-    anonymous: true,
-    request: StaffSignInRequest,
-    response: StaffSessionDto,
-    errors: ['validation-failed', 'invalid-credentials', 'rate-limited'],
-  },
   staffMe: {
     method: 'GET',
     path: '/v1/staff/session',
-    summary: 'The store a signed-in reviewer works at (the unified account session or a staff token)',
+    summary: 'The store a signed-in reviewer works at (the unified account session)',
     audience: 'staff',
     response: StaffStoreDto,
     errors: ['unauthorized', 'not-found'],

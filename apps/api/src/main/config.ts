@@ -67,15 +67,8 @@ export type InvoicingProvider = (typeof INVOICING_PROVIDERS)[number];
 /** Default `SUSPENDED_ALERT_AFTER_MS`: a store suspended for a day needs a human to act (#115). */
 export const DEFAULT_SUSPENDED_ALERT_AFTER_MS = 24 * 60 * 60 * 1_000;
 
-/** Published demo PIN: the store is fictional and the demo needs judges to get in. */
-export const DEMO_STAFF_PIN = '4821';
-/** Same for the real demonstration store; a real merchant sets its own PIN in the environment. */
-export const KATIA_STAFF_PIN = '4822';
-
 const DEV_DEFAULTS = {
   receiptSecret: 'dev-only-receipt-secret-change-me-0123456789',
-  staffTokens: 'store-demo:demo-staff-token,store-katia:demo-staff-token-katia',
-  staffPins: `store-demo:${DEMO_STAFF_PIN},store-katia:${KATIA_STAFF_PIN}`,
   webhookSecret: 'dev-only-webhook-secret',
 } as const;
 
@@ -256,8 +249,6 @@ const RawConfigSchema = z.object({
   RECEIPT_ED25519_PRIVATE_KEY: text(),
   RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS: text(),
   RECEIPT_HMAC_SECRET: text(),
-  STAFF_TOKENS: text(),
-  STAFF_PINS: text(),
   FAKE_WEBHOOK_SECRET: text(),
   GOOGLE_CLIENT_ID: optionalText(),
   WEBHOOK_SECRET_OVERLAP_MS: integer('WEBHOOK_SECRET_OVERLAP_MS', WEBHOOK_SECRET_OVERLAP_MS, {
@@ -310,16 +301,6 @@ const RawConfigSchema = z.object({
     AUTH_THROTTLE_LIMITS.merchantSignUpIp.limit,
     { min: 1, expected: 'a positive integer (attempts)' },
   ),
-  AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX: integer(
-    'AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX',
-    AUTH_THROTTLE_LIMITS.staffSignInIp.limit,
-    { min: 1, expected: 'a positive integer (attempts)' },
-  ),
-  AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX: integer(
-    'AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX',
-    AUTH_THROTTLE_LIMITS.staffSignInStore.limit,
-    { min: 1, expected: 'a positive integer (attempts)' },
-  ),
   AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX: integer(
     'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
     AUTH_THROTTLE_LIMITS.shopperSessionBurst.limit,
@@ -360,8 +341,6 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'RECEIPT_ED25519_PRIVATE_KEY',
   'RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS',
   'RECEIPT_HMAC_SECRET',
-  'STAFF_TOKENS',
-  'STAFF_PINS',
   'FAKE_WEBHOOK_SECRET',
   'GOOGLE_CLIENT_ID',
   'WEBHOOK_SECRET_OVERLAP_MS',
@@ -374,8 +353,6 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX',
   'AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX',
   'AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX',
-  'AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX',
-  'AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX',
   'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
   'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
   'SEED_DEMO_CATALOG',
@@ -404,8 +381,6 @@ interface Config {
   readonly databasePath: string;
   readonly allowedOrigins: readonly string[];
   readonly receiptSigning: ReceiptSigningConfig;
-  readonly staffTokens: readonly { storeId: string; token: string }[];
-  readonly staffPins: readonly { storeId: string; pin: string }[];
   readonly fakeWebhookSecret: string;
   readonly googleClientId: string | null;
   readonly seedDemoCatalog: boolean;
@@ -482,11 +457,6 @@ function buildConfig(env: RawConfig): Config {
       .map((origin) => origin.trim())
       .filter(Boolean),
     receiptSigning: receiptSigning(env, required),
-    staffTokens: parseStaffTokens(required('STAFF_TOKENS', env.STAFF_TOKENS, DEV_DEFAULTS.staffTokens)),
-    // The published demo PINs are demonstration credentials too: only the debug environment gets
-    // them without asking (ADR-0021). A production deployment sets STAFF_PINS explicitly or has
-    // no legacy PIN at all.
-    staffPins: parseStaffPins(env.STAFF_PINS || (debug ? DEV_DEFAULTS.staffPins : '')),
     // The simulated provider signs and verifies its own deliveries inside this process. Outside the
     // dev adapters a published default would let anyone forge a "paid" event, so an unset secret
     // becomes a random one per boot (HACKATHON(#31) hardening; nothing external ever needs it).
@@ -514,11 +484,6 @@ function buildConfig(env: RawConfig): Config {
       merchantSignUpIp: authLimit(
         AUTH_THROTTLE_LIMITS.merchantSignUpIp,
         env.AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX,
-      ),
-      staffSignInIp: authLimit(AUTH_THROTTLE_LIMITS.staffSignInIp, env.AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX),
-      staffSignInStore: authLimit(
-        AUTH_THROTTLE_LIMITS.staffSignInStore,
-        env.AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX,
       ),
       shopperSessionBurst: authLimit(
         AUTH_THROTTLE_LIMITS.shopperSessionBurst,
@@ -695,21 +660,6 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     required: 'ADAPTERS != fake (without Ed25519)',
   },
   {
-    name: 'STAFF_TOKENS',
-    group: 'Staff credentials',
-    description:
-      'Deprecated bootstrap bearer tokens: store:token,store:token (token at least 12 characters). Runtime tokens issued with `npm run staff:tokens` (#191) take precedence; keep this only for the demo bootstrap.',
-    example: '',
-    required: 'ADAPTERS != fake',
-  },
-  {
-    name: 'STAFF_PINS',
-    group: 'Staff credentials',
-    description:
-      'Legacy counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia. The intended path is a `reviewer` account signing in at `/entrar` (ADR-0020); the PIN only serves a device that has no account.',
-    example: '',
-  },
-  {
     name: 'FAKE_WEBHOOK_SECRET',
     group: 'Payments (pey)',
     description:
@@ -873,12 +823,6 @@ function AUTH_THROTTLE_VARIABLES(): EnvVariableDoc[] {
       'AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX',
       AUTH_THROTTLE_LIMITS.merchantSignUpIp.limit,
     ],
-    ['staff sign-in per IP', 'AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.staffSignInIp.limit],
-    [
-      'staff sign-in per store',
-      'AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX',
-      AUTH_THROTTLE_LIMITS.staffSignInStore.limit,
-    ],
     [
       'shopper session burst',
       'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
@@ -983,39 +927,6 @@ function receiptSigning(
   const secret = required('RECEIPT_HMAC_SECRET', env.RECEIPT_HMAC_SECRET, DEV_DEFAULTS.receiptSecret);
   if (secret.length < 32) throw new Error('RECEIPT_HMAC_SECRET must be at least 32 characters');
   return { kind: 'hmac', keyId, secret };
-}
-
-/** `store-a:token1,store-b:token2` */
-function parseStaffTokens(raw: string): { storeId: string; token: string }[] {
-  return raw
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry) => {
-      const separator = entry.indexOf(':');
-      const storeId = entry.slice(0, separator);
-      const token = entry.slice(separator + 1);
-      if (separator <= 0 || token.length < 12) {
-        throw new Error('Invalid STAFF_TOKENS entry (store:token, token ≥ 12 chars)');
-      }
-      return { storeId, token };
-    });
-}
-
-function parseStaffPins(raw: string): { storeId: string; pin: string }[] {
-  return raw
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry) => {
-      const separator = entry.indexOf(':');
-      const storeId = entry.slice(0, separator);
-      const pin = entry.slice(separator + 1);
-      if (separator <= 0 || !/^\d{4,8}$/.test(pin)) {
-        throw new Error('Invalid STAFF_PINS entry (store:pin, 4 to 8 digits)');
-      }
-      return { storeId, pin };
-    });
 }
 
 /** PEM keys in env vars usually carry literal `\n`. */

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
 
 /**
- * Published demonstration credential (#108). It is public on purpose, like the staff PINs; the
+ * Published demonstration credential (#108). It is public on purpose, like the demo accounts; the
  * source of truth is `apps/api/src/main/seed/demo-sales.ts` and docs/OPERATIONS.md.
  */
 const DEMO_MERCHANT_EMAIL = 'demo@al-tiro.mx';

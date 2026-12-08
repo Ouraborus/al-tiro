@@ -84,7 +84,6 @@ describe('wiring modules', () => {
     const sandboxConfig = loadConfig({
       ADAPTERS: 'sandbox',
       RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-      STAFF_TOKENS: 'store-demo:demo-staff-token',
       PEY_API_KEY: 'key',
       PEY_WEBHOOK_SECRET: 'whsec_x',
     });

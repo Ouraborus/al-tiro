@@ -7,6 +7,9 @@ This file records (a) what was done instead, (b) the automated evidence that sup
 (c) the source-level findings that the tester will hit, and (d) exactly what a person with the two
 phones has to do to close #260.
 
+**Note (2026-12-08):** the staff sign-in measured here used the counter PIN, retired by ADR-0022;
+the reviewer account at `/entrar` replaces it. The rest of the pass results are unaffected.
+
 Written against `origin/main` @ `58edf23` (the branch's base). All `file:line` references are to
 that commit. The repository's other audit report,
 [`accessibility-performance-audit.md`](accessibility-performance-audit.md), is **not** edited by
@@ -106,7 +109,7 @@ Observed with Playwright/Chromium — **DOM state, not speech**. Reproduce in §
 | C2 checkout | review `h1` `Paga con CoDi`; **focus is `body` after the loading→review render (F1 confirmed)**; phone field label/hint/error wired; invalid number ⇒ error in polite live region, `aria-invalid`, focus on the field |
 | C3 waiting/paid/receipt | waiting `h1` `Acepta el cobro en tu banco` focused; `timer` role with no live region (silent countdown); 3-step ordered list; demo buttons `Aprobar pago`/`Rechazar`/`Dejar vencer`; paid `h1` `¡Listo, pagado!` focused; receipt `h1` `¡Listo, al tiro!` focused; QR `role="img"` named `Código QR de tu comprobante de compra por $28.50`; receipt card exposed as region `Tu comprobante de compra`; **0 live regions on the receipt** (rotation is silent, as intended) |
 | D1 receipt | same as C3 above: facts as `term`/`definition` (`Pagado`, `Referencia`, `Válido hasta`), disclosure `Ver lo que compraste (1)` |
-| E1 staff | sign-in works with `demo`/`4821`; `h1` `Personal de apoyo · Súper Al Tiro Demo` focused after sign-in; **`document.title` stays `Entrar como personal · Al Tiro` (F3 confirmed)**; `/staff/verificar` `h1` `Escanea el comprobante` + status `Buscando el QR` |
+| E1 staff | sign-in through the one login with the reviewer account; `h1` `Personal de apoyo · Súper Al Tiro Demo` focused after sign-in; **`document.title` stays on the login title (F3 confirmed)**; `/staff/verificar` `h1` `Escanea el comprobante` + status `Buscando el QR` |
 | E2 merchant panel | `h1` `Cómo va tu tienda`; **focus is `body` after load (F2 confirmed)**; banner region `Datos de demostración`; period group `Periodo` with `aria-pressed` (`7 días` pressed by default); status region text `Datos de demostración. Estas ventas…` |
 
 Also confirmed: the app menu and the scanner/cart/checkout/receipt screens never expose an English

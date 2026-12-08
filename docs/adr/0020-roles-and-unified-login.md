@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-08
 - **Supersedes:** the three separate entry paths of ADR-0008 and the staff PIN as the only
-  reviewer access (the PIN remains a deprecated fallback)
+  reviewer access. The PIN and the staff bearer tokens were retired by ADR-0022.
 
 ## Context
 
@@ -58,8 +58,8 @@ every new surface invented its own credential. The product now needs four roles 
 
 - `/v1/staff/*` accepts the unified account session when the account is a `reviewer` and has a
   `storeId`; the store's scope comes from the account, never from a request parameter.
-- The legacy store code + PIN sign-in and its staff token remain wired as a deprecated fallback
-  for a device that has no account, but `/staff` no longer shows the PIN form to a reviewer.
+- The legacy store code + PIN sign-in and its staff bearer tokens are gone (ADR-0022): the
+  account session is the only staff credential, and `/staff` never shows a PIN form.
 - `GET /v1/staff/session` returns the store name the staff home greets the reviewer with.
 
 **Buyer: the visit belongs to the account.**
@@ -95,9 +95,8 @@ with the published password (`al-tiro-demo`): seller `demo@al-tiro.mx`, buyer
   switcher and a second authorization dimension everywhere.
 - **The menu is role-aware**, but a link to another role's screen is harmless: the router
   redirects and the API refuses.
-- **The staff PIN path is deprecated.** Keeping it during the transition avoids stranding a
-  counter device that has not been given an account; removing it is a later, small change that
-  deletes the PIN form, the staff sign-in route and `StaffSessionDto.token`.
+- **The staff PIN path and its tokens are gone (ADR-0022).** A counter device needs a reviewer
+  account; provisioning accounts outside the demo seed is the remaining operator gap.
 - **Google creates a seller.** A first Google sign-in cannot choose a role (the provider only
   asserts an email), so it keeps the historical seller default; a buyer can sign up with a
   password or be provisioned. A role choice for Google is a later decision.
