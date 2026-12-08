@@ -260,6 +260,9 @@ table (migration 19), through the `ProviderEventStore` port
   provider, is a different delivery, so one tenant's traffic can never suppress another's.
 - A delivery that cannot be matched to a checkout (`ignored`) is **not** claimed, so a later retry
   can still process it once the state is visible.
+- Completed identities are pruned by the hourly retention sweep after a week
+  (`RETENTION_PROVIDER_EVENT_DAYS`, #283), store by store and in bounded batches; `processing`
+  claims are never pruned, whatever their age. The rows carry opaque provider ids, no shopper data.
 
 The checkout state machine keeps its guarantees independently of this layer: `paid` is terminal
 (#174), there is one receipt per checkout, and versioned saves (#175) make a replay that slips past

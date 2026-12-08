@@ -1600,6 +1600,56 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         ]);
         expect([first.outcome, second.outcome].sort()).toEqual(['duplicate', 'new']);
       });
+
+      it('deletes only completed deliveries older than the cutoff, store by store (#283)', async () => {
+        const DAY = 24 * 60 * 60 * 1_000;
+        const old = identity({ eventId: 'evt-old' });
+        const recent = identity({ eventId: 'evt-recent' });
+        const processing = identity({ eventId: 'evt-processing' });
+        const otherStore = identity({ storeId: OTHER_STORE, eventId: 'evt-old' });
+
+        await repos.providerEvents.claim(old, t0, TTL);
+        await repos.providerEvents.complete(old);
+        // Claimed two days later: outside the one-day cutoff.
+        await repos.providerEvents.claim(recent, later(2 * DAY), TTL);
+        await repos.providerEvents.complete(recent);
+        // A processing claim whose lease expired is not retention's: the provider retry may use it.
+        await repos.providerEvents.claim(processing, t0, TTL);
+        // Completed and old, but another store must not lose its identity.
+        await repos.providerEvents.claim(otherStore, t0, TTL);
+        await repos.providerEvents.complete(otherStore);
+
+        const cutoff = later(DAY);
+        expect(await repos.providerEvents.deleteCompletedBefore(DEMO_STORE, cutoff, 10)).toBe(1);
+        // Idempotent: there is nothing else to delete inside this store and window.
+        expect(await repos.providerEvents.deleteCompletedBefore(DEMO_STORE, cutoff, 10)).toBe(0);
+
+        // The deleted identity is claimable again; the others keep their state.
+        expect(await repos.providerEvents.claim(old, later(3 * DAY), TTL)).toEqual({ outcome: 'new' });
+        expect(await repos.providerEvents.claim(recent, later(3 * DAY), TTL)).toEqual({
+          outcome: 'duplicate',
+          reason: 'completed',
+        });
+        expect(await repos.providerEvents.claim(processing, later(3 * DAY), TTL)).toEqual({
+          outcome: 'new',
+        });
+        expect(await repos.providerEvents.claim(otherStore, later(3 * DAY), TTL)).toEqual({
+          outcome: 'duplicate',
+          reason: 'completed',
+        });
+      });
+
+      it('deletes at most the requested number of completed deliveries (#283)', async () => {
+        const DAY = 24 * 60 * 60 * 1_000;
+        for (const eventId of ['evt-a', 'evt-b', 'evt-c']) {
+          const row = identity({ eventId });
+          await repos.providerEvents.claim(row, t0, TTL);
+          await repos.providerEvents.complete(row);
+        }
+        expect(await repos.providerEvents.deleteCompletedBefore(DEMO_STORE, later(DAY), 2)).toBe(2);
+        expect(await repos.providerEvents.deleteCompletedBefore(DEMO_STORE, later(DAY), 2)).toBe(1);
+        expect(await repos.providerEvents.deleteCompletedBefore(DEMO_STORE, later(DAY), 2)).toBe(0);
+      });
     });
 
     describe('merchants', () => {

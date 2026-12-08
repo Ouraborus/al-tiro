@@ -31,6 +31,16 @@ export const RETENTION_UNPAID_CHECKOUT_DAYS = 7;
 export const RETENTION_RECEIPT_DAYS = 366;
 
 /**
+ * How long a **completed** provider webhook delivery identity is kept (#283). The row exists only
+ * so a replay is a no-op; once the provider's retry horizon (hours, at most) and any deploy that
+ * could replay an old delivery (days) have passed, the identity has no value. A week is
+ * comfortably above both and keeps the table bounded by roughly a week of sales, not by all sales
+ * ever. `processing` claims are never deleted by the sweep, whatever their age: an expired claim is
+ * reusable and a live one may still be settling a payment.
+ */
+export const RETENTION_PROVIDER_EVENT_DAYS = 7;
+
+/**
  * Rows per delete call. SQLite is a single writer shared by the payment path and reads, so a
  * catch-up purge deletes in small batches and releases the writer between them instead of one
  * long write lock. The maintenance job calls the scoped `delete…Before` until a batch is not full.

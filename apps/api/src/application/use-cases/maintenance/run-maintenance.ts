@@ -8,6 +8,7 @@ import type { MerchantSessionRepository } from '../../ports/repositories/merchan
 import type { ReceiptRepository } from '../../ports/repositories/receipt-repository.js';
 import type { SessionRepository } from '../../ports/repositories/session-repository.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
+import type { ProviderEventStore } from '../../ports/provider-event-store.js';
 import type { SecretStore } from '../../ports/secret-store.js';
 import type { IssueGlobalInvoices } from '../invoicing/issue-global-invoices.js';
 import type { EnforceLivePaymentsPolicy } from '../payments/enforce-live-payments-policy.js';
@@ -15,11 +16,12 @@ import type { CleanupRetiredWebhookSecrets } from '../merchant/cleanup-retired-w
 import {
   RETENTION_BATCH_SIZE,
   RETENTION_MAX_BATCHES_PER_SWEEP,
+  RETENTION_PROVIDER_EVENT_DAYS,
   type RetentionWindows,
 } from '../../services/retention-policy.js';
 
 /** Which retention bucket a failed batch belongs to; logged instead of a table or row. */
-type RetentionBucket = 'sessions' | 'carts' | 'unpaid-checkouts' | 'receipts';
+type RetentionBucket = 'sessions' | 'carts' | 'unpaid-checkouts' | 'receipts' | 'provider-events';
 
 /** Shopper rows removed by the retention sweep (#105), summed over every store. */
 interface ShopperRetentionCounts {
@@ -43,6 +45,8 @@ export interface RunMaintenanceDependencies {
   readonly carts: CartRepository;
   readonly checkouts: CheckoutRepository;
   readonly receipts: ReceiptRepository;
+  /** Completed provider webhook delivery identities (#283): bounded by their own window. */
+  readonly providerEvents: ProviderEventStore;
   /**
    * The operator's windows for the shopper purchase-data sweep (#105). Defaults live in
    * `application/services/retention-policy.ts`; the runbook is `docs/OPERATIONS.md`.
@@ -90,6 +94,8 @@ export interface MaintenanceCounts {
   readonly unpaidCheckoutsDeleted: number;
   /** Receipts deleted together with their paid checkout after the receipt window (#105). */
   readonly receiptsDeleted: number;
+  /** Completed provider webhook delivery identities older than their window (#283). */
+  readonly providerEventsDeleted: number;
   /** Stores suspended for at least `suspendedAlertAfterMs` that were alerted on (#115). */
   readonly longSuspendedStores: number;
   /** Global invoices stamped in this run (#125). */
@@ -148,6 +154,7 @@ export class RunMaintenance {
     const orphanSecretsDeleted = await this.sweepOrphanWebhookSecrets(stores);
     const longSuspendedStores = this.alertLongSuspendedStores(stores, now);
     const retention = await this.purgeShopperPurchaseData(stores, now);
+    const providerEventsDeleted = await this.purgeProviderEvents(stores, now);
     const merchantSessionsDeleted = await this.purgeExpiredRows('merchant_sessions', () =>
       this.deps.merchantSessions.deleteExpired(now),
     );
@@ -168,6 +175,7 @@ export class RunMaintenance {
       shoppingCartsDeleted: retention.cartsDeleted,
       unpaidCheckoutsDeleted: retention.unpaidCheckoutsDeleted,
       receiptsDeleted: retention.receiptsDeleted,
+      providerEventsDeleted,
       longSuspendedStores,
       globalInvoicesStamped: globalInvoices.stamped,
       globalInvoicesAtRisk: globalInvoices.atRisk,
@@ -226,7 +234,7 @@ export class RunMaintenance {
       checkouts: new Date(now.getTime() - this.deps.retention.unpaidCheckoutDays * 24 * 60 * 60 * 1_000),
       receipts: new Date(now.getTime() - this.deps.retention.receiptDays * 24 * 60 * 60 * 1_000),
     };
-    const totals: Record<RetentionBucket, number> = {
+    const totals: Record<Exclude<RetentionBucket, 'provider-events'>, number> = {
       sessions: 0,
       carts: 0,
       'unpaid-checkouts': 0,
@@ -269,6 +277,30 @@ export class RunMaintenance {
       unpaidCheckoutsDeleted: totals['unpaid-checkouts'],
       receiptsDeleted: totals.receipts,
     };
+  }
+
+  /**
+   * Webhook delivery identities (#283) are not shopper data, but they are rows that exist only for
+   * idempotency and would otherwise grow with every sale. Only completed deliveries older than the
+   * window are deleted, store by store and in the same bounded batches; a `processing` claim stays,
+   * because an expired one is reusable by a provider retry and a live one may still settle.
+   */
+  private async purgeProviderEvents(stores: readonly Store[], now: Date): Promise<number> {
+    const cutoff = new Date(now.getTime() - RETENTION_PROVIDER_EVENT_DAYS * 24 * 60 * 60 * 1_000);
+    let deleted = 0;
+    for (const store of stores) {
+      const forStore = await this.drainSweep(store.id, 'provider-events', (limit) =>
+        this.deps.providerEvents.deleteCompletedBefore(store.id, cutoff, limit),
+      );
+      deleted += forStore;
+      if (forStore > 0) {
+        this.deps.logger?.info('provider event retention sweep', {
+          storeId: store.id,
+          providerEventsDeleted: forStore,
+        });
+      }
+    }
+    return deleted;
   }
 
   /**

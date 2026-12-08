@@ -564,9 +564,10 @@ order:
    that crashed between the copy and the save).
 3. **Long-suspended stores** (#115): one `error` line per store and run when
    `suspendedAt` is older than `SUSPENDED_ALERT_AFTER_MS` (24 h by default, `0` disables).
-4. **Shopper purchase data** (#105): deletes each store's expired sessions and carts, unpaid
-   checkouts and old receipts (with their paid checkouts) in bounded batches. See
-   "Data retention" below for the windows and the safety rules.
+4. **Shopper purchase data** (#105) and **completed provider delivery identities** (#283):
+   deletes each store's expired sessions and carts, unpaid checkouts, old receipts (with their paid
+   checkouts) and completed `provider_events` rows in bounded batches. See "Data retention" below
+   for the windows and the safety rules.
 5. **Expired sessions** (#113): `DELETE FROM merchant_sessions WHERE expires_at <= now`.
 6. **Expired authentication attempts** (#113): deletes `auth_throttle` rows whose window closed.
    A valid session keeps working across a run; expiry is enforced on authentication anyway.
@@ -586,7 +587,8 @@ order:
 Counts are aggregated in one `maintenance run finished` info line (only when something happened):
 `retiredSecretsDeleted`, `orphanSecretsDeleted`, `merchantSessionsDeleted`, `throttleRowsDeleted`,
 `auditChecksDeleted`, `shoppingSessionsDeleted`, `shoppingCartsDeleted`, `unpaidCheckoutsDeleted`,
-`receiptsDeleted`, `longSuspendedStores`, `globalInvoicesStamped`, `globalInvoicesAtRisk`. Each
+`receiptsDeleted`, `providerEventsDeleted`, `longSuspendedStores`, `globalInvoicesStamped`,
+`globalInvoicesAtRisk`. Each
 step is isolated: an unavailable secret store or a failing repository logs `… will retry` and the
 rest of the run continues. Every step is idempotent and safe with more than one instance; a missed
 run is repaired by the next one.
@@ -602,6 +604,7 @@ shopper purchase data after these windows:
 | Shopping sessions and their carts | 24 h after the session expires | `RETENTION_SESSION_CART_HOURS` | `24` |
 | Checkouts that never produced a receipt | 7 days after creation | `RETENTION_UNPAID_CHECKOUT_DAYS` | `7` |
 | Receipts and their paid checkouts | 366 days after issue (the dashboard's largest window) | `RETENTION_RECEIPT_DAYS` | `366` |
+| Completed `provider_events` delivery identities | 7 days after the claim (fixed in code, #283) | `RETENTION_PROVIDER_EVENT_DAYS` | `7` |
 
 Rules the sweep follows, and why:
 
@@ -615,6 +618,12 @@ Rules the sweep follows, and why:
   adapter transaction, never one without the other. The unpaid-checkout sweep skips any checkout
   referenced by a receipt, so it can never orphan one. Deletion is retention hygiene only:
   nothing in the money path reads an old receipt or checkout.
+- **Webhook delivery identities expire too (#283).** `provider_events` exists only so a replayed
+  webhook is a no-op; a completed row is deleted after `RETENTION_PROVIDER_EVENT_DAYS` (7 days,
+  fixed in code because it follows the provider's retry horizon, not an operator decision). The
+  sweep is store-scoped and batched like the shopper data, and it **never** deletes a `processing`
+  claim, whatever its age: an expired one is reusable by a provider retry and a live one may still
+  be settling a payment. There is no shopper data in these rows, only opaque ids.
 - **Carts are dated by their session.** A cart is removed only after the session that owns it
   expired, and carts are swept first so the session row still dates them. A `paid` checkout is
   never swept as "unpaid": money evidence is not deleted by the 7-day window.

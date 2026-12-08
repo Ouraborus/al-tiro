@@ -743,6 +743,24 @@ export class SqliteProviderEventStore implements ProviderEventStore {
       )
       .run(identity.storeId, identity.provider, identity.eventId);
   }
+
+  async deleteCompletedBefore(storeId: StoreId, before: Date, limit: number): Promise<number> {
+    // Completed rows keep the claim instant they were claimed with, so `expires_at` dates the
+    // delivery within the claim TTL. `processing` rows are never touched: an expired claim is
+    // reusable by a provider retry, and a live one may still be settling a payment.
+    const result = this.db
+      .prepare(
+        `DELETE FROM provider_events
+         WHERE rowid IN (
+           SELECT rowid FROM provider_events
+           WHERE store_id = ? AND status = 'completed' AND expires_at <= ?
+           ORDER BY expires_at
+           LIMIT ?
+         )`,
+      )
+      .run(storeId, before.toISOString(), limit);
+    return Number(result.changes);
+  }
 }
 
 export class SqliteStoreRepository implements StoreRepository {
