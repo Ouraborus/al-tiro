@@ -73,18 +73,18 @@ estáticas de cada tabla se generan desde la misma fuente.
 <!-- diagrams:start -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/export/system-architecture-dark.svg">
-  <img src="docs/diagrams/export/system-architecture-light.svg" alt="Diagrama: el teléfono del comprador ejecuta la PWA de Al Tiro, que llama a los adaptadores HTTP; el núcleo de aplicación lee y escribe SQLite mediante repositorios y cobra con las pasarelas de pago de cada tienda, y esas pasarelas llaman a la API de pey. Un webhook firmado regresa de pey a los adaptadores HTTP.">
+  <img src="docs/diagrams/export/system-architecture-light.svg" alt="Diagrama: el teléfono del comprador ejecuta la PWA de Al Tiro, que llama a los adaptadores HTTP; el núcleo de aplicación lee y escribe SQLite mediante repositorios y cobra con las pasarelas de pago de cada tienda, y esas pasarelas llaman a la API de pey. Un webhook firmado regresa de pey a los adaptadores HTTP; los jobs programados sostienen un arriendo persistido en SQLite y reportan a /health.">
 </picture>
 
-*Generados el 2026-12-07 desde el commit `a361943`; cada nodo cita el archivo y las líneas del repositorio contra los que se verificó.*
+*Generados el 2026-12-08 desde el commit `8db1087`; cada nodo cita el archivo y las líneas del repositorio contra los que se verificó.*
 
 | Diagrama | Tipo | Qué responde | SVG estático |
 |---|---|---|---|
-| [Arquitectura del sistema](https://ouraborus.github.io/al-tiro/diagrams/system-architecture.html) | arquitectura | Componentes, límites de ejecución, el recorrido del comprador, el retorno del webhook y SSE. | [light](docs/diagrams/export/system-architecture-light.svg) · [dark](docs/diagrams/export/system-architecture-dark.svg) |
+| [Arquitectura del sistema](https://ouraborus.github.io/al-tiro/diagrams/system-architecture.html) | arquitectura | Componentes, límites de ejecución, el recorrido del comprador, el retorno del webhook y SSE, con jobs arrendados y reclamos de entrega. | [light](docs/diagrams/export/system-architecture-light.svg) · [dark](docs/diagrams/export/system-architecture-dark.svg) |
 | [Pagar y salir](https://ouraborus.github.io/al-tiro/diagrams/pay-and-leave.html) | secuencia | Desde la solicitud de cobro hasta el comprobante confirmado por el proveedor y la revisión de salida. | [light](docs/diagrams/export/pay-and-leave-light.svg) · [dark](docs/diagrams/export/pay-and-leave-dark.svg) |
 | [Ciclo de vida del checkout y del pago](https://ouraborus.github.io/al-tiro/diagrams/checkout-lifecycle.html) | ciclo de vida | Máquina de estados del pago y qué código puede moverla. | [light](docs/diagrams/export/checkout-lifecycle-light.svg) · [dark](docs/diagrams/export/checkout-lifecycle-dark.svg) |
 | [Esquema de persistencia en SQLite](https://ouraborus.github.io/al-tiro/diagrams/persistence-erd.html) | ERD | Cada tabla de SQLite, columna física, llave y relación semántica. | [light](docs/diagrams/export/persistence-erd-light.svg) · [dark](docs/diagrams/export/persistence-erd-dark.svg) |
-| [Enrutamiento de webhooks del proveedor](https://ouraborus.github.io/al-tiro/diagrams/webhook-routing.html) | flujo | Cómo una URL firmada enruta los eventos de pago y `bank.account.updated`. | [light](docs/diagrams/export/webhook-routing-light.svg) · [dark](docs/diagrams/export/webhook-routing-dark.svg) |
+| [Enrutamiento de webhooks del proveedor](https://ouraborus.github.io/al-tiro/diagrams/webhook-routing.html) | flujo | Cómo una URL firmada enruta los eventos de pago y `bank.account.updated`, y deduplica las entregas. | [light](docs/diagrams/export/webhook-routing-light.svg) · [dark](docs/diagrams/export/webhook-routing-dark.svg) |
 <!-- diagrams:end -->
 
 ## Limitaciones

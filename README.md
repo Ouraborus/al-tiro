@@ -72,18 +72,18 @@ source.
 <!-- diagrams:start -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/export/system-architecture-dark.svg">
-  <img src="docs/diagrams/export/system-architecture-light.svg" alt="Diagram: the shopper's phone runs the Al Tiro PWA, which calls the HTTP adapters; the application core reads and writes SQLite through repositories and charges through the per-store payment gateways, and the gateways call the pey API. A signed webhook returns from pey to the HTTP adapters.">
+  <img src="docs/diagrams/export/system-architecture-light.svg" alt="Diagram: the shopper's phone runs the Al Tiro PWA, which calls the HTTP adapters; the application core reads and writes SQLite through repositories and charges through the per-store payment gateways, and the gateways call the pey API. A signed webhook returns from pey to the HTTP adapters; scheduled jobs hold a persisted lease in SQLite and report to /health.">
 </picture>
 
-*Generated on 2026-12-07 from commit `a361943`; every node cites the repository file and line range it was verified against.*
+*Generated on 2026-12-08 from commit `8db1087`; every node cites the repository file and line range it was verified against.*
 
 | Diagram | Type | What it answers | Static SVG |
 |---|---|---|---|
-| [System architecture](https://ouraborus.github.io/al-tiro/diagrams/system-architecture.html) | architecture | Components, runtime boundaries, the shopper journey, the webhook return path and SSE. | [light](docs/diagrams/export/system-architecture-light.svg) · [dark](docs/diagrams/export/system-architecture-dark.svg) |
+| [System architecture](https://ouraborus.github.io/al-tiro/diagrams/system-architecture.html) | architecture | Components, runtime boundaries, the shopper journey, the webhook return path and SSE, with leased jobs and delivery claims. | [light](docs/diagrams/export/system-architecture-light.svg) · [dark](docs/diagrams/export/system-architecture-dark.svg) |
 | [Pay and leave](https://ouraborus.github.io/al-tiro/diagrams/pay-and-leave.html) | sequence | From the checkout request to a provider-confirmed receipt and the exit check. | [light](docs/diagrams/export/pay-and-leave-light.svg) · [dark](docs/diagrams/export/pay-and-leave-dark.svg) |
 | [Checkout and payment lifecycle](https://ouraborus.github.io/al-tiro/diagrams/checkout-lifecycle.html) | lifecycle | Payment state machine and which code path may move it. | [light](docs/diagrams/export/checkout-lifecycle-light.svg) · [dark](docs/diagrams/export/checkout-lifecycle-dark.svg) |
 | [SQLite persistence schema](https://ouraborus.github.io/al-tiro/diagrams/persistence-erd.html) | ERD | Every SQLite table, physical column, key and semantic relationship. | [light](docs/diagrams/export/persistence-erd-light.svg) · [dark](docs/diagrams/export/persistence-erd-dark.svg) |
-| [Provider webhook routing](https://ouraborus.github.io/al-tiro/diagrams/webhook-routing.html) | workflow | How one signed URL routes payment events and `bank.account.updated`. | [light](docs/diagrams/export/webhook-routing-light.svg) · [dark](docs/diagrams/export/webhook-routing-dark.svg) |
+| [Provider webhook routing](https://ouraborus.github.io/al-tiro/diagrams/webhook-routing.html) | workflow | How one signed URL routes payment events and `bank.account.updated`, and de-duplicates deliveries. | [light](docs/diagrams/export/webhook-routing-light.svg) · [dark](docs/diagrams/export/webhook-routing-dark.svg) |
 <!-- diagrams:end -->
 
 ## Limitations
