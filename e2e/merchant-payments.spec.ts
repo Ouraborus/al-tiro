@@ -61,9 +61,10 @@ test('a merchant tries the pey connection in hackathon demo mode, told so before
   await expect(page.locator('.merchant-payments__status .at-badge')).toHaveText('Modo demostración');
 });
 
-test('step 2 asks the merchant to sign in again when there is no session', async ({ page }) => {
+test('step 2 asks the merchant to sign in when there is no session', async ({ page }) => {
   await page.goto('/alta/pagos/store-1');
 
-  await expect(page).toHaveURL(/\/alta\/acceso\?motivo=sesion$/);
-  await expect(page.getByText('Tu sesión terminó. Entra de nuevo para seguir con tu tienda.')).toBeVisible();
+  // The router guard sends the visitor to the one login with the way back (ADR-0020).
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Falta%2Fpagos%2Fstore-1$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
 });

@@ -266,7 +266,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       link(
         'at-button at-button--ghost onboarding__store-action',
         copy.stores.openEntry,
-        PATHS.storeEntry(store.entryCode),
+        PATHS.merchantEntry(store.id),
       ),
       link(
         'at-button at-button--ghost onboarding__store-action',
@@ -479,7 +479,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     trail.append(icon('arrow-right'));
     connect.append(trail);
     const open = el('a', 'at-button at-button--secondary at-button--block onboarding__open', copy.done.open);
-    open.href = store.entryPath;
+    open.href = PATHS.merchantEntry(store.id);
 
     // The dashboard is only useful once the store exists: offer it from the done screen.
     const metrics = el(

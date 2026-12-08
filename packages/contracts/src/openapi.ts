@@ -74,6 +74,19 @@ function queryParameters(query: z.ZodMiniType): Record<string, unknown>[] {
 export function buildOpenApiDocument(): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const [name, endpoint] of Object.entries(ENDPOINTS) as [string, Endpoint][]) {
+    // Merchant, admin and staff endpoints accept either transport: the HttpOnly account cookie
+    // used by the browser or the bearer token used by API clients, tests and the MCP server.
+    // Anonymous operations (sign-up, sign-in) are how a credential is obtained: no security.
+    const authenticated =
+      !endpoint.anonymous &&
+      (endpoint.audience === 'merchant' || endpoint.audience === 'admin' || endpoint.audience === 'staff');
+    // A cookie-authenticated mutation must prove it is not a cross-site form (§ merchant session
+    // transport): same-origin clients send the header, bearer clients do not need it. Anonymous
+    // operations have no cookie to protect.
+    const csrfProtected =
+      !endpoint.anonymous &&
+      (endpoint.audience === 'merchant' || endpoint.audience === 'staff') &&
+      endpoint.method !== 'GET';
     const parameters = [
       ...[...endpoint.path.matchAll(/\{(\w+)\}/g)].map(([, param]) => ({
         name: param,
@@ -82,9 +95,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         schema: { type: 'string' },
       })),
       ...(endpoint.query ? queryParameters(endpoint.query) : []),
-      // A cookie-authenticated mutation must prove it is not a cross-site form (§ merchant
-      // session transport): same-origin clients send the header, bearer clients do not need it.
-      ...(endpoint.audience === 'merchant' && endpoint.method !== 'GET'
+      ...(csrfProtected
         ? [
             {
               name: MERCHANT_CSRF_HEADER,
@@ -130,9 +141,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       summary: endpoint.summary,
       tags: [endpoint.audience],
       ...(parameters.length ? { parameters } : {}),
-      // Merchant endpoints accept either transport: the HttpOnly cookie used by the browser or
-      // the bearer token used by API clients, tests and the future MCP server.
-      ...(endpoint.audience === 'merchant' ? { security: [{ bearerAuth: [] }, { cookieAuth: [] }] } : {}),
+      ...(authenticated ? { security: [{ bearerAuth: [] }, { cookieAuth: [] }] } : {}),
       ...(endpoint.request
         ? {
             requestBody: {
@@ -161,6 +170,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         name: 'merchant',
         description:
           'Used by the merchant dashboard; the HttpOnly cookie (browser) or a bearer session (API clients) is the credential. Cookies authenticate but mutations must also send the x-al-tiro-csrf header',
+      },
+      {
+        name: 'admin',
+        description:
+          'Read-only platform operator; accepts the same cookie or bearer session as the merchant surface, but only an admin account answers',
       },
     ],
     paths,

@@ -6,20 +6,31 @@ import {
   UpdateQuantityRequest,
   type DemoStoreDto,
 } from '@al-tiro/contracts';
-import type { DomainEvent } from '@al-tiro/domain';
+import type { DomainEvent, MerchantId } from '@al-tiro/domain';
 import { Router } from 'express';
 import type { EventSubscriber } from '../../application/ports/event-subscriber.js';
+import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
 import type { AuthThrottle } from '../../application/services/auth-throttle.js';
 import type { CreateCheckout } from '../../application/use-cases/shopping/create-checkout.js';
 import type { ShopperCart } from '../../application/use-cases/shopping/shopper-cart.js';
 import type { StartSession } from '../../application/use-cases/shopping/start-session.js';
 import type { ShopperReceipt } from '../../application/use-cases/receipts/shopper-receipt.js';
 import { cartToDto, checkoutToDto, receiptToDto, sessionToDto } from './dto-mappers.js';
-import { body, route, sendError, sendRateLimited, sessionParam } from './http-support.js';
+import {
+  body,
+  enforceMerchantCsrf,
+  merchantCredential,
+  route,
+  sendError,
+  sendRateLimited,
+  sessionParam,
+} from './http-support.js';
 import type { SseClients } from './sse-clients.js';
 
 export interface ShopperRoutesDependencies {
   readonly startSession: StartSession;
+  /** Optional: a buyer's account session ties the visit to the person who started it. */
+  readonly accounts: MerchantAuthenticator;
   /** Per-client-IP limits for the anonymous, row-writing session start (#182). */
   readonly throttle: AuthThrottle;
   readonly cart: ShopperCart;
@@ -54,7 +65,22 @@ export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
     // the only identity available; a real shopper starts one session per visit (#182).
     const decision = await deps.throttle.checkShopperSession(req.ip ?? null);
     if (!decision.allowed) return sendRateLimited(res, decision.retryAfterSeconds);
-    const result = await deps.startSession.execute(input.storeCode);
+
+    // The buyer signs in once, at `/entrar`; the visit keeps their account id (ADR-0020). A
+    // request without a session still works for API clients, and a stale credential is refused
+    // instead of silently starting an anonymous visit the PWA thinks is signed in.
+    const credential = merchantCredential(req);
+    let buyerAccountId: MerchantId | undefined;
+    if (credential) {
+      if (!enforceMerchantCsrf(req, res, credential.source)) return;
+      const account = await deps.accounts.authenticate(credential.token);
+      if (!account) return sendError(res, 'unauthorized', 'Missing, invalid or expired account session');
+      if (account.role !== 'buyer') {
+        return sendError(res, 'forbidden', 'Only a buyer account can start a visit');
+      }
+      buyerAccountId = account.id;
+    }
+    const result = await deps.startSession.execute(input.storeCode, buyerAccountId);
     if (!result.ok) return sendError(res, result.error);
     // Counted after creation: a bad store code writes nothing and should not spend the budget.
     await deps.throttle.countShopperSession(req.ip ?? null);

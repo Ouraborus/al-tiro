@@ -8,24 +8,8 @@
  */
 export const staff = {
   title: 'Personal',
-  signIn: {
-    title: 'Entrar como personal',
-    heading: 'Entra como personal',
-    lede: 'Pide el código de tienda y el PIN a quien abrió la caja.',
-    storeCode: 'Código de tienda',
-    storeCodeHint: 'Está en el QR de la entrada. Por ejemplo: demo',
-    pin: 'PIN',
-    pinHint: 'De 4 a 8 dígitos',
-    submit: 'Entrar',
-    submitting: 'Entrando',
-    errors: {
-      invalid: 'Ese código o PIN no coinciden. Revísalos y vuelve a intentar.',
-      rateLimited:
-        'Hubo varios intentos seguidos. Espera unos minutos y vuelve a intentar. Si sigue, avisa a tu encargado.',
-      offline: 'No hay conexión. Vuelve a intentarlo cuando tengas señal.',
-      unavailable: 'No pudimos entrar en este momento. Inténtalo de nuevo.',
-    },
-  },
+  /** Shown for the instant a reviewer's store is resolved from the account session. */
+  loading: 'Abriendo tu tienda',
   home: {
     title: 'Personal',
     heading: (store: string) => `Personal de apoyo · ${store}`,
@@ -131,7 +115,7 @@ export const staff = {
     },
     sessionLost: {
       title: 'Tu sesión terminó',
-      body: 'Entra de nuevo con tu código de tienda y tu PIN.',
+      body: 'Entra de nuevo con tu cuenta para seguir verificando en la salida.',
       action: 'Entrar',
     },
     verdicts: {

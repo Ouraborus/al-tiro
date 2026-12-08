@@ -199,7 +199,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     );
   }
 
-  /** No staff session: the way back to the PIN screen is the only action. */
+  /** No reviewer session: the way back to the one login (via `/staff`) is the only action. */
   private sessionLost(copy: Copy): HTMLElement {
     return this.errorState(
       appError({ kind: 'auth', code: 'unauthorized' }),

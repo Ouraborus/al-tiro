@@ -56,7 +56,6 @@ const composed = composeApp(
     // Every merchant store may go live: this suite is about the platform after the hackathon (#31).
     LIVE_PAYMENT_STORES: '*',
     RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-    STAFF_TOKENS: 'store-demo:demo-staff-token',
     PEY_API_KEY: 'sk_live_katia',
     PEY_WEBHOOK_SECRET: `whsec_${Buffer.from('katia').toString('base64')}`,
     SECRETS_MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),

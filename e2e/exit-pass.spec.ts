@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterStore, signInReviewerApi } from './support/roles';
 
 const API = 'http://localhost:3000';
-const STAFF = { authorization: 'Bearer demo-staff-token' }; // development default (fake mode)
 
 /** The whole shopper journey up to the receipt: door QR → scan → cart → pay → bank approves. */
 async function payAndReachReceipt(page: Page) {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.getByRole('button', { name: 'Escribir código' }).first().click();
   await page.getByLabel('Número del código de barras').fill('7501055901425');
@@ -38,11 +38,13 @@ test('the receipt shows a live, signed QR that staff verify once', async ({ page
   const before = await clock.textContent();
   await expect(clock).not.toHaveText(before ?? '', { timeout: 3_000 });
 
-  // Staff scan the code on screen: valid the first time, already used the second.
+  // Staff scan the code on screen: valid the first time, already used the second. The reviewer's
+  // account session is the only staff credential (ADR-0020).
   const token = await shownToken(page);
   expect(token).toMatch(/^AT1\./);
+  const staff = { authorization: `Bearer ${await signInReviewerApi(request)}` };
   const verify = () =>
-    request.post(`${API}/v1/staff/receipts/verify`, { headers: STAFF, data: { qrToken: token } });
+    request.post(`${API}/v1/staff/receipts/verify`, { headers: staff, data: { qrToken: token } });
   expect(await (await verify()).json()).toMatchObject({
     verdict: 'valid',
     receipt: { totalCentavos: 2_850 },
@@ -58,7 +60,7 @@ test('the QR is replaced by a new signed code every 15 seconds', async ({ page }
 });
 
 test('the receipt never appears before the payment is confirmed', async ({ page }) => {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.goto('/comprobante');
   await expect(

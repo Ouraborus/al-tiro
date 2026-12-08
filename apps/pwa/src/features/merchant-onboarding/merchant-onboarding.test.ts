@@ -326,7 +326,7 @@ describe('onboarding screen', () => {
       copy.stores.metrics,
     ]);
     expect(links[0]?.getAttribute('href')).toBe(PATHS.merchantPayments('store-1'));
-    expect(links[1]?.getAttribute('href')).toBe('/s/abarrotes-la-esquina');
+    expect(links[1]?.getAttribute('href')).toBe(PATHS.merchantEntry('store-1'));
     expect(links[2]?.getAttribute('href')).toBe(PATHS.merchantMetricsFor('store-1'));
   });
 
@@ -442,7 +442,7 @@ describe('onboarding screen', () => {
     expect(view.querySelector('.onboarding__qr')).not.toBeNull();
     expect(view.querySelector('.onboarding__code-value')?.textContent).toBe('abarrotes-la-esquina');
     expect(view.querySelector<HTMLAnchorElement>('.onboarding__open')?.getAttribute('href')).toBe(
-      '/s/abarrotes-la-esquina',
+      PATHS.merchantEntry('store-1'),
     );
     expect(view.querySelector<HTMLAnchorElement>('.onboarding__connect')?.getAttribute('href')).toBe(
       PATHS.merchantPayments('store-1'),

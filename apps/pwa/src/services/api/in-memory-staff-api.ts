@@ -3,20 +3,18 @@ import type {
   RecentDifferenceDto,
   RecentDifferencesDto,
   StaffReceiptDto,
+  StaffStoreDto,
   VerificationDto,
 } from '@al-tiro/contracts';
 import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
 import type { StaffApi } from './staff-api';
 
 export interface InMemoryStaffApiOptions {
-  readonly storeCode?: string;
-  readonly pin?: string;
-  readonly token?: string;
   readonly store?: { readonly id: string; readonly name: string };
   /** What verification answers. Defaults to a valid, paid receipt of two products. */
   readonly verification?: VerificationDto | ((qrToken: string) => VerificationDto);
-  /** When set, sign-in fails with this API code (429 for `rate-limited`, 400 otherwise). */
-  readonly fail?: ApiErrorCode | null;
+  /** When set, the reviewer's account-session read fails with this API code (ADR-0020). */
+  readonly meFail?: ApiErrorCode | null;
   /** When set, receipt verification fails with this API code. */
   readonly verifyFail?: ApiErrorCode | null;
   /** Seeded differences for the staff panel (#85); newest first, empty by default. */
@@ -60,9 +58,11 @@ const VALID_RECEIPT: VerificationDto = {
   check: { required: true, reason: 'spot-check' },
 } as VerificationDto;
 
-/** Adapter: a scripted staff API. Signs in with one PIN and answers with one verdict. */
+/**
+ * Adapter: a scripted staff API. It trusts the account session like the real API trusts the
+ * reviewer's cookie after checking the role; there is no second credential to script.
+ */
 export class InMemoryStaffApi implements StaffApi {
-  signInRequests: string[] = [];
   verifyRequests: string[] = [];
   readonly checkOutcomes: string[] = [];
   checks = 0;
@@ -74,36 +74,26 @@ export class InMemoryStaffApi implements StaffApi {
 
   constructor(private readonly options: InMemoryStaffApiOptions = {}) {}
 
-  async signIn(storeCode: string, pin: string): Promise<ApiResult<ReturnType<typeof session>>> {
-    this.signInRequests.push(`${storeCode}:${pin}`);
-    const fail = this.options.fail ?? null;
-    if (fail !== null) return failure(fail, fail === 'rate-limited' ? 429 : 400);
-    const expectedCode = this.options.storeCode ?? 'demo';
-    const expectedPin = this.options.pin ?? '4821';
-    if (storeCode !== expectedCode || pin !== expectedPin) return failure('invalid-credentials', 401);
-    return success(session(this.options), 200);
+  /** The reviewer's store, as the cookie call answers it (ADR-0020). */
+  async me(): Promise<ApiResult<StaffStoreDto>> {
+    const fail = this.options.meFail ?? null;
+    if (fail !== null) return failure(fail, fail === 'unauthorized' ? 401 : 500);
+    return success({ store: this.options.store ?? { id: 'store-demo', name: 'Súper Al Tiro Demo' } }, 200);
   }
 
-  async recordCheck(
-    token: string,
-    receiptId: string,
-    outcome: 'matched' | 'mismatch',
-  ): Promise<ApiResult<AuditSummaryDto>> {
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+  async recordCheck(receiptId: string, outcome: 'matched' | 'mismatch'): Promise<ApiResult<AuditSummaryDto>> {
     this.checkOutcomes.push(`${receiptId}:${outcome}`);
     this.checks += 1;
     if (outcome === 'mismatch') this.mismatches += 1;
     return success({ checks: this.checks, mismatches: this.mismatches }, 200);
   }
 
-  async getAuditSummary(token: string): Promise<ApiResult<AuditSummaryDto>> {
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
+  async getAuditSummary(): Promise<ApiResult<AuditSummaryDto>> {
     return success({ checks: this.checks, mismatches: this.mismatches }, 200);
   }
 
-  async getRecentDifferences(token: string, limit = 20): Promise<ApiResult<RecentDifferencesDto>> {
+  async getRecentDifferences(limit = 20): Promise<ApiResult<RecentDifferencesDto>> {
     this.recentDifferencesLimits.push(limit);
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
     const fail = this.options.differencesFail ?? null;
     if (fail !== null) return failure(fail, statusFor(fail));
     return success(
@@ -115,18 +105,16 @@ export class InMemoryStaffApi implements StaffApi {
     );
   }
 
-  async getReceipt(token: string, receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
+  async getReceipt(receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
     this.receiptRequests.push(receiptId);
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
     const fail = this.options.differencesFail ?? null;
     if (fail !== null) return failure(fail, statusFor(fail));
     const receipt = this.options.receipts?.[receiptId];
     return receipt === undefined ? failure('receipt-not-found', 404) : success(receipt, 200);
   }
 
-  async verifyReceipt(token: string, qrToken: string): Promise<ApiResult<VerificationDto>> {
+  async verifyReceipt(qrToken: string): Promise<ApiResult<VerificationDto>> {
     this.verifyRequests.push(qrToken);
-    if (token !== (this.options.token ?? 'staff-token')) return failure('unauthorized', 401);
     const verifyFail = this.options.verifyFail ?? null;
     if (verifyFail !== null) return failure(verifyFail, statusFor(verifyFail));
     const scripted = this.options.verification ?? VALID_RECEIPT;
@@ -149,8 +137,3 @@ const statusFor = (code: ApiErrorCode): number => {
       return 500;
   }
 };
-
-const session = (options: InMemoryStaffApiOptions) => ({
-  token: options.token ?? 'staff-token',
-  store: options.store ?? { id: 'store-demo', name: 'Súper Al Tiro Demo' },
-});

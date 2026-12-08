@@ -22,7 +22,7 @@ if (!customElements.get('at-merchant-auth')) {
   customElements.define('at-merchant-auth', MerchantAuthView);
 }
 
-const copy = esMX.merchantAuth;
+const copy = esMX.access;
 
 /** The text of the selection inside the mounted screen (the shared error heading, a field note). */
 const text = (view: HTMLElement, selector: string): string | null | undefined =>
@@ -64,6 +64,14 @@ const setValue = (view: HTMLElement, name: string, value: string): void => {
 
 const submit = (view: HTMLElement): void => {
   view.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+};
+
+/** Picks a role in the sign-up radios, as a person tapping the card would. */
+const chooseRole = (view: HTMLElement, role: 'buyer' | 'seller'): void => {
+  const input = view.querySelector<HTMLInputElement>(`input[name="account-role"][value="${role}"]`);
+  if (!input) throw new Error(`Missing role ${role}`);
+  input.checked = true;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
 };
 
 const switchMode = (view: HTMLElement): void => {
@@ -113,12 +121,12 @@ describe('merchant auth service', () => {
     const merchantApi = new InMemoryMerchantApi();
     const service = new MerchantAuthService(testServices(true, 'granted', null, { merchantApi }).services);
 
-    const result = await service.signUp('Katia López', 'katia@ejemplo.mx', 'frijoles con pan');
+    const result = await service.signUp('Katia López', 'katia@ejemplo.mx', 'frijoles con pan', 'seller');
 
     expect(result.ok).toBe(true);
     expect(service.session()?.merchant.email).toBe('katia@ejemplo.mx');
     expect(merchantApi.signUpRequests).toEqual([
-      { name: 'Katia López', email: 'katia@ejemplo.mx', password: 'frijoles con pan' },
+      { name: 'Katia López', email: 'katia@ejemplo.mx', password: 'frijoles con pan', role: 'seller' },
     ]);
   });
 
@@ -126,7 +134,9 @@ describe('merchant auth service', () => {
     const merchantApi = new InMemoryMerchantApi();
     const setup = testServices(true, 'granted', null, { merchantApi });
     const service = new MerchantAuthService(setup.services);
-    expect(await service.signUp('Katia López', 'katia@ejemplo.mx', 'frijoles con pan')).toMatchObject({
+    expect(
+      await service.signUp('Katia López', 'katia@ejemplo.mx', 'frijoles con pan', 'seller'),
+    ).toMatchObject({
       ok: true,
     });
     const signOut = vi.spyOn(merchantApi, 'signOut');
@@ -143,7 +153,7 @@ describe('merchant auth service', () => {
     const merchantApi = new InMemoryMerchantApi();
     const setup = testServices(true, 'granted', null, { merchantApi });
     const service = new MerchantAuthService(setup.services);
-    await service.signUp('Katia López', 'katia@ejemplo.mx', 'frijoles con pan');
+    await service.signUp('Katia López', 'katia@ejemplo.mx', 'frijoles con pan', 'seller');
     setup.services.merchantStoreRecord.save({
       id: 'store-x',
       name: 'Abarrotes X',
@@ -161,7 +171,9 @@ describe('merchant auth service', () => {
     expect(setup.services.merchantStoreRecord.load()).toBeNull();
     expect(setup.services.merchantStoreRecord.loadSelectedId()).toBeNull();
     // A different merchant signs in on the same phone: no trace of the previous store (#195).
-    expect(await service.signUp('Otra Persona', 'otra@ejemplo.mx', 'frijoles con pan')).toMatchObject({
+    expect(
+      await service.signUp('Otra Persona', 'otra@ejemplo.mx', 'frijoles con pan', 'seller'),
+    ).toMatchObject({
       ok: true,
     });
     expect(setup.services.merchantStoreRecord.load()).toBeNull();
@@ -171,7 +183,7 @@ describe('merchant auth service', () => {
     const merchantApi = new InMemoryMerchantApi();
     const service = new MerchantAuthService(testServices(true, 'granted', null, { merchantApi }).services);
 
-    expect(await service.signUp('Katia', 'katia@ejemplo.mx', 'corta')).toEqual({
+    expect(await service.signUp('Katia', 'katia@ejemplo.mx', 'corta', 'seller')).toEqual({
       ok: false,
       failure: { kind: 'field', field: 'newPassword' },
     });
@@ -281,6 +293,7 @@ describe('merchant auth screen', () => {
     const merchantApi = new InMemoryMerchantApi();
     const { view, navigate, services } = mount({ merchantApi });
     switchMode(view);
+    chooseRole(view, 'seller');
 
     setValue(view, 'name', 'Katia López');
     setValue(view, 'email', 'katia@ejemplo.mx');
@@ -292,6 +305,129 @@ describe('merchant auth screen', () => {
     );
     expect(services.merchantSession.load()?.merchant.name).toBe('Katia López');
     expect(merchantApi.signUpRequests).toHaveLength(1);
+  });
+
+  it('offers the role choice only while creating an account', () => {
+    const { view } = mount();
+    expect(view.querySelectorAll('input[name="account-role"]')).toHaveLength(0);
+
+    switchMode(view);
+
+    const roles = [...view.querySelectorAll<HTMLInputElement>('input[name="account-role"]')];
+    expect(roles.map((input) => input.value)).toEqual(['buyer', 'seller']);
+    expect(roles[0]?.checked).toBe(true);
+    expect(view.querySelector('.merchant-auth__legend')?.textContent).toBe(copy.role.label);
+  });
+
+  it('signs a buyer up and lands on the shopper home, not the store form', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const { view, navigate, services } = mount({ merchantApi });
+    switchMode(view);
+    chooseRole(view, 'buyer');
+
+    setValue(view, 'name', 'Katia López');
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+    expect(services.merchantSession.load()?.merchant.role).toBe('buyer');
+  });
+
+  it('returns a buyer to the store they scanned after signing in', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({
+      name: 'Katia',
+      email: 'katia@ejemplo.mx',
+      password: 'frijoles con pan',
+      role: 'buyer',
+    });
+    const { view, navigate } = mount({ merchantApi, query: 'motivo=sesion&volver=%2Fs%2Fdemo' });
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/s/demo', { replace: true }));
+  });
+
+  it('ignores a return address that points to another site', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({
+      name: 'Katia',
+      email: 'katia@ejemplo.mx',
+      password: 'frijoles con pan',
+      role: 'buyer',
+    });
+    const { view, navigate } = mount({
+      merchantApi,
+      query: 'motivo=sesion&volver=%2F%2Fevil.example',
+    });
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+  });
+
+  it('ignores a return address that escape the origin through control characters', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({
+      name: 'Katia',
+      email: 'katia@ejemplo.mx',
+      password: 'frijoles con pan',
+      role: 'buyer',
+    });
+    // The URL parser strips the tab, so "/\t//evil.example" would become https://evil.example/.
+    const { view, navigate } = mount({
+      merchantApi,
+      query: 'volver=%2F%09%2F%2Fevil.example',
+    });
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+  });
+
+  it('does not return the buyer to the login itself (no redirect loop)', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({
+      name: 'Katia',
+      email: 'katia@ejemplo.mx',
+      password: 'frijoles con pan',
+      role: 'buyer',
+    });
+    const { view, navigate } = mount({ merchantApi, query: 'volver=%2Fentrar' });
+
+    setValue(view, 'email', 'katia@ejemplo.mx');
+    setValue(view, 'password', 'frijoles con pan');
+    submit(view);
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+  });
+
+  it('shows the form instead of auto-forwarding when the address says the session ended', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = testServices(true, 'granted', null, { merchantApi });
+    await signInTestMerchant(merchantApi, setup.services);
+    const view = document.createElement('at-merchant-auth') as MerchantAuthView;
+    const navigate = vi.fn(() => Promise.resolve());
+    view.context = {
+      params: {},
+      query: new URLSearchParams('motivo=sesion&volver=%2Falta'),
+      strings: esMX,
+      services: setup.services,
+      navigate,
+    };
+    document.body.replaceChildren(view);
+
+    // The hint can outlive its cookie: re-authenticating is the only correct next step.
+    expect(navigate).not.toHaveBeenCalled();
+    expect(view.querySelector('form')).not.toBeNull();
+    expect(view.textContent).toContain(copy.sessionEnded);
   });
 
   it('explains a taken email and focuses it', async () => {

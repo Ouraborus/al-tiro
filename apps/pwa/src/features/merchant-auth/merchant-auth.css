@@ -129,3 +129,66 @@
   min-block-size: var(--tap-min);
   justify-self: start;
 }
+
+/*
+ * Sign-up role choice (ADR-0020): two cards with a native radio. The card only adds the visual
+ * selection; the control is the platform's, so keyboard, screen readers and autofill behave as
+ * they should. `:has` paints the selected card; without support the radio still shows the state.
+ */
+.merchant-auth__roles {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.merchant-auth__legend {
+  padding: 0;
+  margin-block-end: var(--space-2);
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.merchant-auth__role {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-block-size: var(--tap-min);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.merchant-auth__role:has(.merchant-auth__role-input:checked) {
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.merchant-auth__role-input {
+  flex: none;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  margin-block-start: 0.15em;
+  accent-color: var(--color-accent);
+}
+
+.merchant-auth__role-text {
+  display: grid;
+  gap: 2px;
+}
+
+.merchant-auth__role-title {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.merchant-auth__role-hint {
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+}

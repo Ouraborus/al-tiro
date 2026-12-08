@@ -1,7 +1,5 @@
 import type { Router } from 'express';
-import { HashedStaffTokens } from '../../adapters/auth/hashed-staff-tokens.js';
-import { RepositoryStaffAuthenticator } from '../../adapters/auth/repository-staff-authenticator.js';
-import { StaticStaffAuthenticator } from '../../adapters/auth/static-staff-authenticator.js';
+import { AccountStaffAuthenticator } from '../../adapters/auth/account-staff-authenticator.js';
 import { shopperRoutes } from '../../adapters/http/shopper-routes.js';
 import { staffRoutes } from '../../adapters/http/staff-routes.js';
 import { RecordAuditCheck } from '../../application/use-cases/audit/record-audit-check.js';
@@ -13,9 +11,8 @@ import { ShopperReceipt } from '../../application/use-cases/receipts/shopper-rec
 import { CreateCheckout } from '../../application/use-cases/shopping/create-checkout.js';
 import { ShopperCart } from '../../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../../application/use-cases/shopping/start-session.js';
-import { StaffSignIn } from '../../application/use-cases/staff/staff-sign-in.js';
 import { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
-import { RiskBasedAuditPolicy, storeId } from '@al-tiro/domain';
+import { RiskBasedAuditPolicy } from '@al-tiro/domain';
 import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { AppConfig } from '../config.js';
 import type { Auth } from './auth.js';
@@ -47,6 +44,7 @@ export function shopperRouter({
   const repos = persistence.repositories;
   return shopperRoutes({
     startSession: new StartSession({ repos, stores: persistence.directory, clock, secureIds: ids }),
+    accounts: auth.merchantAuth,
     throttle: auth.throttle,
     cart: new ShopperCart({ repos, stores: persistence.directory, clock }),
     createCheckout: new CreateCheckout({
@@ -72,8 +70,9 @@ export function shopperRouter({
 }
 
 /**
- * Staff verification: one staff token authenticates the store; the scan either produces an exit
- * pass or a recorded audit check, and operations see the checkouts waiting for a human (#180).
+ * Staff verification: the reviewer's account session authenticates the store; the scan either
+ * produces an exit pass or a recorded audit check, and operations see the checkouts waiting for a
+ * human (#180).
  */
 export function staffRouter({
   config,
@@ -85,18 +84,10 @@ export function staffRouter({
   const { clock, ids, events, random } = runtime;
   const repos = persistence.repositories;
   return staffRoutes({
-    // Repository-issued staff tokens first (#191); the environment list is the deprecated
-    // bootstrap fallback that keeps the demo working without a database write.
-    auth: new RepositoryStaffAuthenticator({
-      tokens: repos.staffTokens,
-      secrets: new HashedStaffTokens(),
-      clock,
-      fallback: new StaticStaffAuthenticator(
-        config.staffTokens.map((t) => ({ token: t.token, storeId: storeId(t.storeId) })),
-      ),
-    }),
-    signIn: new StaffSignIn({ stores: persistence.directory, credentials: auth.staffCredentials }),
-    throttle: auth.throttle,
+    // The unified reviewer account session (ADR-0020) is the only staff credential: a seller's or
+    // a buyer's session is a valid account but never resolves here.
+    auth: new AccountStaffAuthenticator(auth.merchantAuth),
+    stores: repos.stores,
     verifyReceipt: new VerifyReceipt({
       qr: payments.qr,
       receipts: repos.receipts,

@@ -23,8 +23,8 @@ const KATIA_KEY_ID = '01JKATIAKEY';
 
 const productionEnv = (extra: Record<string, string> = {}) => ({
   ADAPTERS: 'production',
+  APP_ENV: 'debug',
   RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-  STAFF_TOKENS: 'store-demo:demo-staff-token',
   PEY_API_KEY: 'key',
   PEY_WEBHOOK_SECRET: PROD_WEBHOOK_SECRET,
   // Production boots only with the encrypted merchant-secret store (#177).

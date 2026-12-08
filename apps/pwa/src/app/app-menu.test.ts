@@ -44,13 +44,12 @@ describe('the app menu', () => {
     const dialog = open(menu);
 
     expect(dialog.querySelector('.app-menu__title')?.textContent).toBe(copy.title);
-    expect(labels(menu)).toEqual([copy.home, copy.impact, copy.merchantGuest, copy.staff]);
+    expect(labels(menu)).toEqual([copy.home, copy.impact, copy.enter]);
     expect(rows(menu)[0]?.getAttribute('href')).toBe('/');
     expect(rows(menu)[0]?.getAttribute('aria-current')).toBe('page');
     expect(rows(menu)[1]?.getAttribute('href')).toBe('/impacto');
-    expect(rows(menu)[2]?.getAttribute('href')).toBe('/alta/acceso');
-    expect(rows(menu)[3]?.getAttribute('href')).toBe('/staff');
-    // No merchant session: neither the panel nor "Cerrar sesión" are offered.
+    expect(rows(menu)[2]?.getAttribute('href')).toBe('/entrar');
+    // No session: neither the panel nor "Cerrar sesión" are offered.
     expect(labels(menu)).not.toContain(copy.panel);
     expect(labels(menu)).not.toContain(copy.signOut);
   });
@@ -63,20 +62,17 @@ describe('the app menu', () => {
     const { menu, services } = setup(setupServices.services);
     open(menu);
 
-    expect(labels(menu)).toEqual([
-      copy.home,
-      copy.impact,
-      copy.merchant,
-      copy.panel,
-      copy.staff,
-      copy.signOut,
-    ]);
-    expect(rows(menu)[2]?.getAttribute('href')).toBe('/alta');
-    expect(rows(menu)[3]?.getAttribute('aria-current')).toBe('page');
+    expect(labels(menu)).toEqual([copy.panel, copy.merchant, copy.impact, copy.signOut]);
+    expect(rows(menu)[0]?.getAttribute('href')).toBe('/panel');
+    expect(rows(menu)[0]?.getAttribute('aria-current')).toBe('page');
+    expect(rows(menu)[1]?.getAttribute('href')).toBe('/alta');
 
-    const signOut = rows(menu)[5] as HTMLButtonElement;
+    // A reviewer session left on the same phone is the next person's leak: sign-out clears it.
+    services.staffSession.save({ store: { id: 'store-demo', name: 'Demo' } });
+    const signOut = rows(menu)[3] as HTMLButtonElement;
     signOut.click();
     expect(services.merchantSession.load()).toBeNull();
+    expect(services.staffSession.load()).toBeNull();
     expect((menu.element as AtBottomSheet).open).toBe(false);
   });
 
@@ -88,10 +84,10 @@ describe('the app menu', () => {
     open(menu);
 
     (rows(menu)[rows(menu).length - 1] as HTMLButtonElement).click();
-    expect(navigate).toHaveBeenCalledWith('/alta/acceso', { replace: true });
+    expect(navigate).toHaveBeenCalledWith('/entrar', { replace: true });
   });
 
-  it('signing out leaves no merchant state behind and keeps the shopper visit', async () => {
+  it('signing out leaves no account state behind, including the open shopper visit', async () => {
     const merchantApi = new InMemoryMerchantApi();
     const setupServices = testServices(true, 'granted', null, { merchantApi });
     await signInTestMerchant(merchantApi, setupServices.services);
@@ -118,8 +114,9 @@ describe('the app menu', () => {
     // The store record and the panel's selected store are merchant-specific: both must go (#195).
     expect(services.merchantStoreRecord.load()).toBeNull();
     expect(services.merchantStoreRecord.loadSelectedId()).toBeNull();
-    // The shopper's visit is a different session and stays exactly as it was.
-    expect(services.session.load()?.sessionId).toBe(shopper.value.sessionId);
+    // One login for every role (ADR-0020): the visit started by the buyer belongs to the account
+    // that is leaving, so the next person on this phone does not inherit a cart.
+    expect(services.session.load()).toBeNull();
   });
 
   it('closes on the close button, on a link tap and on browser back', () => {
@@ -147,7 +144,7 @@ describe('the app menu', () => {
     open(menu);
     expect(labels(menu)[0]).toBe(copy.home);
     expect(rows(menu).some((row) => row.getAttribute('aria-current') === 'page')).toBe(false);
-    expect(menu.element.querySelector('.app-menu__list')?.textContent).toContain(copy.staff);
+    expect(menu.element.querySelector('.app-menu__list')?.textContent).toContain(copy.enter);
   });
 
   it('removes the sheet and stops listening when the shell stops', () => {

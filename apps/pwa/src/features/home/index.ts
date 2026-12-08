@@ -5,6 +5,7 @@ export const homeFeature: FeatureDefinition = {
   id: 'home',
   path: '/',
   order: 0,
+  access: 'buyer',
   title: (strings) => strings.home.title,
   load: async () => {
     const [{ HomeView }] = await Promise.all([import('./home-view'), import('./home.css')]);

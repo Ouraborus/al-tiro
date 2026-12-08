@@ -53,6 +53,8 @@ al-tiro/
 │           ├─ home/, privacy/, store-entry/, scanner/, cart/, checkout/
 │           ├─ exit-pass/                 digital receipt (shopper)
 │           ├─ staff/shell/, staff/verify-pass/
+│           ├─ admin/                     read-only platform overview
+│           ├─ merchant-entry/            seller's read-only entry QR (ADR-0023)
 │           └─ merchant-auth/, merchant-onboarding/, merchant-payments/,
 │              merchant-metrics/
 ├─ packages/
@@ -141,11 +143,11 @@ random, logger, counters, event bus, SSE registry), `persistence.ts` (database, 
 store directory), `payments.ts` (live-payments policy, store-resolved gateways, secret store,
 settlement, webhooks, reconciliation), `auth.ts` (staff and merchant credentials, throttle,
 Google identity), `invoicing.ts` (PAC and global invoices), `maintenance.ts`,
-`merchant.ts`/`shopper.ts` (the dependencies of each router family), `http.ts` (the Express app)
-and `seeding.ts` (the demonstration stores). Each module takes typed inputs and returns a typed
-object, so one area can be built and exercised without the rest (`wiring/wiring.test.ts` does that
-for the runtime, persistence, invoicing and auth modules). No adapter is instantiated outside
-`apps/api/src/main/` (AGENTS.md §2.5).
+`merchant.ts`/`shopper.ts`/`admin.ts` (the dependencies of each router family), `http.ts` (the
+Express app) and `seeding.ts` (the demonstration stores). Each module takes typed inputs and
+returns a typed object, so one area can be built and exercised without the rest
+(`wiring/wiring.test.ts` does that for the runtime, persistence, invoicing and auth modules). No
+adapter is instantiated outside `apps/api/src/main/` (AGENTS.md §2.5).
 
 Readability is enforced, not aspirational: ESLint applies `complexity: 25` and
 `max-lines-per-function: 140` to `apps/*/src` (tests exempt) with a documented, intentionally
@@ -365,7 +367,7 @@ never through markup built inside a screen:
   classified. Expected failures stay `Result` values; `AppError` exists only at the UI edge.
 - `present-error.ts` decides the copy (the screen's own, else the fallback for the kind), the
   tone, the actions and the recovery rule: an ended visit goes to the store entry, a locked cart
-  to checkout, a sign-in failure to `/alta/acceso`. A screen may override copy and recovery.
+  to checkout, a sign-in failure to `/entrar`. A screen may override copy and recovery.
 - `render-error.ts` builds `<at-error-state>` (`apps/pwa/src/ui`), the only error markup: a
   focusable heading, `role="alert"`, one primary action, the `ALT-XXXXX` reference and "Copiar
   detalles", and `retry-on-online` so an offline failure recovers when the signal returns.
@@ -473,11 +475,15 @@ timings only, never personal data; they reset on restart, which `startedAt` make
   and the merchant reconnects from `/alta/pagos`. Offboarding deletes the secret refs and returns
   the store to `demo` ([ADR-0009](adr/0009-payment-account-suspension-and-offboarding.md)).
 
-## Merchant identity and store discovery
+## Accounts, roles and store discovery
 
-Merchant accounts are `Merchant` aggregates with email + password (scrypt) and opaque 12 h
-sessions, described in [ADR-0008](adr/0008-merchant-auth.md); the session is unrelated to the staff
-token. The browser authenticates with an **HttpOnly session cookie** (`al_tiro_merchant`,
+Accounts are `Merchant` aggregates with email + password (scrypt) and opaque 12 h sessions,
+described in [ADR-0008](adr/0008-merchant-auth.md). Since [ADR-0020](adr/0020-roles-and-unified-login.md)
+each account also stores exactly one **role** — `buyer`, `seller`, `reviewer` or `admin` — and a
+reviewer also stores the one `storeId` where they verify; accounts written before roles restore as
+`seller`. Every role signs in at the same `/entrar` screen; the PWA picks the home and the menu from
+the role, and the API re-checks the stored role on every privileged route (seller routes answer
+`403` for other roles, `/v1/admin/*` only answers `admin`). The browser authenticates with an **HttpOnly session cookie** (`al_tiro_merchant`,
 `SameSite=Lax`, `Secure` over HTTPS) so JavaScript cannot read the credential; cookie-authenticated
 mutations must also send `x-al-tiro-csrf: 1`, while API clients keep using
 `Authorization: Bearer <token>` ([ADR-0011](adr/0011-merchant-session-cookie.md)). Sign-out is a
@@ -495,12 +501,11 @@ it. A password account is never linked until it verifies its email (#111): the a
 stays the fallback. The feature is optional (`GOOGLE_CLIENT_ID`); without it the button is hidden and
 the endpoint answers `503`.
 
-Staff access is separate from the merchant flows: a staff bearer token authenticates the counter
-endpoints and is now a runtime-issued aggregate (`StaffToken`: store, label, SHA-256 digest,
-created/last-used/revoked instants, #191). `RepositoryStaffAuthenticator` looks the digest up,
-compares in constant time, fails closed on a revoked row, records `lastUsedAt` and returns the
-token id so an exit check can store which credential performed it; `STAFF_TOKENS` from the
-environment remains as the deprecated bootstrap fallback for the demo.
+Staff access accepts only the unified account session of a `reviewer`: the cookie is the
+credential in the browser, the account bearer token is the credential for API clients, and the
+store comes from the account's `storeId`, never from the request (ADR-0020, ADR-0022). There is no
+staff PIN and no staff token: the counter has exactly one credential, and the retired token tables
+remain only in the migration history.
 
 Anonymous credential endpoints are rate limited (#110): `AuthThrottle` composes a per-identity and
 a per-client-IP fixed window on top of `AuthAttemptStore`, merchant sign-in and sign-up and staff
@@ -531,7 +536,8 @@ The shell (`apps/pwa/src/app/shell.ts`) owns the frame every screen plugs into: 
 router ([ADR-0004](adr/0004-pwa-shell-routing-and-offline.md)), the toast region, connectivity
 feedback and, since #155, the **app menu** ([ADR-0013](adr/0013-app-navigation-menu.md)).
 `app/app-menu.ts` builds one bottom sheet with the app destinations (Inicio, Mis tiendas or Para
-comercios, Panel de ventas, Personal de apoyo and, with a merchant session, Cerrar sesión); the
+comercios, Panel de ventas, Revisiones de salida, Administración and Cerrar sesión, chosen by the
+signed-in role [ADR-0020](adr/0020-roles-and-unified-login.md)); the
 current destination is marked with `aria-current="page"` and the entries are computed when the
 sheet opens from the device's session hint (ADR-0011), never from cached permissions. Screens add
 only the trigger (`createMenuTrigger(strings, context.openMenu)`) to their top row, so every

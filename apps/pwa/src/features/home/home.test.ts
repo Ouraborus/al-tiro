@@ -52,9 +52,8 @@ describe('home screen', () => {
     );
     expect(links.map((a) => a.querySelector('.at-badge')?.textContent)).toEqual([copy.simulated, copy.live]);
     expect(view.querySelector('.home__stores')?.hasAttribute('hidden')).toBe(false);
-    expect(view.querySelector('.home__merchant-link:not(.home__privacy-link)')?.getAttribute('href')).toBe(
-      '/alta',
-    );
+    // The buyer's home has no seller link: one role per account (ADR-0020).
+    expect(view.querySelector('.home__merchant-link:not(.home__privacy-link)')).toBeNull();
     expect(view.querySelector('.home__privacy-link')?.getAttribute('href')).toBe('/privacidad');
   });
 

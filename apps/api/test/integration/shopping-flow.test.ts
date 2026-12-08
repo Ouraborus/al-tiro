@@ -12,14 +12,8 @@ import { checkoutId, paymentRequestId } from '@al-tiro/domain';
 import { BARCODES } from '@al-tiro/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FAKE_SIGNATURE_HEADER } from '../../src/adapters/payments/fake-payment-gateway.js';
-import {
-  STAFF_TOKEN,
-  client,
-  collectEvents,
-  scaleLabel,
-  startTestServer,
-  type TestServer,
-} from './support.js';
+import { client, collectEvents, scaleLabel, startTestServer, type TestServer } from './support.js';
+import { reviewerHeaders, signUpReviewer } from './reviewer.js';
 
 const errorCode = (body: unknown) => ErrorDto.parse(body).error.code;
 
@@ -110,7 +104,8 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     expect(receipt.paymentReference).toMatch(/^FAKE-SPEI-/);
 
     const qr = ReceiptQrDto.parse((await api.get(`${base}/receipt/qr`)).body);
-    const auth = { authorization: `Bearer ${STAFF_TOKEN}` };
+    const reviewer = await signUpReviewer(server);
+    const auth = reviewerHeaders(reviewer);
     const first = VerificationDto.parse(
       (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token }, auth)).body,
     );

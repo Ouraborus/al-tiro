@@ -22,8 +22,6 @@ const THROTTLE_ENV: Record<string, string> = {
   AUTH_THROTTLE_MERCHANT_SIGN_IN_EMAIL_MAX: '1000',
   AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX: '1000',
   AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX: '1000',
-  AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX: '1000',
-  AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX: '1000',
   // Every journey starts a session, so the per-IP shopper buckets (#182) would block a run.
   AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX: '1000',
   AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX: '1000',
@@ -82,7 +80,13 @@ export default defineConfig({
       command: 'node apps/api/dist/main/server.js',
       // The demo store carries the labelled demonstration week (#108), so the panel spec can open
       // it with the published demo merchant; real e2e merchants never see it.
-      env: { PORT: String(API_PORT), ADAPTERS: 'fake', SEED_DEMO_SALES: 'true', ...THROTTLE_ENV },
+      env: {
+        PORT: String(API_PORT),
+        ADAPTERS: 'fake',
+        APP_ENV: 'debug',
+        SEED_DEMO_SALES: 'true',
+        ...THROTTLE_ENV,
+      },
       url: `http://localhost:${API_PORT}/health`,
       reuseExistingServer: !process.env['CI'],
     },
@@ -92,6 +96,7 @@ export default defineConfig({
       env: {
         PORT: String(SECURE_API_PORT),
         ADAPTERS: 'fake',
+        APP_ENV: 'debug',
         PWA_DIST_PATH: 'apps/pwa/dist',
         ...THROTTLE_ENV,
       },

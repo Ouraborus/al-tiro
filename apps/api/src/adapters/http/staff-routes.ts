@@ -3,14 +3,12 @@ import {
   RECENT_DIFFERENCES_DEFAULT_LIMIT,
   RecentDifferencesQuery,
   RecordCheckRequest,
-  StaffSignInRequest,
   VerifyReceiptRequest,
 } from '@al-tiro/contracts';
 import { receiptId } from '@al-tiro/domain';
-import { Router, type Request } from 'express';
-import type { StaffAuthenticator } from '../../application/ports/staff-authenticator.js';
-import type { AuthThrottle } from '../../application/services/auth-throttle.js';
-import type { StaffSignIn } from '../../application/use-cases/staff/staff-sign-in.js';
+import { Router, type Request, type Response } from 'express';
+import type { StaffAuthenticator, StaffIdentity } from '../../application/ports/staff-authenticator.js';
+import type { StoreRepository } from '../../application/ports/repositories/store-repository.js';
 import type { ReadAuditSummary } from '../../application/use-cases/audit/read-audit-summary.js';
 import type { ReadRecentDifferences } from '../../application/use-cases/audit/read-recent-differences.js';
 import type { ReadStaffReceipt } from '../../application/use-cases/audit/read-staff-receipt.js';
@@ -23,13 +21,12 @@ import {
   staffReceiptToDto,
   verificationToDto,
 } from './dto-mappers.js';
-import { body, query, route, sendError, sendRateLimited } from './http-support.js';
+import { body, enforceMerchantCsrf, merchantCredential, query, route, sendError } from './http-support.js';
 
 export interface StaffRoutesDependencies {
   readonly auth: StaffAuthenticator;
-  readonly signIn: StaffSignIn;
-  /** Rate limiting for the anonymous PIN route (#110). */
-  readonly throttle: AuthThrottle;
+  /** The reviewer's store, so the staff home can greet them with its name. */
+  readonly stores: StoreRepository;
   readonly verifyReceipt: VerifyReceipt;
   readonly recordAuditCheck: RecordAuditCheck;
   readonly readAuditSummary: ReadAuditSummary;
@@ -41,36 +38,45 @@ export interface StaffRoutesDependencies {
   readonly listNeedsReviewPayments: ListNeedsReviewPayments;
 }
 
-const bearer = (req: Request): string | null => {
-  const match = /^Bearer\s+(.+)$/i.exec(req.get('authorization') ?? '');
-  return match?.[1]?.trim() ?? null;
-};
+/**
+ * The account session (cookie or bearer) is the only staff credential (ADR-0020): there is no
+ * separate staff token and no PIN sign-in. A cookie-sourced mutation must carry the CSRF header,
+ * exactly like a seller's mutation: the reviewer's session is the same ambient credential
+ * (ADR-0011, ADR-0020).
+ */
+async function staffIdentity(
+  req: Request,
+  res: Response,
+  deps: StaffRoutesDependencies,
+): Promise<StaffIdentity | null> {
+  const credential = merchantCredential(req);
+  if (!credential) {
+    sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    return null;
+  }
+  if (!enforceMerchantCsrf(req, res, credential.source)) return null;
+  const staff = await deps.auth.authenticate(credential.token);
+  if (!staff) {
+    sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    return null;
+  }
+  return staff;
+}
 
 export function staffRoutes(deps: StaffRoutesDependencies): Router {
   const router = Router();
 
-  router.post(route(ENDPOINTS.staffSignIn), async (req, res) => {
-    const input = body(StaffSignInRequest, req, res);
-    if (!input) return;
-    const decision = await deps.throttle.checkStaffSignIn(input.storeCode, req.ip ?? null);
-    if (!decision.allowed) return sendRateLimited(res, decision.retryAfterSeconds);
-    const result = await deps.signIn.execute({ storeCode: input.storeCode, pin: input.pin });
-    if (!result.ok) {
-      await deps.throttle.registerStaffSignInFailure(input.storeCode, req.ip ?? null);
-      return sendError(res, result.error, 'Wrong store code or PIN');
-    }
-    // The PIN was proved: the store code identity starts fresh, while the IP keeps its count.
-    await deps.throttle.clearStaffSignIn(input.storeCode);
-    res.set('cache-control', 'no-store').json({
-      token: result.value.token,
-      store: { id: result.value.store.id, name: result.value.store.name },
-    });
+  router.get(route(ENDPOINTS.staffMe), async (req, res) => {
+    const staff = await staffIdentity(req, res, deps);
+    if (!staff) return;
+    const store = await deps.stores.findById(staff.storeId);
+    if (!store) return sendError(res, 'not-found', 'The reviewer store no longer exists');
+    res.set('cache-control', 'no-store').json({ store: { id: store.id, name: store.name } });
   });
 
   router.post(route(ENDPOINTS.verifyReceipt), async (req, res) => {
-    const credential = bearer(req);
-    const staff = credential ? await deps.auth.authenticate(credential) : null;
-    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    const staff = await staffIdentity(req, res, deps);
+    if (!staff) return;
     const input = body(VerifyReceiptRequest, req, res);
     if (!input) return;
     const result = await deps.verifyReceipt.execute({ qrToken: input.qrToken, staffStoreId: staff.storeId });
@@ -78,16 +84,14 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
   });
 
   router.get(route(ENDPOINTS.getAuditSummary), async (req, res) => {
-    const credential = bearer(req);
-    const staff = credential ? await deps.auth.authenticate(credential) : null;
-    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    const staff = await staffIdentity(req, res, deps);
+    if (!staff) return;
     res.set('cache-control', 'no-store').json(await deps.readAuditSummary.execute(staff.storeId));
   });
 
   router.get(route(ENDPOINTS.getRecentDifferences), async (req, res) => {
-    const credential = bearer(req);
-    const staff = credential ? await deps.auth.authenticate(credential) : null;
-    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    const staff = await staffIdentity(req, res, deps);
+    if (!staff) return;
     const input = query(RecentDifferencesQuery, req, res);
     if (!input) return;
     // Store-scoped by the credential: one store's staff never sees another store's differences,
@@ -100,9 +104,8 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
   });
 
   router.get(route(ENDPOINTS.getStaffReceipt), async (req, res) => {
-    const credential = bearer(req);
-    const staff = credential ? await deps.auth.authenticate(credential) : null;
-    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    const staff = await staffIdentity(req, res, deps);
+    if (!staff) return;
     let id: ReturnType<typeof receiptId>;
     try {
       id = receiptId(String(req.params['receiptId']));
@@ -116,9 +119,8 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
   });
 
   router.get(route(ENDPOINTS.staffNeedsReviewPayments), async (req, res) => {
-    const credential = bearer(req);
-    const staff = credential ? await deps.auth.authenticate(credential) : null;
-    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    const staff = await staffIdentity(req, res, deps);
+    if (!staff) return;
     // Store-scoped by the credential: one store's staff never sees another store's payments.
     res
       .set('cache-control', 'no-store')
@@ -126,9 +128,8 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
   });
 
   router.post(route(ENDPOINTS.recordAuditCheck), async (req, res) => {
-    const credential = bearer(req);
-    const staff = credential ? await deps.auth.authenticate(credential) : null;
-    if (!staff) return sendError(res, 'unauthorized', 'Missing or invalid staff credential');
+    const staff = await staffIdentity(req, res, deps);
+    if (!staff) return;
     const input = body(RecordCheckRequest, req, res);
     if (!input) return;
     let id: ReturnType<typeof receiptId>;
@@ -141,8 +142,10 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
       receiptId: id,
       staffStoreId: staff.storeId,
       outcome: input.outcome,
-      // Which staff token performed the check (#191); null for the env bootstrap token.
-      staffTokenId: staff.tokenId ?? null,
+      // The account session is the staff credential: the check keeps the reviewer account id
+      // (ADR-0022). The historical staff-token column stays null.
+      reviewerAccountId: staff.reviewerAccountId,
+      staffTokenId: null,
     });
     if (!summary) return sendError(res, 'receipt-not-found', 'Unknown receipt for this store');
     res.set('cache-control', 'no-store').json(summary);

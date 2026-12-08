@@ -27,7 +27,13 @@ export interface TestServicesOptions {
   readonly merchantApi?: MerchantApi;
   readonly googleSignIn?: GoogleSignIn;
 }
-import { defineView, type FeatureDefinition, type FeatureView, type ViewContext } from './feature';
+import {
+  defineView,
+  type FeatureDefinition,
+  type FeatureView,
+  type RouteAccess,
+  type ViewContext,
+} from './feature';
 
 const unwrap = <T>(result: { ok: true; value: T } | { ok: false; error: string }): T => {
   if (!result.ok) throw new Error(result.error);
@@ -111,10 +117,12 @@ export const probeFeature = (
   path: string,
   order: number,
   tag = `probe-${id}`,
+  access?: RouteAccess,
 ): FeatureDefinition => ({
   id,
   path,
   order,
+  ...(access === undefined ? {} : { access }),
   title: () => id,
   load: () => Promise.resolve(defineView(tag, class extends ProbeView {})),
 });

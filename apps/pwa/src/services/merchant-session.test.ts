@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { isSessionInvalid, MerchantSessionStore } from './merchant-session';
 import { MemoryStore } from './storage/key-value-store';
 
-const merchant = { id: 'merchant-1', name: 'Katia', email: 'katia@ejemplo.mx' };
+const merchant = {
+  id: 'merchant-1',
+  name: 'Katia',
+  email: 'katia@ejemplo.mx',
+  role: 'seller' as const,
+  storeId: null,
+};
 const session = {
   token: 'opaque-merchant-token',
   expiresAt: '2026-12-02T23:00:00.000Z',
@@ -37,6 +43,19 @@ describe('MerchantSessionStore', () => {
     // The stale token is dropped as soon as the hint is written again.
     new MerchantSessionStore(store).save(session);
     expect(JSON.stringify(store.read('merchant-session'))).not.toMatch(/token/i);
+  });
+
+  it('loads a hint written before roles existed as the seller the product only had', () => {
+    const store = new MemoryStore();
+    // ADR-0020 added `role`/`storeId` to the account contract. A device that was signed in
+    // before the deploy keeps its hint instead of being signed out for a missing field.
+    store.write('merchant-session', {
+      merchant: { id: 'merchant-1', name: 'Katia', email: 'katia@ejemplo.mx' },
+      expiresAt: '2026-12-02T23:00:00.000Z',
+    });
+
+    const loaded = new MerchantSessionStore(store, () => new Date('2026-12-02T22:00:00Z')).load();
+    expect(loaded).toEqual({ merchant, expiresAt: '2026-12-02T23:00:00.000Z' });
   });
 
   it('drops a session that expired and forgets the stored hint', () => {

@@ -12,7 +12,6 @@ import {
   paymentAccount,
   paymentRequestId,
   sessionId,
-  staffTokenId,
   storeId,
 } from '@al-tiro/domain';
 import { DEMO_STORE, aPaidCheckout, aRequestedCheckout, aUnitProduct } from '@al-tiro/testing';
@@ -280,12 +279,14 @@ describe('SQLite database', () => {
   });
 });
 
-describe('audit check attribution (#191)', () => {
-  it('persists the staff token id that performed the check, and null for the bootstrap path', async () => {
+describe('audit check attribution column', () => {
+  it('keeps the nullable legacy attribution column, null for every account-session check', async () => {
     const db = openSqliteDatabase(':memory:');
     const repos = sqliteRepositories(db);
     const checkedAt = new Date('2026-12-01T12:00:00.000Z');
 
+    // The column stayed in the append-only schema; with the account session as the only staff
+    // credential there is no token id to write, so every check records null.
     await repos.auditChecks.record({
       id: 'check-1',
       storeId: DEMO_STORE,
@@ -293,19 +294,9 @@ describe('audit check attribution (#191)', () => {
       outcome: 'matched',
       totalCentavos: 5_300,
       checkedAt,
-      staffTokenId: staffTokenId('staff-token-1'),
-    });
-    await repos.auditChecks.record({
-      id: 'check-2',
-      storeId: DEMO_STORE,
-      receiptId: 'r-2',
-      outcome: 'mismatch',
-      totalCentavos: 2_650,
-      checkedAt,
     });
 
     expect(db.prepare('SELECT staff_token_id FROM audit_checks ORDER BY id').all()).toEqual([
-      { staff_token_id: 'staff-token-1' },
       { staff_token_id: null },
     ]);
     db.close();

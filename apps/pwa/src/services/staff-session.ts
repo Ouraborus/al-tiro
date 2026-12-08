@@ -1,25 +1,27 @@
-import { StaffSessionDto } from '@al-tiro/contracts';
+import { StaffStoreDto } from '@al-tiro/contracts';
 import type { KeyValueStore } from './storage/key-value-store';
 
-export type StaffSession = StaffSessionDto;
+/** The store the signed-in reviewer verifies at; the account session is the only credential. */
+export type StaffSession = StaffStoreDto;
 
 const KEY = 'session';
 
 /**
- * The staff member's session, kept in `sessionStorage`: a reload keeps them signed in, closing the
- * tab signs them out, and the token never rides in a URL. The store validates what it reads, so a
- * value written by an older version (or edited by hand) is simply ignored.
+ * The reviewer's store, kept in `sessionStorage`: a reload keeps the staff home without a second
+ * read, closing the tab forgets it, and no credential rides here — the account session is the
+ * HttpOnly cookie (ADR-0020). The store validates what it reads, so a value written by an older
+ * version (the removed staff-token shape) is simply ignored and the screen re-reads `me()`.
  */
 export class StaffSessionStore {
   constructor(private readonly store: KeyValueStore) {}
 
   load(): StaffSession | null {
-    const parsed = StaffSessionDto.safeParse(this.store.read(KEY));
+    const parsed = StaffStoreDto.safeParse(this.store.read(KEY));
     return parsed.success ? parsed.data : null;
   }
 
   save(session: StaffSession): void {
-    if (StaffSessionDto.safeParse(session).success) this.store.write(KEY, session);
+    if (StaffStoreDto.safeParse(session).success) this.store.write(KEY, session);
   }
 
   clear(): void {

@@ -1,6 +1,8 @@
 import type { Strings } from '../i18n/es-MX';
 import type { AppServices } from './composition-root';
 import type { FeatureDefinition, FeatureView, NavigateOptions, ViewContext } from './feature';
+import { PATHS } from './paths';
+import { roleHome } from './roles';
 import { compileRoute, type RouteParams, type RoutePattern } from './route-pattern';
 import { createShellMessage, type ShellMessageKind } from './shell-message';
 
@@ -44,6 +46,14 @@ interface ViewTransitionLike {
 }
 
 type StartViewTransition = (update: () => void) => ViewTransitionLike;
+
+/**
+ * Addresses that predate the unified login (ADR-0020). They keep working by redirecting once,
+ * so an old bookmark or an already-shared link does not become a 404.
+ */
+const LEGACY_PATHS: Readonly<Record<string, string>> = {
+  '/alta/acceso': PATHS.access,
+};
 
 /**
  * Client-side router for the PWA.
@@ -161,7 +171,19 @@ export class Router {
   /** `direction` null: derive it from the journey order of the destination. */
   private async renderView(direction: NavigationDirection | null, generation: number): Promise<void> {
     const { pathname, search } = this.win.location;
+    const legacy = LEGACY_PATHS[pathname];
+    if (legacy !== undefined) {
+      await this.navigate(legacy, { replace: true });
+      return;
+    }
     const resolution = this.resolve(pathname);
+    if (resolution.kind === 'feature') {
+      const redirect = this.accessRedirect(resolution.feature, pathname, search);
+      if (redirect !== null) {
+        await this.navigate(redirect, { replace: true });
+        return;
+      }
+    }
     const context = { route: pathname, online: this.win.navigator.onLine };
 
     let view: HTMLElement;
@@ -201,6 +223,27 @@ export class Router {
     await this.swap(view, resolvedDirection);
     this.win.document.title = title;
     focusHeading(view);
+  }
+
+  /**
+   * The role guard (ADR-0020). A visitor without a session goes to the unified login with the
+   * address to come back to; a signed-in account that opens another role's screen goes to its own
+   * home instead of seeing a screen it cannot use. Returning `null` means the screen may open.
+   */
+  private accessRedirect(feature: FeatureDefinition, pathname: string, search: string): string | null {
+    const access = feature.access ?? 'public';
+    if (access === 'public') return null;
+    const hint = this.options.services.merchantSession.load();
+    if (hint === null) {
+      // No hint means "the visitor never signed in on this device" (or signed out on purpose).
+      // Only a screen that saw the API reject a credential sends `motivo=sesion`: claiming the
+      // session ended to a first-time visitor would be false.
+      const back = `${pathname}${search}`;
+      return `${PATHS.access}?volver=${encodeURIComponent(back)}`;
+    }
+    if (access === 'account') return null;
+    if (hint.merchant.role === access) return null;
+    return roleHome(hint.merchant.role);
   }
 
   private load(feature: FeatureDefinition): Promise<string> {

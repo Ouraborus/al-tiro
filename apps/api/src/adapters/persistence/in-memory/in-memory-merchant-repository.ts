@@ -17,6 +17,15 @@ export class InMemoryMerchantRepository implements MerchantRepository {
     return id === undefined ? null : (this.merchants.get(id) ?? null);
   }
 
+  async list(): Promise<readonly Merchant[]> {
+    // The id tiebreak is a code-unit comparison, not `localeCompare`: SQLite orders the id with
+    // its BINARY collation, and both adapters must answer the same order for the same rows.
+    const byId = (a: Merchant, b: Merchant): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    return [...this.merchants.values()].sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || byId(a, b),
+    );
+  }
+
   async save(merchant: Merchant): Promise<void> {
     const owner = this.byEmail.get(merchant.email);
     if (owner !== undefined && owner !== merchant.id) throw new EmailInUseError(merchant.email);

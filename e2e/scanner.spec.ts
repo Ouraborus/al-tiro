@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterStore, signInBuyer } from './support/roles';
 
 const ALPURA = { code: '7501055901425', name: 'Leche deslactosada alpura 1 L', price: '$28.50' };
 const UNKNOWN = '96385074'; // valid EAN-8, not sold in the demo store
 
 /** Enters the demo store and reaches the scanner, as a shopper does from the door QR. */
 async function enterScanner(page: Page) {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await expect(page).toHaveURL(/\/escanear$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea tus productos' })).toBeFocused();
@@ -110,6 +111,8 @@ test('closes the camera when the tab hides and reopens it without losing the vis
 });
 
 test('without a visit, the scanner asks to enter the store first', async ({ page }) => {
+  // The scanner is a buyer screen: sign in, then open it without walking through a door QR.
+  await signInBuyer(page);
   await page.goto('/escanear');
   await expect(page.getByRole('heading', { level: 1, name: 'Primero entra a la tienda' })).toBeVisible();
 });

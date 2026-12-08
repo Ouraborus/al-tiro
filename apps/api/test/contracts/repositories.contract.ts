@@ -12,7 +12,6 @@ import {
   Store,
   Receipt,
   ShoppingSession,
-  StaffToken,
   cartId,
   checkoutId,
   merchantId,
@@ -20,9 +19,9 @@ import {
   productId,
   receiptId,
   sessionId,
-  staffTokenId,
   storeId,
   paymentAccount,
+  type AccountRole,
   type Product,
   type StoreId,
 } from '@al-tiro/domain';
@@ -688,82 +687,6 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.checkouts.findById(checkoutId('co-unpaid-recent'))).not.toBeNull();
         expect(await repos.checkouts.findById(checkoutId('co-unpaid-other'))).not.toBeNull();
         expect(await repos.checkouts.deleteUnpaidBefore(DEMO_STORE, cutoff, 10)).toBe(0);
-      });
-    });
-
-    describe('staff tokens', () => {
-      const aStaffToken = (
-        overrides: {
-          id?: string;
-          store?: typeof DEMO_STORE;
-          label?: string;
-          createdAt?: Date;
-          tokenHash?: string;
-        } = {},
-      ): StaffToken => {
-        const issued = StaffToken.issue({
-          id: staffTokenId(overrides.id ?? 'staff-token-1'),
-          storeId: overrides.store ?? DEMO_STORE,
-          label: overrides.label ?? 'Katia mostrador',
-          tokenHash: overrides.tokenHash ?? 'a'.repeat(64),
-          now: overrides.createdAt ?? new Date('2026-12-01T12:00:00.000Z'),
-        });
-        if (!issued.ok) throw new Error(issued.error);
-        return issued.value;
-      };
-
-      it('round-trips a staff token by id and by its SHA-256 hash', async () => {
-        const token = aStaffToken();
-        await repos.staffTokens.save(token);
-
-        expect((await repos.staffTokens.findById(token.id))?.toSnapshot()).toEqual(token.toSnapshot());
-        expect((await repos.staffTokens.findByTokenHash(token.tokenHash))?.id).toBe(token.id);
-        expect(await repos.staffTokens.findByTokenHash('b'.repeat(64))).toBeNull();
-        expect(await repos.staffTokens.findById(staffTokenId('missing'))).toBeNull();
-      });
-
-      it('lists one store’s tokens oldest first and never another store’s', async () => {
-        await repos.staffTokens.save(
-          aStaffToken({
-            id: 'staff-new',
-            createdAt: new Date('2026-12-01T13:00:00.000Z'),
-            tokenHash: 'a'.repeat(64),
-          }),
-        );
-        await repos.staffTokens.save(
-          aStaffToken({
-            id: 'staff-old',
-            createdAt: new Date('2026-12-01T11:00:00.000Z'),
-            tokenHash: 'b'.repeat(64),
-          }),
-        );
-        await repos.staffTokens.save(
-          aStaffToken({ id: 'staff-other', store: OTHER_STORE, tokenHash: 'c'.repeat(64) }),
-        );
-
-        expect((await repos.staffTokens.listByStore(DEMO_STORE)).map((t) => t.id)).toEqual([
-          'staff-old',
-          'staff-new',
-        ]);
-        expect((await repos.staffTokens.listByStore(OTHER_STORE)).map((t) => t.id)).toEqual(['staff-other']);
-      });
-
-      it('persists the last use and the revocation, and keeps them across a second save', async () => {
-        const token = aStaffToken();
-        await repos.staffTokens.save(token);
-
-        const used = token.recordUse(new Date('2026-12-01T12:05:00.000Z'));
-        await repos.staffTokens.save(used);
-        expect((await repos.staffTokens.findById(token.id))?.lastUsedAt).toEqual(
-          new Date('2026-12-01T12:05:00.000Z'),
-        );
-
-        const revoked = used.revoke(new Date('2026-12-01T12:06:00.000Z'));
-        await repos.staffTokens.save(revoked);
-        const stored = await repos.staffTokens.findById(token.id);
-        expect(stored?.isRevoked).toBe(true);
-        expect(stored?.revokedAt).toEqual(new Date('2026-12-01T12:06:00.000Z'));
-        expect(stored?.lastUsedAt).toEqual(new Date('2026-12-01T12:05:00.000Z'));
       });
     });
 
@@ -1653,13 +1576,19 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
     });
 
     describe('merchants', () => {
-      const aMerchant = (id: string, email: string) => {
+      const aMerchant = (
+        id: string,
+        email: string,
+        overrides: { role?: AccountRole; store?: StoreId; now?: Date } = {},
+      ) => {
         const merchant = Merchant.register({
           id: merchantId(id),
           name: `Comercio ${id}`,
           email,
           password: { hash: 'a'.repeat(128), salt: 'b'.repeat(32) },
-          now: new Date('2026-12-01T10:00:00.000Z'),
+          ...(overrides.role === undefined ? {} : { role: overrides.role }),
+          ...(overrides.store === undefined ? {} : { storeId: overrides.store }),
+          now: overrides.now ?? new Date('2026-12-01T10:00:00.000Z'),
         });
         if (!merchant.ok) throw new Error(`fixture: ${merchant.error}`);
         return merchant.value;
@@ -1692,6 +1621,70 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         await expect(
           repos.merchants.save(aMerchant('merchant-a', 'katia@example.com')),
         ).resolves.toBeUndefined();
+      });
+
+      it('lists every account oldest first', async () => {
+        await repos.merchants.save(
+          aMerchant('merchant-new', 'nueva@example.com', {
+            now: new Date('2026-12-01T11:00:00.000Z'),
+          }),
+        );
+        await repos.merchants.save(
+          aMerchant('merchant-old', 'vieja@example.com', {
+            now: new Date('2026-12-01T09:00:00.000Z'),
+          }),
+        );
+
+        expect((await repos.merchants.list()).map((merchant) => merchant.id)).toEqual([
+          'merchant-old',
+          'merchant-new',
+        ]);
+      });
+
+      it('breaks a createdAt tie by code unit of the id, matching the SQLite BINARY order', async () => {
+        const sameInstant = new Date('2026-12-01T10:00:00.000Z');
+        // Inserted in an order that is neither the createdAt order nor the code-unit order.
+        await repos.merchants.save(
+          aMerchant('merchant-late', 'late@example.com', {
+            now: new Date('2026-12-01T12:00:00.000Z'),
+          }),
+        );
+        await repos.merchants.save(
+          aMerchant('merchant-c', 'c@example.com', { now: new Date('2026-12-01T11:00:00.000Z') }),
+        );
+        await repos.merchants.save(
+          aMerchant('Merchant-Z', 'z@example.com', { now: new Date('2026-12-01T11:00:00.000Z') }),
+        );
+        await repos.merchants.save(aMerchant('merchant-b', 'b@example.com', { now: sameInstant }));
+        await repos.merchants.save(aMerchant('merchant-a', 'a@example.com', { now: sameInstant }));
+
+        // `Merchant-Z` sorts before `merchant-c` by code unit (uppercase 77 < lowercase 109);
+        // `localeCompare` would answer the opposite, so this pins both adapters together.
+        expect((await repos.merchants.list()).map((merchant) => merchant.id)).toEqual([
+          'merchant-a',
+          'merchant-b',
+          'Merchant-Z',
+          'merchant-c',
+          'merchant-late',
+        ]);
+      });
+
+      it('round-trips the role and store id of a buyer and a reviewer', async () => {
+        await repos.merchants.save(aMerchant('merchant-buyer', 'compra@example.com', { role: 'buyer' }));
+        await repos.merchants.save(
+          aMerchant('merchant-reviewer', 'revisa@example.com', {
+            role: 'reviewer',
+            store: DEMO_STORE,
+          }),
+        );
+
+        const buyer = await repos.merchants.findById(merchantId('merchant-buyer'));
+        expect(buyer?.role).toBe('buyer');
+        expect(buyer?.storeId).toBeNull();
+
+        const reviewer = await repos.merchants.findById(merchantId('merchant-reviewer'));
+        expect(reviewer?.role).toBe('reviewer');
+        expect(reviewer?.storeId).toBe(DEMO_STORE);
       });
     });
 

@@ -8,6 +8,7 @@ export const merchantPaymentsFeature: FeatureDefinition = {
   id: 'merchant-payments',
   path: '/alta/pagos/:storeId',
   order: 6,
+  access: 'seller',
   audience: 'merchant',
   title: (strings) => strings.merchantPayments.title,
   load: async () => {

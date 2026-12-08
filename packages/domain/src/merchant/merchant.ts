@@ -1,13 +1,18 @@
 import { err, ok, type Result } from '../shared/result.js';
-import type { MerchantId } from '../shared/ids.js';
+import type { MerchantId, StoreId } from '../shared/ids.js';
+import { isAccountRole, roleRequiresStore, type AccountRole } from './account-role.js';
 
-/** A merchant's display name: shown in the console, never to shoppers. */
+/** An account's display name: shown in the console and in greetings, never to other shoppers. */
 export const MIN_MERCHANT_NAME = 2;
 export const MAX_MERCHANT_NAME = 80;
 /** Maximum length of an email address (RFC 5321 practical limit). */
 export const MAX_EMAIL_LENGTH = 254;
 
-export type MerchantError = 'invalid-name' | 'invalid-email' | 'invalid-password';
+export type MerchantError =
+  'invalid-name' | 'invalid-email' | 'invalid-password' | 'invalid-role' | 'invalid-store';
+
+/** The single role an account is created with (ADR-0020); `seller` is the historical default. */
+const DEFAULT_ROLE: AccountRole = 'seller';
 
 /**
  * The password as the domain keeps it: an opaque hash and its salt, produced by the
@@ -32,6 +37,16 @@ export interface MerchantSnapshot {
    * the opaque `{ hash, salt }` exactly as before, and older snapshots restore unchanged.
    */
   readonly password: MerchantPassword | null;
+  /**
+   * What this account is in the app (ADR-0020). Optional so accounts stored before roles existed
+   * restore as `seller`, the only account type the product had.
+   */
+  readonly role?: AccountRole;
+  /**
+   * The single store a reviewer verifies at. `null` for every other role: buyers, sellers (they
+   * own stores through `Store.merchantId`) and admins are not tied to one store.
+   */
+  readonly storeId?: StoreId | null;
   readonly createdAt: Date;
 }
 
@@ -52,18 +67,35 @@ export function isValidMerchantEmail(raw: string): boolean {
 }
 
 /**
- * A merchant account: the principal that owns one or more stores.
+ * A platform account: the principal that signs in and holds one role (ADR-0020).
  *
- * A merchant is created either with email + password (ADR-0008) or through a verified external
+ * The class keeps its historical name because every existing account, store, session and Google
+ * identity is already keyed by it; the role is what generalizes it from "a store owner" to
+ * "a person using Al Tiro". Sellers own stores (`Store.merchantId`); a reviewer points at the one
+ * store where they verify; buyers and admins own no store.
+ *
+ * An account is created either with email + password (ADR-0008) or through a verified external
  * identity such as Google (ADR-0012). The password is therefore optional: a passwordless
- * merchant can only sign in through its external identity, and email + password sign-in answers
+ * account can only sign in through its external identity, and email + password sign-in answers
  * the same `invalid-credentials` as a wrong password, with the same dummy-hash timing.
  */
 export class Merchant {
   private constructor(private readonly state: MerchantSnapshot) {}
 
   static restore(snapshot: MerchantSnapshot): Merchant {
-    return new Merchant({ ...snapshot, email: normalizeMerchantEmail(snapshot.email) });
+    // Accounts stored before roles existed were all sellers; an unknown stored value is
+    // treated the same way instead of granting a role the database never granted.
+    const role = isAccountRole(snapshot.role) ? snapshot.role : DEFAULT_ROLE;
+    return new Merchant({
+      ...snapshot,
+      email: normalizeMerchantEmail(snapshot.email),
+      role,
+      // Stored rows must satisfy the same invariant `register` enforces: only a reviewer is
+      // scoped to a store. A store id on any other role is dropped (never a permission), and a
+      // reviewer without one stays `null`, which fails closed downstream instead of verifying
+      // against an arbitrary store.
+      storeId: roleRequiresStore(role) ? (snapshot.storeId ?? null) : null,
+    });
   }
 
   static register(props: {
@@ -72,6 +104,10 @@ export class Merchant {
     readonly email: string;
     /** `null` for an account created by an external identity (no password to store). */
     readonly password: MerchantPassword | null;
+    /** Defaults to `seller`, the account every pre-role caller created. */
+    readonly role?: AccountRole;
+    /** Required for `reviewer`, ignored for every other role. */
+    readonly storeId?: StoreId | null;
     readonly now: Date;
   }): Result<Merchant, MerchantError> {
     const name = props.name.trim().replace(/\s+/g, ' ');
@@ -84,12 +120,20 @@ export class Merchant {
       return err('invalid-password');
     }
 
+    const role = props.role ?? DEFAULT_ROLE;
+    if (!isAccountRole(role)) return err('invalid-role');
+    if (roleRequiresStore(role) && !props.storeId) return err('invalid-store');
+
     return ok(
       new Merchant({
         id: props.id,
         name,
         email,
         password: props.password === null ? null : { hash: props.password.hash, salt: props.password.salt },
+        role,
+        // Only a reviewer is scoped to a store; a store id on any other role is a bug, not a
+        // permission, so it is dropped instead of persisted.
+        storeId: roleRequiresStore(role) ? (props.storeId ?? null) : null,
         createdAt: props.now,
       }),
     );
@@ -103,6 +147,18 @@ export class Merchant {
   }
   get email(): string {
     return this.state.email;
+  }
+  /** The one role this account acts with (ADR-0020). */
+  get role(): AccountRole {
+    return this.state.role ?? DEFAULT_ROLE;
+  }
+  /** The reviewer's store; `null` for every other role. */
+  get storeId(): StoreId | null {
+    return this.state.storeId ?? null;
+  }
+  /** Whether the account may own and manage stores. */
+  get isSeller(): boolean {
+    return this.role === 'seller';
   }
   /** Opaque: only a `PasswordHasher` adapter knows how to interpret it. `null` without a password. */
   get password(): MerchantPassword | null {

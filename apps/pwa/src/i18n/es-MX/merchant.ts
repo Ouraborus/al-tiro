@@ -6,23 +6,34 @@
  * Merchant account (`/alta/acceso`): create the account or sign in before managing a store.
  * A merchant session is one credential per device; it is not the shopper's session.
  */
-export const merchantAuth = {
-  title: 'Entra a tu cuenta',
+export const access = {
+  title: 'Entrar',
   signIn: {
-    heading: 'Entra a tu cuenta',
-    lede: 'Administra tus tiendas y conecta tus cobros con CoDi.',
+    heading: 'Entra a Al Tiro',
+    lede: 'Compra en tu tienda o administra la tuya. Todo con una sola cuenta.',
     submit: 'Entrar',
     submitting: 'Entrando',
   },
   signUp: {
     heading: 'Crea tu cuenta',
-    lede: 'Con tu cuenta das de alta tu tienda y conectas tus cobros.',
+    lede: 'Elige cómo vas a usar Al Tiro. Es tu cuenta para comprar o para vender.',
     submit: 'Crear mi cuenta',
     submitting: 'Creando tu cuenta',
   },
+  /**
+   * Sign-up only: the API assigns a role to the account, so the choice is made once and the app
+   * opens the right home afterwards (ADR-0020). Reviewer and admin accounts are provisioned.
+   */
+  role: {
+    label: '¿Cómo vas a usar Al Tiro?',
+    buyer: 'Compro en tiendas',
+    buyerHint: 'Escanea, paga con CoDi y sal con tu comprobante.',
+    seller: 'Vendo en mi tienda',
+    sellerHint: 'Da de alta tu tienda, conecta tus cobros y ve tus ventas.',
+  },
   switchToSignUp: 'Todavía no tengo cuenta',
   switchToSignIn: 'Ya tengo cuenta',
-  sessionEnded: 'Tu sesión terminó. Entra de nuevo para seguir con tu tienda.',
+  sessionEnded: 'Tu sesión terminó. Entra de nuevo para seguir donde ibas.',
   privacyLink: 'Lee el aviso de privacidad',
   /**
    * Sign in with Google (#117). The button itself is Google's official one, so its text comes
@@ -389,6 +400,38 @@ export const merchantMetrics = {
     storeNotFound: {
       title: 'No encontramos esta tienda',
       body: 'La tienda no está en tu cuenta. Elige otra o vuelve a dar de alta tu tienda.',
+    },
+  },
+  retry: 'Intentar de nuevo',
+} as const;
+
+/**
+ * The seller's read-only entry QR of one of their stores (ADR-0022). A seller may own several
+ * stores, so the screen names the store and shows the same QR, code and link a shopper uses.
+ */
+export const merchantEntry = {
+  title: 'Entrada de la tienda',
+  heading: 'La entrada de tu tienda',
+  lede: 'Este es el QR que tus clientes escanean en la puerta. Compártelo o imprímelo.',
+  loading: 'Cargando la entrada',
+  qrLabel: (store: string) => `QR de entrada de ${store}`,
+  codeLabel: 'Código de entrada',
+  urlLabel: 'Enlace de la entrada',
+  back: 'Volver a mis tiendas',
+  missing: {
+    title: 'No encontramos esa tienda',
+    body: 'No está en tu cuenta o ya no existe. Elige una de tus tiendas e inténtalo de nuevo.',
+    action: 'Volver a mis tiendas',
+  },
+  /** Load failures, rendered by the shared error state (ADR-0015). */
+  errors: {
+    offline: {
+      title: 'Sin conexión',
+      body: 'Revisa tu señal y vuelve a intentarlo. No se perdió nada.',
+    },
+    unavailable: {
+      title: 'No pudimos abrir la entrada',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
     },
   },
   retry: 'Intentar de nuevo',

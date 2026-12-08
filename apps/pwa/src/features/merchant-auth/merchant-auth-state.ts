@@ -1,8 +1,12 @@
+import type { AccountRoleDto } from '@al-tiro/contracts';
 import type { ApiErrorCode } from '../../services/api/shopper-api';
 import type { AppError } from '../../app/errors';
 
 /** The screen is one form with two modes: the same email and password create or open the account. */
 export type AuthMode = 'sign-in' | 'sign-up';
+
+/** The only roles a person may choose for their own account; reviewers and admins are provisioned. */
+export type SignupRole = Extract<AccountRoleDto, 'buyer' | 'seller'>;
 
 /**
  * What the form can tell the merchant. Field errors point at the input to fix; the rest are
@@ -13,6 +17,8 @@ export type AuthError = 'name' | 'email' | 'password' | 'newPassword';
 
 export interface AuthState {
   readonly mode: AuthMode;
+  /** The role chosen while creating the account. Ignored when signing in: the API returns it. */
+  readonly role: SignupRole;
   readonly submitting: boolean;
   /** A Google sign-in is being exchanged for the session cookie. */
   readonly googlePending: boolean;
@@ -44,6 +50,7 @@ export type GoogleAuthError =
 
 export const EMPTY_AUTH: AuthState = {
   mode: 'sign-in',
+  role: 'buyer',
   submitting: false,
   googlePending: false,
   googleError: null,

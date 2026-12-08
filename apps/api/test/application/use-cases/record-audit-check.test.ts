@@ -1,4 +1,4 @@
-import { Receipt, receiptId, staffTokenId } from '@al-tiro/domain';
+import { Receipt, merchantId, receiptId } from '@al-tiro/domain';
 import { DEMO_STORE, FixedClock, OTHER_STORE, SequentialIds, aPaidCheckout } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryAuditCheckRepository } from '../../../src/adapters/persistence/in-memory/in-memory-audit-check-repository.js';
@@ -52,12 +52,13 @@ describe('RecordAuditCheck', () => {
     ).toBeNull();
   });
 
-  it('records which staff token performed the check (#191)', async () => {
+  it('keeps the reviewer account as the identity of the check, and no staff token', async () => {
+    const reviewer = merchantId('account-reviewer');
     await record.execute({
       receiptId: receipt,
       staffStoreId: DEMO_STORE,
       outcome: 'matched',
-      staffTokenId: staffTokenId('staff-token-katia'),
+      reviewerAccountId: reviewer,
     });
     expect(checks.all()).toMatchObject([
       {
@@ -65,12 +66,10 @@ describe('RecordAuditCheck', () => {
         receiptId: receipt,
         outcome: 'matched',
         totalCentavos: 5_300,
-        staffTokenId: 'staff-token-katia',
+        reviewerAccountId: reviewer,
+        staffTokenId: null,
       },
     ]);
-    // The bootstrap path records no token identity, not a made-up one.
-    await record.execute({ receiptId: receipt, staffStoreId: DEMO_STORE, outcome: 'matched' });
-    expect(checks.all()[1]?.staffTokenId).toBeNull();
   });
 
   it('reads an empty window before any check', async () => {

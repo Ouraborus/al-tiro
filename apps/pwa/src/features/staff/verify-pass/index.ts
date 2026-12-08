@@ -5,6 +5,7 @@ export const staffVerifyFeature: FeatureDefinition = {
   id: 'staff-verify-pass',
   path: '/staff/verificar',
   order: 61,
+  access: 'reviewer',
   title: (strings) => strings.staff.verify.title,
   load: async () => {
     const [{ VerifyPassView }] = await Promise.all([

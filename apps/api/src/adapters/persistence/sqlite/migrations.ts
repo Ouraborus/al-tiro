@@ -393,4 +393,18 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX provider_events_expiry ON provider_events (status, expires_at);
     `,
   },
+  {
+    version: 20,
+    name: 'reviewer identity on audit checks',
+    // ADR-0022 retired the staff bearer tokens, so `staff_token_id` can no longer identify who
+    // performed a check. The account session is the credential now: this column records the
+    // reviewer account that recorded the check. Existing rows keep NULL (they predate the account
+    // session, and their token ids have no account mapping); the column is nullable and indexed
+    // with the store so a future per-reviewer query does not scan the whole table.
+    sql: `
+      ALTER TABLE audit_checks ADD COLUMN reviewer_account_id TEXT;
+      CREATE INDEX audit_checks_store_reviewer
+        ON audit_checks (store_id, reviewer_account_id, checked_at);
+    `,
+  },
 ];

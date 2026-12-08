@@ -5,6 +5,8 @@ import {
   DemoStoresResponse,
   ENDPOINTS,
   ErrorDto,
+  MERCHANT_CSRF_HEADER,
+  MERCHANT_CSRF_HEADER_VALUE,
   ReceiptDto,
   ReceiptQrDto,
   SessionDto,
@@ -143,7 +145,17 @@ export class HttpShopperApi implements ShopperApi {
     schema: S,
     body?: unknown,
   ): Promise<ApiResult<z.infer<S>>> {
-    const init: RequestInit = { method: endpoint.method, headers: { accept: 'application/json' } };
+    // The visitor may hold a buyer account cookie (ADR-0020): `credentials: 'same-origin'` sends
+    // it, and a mutation carries the CSRF header a cookie-sourced POST requires (ADR-0011). On a
+    // GET the header is harmless; the server only checks it on state-changing methods.
+    const init: RequestInit = {
+      method: endpoint.method,
+      credentials: 'same-origin',
+      headers: {
+        accept: 'application/json',
+        [MERCHANT_CSRF_HEADER]: MERCHANT_CSRF_HEADER_VALUE,
+      },
+    };
     if (body !== undefined) {
       init.body = JSON.stringify(body);
       init.headers = { ...init.headers, 'content-type': 'application/json' };

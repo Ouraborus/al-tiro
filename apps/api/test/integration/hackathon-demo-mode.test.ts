@@ -59,8 +59,8 @@ const productFor = (store: StoreId, code: string) =>
 
 const productionEnv = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   ADAPTERS: 'production',
+  APP_ENV: 'debug',
   RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-  STAFF_TOKENS: 'store-demo:demo-staff-token',
   PEY_API_KEY: 'sk_live_katia',
   PEY_WEBHOOK_SECRET: `whsec_${Buffer.from('katia').toString('base64')}`,
   SECRETS_MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),

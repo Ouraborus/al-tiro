@@ -42,17 +42,27 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 | **Tienda de Katia** | [/s/katia](https://al-tiro.onrender.com/s/katia) | CoDi real a la cuenta de la tienda |
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Banco simulado: no se mueve dinero |
 
-- **Personal:** `/staff` con `demo` / `4821`, o `katia` / `4822` — credenciales de demostración
-  publicadas.
-- **Panel del comerciante:** `/panel` con `demo@al-tiro.mx` / `al-tiro-demo`; su semana de ventas
-  es ficticia y está etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
+- **Un solo login para todos los roles:** `/entrar` con el mismo correo y contraseña
+  (`al-tiro-demo` para las cuatro cuentas de demostración):
+  - **Comprador** `comprador@al-tiro.mx` → inicio del comprador; si escaneó un QR de tienda,
+    vuelve ahí después de entrar.
+  - **Vendedor** `demo@al-tiro.mx` → `/alta` y `/panel`; su semana de ventas es ficticia y está
+    etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
+  - **Revisor** `revisor@al-tiro.mx` → `/staff`, ligado a la tienda de demostración.
+  - **Admin** `admin@al-tiro.mx` → `/admin`, una vista de plataforma de solo lectura.
+- **Los datos de demostración son opt-in:** el demo público corre como entorno de depuración
+  (`APP_ENV=debug`, ADR-0021). Un despliegue de producción (`APP_ENV=production`) arranca vacío y
+  nunca siembra las tiendas de demostración ni esas cuentas.
+- **Una sola credencial en el mostrador:** el personal verifica con la cuenta de revisor en
+  `/staff`; no hay código de tienda ni PIN (ADR-0022).
 - **Catálogo de prueba:** [`docs/demo/barcodes.html`](docs/demo/barcodes.html) es imprimible.
 - **En local:** `cp .env.example .env && npm install && npm run dev` (API en `:3000`, PWA en
   `:5173`). Instalación, comandos y pruebas: [guía de desarrollo](docs/DEVELOPMENT.md).
 
 ## Cómo funciona
 
-1. El comprador escanea el QR de entrada de la tienda → empieza una sesión de compra.
+1. El comprador entra una vez en `/entrar` y escanea el QR de entrada de la tienda → empieza una
+   sesión de compra ligada a su cuenta.
 2. Escanea productos con la cámara del teléfono (PWA, no hay nada que instalar). Frutas y verduras
    se pesan y el personal pega una etiqueta de precio que el comprador escanea.
 3. Paga con una **solicitud de cobro CoDi** generada a través de la API de pey.

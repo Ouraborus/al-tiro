@@ -1,4 +1,4 @@
-import type { SessionId, StoreId } from '../shared/ids.js';
+import type { MerchantId, SessionId, StoreId } from '../shared/ids.js';
 import { err, ok, type Result } from '../shared/result.js';
 
 export type SessionStatus = 'active' | 'completed' | 'abandoned';
@@ -13,6 +13,12 @@ export interface ShoppingSessionSnapshot {
   readonly startedAt: Date;
   readonly expiresAt: Date;
   readonly status: SessionStatus;
+  /**
+   * The buyer account that opened this visit (ADR-0020), so a purchase can be traced to the
+   * person who made it. Optional: sessions created before accounts owned the shopper flow, and
+   * API clients that start a visit without a session, restore as `null`.
+   */
+  readonly buyerAccountId?: MerchantId | null;
   /** Monotonic write version (#175): a save must state the version it loaded. */
   readonly version?: number;
 }
@@ -25,10 +31,19 @@ export class ShoppingSession {
     readonly startedAt: Date,
     readonly expiresAt: Date,
     readonly status: SessionStatus,
+    /** The buyer account that opened the visit; `null` for an anonymous API client. */
+    readonly buyerAccountId: MerchantId | null = null,
     private readonly versionState = 0,
   ) {}
 
-  static start(props: { id: SessionId; storeId: StoreId; now: Date; ttlMs?: number }): ShoppingSession {
+  static start(props: {
+    readonly id: SessionId;
+    readonly storeId: StoreId;
+    readonly now: Date;
+    readonly ttlMs?: number;
+    /** The signed-in buyer; absent for an API client that starts a visit anonymously. */
+    readonly buyerAccountId?: MerchantId | null;
+  }): ShoppingSession {
     const ttl = props.ttlMs ?? DEFAULT_SESSION_TTL_MS;
     return new ShoppingSession(
       props.id,
@@ -36,13 +51,22 @@ export class ShoppingSession {
       props.now,
       new Date(props.now.getTime() + ttl),
       'active',
+      props.buyerAccountId ?? null,
       0,
     );
   }
 
   /** Rebuilds a session from persistence. Trusts the snapshot (written by `toSnapshot`). */
   static restore(s: ShoppingSessionSnapshot): ShoppingSession {
-    return new ShoppingSession(s.id, s.storeId, s.startedAt, s.expiresAt, s.status, s.version ?? 0);
+    return new ShoppingSession(
+      s.id,
+      s.storeId,
+      s.startedAt,
+      s.expiresAt,
+      s.status,
+      s.buyerAccountId ?? null,
+      s.version ?? 0,
+    );
   }
 
   toSnapshot(): ShoppingSessionSnapshot {
@@ -52,6 +76,7 @@ export class ShoppingSession {
       startedAt: this.startedAt,
       expiresAt: this.expiresAt,
       status: this.status,
+      buyerAccountId: this.buyerAccountId,
       version: this.versionState,
     };
   }
@@ -82,6 +107,7 @@ export class ShoppingSession {
       this.startedAt,
       this.expiresAt,
       status,
+      this.buyerAccountId,
       this.versionState + 1,
     );
   }

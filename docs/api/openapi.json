@@ -21,6 +21,10 @@
     {
       "name": "merchant",
       "description": "Used by the merchant dashboard; the HttpOnly cookie (browser) or a bearer session (API clients) is the credential. Cookies authenticate but mutations must also send the x-al-tiro-csrf header"
+    },
+    {
+      "name": "admin",
+      "description": "Read-only platform operator; accepts the same cookie or bearer session as the merchant surface, but only an admin account answers"
     }
   ],
   "paths": {
@@ -230,6 +234,26 @@
           },
           "400": {
             "description": "Error: validation-failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -1891,28 +1915,6 @@
         "tags": [
           "merchant"
         ],
-        "parameters": [
-          {
-            "name": "x-al-tiro-csrf",
-            "in": "header",
-            "required": false,
-            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1934,6 +1936,15 @@
                     "type": "string",
                     "minLength": 10,
                     "maxLength": 200
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "buyer",
+                      "seller",
+                      "reviewer",
+                      "admin"
+                    ]
                   }
                 },
                 "required": [
@@ -1973,12 +1984,34 @@
                         },
                         "email": {
                           "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "buyer",
+                            "seller",
+                            "reviewer",
+                            "admin"
+                          ]
+                        },
+                        "storeId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "email"
+                        "email",
+                        "role",
+                        "storeId"
                       ]
                     }
                   },
@@ -2030,28 +2063,6 @@
         "summary": "Sign a merchant in with email and password",
         "tags": [
           "merchant"
-        ],
-        "parameters": [
-          {
-            "name": "x-al-tiro-csrf",
-            "in": "header",
-            "required": false,
-            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
         ],
         "requestBody": {
           "required": true,
@@ -2107,12 +2118,34 @@
                         },
                         "email": {
                           "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "buyer",
+                            "seller",
+                            "reviewer",
+                            "admin"
+                          ]
+                        },
+                        "storeId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "email"
+                        "email",
+                        "role",
+                        "storeId"
                       ]
                     }
                   },
@@ -2165,28 +2198,6 @@
         "tags": [
           "merchant"
         ],
-        "parameters": [
-          {
-            "name": "x-al-tiro-csrf",
-            "in": "header",
-            "required": false,
-            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2235,12 +2246,34 @@
                         },
                         "email": {
                           "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "buyer",
+                            "seller",
+                            "reviewer",
+                            "admin"
+                          ]
+                        },
+                        "storeId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "email"
+                        "email",
+                        "role",
+                        "storeId"
                       ]
                     }
                   },
@@ -2400,12 +2433,34 @@
                     },
                     "email": {
                       "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "buyer",
+                        "seller",
+                        "reviewer",
+                        "admin"
+                      ]
+                    },
+                    "storeId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "id",
                     "name",
-                    "email"
+                    "email",
+                    "role",
+                    "storeId"
                   ]
                 }
               }
@@ -2563,6 +2618,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -2917,6 +2982,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -4089,6 +4164,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found",
             "content": {
@@ -4277,6 +4362,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -4515,6 +4610,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found, product-not-found",
             "content": {
@@ -4688,6 +4793,16 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -4954,6 +5069,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found",
             "content": {
@@ -5205,6 +5330,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: store-not-found",
             "content": {
@@ -5258,38 +5393,21 @@
         }
       }
     },
-    "/v1/staff/sessions": {
-      "post": {
-        "operationId": "staffSignIn",
-        "summary": "Sign a staff member in with the store code and PIN",
+    "/v1/staff/session": {
+      "get": {
+        "operationId": "staffMe",
+        "summary": "The store a signed-in reviewer works at (the unified account session)",
         "tags": [
           "staff"
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "storeCode": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64
-                  },
-                  "pin": {
-                    "type": "string",
-                    "pattern": "^\\d{4,8}$"
-                  }
-                },
-                "required": [
-                  "storeCode",
-                  "pin"
-                ]
-              }
-            }
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5298,9 +5416,6 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "token": {
-                      "type": "string"
-                    },
                     "store": {
                       "type": "object",
                       "properties": {
@@ -5319,25 +5434,14 @@
                     }
                   },
                   "required": [
-                    "token",
                     "store"
                   ]
                 }
               }
             }
           },
-          "400": {
-            "description": "Error: validation-failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
-            "description": "Error: invalid-credentials",
+            "description": "Error: unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -5346,8 +5450,8 @@
               }
             }
           },
-          "429": {
-            "description": "Error: rate-limited",
+          "404": {
+            "description": "Error: not-found",
             "content": {
               "application/json": {
                 "schema": {
@@ -5365,6 +5469,28 @@
         "summary": "Verify a scanned receipt QR (staff of the receipt store only)",
         "tags": [
           "staff"
+        ],
+        "parameters": [
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
         ],
         "requestBody": {
           "required": true,
@@ -5616,6 +5742,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5626,6 +5762,28 @@
         "summary": "Record what the exit check found and return the store summary",
         "tags": [
           "staff"
+        ],
+        "parameters": [
+          {
+            "name": "x-al-tiro-csrf",
+            "in": "header",
+            "required": false,
+            "description": "Required with the value 1 when the merchant session comes from the cookie; not needed with a bearer token.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
         ],
         "requestBody": {
           "required": true,
@@ -5701,6 +5859,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: receipt-not-found",
             "content": {
@@ -5718,6 +5886,14 @@
         "summary": "Checks performed recently at the store and how many found a difference",
         "tags": [
           "staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
         ],
         "responses": {
           "200": {
@@ -5755,6 +5931,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5776,6 +5962,14 @@
               "minimum": 1,
               "maximum": 50
             }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "responses": {
@@ -5853,6 +6047,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5872,6 +6076,14 @@
             "schema": {
               "type": "string"
             }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "responses": {
@@ -6004,6 +6216,16 @@
               }
             }
           },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Error: receipt-not-found",
             "content": {
@@ -6023,6 +6245,14 @@
         "summary": "Checkouts whose provider outcome the state machine could not accept, oldest first, for this staff store (#180)",
         "tags": [
           "staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
         ],
         "responses": {
           "200": {
@@ -6115,6 +6345,318 @@
           },
           "401": {
             "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/overview": {
+      "get": {
+        "operationId": "adminOverview",
+        "summary": "Read-only platform picture: every store, its numbers and the account counts (admin only)",
+        "tags": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "stores": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "accounts": {
+                          "type": "object",
+                          "properties": {
+                            "sellers": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "buyers": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "reviewers": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "admins": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "sellers",
+                            "buyers",
+                            "reviewers",
+                            "admins"
+                          ]
+                        },
+                        "salesCentavos": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "transactions": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "checks": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "matched": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "mismatch": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "matched",
+                            "mismatch"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "stores",
+                        "accounts",
+                        "salesCentavos",
+                        "transactions",
+                        "checks"
+                      ]
+                    },
+                    "stores": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "branch": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "entryCode": {
+                            "type": "string"
+                          },
+                          "paymentMode": {
+                            "type": "string",
+                            "enum": [
+                              "live",
+                              "demo"
+                            ]
+                          },
+                          "demoData": {
+                            "type": "boolean"
+                          },
+                          "owner": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "email": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "email"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "salesCentavos": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "transactions": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "checks": {
+                            "type": "object",
+                            "properties": {
+                              "total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "matched": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "mismatch": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "total",
+                              "matched",
+                              "mismatch"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "branch",
+                          "entryCode",
+                          "paymentMode",
+                          "demoData",
+                          "owner",
+                          "salesCentavos",
+                          "transactions",
+                          "checks",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAt",
+                    "from",
+                    "to",
+                    "totals",
+                    "stores"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: validation-failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: forbidden",
             "content": {
               "application/json": {
                 "schema": {

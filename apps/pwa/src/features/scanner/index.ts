@@ -5,6 +5,7 @@ export const scannerFeature: FeatureDefinition = {
   id: 'scanner',
   path: '/escanear',
   order: 20,
+  access: 'buyer',
   audience: 'shopper',
   title: (strings) => strings.scanner.title,
   load: async () => {

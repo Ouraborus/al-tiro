@@ -15,12 +15,26 @@ export const PATHS = {
   receipt: '/comprobante',
   staff: '/staff',
   staffVerify: '/staff/verificar',
-  merchantAuth: '/alta/acceso',
+  /**
+   * The one login for every role (ADR-0020). `/alta/acceso` was the seller-only screen; existing
+   * links keep working through the router's legacy alias.
+   */
+  access: '/entrar',
+  /** Legacy address of the seller login, kept as an alias of `/entrar`. */
+  merchantAuth: '/entrar',
+  /** Merchant onboarding: register a store and see its entry QR. */
   merchantOnboarding: '/alta',
+  /**
+   * The entry QR of one of the seller's own stores, read-only (ADR-0023): a seller may own several
+   * stores, so the id is in the address and the API list decides whether it is theirs.
+   */
+  merchantEntry: (storeId: string) => `/alta/tienda/${encodeURIComponent(storeId)}/entrada`,
   /** `/alta` step 2: connect the store's payment account (pey). */
   merchantPayments: (storeId: string) => `/alta/pagos/${encodeURIComponent(storeId)}`,
   /** Merchant dashboard: the store's sales, peak hours and exit-check numbers. */
   merchantMetrics: '/panel',
+  /** Read-only platform overview, admin role only (ADR-0020). */
+  admin: '/admin',
   /**
    * The dashboard focused on one store. `/panel` resolves the store from the API list, so this
    * only preselects: an id that is not the caller's is ignored, never fetched.

@@ -50,7 +50,6 @@ const composed: ComposedApp = composeApp(
     // Every merchant store may go live: this suite is about the platform after the hackathon (#31).
     LIVE_PAYMENT_STORES: '*',
     RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-    STAFF_TOKENS: 'store-demo:demo-staff-token',
     PEY_API_KEY: 'sk_live_rotation_old_0001',
     PEY_WEBHOOK_SECRET: KEYS.old.webhookSecret,
     SECRETS_MASTER_KEY: Buffer.alloc(32, 9).toString('base64'),

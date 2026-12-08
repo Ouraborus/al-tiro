@@ -6,7 +6,6 @@
  */
 export * from './shared/result.js';
 export * from './shared/ids.js';
-export * from './staff/staff-token.js';
 export * from './shared/ports.js';
 export * from './events/events.js';
 export * from './money/money.js';
@@ -23,6 +22,7 @@ export * from './merchant/entry-code.js';
 export * from './merchant/payment-account.js';
 export * from './merchant/store.js';
 export * from './merchant/invoicing-setup.js';
+export * from './merchant/account-role.js';
 export * from './merchant/merchant.js';
 export * from './merchant/merchant-identity.js';
 export * from './merchant/merchant-session.js';

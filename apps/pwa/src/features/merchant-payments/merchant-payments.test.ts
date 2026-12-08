@@ -528,7 +528,7 @@ describe('merchant payments screen', () => {
     );
     expect(view.querySelector('.merchant-payments__celebrate')).not.toBeNull();
     expect(view.querySelector<HTMLAnchorElement>('a.at-button--primary')?.getAttribute('href')).toBe(
-      '/s/abarrotes-la-esquina',
+      PATHS.merchantEntry('store-1'),
     );
     expect(view.querySelector('.merchant-payments__refresh')).toBeNull();
   });

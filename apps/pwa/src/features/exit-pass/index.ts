@@ -5,6 +5,7 @@ export const exitPassFeature: FeatureDefinition = {
   id: 'exit-pass',
   path: '/comprobante',
   order: 50,
+  access: 'buyer',
   audience: 'shopper',
   title: (strings) => strings.exitPass.title,
   load: async () => {

@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { enterStore, signInBuyer } from './support/roles';
 
 /** The two boxes share at least one pixel. */
 const overlaps = async (a: Locator, b: Locator): Promise<boolean> => {
@@ -10,7 +11,7 @@ const overlaps = async (a: Locator, b: Locator): Promise<boolean> => {
 test('a simulated store shows the demo notice above the thumb zone, and a collapse lasts the session', async ({
   page,
 }) => {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   const notice = page.locator('at-demo-notice');
   const card = notice.locator('.at-demo-notice__card');
   await expect(card).toBeVisible();
@@ -49,7 +50,7 @@ test('a simulated store shows the demo notice above the thumb zone, and a collap
 });
 
 test('pages that are not a store, like the landing page, show no demo notice', async ({ page }) => {
-  await page.goto('/');
+  await signInBuyer(page);
   await expect(page.locator('at-demo-notice .at-demo-notice__card')).toBeHidden();
   await expect(page.locator('at-demo-notice .at-demo-notice__chip')).toBeHidden();
 });

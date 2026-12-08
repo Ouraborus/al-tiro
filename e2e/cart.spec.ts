@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterStore } from './support/roles';
 
 const ALPURA = { code: '7501055901425', name: 'Leche deslactosada alpura 1 L' }; // $28.50
 const SANTA_CLARA = { code: '7501295600157', name: 'Leche deslactosada Semidescremada Santa Clara 1 L' }; // $31.00
@@ -12,7 +13,7 @@ async function scanByTyping(page: Page, code: string) {
 
 /** Door QR → scanner → two products → cart. */
 async function reachCart(page: Page) {
-  await page.goto('/s/demo');
+  await enterStore(page, 'demo');
   await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await scanByTyping(page, ALPURA.code);
   await scanByTyping(page, SANTA_CLARA.code);

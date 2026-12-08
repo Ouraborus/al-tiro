@@ -1,3 +1,4 @@
+import type { AccountRoleDto } from '@al-tiro/contracts';
 import type { Strings } from '../i18n/es-MX';
 import type { AppServices } from './composition-root';
 import type { NavigateOptions } from './feature';
@@ -23,7 +24,7 @@ export interface AppMenu {
 }
 
 /** Where a destination can be reached from: the address and how to tell it is current. */
-type Destination = 'home' | 'impact' | 'merchant' | 'panel' | 'staff';
+type Destination = 'home' | 'impact' | 'merchant' | 'panel' | 'staff' | 'admin' | 'access';
 
 interface MenuEntry {
   readonly destination: Destination;
@@ -32,8 +33,6 @@ interface MenuEntry {
   readonly label: string;
   readonly hint: string;
 }
-
-const DESTINATIONS: readonly Destination[] = ['home', 'impact', 'merchant', 'panel', 'staff'];
 
 /** Which destination the current address belongs to, for `aria-current` and ordering. */
 function destinationOf(pathname: string): Destination | null {
@@ -44,18 +43,90 @@ function destinationOf(pathname: string): Destination | null {
   }
   if (pathname === PATHS.merchantMetrics) return 'panel';
   if (pathname === PATHS.staff || pathname.startsWith(`${PATHS.staff}/`)) return 'staff';
+  if (pathname === PATHS.admin) return 'admin';
+  if (pathname === PATHS.access) return 'access';
   return null;
 }
 
+/** Every destination, before the role picks which ones this account gets. */
+function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, MenuEntry> {
+  return {
+    home: {
+      destination: 'home',
+      href: PATHS.home,
+      icon: 'house',
+      label: copy.home,
+      hint: copy.homeHint,
+    },
+    impact: {
+      destination: 'impact',
+      href: PATHS.impactCalculator,
+      icon: 'clock',
+      label: copy.impact,
+      hint: copy.impactHint,
+    },
+    merchant: {
+      destination: 'merchant',
+      href: PATHS.merchantOnboarding,
+      icon: 'store',
+      label: copy.merchant,
+      hint: copy.merchantHint,
+    },
+    panel: {
+      destination: 'panel',
+      href: PATHS.merchantMetrics,
+      icon: 'chart-bar',
+      label: copy.panel,
+      hint: copy.panelHint,
+    },
+    staff: {
+      destination: 'staff',
+      href: PATHS.staff,
+      icon: 'user',
+      label: copy.staff,
+      hint: copy.staffHint,
+    },
+    admin: {
+      destination: 'admin',
+      href: PATHS.admin,
+      icon: 'shield',
+      label: copy.admin,
+      hint: copy.adminHint,
+    },
+    access: {
+      destination: 'access',
+      href: PATHS.access,
+      icon: 'arrow-right',
+      label: copy.enter,
+      hint: copy.enterHint,
+    },
+  };
+}
+
+const ROLE_DESTINATIONS: Partial<Record<AccountRoleDto, readonly Destination[]>> = {
+  buyer: ['home', 'impact'],
+  seller: ['panel', 'merchant', 'impact'],
+  reviewer: ['staff', 'impact'],
+  admin: ['admin', 'impact'],
+};
+
+/** The destinations a role can reach; a visitor without a session gets the public way in. */
+function entriesFor(all: Record<Destination, MenuEntry>, role: AccountRoleDto | null): readonly MenuEntry[] {
+  const fallback: readonly Destination[] = ['home', 'impact', 'access'];
+  const destinations = role === null ? fallback : (ROLE_DESTINATIONS[role] ?? fallback);
+  return destinations.map((destination) => all[destination]);
+}
+
 /**
- * The app menu (#155): one sheet with the app's destinations, reachable from the top of every
- * screen so no screen is a dead end.
+ * The app menu (#155): one sheet with the destinations of the signed-in role, reachable from the
+ * top of every screen so no screen is a dead end.
  *
- * The entries are computed when it opens, not when it is built: the merchant destinations only
- * exist while this device has a merchant session (a display hint, ADR-0011), and the current
- * destination depends on the address the merchant is on. Links are plain `<a href>`: the router's
- * document listener turns them into same-document navigations, and the sheet closes on the click
- * so it never covers the next screen.
+ * The entries are computed when it opens, not when it is built, and they are **different for each
+ * role** (ADR-0020): a buyer sees the shopping destinations, a seller the store ones, a reviewer
+ * the exit checks and an admin the platform overview. The session is a display hint (ADR-0011);
+ * every destination is still guarded by the router and the API. Links are plain `<a href>`: the
+ * router's document listener turns them into same-document navigations, and the sheet closes on
+ * the click so it never covers the next screen.
  */
 export function createAppMenu({ strings, services, navigate, win = window }: AppMenuOptions): AppMenu {
   const doc = win.document;
@@ -70,51 +141,10 @@ export function createAppMenu({ strings, services, navigate, win = window }: App
     if (dialog.open) dialog.close();
   };
 
-  /** The destinations this visitor can reach. A merchant session adds the store owner's two. */
-  const entries = (): readonly MenuEntry[] => {
-    const merchant = services.merchantSession.load() !== null;
-    const all: Record<Destination, MenuEntry> = {
-      home: {
-        destination: 'home',
-        href: PATHS.home,
-        icon: 'house',
-        label: copy.home,
-        hint: copy.homeHint,
-      },
-      impact: {
-        destination: 'impact',
-        href: PATHS.impactCalculator,
-        icon: 'clock',
-        label: copy.impact,
-        hint: copy.impactHint,
-      },
-      merchant: {
-        destination: 'merchant',
-        href: merchant ? PATHS.merchantOnboarding : PATHS.merchantAuth,
-        icon: 'store',
-        label: merchant ? copy.merchant : copy.merchantGuest,
-        hint: merchant ? copy.merchantHint : copy.merchantGuestHint,
-      },
-      panel: {
-        destination: 'panel',
-        href: PATHS.merchantMetrics,
-        icon: 'chart-bar',
-        label: copy.panel,
-        hint: copy.panelHint,
-      },
-      staff: {
-        destination: 'staff',
-        href: PATHS.staff,
-        icon: 'user',
-        label: copy.staff,
-        hint: copy.staffHint,
-      },
-    };
-    const destinations = merchant
-      ? DESTINATIONS
-      : DESTINATIONS.filter((destination) => destination !== 'panel');
-    return destinations.map((destination) => all[destination]);
-  };
+  /** Every destination the app knows, before the role decides which ones this account gets. */
+  const all = allMenuEntries(copy);
+  const entries = (): readonly MenuEntry[] =>
+    entriesFor(all, services.merchantSession.load()?.merchant.role ?? null);
 
   const leadIcon = (name: string): HTMLElement => {
     const lead = el('span', 'at-row__lead');
@@ -150,7 +180,7 @@ export function createAppMenu({ strings, services, navigate, win = window }: App
     return item;
   };
 
-  /** "Cerrar sesión" from anywhere the merchant can be: revokes the cookie and forgets the hint. */
+  /** "Cerrar sesión" from anywhere the account can be: one credential, whoever the role is. */
   const signOut = (): HTMLLIElement => {
     const item = el('li');
     const button = el('button', 'at-row app-menu__link app-menu__link--danger');
@@ -158,9 +188,11 @@ export function createAppMenu({ strings, services, navigate, win = window }: App
     button.append(leadIcon('sign-out'), text(copy.signOut, copy.signOutHint), trail('caret-right', false));
     button.addEventListener('click', () => {
       close();
+      // The account, the store record, a reviewer's staff token, the open visit and any queued
+      // scan belong to the person who is leaving: the next account starts clean (#195).
       clearMerchantState(services);
       void services.merchantApi.signOut();
-      void navigate(PATHS.merchantAuth, { replace: true });
+      void navigate(PATHS.access, { replace: true });
     });
     item.append(button);
     return item;

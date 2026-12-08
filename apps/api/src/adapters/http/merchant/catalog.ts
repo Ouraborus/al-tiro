@@ -13,7 +13,7 @@ import type {
   ListMerchantProducts,
 } from '../../../application/use-cases/catalog/merchant-products.js';
 import { merchantProductToDto } from '../dto-mappers.js';
-import { body, merchantIdentity, query, route, sendError, storeParam } from '../http-support.js';
+import { body, sellerIdentity, query, route, sendError, storeParam } from '../http-support.js';
 
 const PRODUCT_TAX_ERRORS: Record<ConfirmProductTaxError, { code: ErrorCode; message: string }> = {
   'store-not-found': { code: 'store-not-found', message: 'Unknown store for this merchant' },
@@ -41,7 +41,7 @@ export function merchantCatalogRouter(deps: MerchantCatalogRouterDependencies): 
   const router = Router();
 
   router.get(route(ENDPOINTS.listMerchantProducts), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;
@@ -60,7 +60,7 @@ export function merchantCatalogRouter(deps: MerchantCatalogRouterDependencies): 
   });
 
   router.put(route(ENDPOINTS.confirmProductTax), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const storeIdValue = storeParam(req, res);
     if (!storeIdValue) return;

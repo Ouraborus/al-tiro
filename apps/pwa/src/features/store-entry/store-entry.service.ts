@@ -1,6 +1,8 @@
 import { apiError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
 import { shopperDemoMode } from '../../app/demo-mode';
+import { clearMerchantState } from '../../services/merchant-state';
+import { isSessionInvalid } from '../../services/merchant-session';
 import type { EntryState } from './store-entry-state';
 
 /** The entry screen's use of the app services. No DOM. */
@@ -21,7 +23,17 @@ export class StoreEntryService {
     if (!connectivity.online) return { kind: 'error', error: apiError('network-unavailable') };
 
     const result = await api.startSession(storeCode);
-    if (!result.ok) return { kind: 'error', error: apiError(result.error, result.status, result) };
+    if (!result.ok) {
+      // The account session the API rejected can outlive the local hint (revoked cookie, role
+      // changed, another device signed out). Entering cannot succeed until the buyer signs in
+      // again: clear the shared-device traces and send them to the one login, not to a generic
+      // error with an unwinnable "retry".
+      if (isSessionInvalid(result.error)) {
+        clearMerchantState(this.services);
+        return { kind: 'session' };
+      }
+      return { kind: 'error', error: apiError(result.error, result.status, result) };
+    }
 
     // A previous visit (another store, or "start over") ends here, with any scans it left.
     if (current) scans.discard(current.sessionId);

@@ -46,17 +46,27 @@ the fixture, so a database written before this split stops charging real money i
 With `SEED_DEMO_SALES` on, the `demo` store also belongs to the published demo merchant (below),
 so a judge can open its dashboard; shoppers still enter it with the same `demo` code.
 
+All of that — the two fixture stores, the demo catalog, the demonstration sales and their
+accounts — exists only in the **debug environment** (`APP_ENV=debug`, ADR-0021). The public demo
+declares it in `render.yaml`; a production tenant deployment leaves `APP_ENV` unset (production),
+starts empty, and refuses to boot if `SEED_DEMO_CATALOG` or `SEED_DEMO_SALES` is turned on.
+
 ### Demonstration data for the dashboard (#108)
 
-The public demo sets `SEED_DEMO_SALES=true`. On boot the API publishes one merchant account,
-**`demo@al-tiro.mx` / `al-tiro-demo`**, owns only the fictional `demo` store and, when that store
-has no seeded receipts yet, writes a deterministic week of paid checkouts with their receipts and
-a sample of exit checks (matched and mismatch). Identifiers are prefixed `demo-sales-`, so the
-seed recognises its own rows. A judge signs in with that credential and opens `/panel`: the week
-is labelled **"Datos de demostración"**.
+The public demo (`APP_ENV=debug`) sets `SEED_DEMO_SALES=true`. On boot the API publishes one account per role,
+all with the password **`al-tiro-demo`** (ADR-0020): seller **`demo@al-tiro.mx`** (owns only the
+fictional `demo` store), buyer **`comprador@al-tiro.mx`**, reviewer **`revisor@al-tiro.mx`**
+(linked to `demo`) and admin **`admin@al-tiro.mx`** (read-only `/admin`). Every role signs in at
+`/entrar`; the stored role decides the home and the menu. That admin reads every store’s owner
+email and numbers at `/admin` (`GET /v1/admin/overview`), so never enable this flag on a deployment
+with real tenants. When the demo store has no seeded receipts yet, the seed also writes a
+deterministic week of paid checkouts with their receipts and a sample of exit checks (matched and
+mismatch). Identifiers are prefixed `demo-sales-`, so the seed recognises its own rows. A judge
+signs in with that credential and opens `/panel`: the week is labelled **"Datos de demostración"**.
 
 - **Idempotent**: a restart or a redeploy writes nothing twice; a database that already holds the
-  seeded receipts is left alone.
+  seeded receipts is left alone. The four accounts are created by id, so a durable database keeps
+  the ones it has and an email that belongs to a real account is never overwritten.
 - **Isolated**: it never touches a store registered by a real merchant. The demo store keeps
   `paymentMode: demo`, has no pey credentials and is outside `LIVE_PAYMENT_STORES`, so it cannot
   charge real money.
@@ -78,10 +88,11 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
 | `ADAPTERS` | No | `fake` | Adapter family wired by the composition root: fake, sandbox or production. pey has no test environment yet; sandbox is reserved and production is tested with real MXN 0.01 charges. |
+| `APP_ENV` | No | `debug` | What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for `katia`). |
 | `PORT` | No | `3000` | HTTP port the API listens on. |
 | `DATABASE_PATH` | No | `:memory:` | SQLite file path. `:memory:` keeps everything in memory (lost on restart); production points at the persistent disk (/var/data/al-tiro.db, ADR-0007). |
-| `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in. |
-| `SEED_DEMO_SALES` | No | — | Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant’s store, and the demo store stays simulated so it can never charge real money. |
+| `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021). |
+| `SEED_DEMO_SALES` | No | — | Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store’s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. Only allowed with APP_ENV=debug (the boot fails otherwise, ADR-0021): a production deployment must never seed demonstration data or accounts. It writes only to the demo store, never to a merchant’s store, and the demo store stays simulated so it can never charge real money. |
 | `PWA_DIST_PATH` | No | — | Directory of the built PWA to serve from the API (single-origin deployment). Empty = API only. |
 | `ALLOWED_ORIGINS` | No | `http://localhost:5173` | Comma-separated browser origins allowed to call the API. Only needed when the PWA calls the API cross-origin. |
 | `BUILD_SHA` | No | — | Commit SHA reported by /health. Optional: falls back to Render’s RENDER_GIT_COMMIT, then unknown. |
@@ -90,8 +101,6 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `RECEIPT_ED25519_PRIVATE_KEY` | No | — | PKCS#8 Ed25519 private key PEM with literal \n newlines. Setting it switches receipt signing from HMAC to Ed25519. Secret: never commit or log it. |
 | `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` | No | — | Previous signing keys still accepted while their receipts are live: kid=PUBLIC_PEM;kid=PUBLIC_PEM. |
 | `RECEIPT_HMAC_SECRET` | Yes (ADAPTERS != fake (without Ed25519)) | — | HMAC secret (at least 32 characters) used when no Ed25519 key is set. Required outside fake mode. Secret: never commit or log it. |
-| `STAFF_TOKENS` | Yes (ADAPTERS != fake) | — | Deprecated bootstrap bearer tokens: store:token,store:token (token at least 12 characters). Runtime tokens issued with `npm run staff:tokens` (#191) take precedence; keep this only for the demo bootstrap. |
-| `STAFF_PINS` | No | — | Counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia. |
 | `FAKE_WEBHOOK_SECRET` | No | — | Secret the simulated provider signs its own webhooks with. Unset: a published development value with ADAPTERS=fake, a random one per boot otherwise (nothing outside the process ever needs it). Secret: never commit or log it. |
 | `PEY_API_KEY` | Yes (ADAPTERS != fake) | — | The demonstration store’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every other live store uses its own key from the secret store. Secret: never commit or log it. |
 | `PEY_API_BASE_URL` | No | `https://api.pey.mx` | pey API base URL; must use HTTPS. Defaults to https://api.pey.mx. |
@@ -113,8 +122,6 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX` | No | `20` | Overrides the merchant sign-in per IP limit (default 20); the window stays policy. Keep unset in production. |
 | `AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX` | No | `20` | Overrides the Google sign-in per IP limit (default 20); the window stays policy. Keep unset in production. |
 | `AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX` | No | `5` | Overrides the merchant sign-up per IP limit (default 5); the window stays policy. Keep unset in production. |
-| `AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX` | No | `20` | Overrides the staff sign-in per IP limit (default 20); the window stays policy. Keep unset in production. |
-| `AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX` | No | `10` | Overrides the staff sign-in per store limit (default 10); the window stays policy. Keep unset in production. |
 | `AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX` | No | `10` | Overrides the shopper session burst limit (default 10); the window stays policy. Keep unset in production. |
 | `AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX` | No | `120` | Overrides the shopper session hourly limit (default 120); the window stays policy. Keep unset in production. |
 <!-- env-docs:end -->
@@ -126,11 +133,10 @@ single-origin setup the browser does not need CORS headers.
 
 1. Render → **New → Blueprint** → pick this repository → **Apply**. It creates the
    `al-tiro` service from `render.yaml`.
-2. Fill the `sync: false` secrets (`STAFF_TOKENS`, `STAFF_PINS`, `PEY_API_KEY`,
-   `PEY_WEBHOOK_SECRET`, `SECRETS_MASTER_KEY`). `STAFF_PINS` is optional: without it the
-   published demo PINs (`4821` for `demo`, `4822` for `katia`) sign staff in. Generate the
-   master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep a copy
-   outside Render: without it every stored merchant secret is unreadable.
+2. Fill the `sync: false` secrets (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `SECRETS_MASTER_KEY`).
+   Generate the master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep
+   a copy outside Render: without it every stored merchant secret is unreadable. Staff do not need
+   a secret: a reviewer signs in at `/entrar` with its account (ADR-0020, ADR-0022).
 3. Plan and disk (ADR-0007): the service must be on **`0.5c-512mb`** (the $7/month Starter
    instance type; Free cannot attach disks) with a **1 GB disk mounted at `/var/data`** and
    `DATABASE_PATH=/var/data/al-tiro.db`. Apply it from the dashboard or a blueprint sync after
@@ -726,8 +732,6 @@ window, later failures count inside it and do not extend it.
 | `POST /v1/merchant/sessions` | per email identity | 5 failures / 15 min |
 | `POST /v1/merchant/sessions` | per client IP | 20 failures / 15 min |
 | `POST /v1/merchant/accounts` | per client IP | 5 accepted requests / 60 min |
-| `POST /v1/staff/sessions` | per store code identity | 10 failures / 15 min |
-| `POST /v1/staff/sessions` | per client IP | 20 failures / 15 min |
 | `POST /v1/sessions` | per client IP, burst | 10 creations / 1 min |
 | `POST /v1/sessions` | per client IP, sustained | 120 creations / 1 h |
 
@@ -780,9 +784,9 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 - **Mutaciones con cookie** need `x-al-tiro-csrf: 1`; without it they answer `403 forbidden`. The
   PWA sends it on every merchant call; curl/API clients that use the cookie must add it.
 - **Sign-out** is `POST /v1/merchant/sessions/sign-out`: revokes the session row and clears the
-  cookie, idempotent even with no session. The `/alta` and `/alta/acceso` flows also clear the
-  device's store record; the app-menu sign-out clears only the session hint (the store record is a
-  view preference, never a credential).
+  cookie, idempotent even with no session. The `/alta`, `/entrar`, staff and app-menu flows clear
+  the account hint, the device's store record, a reviewer's staff hint, the open visit and any
+  queued scan, so the next person on the phone starts clean (#195).
 - **Primer inicio de sesión tras este despliegue**: the browser still has the old token in
   `localStorage`, which is no longer used; the store drops it and the first API call answers `401`,
   so the merchant signs in once. Nothing to clean up by hand.
@@ -795,49 +799,29 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 - **Offline sign-out**: the PWA clears local state and calls the API best-effort; if the network is
   down the cookie may survive until its expiry, but the device shows the sign-in screen and the
   next sign-in overwrites it.
-- Staff sessions are **not** part of this: staff bearer tokens are runtime-issued and revocable
-  ([Staff tokens](#staff-tokens-issue-rotate-revoke-191)), not merchant-route cookies.
+- Staff access is **not** a separate credential: `/v1/staff/*` authenticates the reviewer's
+  account session (cookie in the browser, account bearer token for API clients), and signing the
+  account out revokes it like any other (ADR-0022).
 
-## Staff tokens (issue, rotate, revoke, #191)
+## Staff access (reviewer accounts, ADR-0022)
 
-Staff bearer tokens used to come only from `STAFF_TOKENS` in the environment, so removing a staff
-member or a leaked token required editing the environment and redeploying. Now each staff
-credential is a row in `staff_tokens`: only its **SHA-256 digest** is stored, it carries a label
-and store, it records `lastUsedAt`, and it can be revoked at runtime. The plaintext token is shown
-**once** at issuance; the API never logs it.
+The counter has no separate credential. A store's reviewer signs in at `/entrar` like every other
+role; the account's `role: 'reviewer'` and `storeId` decide which store the staff calls may read
+and write.
 
-Run these from the Render **Shell** (runs on the instance with the disk, so it sees the real
-database; same caveat as `npm run db:backup`):
-
-```bash
-cd /opt/render/project/src
-
-# Issue: copy the printed token now, it is not shown again. Hand it to that person over a
-# password-manager share, never chat or email.
-npm run staff:tokens -- issue --store store-katia --label "Guardia turno tarde"
-
-# Who has a token, and when was it last used?
-npm run staff:tokens -- list --store store-katia
-
-# Rotate: issue a new token, hand it over, then revoke the old one.
-npm run staff:tokens -- revoke --id staff-token-...
-```
-
-- **Revocation is immediate**: the next request with that token answers `401 unauthorized`. A
-  revoked token never falls back to the environment token, even if the strings match.
-- **Lost or leaked token**: `list` finds the id (label + last use tell you which one), then
-  `revoke`. No redeploy is involved.
-- **Per-token identity in the audit trail**: an exit check recorded with a runtime token stores
-  `audit_checks.staff_token_id`, so support can match a check to a person/label. Checks made with
-  the environment bootstrap token store `NULL` (there is no per-token identity there).
-- **Bootstrap fallback (deprecated)**: `STAFF_TOKENS` is still accepted so the seeded demo and the
-  E2E suite work without provisioning a token. Prefer a runtime token anywhere a person or device
-  can hold one; the environment list is the demo's safety net, not the plan.
-- **Store PIN sign-in** (`POST /v1/staff/sessions`) still exchanges the counter PIN for the
-  environment token; repository tokens are used as bearer credentials directly (staff devices or
-  scripts). Rotating the PIN still requires a redeploy; rotating a bearer token does not.
-- The database file must exist (`DATABASE_PATH` set, persistent disk attached). The script refuses
-  to run without it and never prints a hash or a token on list/revoke.
+- **Authentication**: `POST /v1/merchant/sessions` returns the session token for API clients; the
+  PWA uses the HttpOnly cookie. `/v1/staff/*` accepts either one and never a store code, PIN or
+  staff bearer token: those were removed by ADR-0022.
+- **Store scope**: always the account's `storeId`, never a request parameter. A seller or buyer
+  account answers `401 unauthorized` on the staff routes, never a staff screen.
+- **Revocation**: signing the account out (`POST /v1/merchant/sessions/sign-out`) revokes its
+  session; a role or store change takes effect on the next request because the role is re-read
+  from the account.
+- **Audit trail**: every check stores the store, the outcome and the **reviewer account id**
+  (`audit_checks.reviewer_account_id`, migration 20), so support can identify who verified a
+  receipt without a second credential. The historical `staff_token_id` stays `NULL` for every new
+  check; the retired token tables remain in the migration history only and nothing reads or
+  writes them.
 
 ## Sign in with Google (optional, #117)
 
@@ -860,7 +844,8 @@ Setup (once):
 3. Render → `al-tiro` → Environment: set **`GOOGLE_CLIENT_ID`** (API, runtime) and
    **`VITE_GOOGLE_CLIENT_ID`** (same value; the PWA inlines it at build time) and redeploy. Both are
    public values, not secrets.
-4. Open `/alta/acceso`: the "Continuar con Google" button appears above the email form.
+4. Open `/entrar` (the old `/alta/acceso` alias redirects there): the "Continuar con Google" button
+   appears above the email form.
 
 Verify: sign in with a Google account → lands on `/alta`; the account appears with its verified
 email. A password account with the **same email** keeps working and gets the Google identity linked
@@ -909,7 +894,7 @@ not one warn line:
 - Staff of the store can list it, oldest first, with the age in minutes:
 
   ```bash
-  # Bearer token from POST /v1/staff/sessions (or the configured STAFF_TOKENS value).
+  # Reviewer account bearer token from POST /v1/merchant/sessions (ADR-0022).
   curl -s https://<service>.onrender.com/v1/staff/payments/needs-review \
     -H "authorization: Bearer <staff-token>"
   ```

@@ -14,7 +14,6 @@ import { InMemoryPurchaseData } from './in-memory-purchase-data.js';
 import { InMemoryReceiptRepository } from './in-memory-receipt-repository.js';
 import { InMemoryStoreRepository } from './in-memory-store-repository.js';
 import { InMemorySessionRepository } from './in-memory-session-repository.js';
-import { InMemoryStaffTokenRepository } from './in-memory-staff-token-repository.js';
 
 /** All in-memory repositories (tests, `ADAPTERS=fake` without a database file). */
 export function inMemoryRepositories(): Repositories {
@@ -36,7 +35,6 @@ export function inMemoryRepositories(): Repositories {
     merchantIdentities: new InMemoryMerchantIdentityRepository(),
     merchantSessions: new InMemoryMerchantSessionRepository(),
     authAttempts: new InMemoryAuthAttemptStore(),
-    staffTokens: new InMemoryStaffTokenRepository(),
     // Reads the same instances the receipt and check use cases write through.
     metrics: new InMemoryMetricsRepository({ receipts, auditChecks }),
     globalInvoices: new InMemoryGlobalInvoiceRepository(),

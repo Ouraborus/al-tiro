@@ -1,9 +1,7 @@
-import { storeId } from '@al-tiro/domain';
 import { FakeGoogleIdentityVerifier } from '../../adapters/auth/fake-google-identity-verifier.js';
 import { GoogleJwksIdentityVerifier } from '../../adapters/auth/google-identity-verifier.js';
 import { HashedMerchantTokens } from '../../adapters/auth/hashed-merchant-tokens.js';
 import { SessionMerchantAuthenticator } from '../../adapters/auth/session-merchant-authenticator.js';
-import { StaticStaffCredentials } from '../../adapters/auth/static-staff-credentials.js';
 import { ScryptPasswordHasher } from '../../adapters/crypto/scrypt-password-hasher.js';
 import type { GoogleIdentityVerifier } from '../../application/ports/google-identity-verifier.js';
 import { AuthThrottle } from '../../application/services/auth-throttle.js';
@@ -12,16 +10,15 @@ import type { Persistence } from './persistence.js';
 import type { Runtime } from './runtime.js';
 
 /**
- * The two authentication tracks, kept apart on purpose:
- * - staff: a store-scoped PIN/token checked in one scan (static bootstrap credentials here;
- *   repository-issued tokens are wired by the staff router, #191).
+ * The one authentication track: an account session.
  * - merchant: scrypt password hashes and opaque database sessions behind an HttpOnly cookie
  *   (#116), plus Google sign-in (#117, ADR-0012).
+ * - staff: the same account session, when the account's role is `reviewer` (ADR-0020); the
+ *   legacy store PIN/staff token pair is gone.
  * The same throttle serves every anonymous credential route; its counters live in `auth_throttle`,
  * so a second API instance sees the same windows (#110).
  */
 export interface Auth {
-  readonly staffCredentials: StaticStaffCredentials;
   readonly merchantTokens: HashedMerchantTokens;
   readonly passwords: ScryptPasswordHasher;
   readonly merchantAuth: SessionMerchantAuthenticator;
@@ -40,11 +37,6 @@ export interface AuthDeps {
 
 export function wireAuth({ config, runtime, persistence }: AuthDeps): Auth {
   const { clock, logger } = runtime;
-
-  const staffCredentials = new StaticStaffCredentials({
-    pins: config.staffPins.map((p) => ({ storeId: storeId(p.storeId), pin: p.pin })),
-    tokens: config.staffTokens.map((t) => ({ storeId: storeId(t.storeId), token: t.token })),
-  });
 
   const merchantTokens = new HashedMerchantTokens();
   const passwords = new ScryptPasswordHasher();
@@ -71,7 +63,6 @@ export function wireAuth({ config, runtime, persistence }: AuthDeps): Auth {
       : new GoogleJwksIdentityVerifier({ clientId: config.googleClientId, clock, logger }));
 
   return {
-    staffCredentials,
     merchantTokens,
     passwords,
     merchantAuth,

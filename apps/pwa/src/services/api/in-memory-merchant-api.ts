@@ -173,6 +173,9 @@ export class InMemoryMerchantApi implements MerchantApi {
       id: `merchant-${++this.merchantCount}`,
       name: input.name.trim(),
       email,
+      // The API defaults an older client to `seller`; the PWA always sends the chosen role.
+      role: input.role ?? 'seller',
+      storeId: null,
     };
     this.accounts.set(email, { merchant, password: input.password });
     return Promise.resolve(success(this.openSession(merchant), 201));
@@ -222,6 +225,10 @@ export class InMemoryMerchantApi implements MerchantApi {
       id: `merchant-${++this.merchantCount}`,
       name: googleAccount.name.trim() || email,
       email,
+      // Google never creates a reviewer or an admin: a first Google sign-in is a seller, the role
+      // the merchant console has always used.
+      role: 'seller',
+      storeId: null,
     };
     // No password: this account only signs in through Google, like the API's passwordless merchant.
     this.accounts.set(email, { merchant, password: null });

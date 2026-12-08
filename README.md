@@ -42,16 +42,26 @@ On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 | **Tienda de Katia** | [/s/katia](https://al-tiro.onrender.com/s/katia) | Real CoDi into the store's own account |
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Simulated bank: no money moves |
 
-- **Staff:** `/staff` with `demo` / `4821`, or `katia` / `4822` — published demo credentials.
-- **Merchant dashboard:** `/panel` with `demo@al-tiro.mx` / `al-tiro-demo`; its week of sales is
-  fictional and labelled "Datos de demostración" (`SEED_DEMO_SALES`, #108).
+- **One login for every role:** `/entrar` with the same email and password
+  (`al-tiro-demo` for all four demo accounts):
+  - **Comprador** `comprador@al-tiro.mx` → shopper home; scanning a store QR first returns there.
+  - **Vendedor** `demo@al-tiro.mx` → `/alta` and `/panel`; its week of sales is fictional and
+    labelled "Datos de demostración" (`SEED_DEMO_SALES`, #108).
+  - **Revisor** `revisor@al-tiro.mx` → `/staff`, linked to the demo store.
+  - **Admin** `admin@al-tiro.mx` → `/admin`, a read-only platform overview.
+- **Demo data is opt-in:** the public demo runs as the debug environment (`APP_ENV=debug`,
+  ADR-0021). A production deployment (`APP_ENV=production`) starts empty and never seeds the
+  demonstration stores or those accounts.
+- **One credential at the counter:** staff verify with the reviewer account at `/staff`; there is
+  no store code or PIN (ADR-0022).
 - **Test catalog:** [`docs/demo/barcodes.html`](docs/demo/barcodes.html) is printable.
 - **Locally:** `cp .env.example .env && npm install && npm run dev` (API on `:3000`, PWA on
   `:5173`). Setup, scripts and tests: [development guide](docs/DEVELOPMENT.md).
 
 ## How it works
 
-1. The shopper scans the store's entry QR → a shopping session starts.
+1. The shopper signs in once at `/entrar` and scans the store's entry QR → a shopping session
+   starts, tied to their account.
 2. Scans products with the phone camera (PWA, nothing to install). Weighed produce gets a price
    label from staff at the packing area.
 3. Pays with a **CoDi Payment Request** generated through the pey API.

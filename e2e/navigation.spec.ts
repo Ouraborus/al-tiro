@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
+import { enterStore, signInAdmin, signInBuyer, signInReviewer } from './support/roles';
 
 const ALPURA = { code: '7501055901425', name: 'Leche deslactosada alpura 1 L' };
 
@@ -22,33 +23,31 @@ const openMenu = async (page: Page) => {
   return menu(page);
 };
 
-/** Signs staff in from `/staff`, the way a store's support person does. */
-const signInStaff = async (page: Page): Promise<void> => {
-  await page.goto('/staff');
-  await page.getByLabel('Código de tienda').fill('demo');
-  await page.getByLabel('PIN', { exact: true }).fill('4821');
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Personal de apoyo/ })).toBeVisible();
-};
-
-test('a visitor can reach every part of the app from the menu, from any screen', async ({ page }) => {
+/**
+ * The menu is role-aware now (ADR-0020): a buyer sees the shopper destinations, a seller the
+ * store ones, a reviewer the exit checks and an admin the platform. Every test signs in as the
+ * role whose menu it checks, so the sheet's entries are the product's, never a fixture's.
+ */
+test('a buyer reaches the shopper destinations from the menu, from any screen', async ({ page }) => {
   const errors = watchErrors(page);
+  await signInBuyer(page);
 
-  // Home: the menu lists the visitor destinations and marks where you are.
-  await page.goto('/');
+  // Home: the menu lists only what a buyer can reach, and marks where you are.
   const sheet = await openMenu(page);
   await expect(sheet.getByRole('link', { name: /Inicio/ })).toHaveAttribute('aria-current', 'page');
-  await expect(sheet.getByRole('link', { name: /Para comercios/ })).toHaveAttribute('href', '/alta/acceso');
-  await expect(sheet.getByRole('link', { name: /Personal de apoyo/ })).toHaveAttribute('href', '/staff');
+  await expect(sheet.getByRole('link', { name: /Impacto/ })).toHaveAttribute('href', '/impacto');
+  // One role per account: no seller, reviewer or admin destination for a buyer (ADR-0020).
+  await expect(sheet.getByRole('link', { name: /Para comercios|Mis tiendas/ })).toHaveCount(0);
+  await expect(sheet.getByRole('link', { name: /Revisiones de salida/ })).toHaveCount(0);
   await expect(sheet.getByRole('button', { name: 'Cerrar el menú' })).toBeVisible();
 
   // A link closes the sheet and the router swaps the screen underneath.
-  await sheet.getByRole('link', { name: /Personal de apoyo/ }).click();
+  await sheet.getByRole('link', { name: /Impacto/ }).click();
   await expect(menu(page)).toBeHidden();
-  await expect(page).toHaveURL(/\/staff$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Entra como personal' })).toBeFocused();
+  await expect(page).toHaveURL(/\/impacto$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Tu impacto en números' })).toBeFocused();
 
-  // From the staff sign-in screen, back home.
+  // From there, back home.
   await openMenu(page);
   await menu(page)
     .getByRole('link', { name: /Inicio/ })
@@ -56,18 +55,9 @@ test('a visitor can reach every part of the app from the menu, from any screen',
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeFocused();
 
-  // The store entry used to be a dead end: now the menu goes home.
-  await page.goto('/s/demo');
+  // The store entry is not a dead end: the menu goes home.
+  await enterStore(page, 'demo');
   await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeVisible();
-  await openMenu(page);
-  await menu(page)
-    .getByRole('link', { name: /Inicio/ })
-    .click();
-  await expect(page).toHaveURL(/\/$/);
-
-  // The account screen used to be a dead end too.
-  await page.goto('/alta/acceso');
-  await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
   await openMenu(page);
   await menu(page)
     .getByRole('link', { name: /Inicio/ })
@@ -85,7 +75,7 @@ test('a visitor can reach every part of the app from the menu, from any screen',
   expect(errors).toEqual([]);
 });
 
-test('right after signing up, a merchant can go home to the store directory and to the panel', async ({
+test("a seller's menu lists the store destinations, and the shopper home is not one of them", async ({
   page,
 }) => {
   const errors = watchErrors(page);
@@ -93,34 +83,14 @@ test('right after signing up, a merchant can go home to the store directory and 
 
   await signUpMerchant(page, email);
 
-  // Before a store exists, the menu is the way to the shopper side and back.
+  // Before a store exists, the menu is the way to the panel and back.
   const sheet = await openMenu(page);
   await expect(sheet.getByRole('link', { name: /Mis tiendas/ })).toHaveAttribute('aria-current', 'page');
   await expect(sheet.getByRole('link', { name: /Panel de ventas/ })).toHaveAttribute('href', '/panel');
+  await expect(sheet.getByRole('link', { name: /Inicio/ })).toHaveCount(0);
   await expect(sheet.getByRole('button', { name: 'Cerrar el menú' })).toBeVisible();
 
-  await sheet.getByRole('link', { name: /Inicio/ }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeFocused();
-  // The directory is the reason to go home: it shows the deployment's stores.
-  await expect(page.locator('.home__store')).not.toHaveCount(0);
-
-  // Back to the merchant side from the shopper home.
-  await openMenu(page);
-  await menu(page)
-    .getByRole('link', { name: /Mis tiendas/ })
-    .click();
-  await expect(page).toHaveURL(/\/alta$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Da de alta tu tienda' })).toBeVisible();
-
-  const code = await createStore(page, `Abarrotes Nav ${uniqueSuffix()}`);
-  await expect(page).toHaveURL(/\/alta$/);
-
-  // The panel is one tap away, and from there the stores are too.
-  await openMenu(page);
-  await menu(page)
-    .getByRole('link', { name: /Panel de ventas/ })
-    .click();
+  await sheet.getByRole('link', { name: /Panel de ventas/ }).click();
   await expect(page).toHaveURL(/\/panel(\?tienda=.*)?$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Cómo va tu tienda' })).toBeVisible();
   await openMenu(page);
@@ -133,19 +103,19 @@ test('right after signing up, a merchant can go home to the store directory and 
     .click();
   await expect(page).toHaveURL(/\/alta$/);
 
-  // The entry QR the merchant just got is reachable from the shopper side too.
-  await page.getByRole('link', { name: 'Abrir la entrada' }).click();
-  await expect(page).toHaveURL(new RegExp(`/s/${code}$`));
-  await openMenu(page);
-  await menu(page)
-    .getByRole('link', { name: /Inicio/ })
-    .click();
-  await expect(page).toHaveURL(/\/$/);
+  const code = await createStore(page, `Abarrotes Nav ${uniqueSuffix()}`);
+  await expect(page).toHaveURL(/\/alta$/);
+
+  // A seller cannot shop with the seller account: the router sends them back to their home.
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/alta$/);
+  await page.goto(`/s/${code}`);
+  await expect(page).toHaveURL(/\/alta$/);
 
   expect(errors).toEqual([]);
 });
 
-test('the menu signs the merchant out from anywhere and keeps the browser history usable', async ({
+test('signing out from the menu clears the account and guarded screens send you back to the login', async ({
   page,
 }) => {
   const email = `nav-out-${uniqueSuffix()}@ejemplo.mx`;
@@ -159,20 +129,21 @@ test('the menu signs the merchant out from anywhere and keeps the browser histor
     .getByRole('button', { name: /Cerrar sesión/ })
     .click();
 
-  await expect(page).toHaveURL(/\/alta\/acceso$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
   await expect(menuButton(page)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('al-tiro:merchant-session'))).toBeNull();
 
-  // Using the menu from the account screen does not leave a history loop behind: Back returns
-  // to the account screen the merchant was sent to, not to the panel it cannot open anymore.
-  await page.getByRole('button', { name: 'Abrir el menú' }).click();
-  await page
-    .getByRole('dialog', { name: 'Menú' })
-    .getByRole('link', { name: /Inicio/ })
-    .click();
-  await expect(page).toHaveURL(/\/$/);
+  // Back does not resurrect the seller panel: the guard sends the visitor to the login with the
+  // way back to where they were going.
   await page.goBack();
-  await expect(page).toHaveURL(/\/alta\/acceso$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Falta$/);
+
+  // A visitor's menu only offers the public screens and the way in (ADR-0020).
+  const sheet = await openMenu(page);
+  await expect(sheet.getByRole('link', { name: /Inicio/ })).toHaveAttribute('href', '/');
+  await expect(sheet.getByRole('link', { name: /Entrar/ })).toHaveAttribute('aria-current', 'page');
+  await expect(sheet.getByRole('button', { name: /Cerrar sesión/ })).toHaveCount(0);
 });
 
 test('shoppers can leave the scanning journey from the menu without losing what they scanned', async ({
@@ -182,7 +153,7 @@ test('shoppers can leave the scanning journey from the menu without losing what 
 
   /** Opens the store door and gets to the scanner, resuming the open visit when there is one. */
   const reachScanner = async () => {
-    await page.goto('/s/demo');
+    await enterStore(page, 'demo');
     const start = page.getByRole('button', { name: 'Empezar a escanear' });
     const resume = page.getByRole('link', { name: 'Seguir comprando' });
     await expect(start.or(resume).first()).toBeVisible();
@@ -218,18 +189,41 @@ test('shoppers can leave the scanning journey from the menu without losing what 
   expect(errors).toEqual([]);
 });
 
-test('staff reach the menu from the verification screen', async ({ page }) => {
-  await signInStaff(page);
+test('a reviewer reaches the exit checks from the menu', async ({ page }) => {
+  await signInReviewer(page);
+  await expect(page.getByRole('heading', { level: 1, name: /Personal de apoyo/ })).toBeVisible();
   await page.getByRole('link', { name: /Verificar comprobante/ }).click();
   await expect(page).toHaveURL(/\/staff\/verificar$/);
 
   await openMenu(page);
-  await expect(menu(page).getByRole('link', { name: /Personal de apoyo/ })).toHaveAttribute(
+  await expect(menu(page).getByRole('link', { name: /Revisiones de salida/ })).toHaveAttribute(
     'aria-current',
     'page',
   );
+  await expect(menu(page).getByRole('link', { name: /Inicio|Mis tiendas|Panel de ventas/ })).toHaveCount(0);
   await menu(page)
-    .getByRole('link', { name: /Inicio/ })
+    .getByRole('link', { name: /Revisiones de salida/ })
     .click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/staff$/);
+  await expect(page.getByRole('heading', { level: 1, name: /Personal de apoyo/ })).toBeVisible();
+});
+
+test('an admin lands on the platform overview and the guard keeps the other roles out', async ({ page }) => {
+  const errors = watchErrors(page);
+  await signInAdmin(page);
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Administración' })).toBeVisible();
+
+  const sheet = await openMenu(page);
+  await expect(sheet.getByRole('link', { name: /Administración/ })).toHaveAttribute('aria-current', 'page');
+  await expect(sheet.getByRole('link', { name: /Inicio|Mis tiendas|Revisiones de salida/ })).toHaveCount(0);
+
+  // The shopper home and the seller screens belong to other roles: the router sends the admin
+  // to its own home instead of letting it open a screen it cannot use.
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto('/alta');
+  await expect(page).toHaveURL(/\/admin$/);
+
+  expect(errors).toEqual([]);
 });

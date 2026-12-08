@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
+import { enterStore, signInBuyer, signOut } from './support/roles';
 
 const merchantEmail = (tag: string): string => `alta-${tag}-${uniqueSuffix()}@ejemplo.mx`;
 const storeName = (tag: string): string => `Abarrotes E2E ${tag} ${uniqueSuffix()}`;
 
-test('a merchant signs up, registers a store and gets an entry QR that works immediately', async ({
+test('a merchant signs up, registers a store and gets an entry QR that works for a shopper', async ({
   page,
 }) => {
   await signUpMerchant(page, merchantEmail('qr'));
@@ -15,9 +16,11 @@ test('a merchant signs up, registers a store and gets an entry QR that works imm
   await expect(page.getByText(/modo simulado/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Conectar mis cobros con pey' })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Abrir la entrada' }).click();
-
-  await expect(page).toHaveURL(new RegExp(`/s/${code}$`));
+  // The QR is for shoppers: one role per account (ADR-0020), so the seller signs out and the
+  // demonstration buyer walks in with the code the store just got.
+  await signOut(page);
+  await signInBuyer(page);
+  await page.goto(`/s/${code}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeVisible();
 });
 
@@ -35,22 +38,21 @@ test('step 1 links to connecting the pey account', async ({ page }) => {
   await expect(page.locator('.merchant-payments__url')).toContainText('/v1/webhooks/payments');
 });
 
-test('the store entry screen offers the merchant path, gated by an account', async ({ page }) => {
-  await page.goto('/s/demo');
+test("the store entry does not offer a buyer another role's screen", async ({ page }) => {
+  await enterStore(page, 'demo');
 
-  await page.getByRole('link', { name: 'Da de alta tu tienda en Al Tiro' }).click();
-
-  // A store belongs to a merchant, so the account screen comes before the store form.
-  await expect(page).toHaveURL(/\/alta\/acceso$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
+  // One account, one role (ADR-0020): the shopper UI must not render a seller CTA that the guard
+  // would bounce. The buyer's way in is the scanner and the app menu, nothing else.
+  await expect(page.getByRole('link', { name: 'Da de alta tu tienda en Al Tiro' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeVisible();
 });
 
 test('the account screen has no Google UI when the build has no client id', async ({ page }) => {
   // The E2E build runs without VITE_GOOGLE_CLIENT_ID (ADR-0012): the screen is exactly the
   // password form, so the whole existing merchant journey above still works unchanged.
   await page.goto('/alta');
-  await expect(page).toHaveURL(/\/alta\/acceso$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Entra a tu cuenta' })).toBeVisible();
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Falta$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Google/ })).toHaveCount(0);
   await expect(page.getByText('o usa tu correo y contraseña')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Todavía no tengo cuenta' })).toBeVisible();
@@ -62,7 +64,8 @@ test('a merchant signs out and back in with the account created on the device', 
   await createStore(page, storeName('signin'));
 
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
-  await expect(page).toHaveURL(/\/alta\/acceso$/);
+  await expect(page).toHaveURL(/\/entrar$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
 
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill('otra frase larga');
@@ -101,6 +104,7 @@ test('the merchant credential is an HttpOnly cookie, never anything the page can
   expect(stored).not.toMatch(/token|bearer/i);
   const hint = JSON.parse(stored as string) as Record<string, unknown>;
   expect(Object.keys(hint).sort()).toEqual(['expiresAt', 'merchant']);
+  expect((hint['merchant'] as Record<string, unknown>)['role']).toBe('seller');
 
   // A reload proves the cookie authenticates on its own: the app does not send the merchant
   // back to the account screen, even though it holds no credential.
@@ -108,11 +112,11 @@ test('the merchant credential is an HttpOnly cookie, never anything the page can
   await expect(page.getByRole('heading', { level: 1, name: 'Da de alta tu tienda' })).toBeVisible();
 
   // Signing out revokes the server session and clears the local hint. A protected screen then
-  // sends the merchant to the account screen, explaining that the session ended.
+  // sends the visitor to the one login with the way back (ADR-0020).
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
-  await expect(page).toHaveURL(/\/alta\/acceso$/);
+  await expect(page).toHaveURL(/\/entrar$/);
   expect(await page.evaluate(() => localStorage.getItem('al-tiro:merchant-session'))).toBeNull();
 
   await page.goto('/panel');
-  await expect(page).toHaveURL(/\/alta\/acceso\?motivo=sesion$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Fpanel$/);
 });

@@ -15,7 +15,8 @@ import {
 } from './schemas/receipt.js';
 import { NeedsReviewPaymentsDto } from './schemas/operations.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
-import { StaffSessionDto, StaffSignInRequest } from './schemas/staff.js';
+import { StaffStoreDto } from './schemas/staff.js';
+import { AdminOverviewDto, AdminOverviewQuery } from './schemas/admin.js';
 import {
   ConnectPaymentAccountRequest,
   GoogleSignInRequest,
@@ -43,7 +44,7 @@ import {
 } from './schemas/invoicing.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant';
+export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant' | 'admin';
 
 export interface Endpoint {
   readonly method: HttpMethod;
@@ -60,6 +61,11 @@ export interface Endpoint {
   readonly response?: z.ZodMiniType;
   /** `text/event-stream` instead of JSON. */
   readonly stream?: z.ZodMiniType;
+  /**
+   * The operation needs no credential: it is how a session is obtained in the first place. The
+   * OpenAPI generator documents neither the security schemes nor the CSRF header on it.
+   */
+  readonly anonymous?: true;
   readonly errors: readonly ErrorCode[];
 }
 
@@ -75,7 +81,7 @@ export const ENDPOINTS = {
     audience: 'shopper',
     request: StartSessionRequest,
     response: SessionDto,
-    errors: ['validation-failed', 'store-not-found'],
+    errors: ['validation-failed', 'store-not-found', 'unauthorized', 'forbidden'],
   },
   getCart: {
     method: 'GET',
@@ -181,6 +187,7 @@ export const ENDPOINTS = {
     path: '/v1/merchant/accounts',
     summary: 'Create a merchant account and open its first session',
     audience: 'merchant',
+    anonymous: true,
     request: MerchantSignUpRequest,
     response: MerchantSessionDto,
     errors: ['validation-failed', 'email-taken', 'rate-limited'],
@@ -190,6 +197,7 @@ export const ENDPOINTS = {
     path: '/v1/merchant/sessions',
     summary: 'Sign a merchant in with email and password',
     audience: 'merchant',
+    anonymous: true,
     request: MerchantSignInRequest,
     response: MerchantSessionDto,
     errors: ['validation-failed', 'invalid-credentials', 'rate-limited'],
@@ -199,6 +207,7 @@ export const ENDPOINTS = {
     path: '/v1/merchant/sessions/google',
     summary: 'Sign a merchant in with a Google ID token, creating the account on first use',
     audience: 'merchant',
+    anonymous: true,
     request: GoogleSignInRequest,
     response: MerchantSessionDto,
     errors: [
@@ -231,7 +240,7 @@ export const ENDPOINTS = {
     summary: "List the signed-in merchant's stores with their payment-account summary",
     audience: 'merchant',
     response: MerchantStoresResponse,
-    errors: ['unauthorized'],
+    errors: ['unauthorized', 'forbidden'],
   },
   createStore: {
     method: 'POST',
@@ -255,7 +264,7 @@ export const ENDPOINTS = {
     summary: "The store's payment-account state (never the credentials)",
     audience: 'merchant',
     response: PaymentAccountDto,
-    errors: ['unauthorized', 'store-not-found'],
+    errors: ['unauthorized', 'forbidden', 'store-not-found'],
   },
   connectPaymentAccount: {
     method: 'PATCH',
@@ -321,7 +330,7 @@ export const ENDPOINTS = {
     audience: 'merchant',
     query: MerchantMetricsQuery,
     response: StoreMetricsDto,
-    errors: ['validation-failed', 'unauthorized', 'store-not-found'],
+    errors: ['validation-failed', 'unauthorized', 'forbidden', 'store-not-found'],
   },
   listMerchantProducts: {
     method: 'GET',
@@ -330,7 +339,7 @@ export const ENDPOINTS = {
     audience: 'merchant',
     query: ListMerchantProductsQuery,
     response: MerchantProductListDto,
-    errors: ['validation-failed', 'unauthorized', 'store-not-found'],
+    errors: ['validation-failed', 'unauthorized', 'forbidden', 'store-not-found'],
   },
   confirmProductTax: {
     method: 'PUT',
@@ -339,7 +348,7 @@ export const ENDPOINTS = {
     audience: 'merchant',
     request: ConfirmProductTaxRequest,
     response: MerchantProductDto,
-    errors: ['validation-failed', 'unauthorized', 'store-not-found', 'product-not-found'],
+    errors: ['validation-failed', 'unauthorized', 'forbidden', 'store-not-found', 'product-not-found'],
   },
   getInvoicingSetup: {
     method: 'GET',
@@ -347,7 +356,7 @@ export const ENDPOINTS = {
     summary: "The store's CFDI setup: issuer profile, who invoices, CSD validity (never key material)",
     audience: 'merchant',
     response: InvoicingSetupDto,
-    errors: ['unauthorized', 'store-not-found'],
+    errors: ['unauthorized', 'forbidden', 'store-not-found'],
   },
   configureInvoicing: {
     method: 'PATCH',
@@ -357,7 +366,13 @@ export const ENDPOINTS = {
     audience: 'merchant',
     request: ConfigureInvoicingRequest,
     response: InvoicingSetupDto,
-    errors: ['validation-failed', 'unauthorized', 'store-not-found', 'invoicing-time-zone-locked'],
+    errors: [
+      'validation-failed',
+      'unauthorized',
+      'forbidden',
+      'store-not-found',
+      'invoicing-time-zone-locked',
+    ],
   },
   registerInvoicingCertificate: {
     method: 'POST',
@@ -369,6 +384,7 @@ export const ENDPOINTS = {
     errors: [
       'validation-failed',
       'unauthorized',
+      'forbidden',
       'store-not-found',
       'invoicing-unavailable',
       'invoicing-not-configured',
@@ -380,14 +396,13 @@ export const ENDPOINTS = {
       'certificate-revoked',
     ],
   },
-  staffSignIn: {
-    method: 'POST',
-    path: '/v1/staff/sessions',
-    summary: 'Sign a staff member in with the store code and PIN',
+  staffMe: {
+    method: 'GET',
+    path: '/v1/staff/session',
+    summary: 'The store a signed-in reviewer works at (the unified account session)',
     audience: 'staff',
-    request: StaffSignInRequest,
-    response: StaffSessionDto,
-    errors: ['validation-failed', 'invalid-credentials', 'rate-limited'],
+    response: StaffStoreDto,
+    errors: ['unauthorized', 'not-found'],
   },
   verifyReceipt: {
     method: 'POST',
@@ -396,7 +411,7 @@ export const ENDPOINTS = {
     audience: 'staff',
     request: VerifyReceiptRequest,
     response: VerificationDto,
-    errors: ['validation-failed', 'unauthorized'],
+    errors: ['validation-failed', 'unauthorized', 'forbidden'],
   },
   recordAuditCheck: {
     method: 'POST',
@@ -405,7 +420,7 @@ export const ENDPOINTS = {
     audience: 'staff',
     request: RecordCheckRequest,
     response: AuditSummaryDto,
-    errors: ['validation-failed', 'unauthorized', 'receipt-not-found'],
+    errors: ['validation-failed', 'unauthorized', 'forbidden', 'receipt-not-found'],
   },
   getAuditSummary: {
     method: 'GET',
@@ -413,7 +428,7 @@ export const ENDPOINTS = {
     summary: 'Checks performed recently at the store and how many found a difference',
     audience: 'staff',
     response: AuditSummaryDto,
-    errors: ['unauthorized'],
+    errors: ['unauthorized', 'forbidden'],
   },
   getRecentDifferences: {
     method: 'GET',
@@ -423,7 +438,7 @@ export const ENDPOINTS = {
     audience: 'staff',
     query: RecentDifferencesQuery,
     response: RecentDifferencesDto,
-    errors: ['validation-failed', 'unauthorized'],
+    errors: ['validation-failed', 'unauthorized', 'forbidden'],
   },
   getStaffReceipt: {
     method: 'GET',
@@ -431,7 +446,7 @@ export const ENDPOINTS = {
     summary: 'The basket lines of one of the store’s receipts, for the evidence behind a difference (#85)',
     audience: 'staff',
     response: StaffReceiptDto,
-    errors: ['unauthorized', 'receipt-not-found'],
+    errors: ['unauthorized', 'forbidden', 'receipt-not-found'],
   },
   staffNeedsReviewPayments: {
     method: 'GET',
@@ -440,7 +455,16 @@ export const ENDPOINTS = {
       'Checkouts whose provider outcome the state machine could not accept, oldest first, for this staff store (#180)',
     audience: 'staff',
     response: NeedsReviewPaymentsDto,
-    errors: ['unauthorized'],
+    errors: ['unauthorized', 'forbidden'],
+  },
+  adminOverview: {
+    method: 'GET',
+    path: '/v1/admin/overview',
+    summary: 'Read-only platform picture: every store, its numbers and the account counts (admin only)',
+    audience: 'admin',
+    query: AdminOverviewQuery,
+    response: AdminOverviewDto,
+    errors: ['validation-failed', 'unauthorized', 'forbidden'],
   },
   paymentWebhook: {
     method: 'POST',

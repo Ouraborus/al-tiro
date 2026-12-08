@@ -18,6 +18,7 @@ import {
   sessionId,
   type CartLine,
   type Clock,
+  type AccountRole,
   type MerchantId,
   type MerchantPassword,
   type StoreId,
@@ -49,6 +50,51 @@ export const DEMO_MERCHANT_NAME = 'Comercio de demostración';
 export const DEMO_MERCHANT_PASSWORD = 'al-tiro-demo';
 /** The seeded store itself; it is the `demo` fixture the landing page already offers. */
 export const DEMO_SALES_STORE_ID: StoreId = DEMO_STORE.id;
+
+/** Published demonstration password shared by every seeded account (docs/OPERATIONS.md). */
+export const DEMO_ACCOUNT_PASSWORD = DEMO_MERCHANT_PASSWORD;
+
+/**
+ * The four demonstrations of the four roles (ADR-0020), so a judge can sign in once per role and
+ * see the UI each one gets. They own no real data: the seller is the fictional demo merchant,
+ * the reviewer points at the fictional demo store, and the buyer and admin exist only to walk
+ * their screens. Nothing here overwrites an account with a real email.
+ */
+export interface DemoAccount {
+  readonly id: MerchantId;
+  readonly name: string;
+  readonly email: string;
+  readonly role: AccountRole;
+  readonly storeId?: StoreId;
+}
+
+export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
+  {
+    id: DEMO_MERCHANT_ID,
+    name: DEMO_MERCHANT_NAME,
+    email: DEMO_MERCHANT_EMAIL,
+    role: 'seller',
+  },
+  {
+    id: merchantId('merchant-demo-buyer'),
+    name: 'Compradora de demostración',
+    email: 'comprador@al-tiro.mx',
+    role: 'buyer',
+  },
+  {
+    id: merchantId('merchant-demo-reviewer'),
+    name: 'Revisor de demostración',
+    email: 'revisor@al-tiro.mx',
+    role: 'reviewer',
+    storeId: DEMO_SALES_STORE_ID,
+  },
+  {
+    id: merchantId('merchant-demo-admin'),
+    name: 'Administración de demostración',
+    email: 'admin@al-tiro.mx',
+    role: 'admin',
+  },
+];
 
 const SEED_PREFIX = 'demo-sales';
 const MINUTE_MS = 60 * 1000;
@@ -318,6 +364,7 @@ export async function seedDemoSales(deps: DemoSalesSeedDependencies): Promise<De
     };
   }
   await markDemoStore(repos, store);
+  await ensureDemoAccounts(deps);
 
   const sales = plannedDemoSales(deps.clock.now());
   const existing = await countSeededReceipts(repos, sales.length);
@@ -359,6 +406,32 @@ export async function seedDemoSales(deps: DemoSalesSeedDependencies): Promise<De
   };
 }
 
+/**
+ * Creates the buyer, reviewer and admin demonstrations if they are missing. The seller is the
+ * demo merchant `ensureDemoMerchant` already creates. Idempotent by id: a durable database keeps
+ * the accounts it has, and an email that belongs to a real account is never touched.
+ */
+async function ensureDemoAccounts(deps: DemoSalesSeedDependencies): Promise<void> {
+  for (const account of DEMO_ACCOUNTS) {
+    if (account.role === 'seller') continue;
+    if ((await deps.repos.merchants.findById(account.id)) !== null) continue;
+    const email = normalizeMerchantEmail(account.email);
+    if ((await deps.repos.merchants.findByEmail(email)) !== null) continue;
+    const password: MerchantPassword = await deps.passwords.hash(DEMO_ACCOUNT_PASSWORD);
+    const created = Merchant.register({
+      id: account.id,
+      name: account.name,
+      email,
+      password,
+      role: account.role,
+      ...(account.storeId === undefined ? {} : { storeId: account.storeId }),
+      now: deps.clock.now(),
+    });
+    if (!created.ok) throw new Error(`Demo sales: demo account is invalid (${created.error})`);
+    await deps.repos.merchants.save(created.value);
+  }
+}
+
 async function ensureDemoMerchant(deps: DemoSalesSeedDependencies): Promise<Merchant | DemoSalesSeedSkip> {
   const { repos } = deps;
   const byId = await repos.merchants.findById(DEMO_MERCHANT_ID);
@@ -374,6 +447,7 @@ async function ensureDemoMerchant(deps: DemoSalesSeedDependencies): Promise<Merc
     name: DEMO_MERCHANT_NAME,
     email,
     password,
+    role: 'seller',
     now: deps.clock.now(),
   });
   if (!merchant.ok) throw new Error(`Demo sales: demo merchant is invalid (${merchant.error})`);

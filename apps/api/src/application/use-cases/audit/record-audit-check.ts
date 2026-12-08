@@ -1,4 +1,4 @@
-import type { AuditSample, Clock, IdGenerator, ReceiptId, StaffTokenId, StoreId } from '@al-tiro/domain';
+import type { AuditSample, Clock, IdGenerator, MerchantId, ReceiptId, StoreId } from '@al-tiro/domain';
 import type { AuditCheckRepository, AuditOutcome } from '../../ports/repositories/audit-check-repository.js';
 import type { ReceiptRepository } from '../../ports/repositories/receipt-repository.js';
 import { auditWindowStart } from '../../services/audit-window.js';
@@ -8,10 +8,12 @@ export interface RecordAuditCheckInput {
   readonly staffStoreId: StoreId;
   readonly outcome: AuditOutcome;
   /**
-   * Which staff credential performed the check (#191), for accountability; `null` for the
-   * deprecated environment bootstrap token.
+   * The reviewer account that performed the check (ADR-0022): the account session is the staff
+   * credential, so this is the identity the audit row keeps.
    */
-  readonly staffTokenId?: StaffTokenId | null;
+  readonly reviewerAccountId?: MerchantId | null;
+  /** Historical staff-token attribution; `null` for every check recorded now. */
+  readonly staffTokenId?: string | null;
 }
 
 export interface RecordAuditCheckDependencies {
@@ -33,6 +35,7 @@ export class RecordAuditCheck {
     receiptId,
     staffStoreId,
     outcome,
+    reviewerAccountId = null,
     staffTokenId = null,
   }: RecordAuditCheckInput): Promise<AuditSample | null> {
     const receipt = await this.deps.receipts.findById(receiptId);
@@ -47,6 +50,7 @@ export class RecordAuditCheck {
       // later even if the receipt is purged by retention, and never needs a join to read.
       totalCentavos: receipt.total.centavos,
       checkedAt: this.deps.clock.now(),
+      reviewerAccountId,
       staffTokenId,
     });
     return this.deps.checks.summary(staffStoreId, auditWindowStart(this.deps.clock));

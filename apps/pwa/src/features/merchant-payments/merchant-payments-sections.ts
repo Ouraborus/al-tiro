@@ -335,7 +335,7 @@ export function statusActions(
       back.href = PATHS.merchantOnboarding;
       actions.append(back);
     } else {
-      actions.append(entryLink(copy, handlers.store.entryPath, 'primary'));
+      actions.append(entryLink(copy, PATHS.merchantEntry(handlers.storeId), 'primary'));
     }
     actions.append(rotate, metricsAction(copy, handlers.storeId));
     return actions;
@@ -343,7 +343,7 @@ export function statusActions(
 
   actions.append(refreshButton(copy, state, handlers.onRefresh), rotate);
   if (handlers.store !== null) {
-    actions.append(entryLink(copy, handlers.store.entryPath, 'secondary'));
+    actions.append(entryLink(copy, PATHS.merchantEntry(handlers.storeId), 'secondary'));
   }
   actions.append(metricsAction(copy, handlers.storeId));
   if (state.confirmingDisconnect) {

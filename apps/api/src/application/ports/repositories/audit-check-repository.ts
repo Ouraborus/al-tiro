@@ -1,4 +1,4 @@
-import type { AuditSample, StaffTokenId, StoreId } from '@al-tiro/domain';
+import type { AuditSample, MerchantId, StoreId } from '@al-tiro/domain';
 
 /** What a quick check found. `matched`: the bag matched the receipt, which is the common case. */
 export type AuditOutcome = 'matched' | 'mismatch';
@@ -11,8 +11,14 @@ export interface AuditCheckRecord {
   /** The checkout total when the check was recorded, as integer centavos (#85). */
   readonly totalCentavos: number;
   readonly checkedAt: Date;
-  /** Which staff credential performed the check (#191); `null` for the env bootstrap token. */
-  readonly staffTokenId?: StaffTokenId | null;
+  /**
+   * The reviewer account that performed the check (ADR-0022). It is the identity the account
+   * session gives the audit trail; `null` for the seeded demonstration checks and for rows
+   * written before the role work.
+   */
+  readonly reviewerAccountId?: MerchantId | null;
+  /** Historical column: retired staff-token ids. `null` for every check recorded now. */
+  readonly staffTokenId?: string | null;
 }
 
 /**

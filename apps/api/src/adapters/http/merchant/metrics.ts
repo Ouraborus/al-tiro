@@ -7,7 +7,7 @@ import type {
   GetMerchantMetricsError,
 } from '../../../application/use-cases/metrics/get-merchant-metrics.js';
 import { metricsToDto } from '../dto-mappers.js';
-import { merchantIdentity, query, route, sendError } from '../http-support.js';
+import { sellerIdentity, query, route, sendError } from '../http-support.js';
 
 const METRICS_ERRORS: Record<GetMerchantMetricsError, ErrorCode> = {
   'store-not-found': 'store-not-found',
@@ -24,7 +24,7 @@ export function merchantMetricsRouter(deps: MerchantMetricsRouterDependencies): 
   const router = Router();
 
   router.get(route(ENDPOINTS.getMerchantMetrics), async (req, res) => {
-    const merchant = await merchantIdentity(req, res, deps.auth);
+    const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
     const input = query(MerchantMetricsQuery, req, res);
     if (!input) return;

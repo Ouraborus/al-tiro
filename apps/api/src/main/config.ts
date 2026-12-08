@@ -14,6 +14,16 @@ import {
 export const ADAPTER_MODES = ['fake', 'sandbox', 'production'] as const;
 export type AdapterMode = (typeof ADAPTER_MODES)[number];
 
+/**
+ * What the deployment is for (ADR-0021). `debug` is the demonstration/development environment:
+ * the only one that seeds demo stores, the demo catalog, demonstration sales and the published
+ * demo accounts. A production tenant deployment is `production` and can never seed them, even by
+ * turning a flag on by mistake. Default: `debug` with the fake adapters (local dev and tests),
+ * `production` everywhere else, so a real deployment is safe unless it opts in.
+ */
+export const APP_ENVS = ['debug', 'production'] as const;
+export type AppEnv = (typeof APP_ENVS)[number];
+
 export type ReceiptSigningConfig =
   | {
       readonly kind: 'ed25519';
@@ -57,15 +67,8 @@ export type InvoicingProvider = (typeof INVOICING_PROVIDERS)[number];
 /** Default `SUSPENDED_ALERT_AFTER_MS`: a store suspended for a day needs a human to act (#115). */
 export const DEFAULT_SUSPENDED_ALERT_AFTER_MS = 24 * 60 * 60 * 1_000;
 
-/** Published demo PIN: the store is fictional and the demo needs judges to get in. */
-export const DEMO_STAFF_PIN = '4821';
-/** Same for the real demonstration store; a real merchant sets its own PIN in the environment. */
-export const KATIA_STAFF_PIN = '4822';
-
 const DEV_DEFAULTS = {
   receiptSecret: 'dev-only-receipt-secret-change-me-0123456789',
-  staffTokens: 'store-demo:demo-staff-token,store-katia:demo-staff-token-katia',
-  staffPins: `store-demo:${DEMO_STAFF_PIN},store-katia:${KATIA_STAFF_PIN}`,
   webhookSecret: 'dev-only-webhook-secret',
 } as const;
 
@@ -75,6 +78,21 @@ const PRODUCTION_PEY_BASE_URL = 'https://api.pey.mx';
 const MASTER_KEY_ID = /^[A-Za-z0-9._-]{1,32}$/;
 const MASTER_KEY_HINT = '32 bytes encoded as base64 (generate one with: openssl rand -base64 32)';
 const SEED_DEFAULT = 'default' as const;
+
+/**
+ * `APP_ENV` default (ADR-0021): fake adapters are the local development and test environment, so
+ * they are `debug`; every other adapter family is a production deployment unless it says otherwise.
+ * The public demonstration deployment sets `APP_ENV=debug` explicitly, because it runs the real
+ * payment adapters while still owning demonstration stores and accounts.
+ */
+function resolveAppEnv(raw: string, dev: boolean): AppEnv {
+  const value = raw.trim().toLowerCase();
+  if (!value) return dev ? 'debug' : 'production';
+  if (!(APP_ENVS as readonly string[]).includes(value)) {
+    throw new Error(`Invalid APP_ENV: "${raw}". Expected one of: ${APP_ENVS.join(', ')}`);
+  }
+  return value as AppEnv;
+}
 
 /**
  * The one boot error for a production deploy without a durable merchant secret store (#177).
@@ -222,6 +240,7 @@ const RawConfigSchema = z.object({
     expected: 'an integer between 0 and 65535',
   }),
   ADAPTERS: choice('ADAPTERS', ADAPTER_MODES, 'fake'),
+  APP_ENV: text(),
   BUILD_SHA: text(),
   RENDER_GIT_COMMIT: text(),
   DATABASE_PATH: text(),
@@ -230,8 +249,6 @@ const RawConfigSchema = z.object({
   RECEIPT_ED25519_PRIVATE_KEY: text(),
   RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS: text(),
   RECEIPT_HMAC_SECRET: text(),
-  STAFF_TOKENS: text(),
-  STAFF_PINS: text(),
   FAKE_WEBHOOK_SECRET: text(),
   GOOGLE_CLIENT_ID: optionalText(),
   WEBHOOK_SECRET_OVERLAP_MS: integer('WEBHOOK_SECRET_OVERLAP_MS', WEBHOOK_SECRET_OVERLAP_MS, {
@@ -284,16 +301,6 @@ const RawConfigSchema = z.object({
     AUTH_THROTTLE_LIMITS.merchantSignUpIp.limit,
     { min: 1, expected: 'a positive integer (attempts)' },
   ),
-  AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX: integer(
-    'AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX',
-    AUTH_THROTTLE_LIMITS.staffSignInIp.limit,
-    { min: 1, expected: 'a positive integer (attempts)' },
-  ),
-  AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX: integer(
-    'AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX',
-    AUTH_THROTTLE_LIMITS.staffSignInStore.limit,
-    { min: 1, expected: 'a positive integer (attempts)' },
-  ),
   AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX: integer(
     'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
     AUTH_THROTTLE_LIMITS.shopperSessionBurst.limit,
@@ -325,6 +332,7 @@ export const CONFIG_SCHEMA = RawConfigSchema;
 export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'PORT',
   'ADAPTERS',
+  'APP_ENV',
   'BUILD_SHA',
   'RENDER_GIT_COMMIT',
   'DATABASE_PATH',
@@ -333,8 +341,6 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'RECEIPT_ED25519_PRIVATE_KEY',
   'RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS',
   'RECEIPT_HMAC_SECRET',
-  'STAFF_TOKENS',
-  'STAFF_PINS',
   'FAKE_WEBHOOK_SECRET',
   'GOOGLE_CLIENT_ID',
   'WEBHOOK_SECRET_OVERLAP_MS',
@@ -347,8 +353,6 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'AUTH_THROTTLE_MERCHANT_SIGN_IN_IP_MAX',
   'AUTH_THROTTLE_GOOGLE_SIGN_IN_IP_MAX',
   'AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX',
-  'AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX',
-  'AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX',
   'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
   'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
   'SEED_DEMO_CATALOG',
@@ -371,12 +375,12 @@ type RawConfig = z.infer<typeof RawConfigSchema>;
 interface Config {
   readonly port: number;
   readonly adapters: AdapterMode;
+  /** The deployment's purpose (ADR-0021): only `debug` seeds demonstration data and accounts. */
+  readonly appEnv: AppEnv;
   readonly build: string;
   readonly databasePath: string;
   readonly allowedOrigins: readonly string[];
   readonly receiptSigning: ReceiptSigningConfig;
-  readonly staffTokens: readonly { storeId: string; token: string }[];
-  readonly staffPins: readonly { storeId: string; pin: string }[];
   readonly fakeWebhookSecret: string;
   readonly googleClientId: string | null;
   readonly seedDemoCatalog: boolean;
@@ -414,11 +418,27 @@ interface Config {
 /** Builds the typed configuration from the validated environment. Cross-field rules live here. */
 function buildConfig(env: RawConfig): Config {
   const dev = env.ADAPTERS === 'fake';
+  const appEnv = resolveAppEnv(env.APP_ENV, dev);
+  const debug = appEnv === 'debug';
 
   const required = (name: string, value: string, fallback: string): string => {
     if (value) return value;
     if (dev) return fallback;
     throw new Error(`${name} is required when ADAPTERS=${env.ADAPTERS}`);
+  };
+
+  /**
+   * Demonstration data and accounts only exist in the debug environment (ADR-0021). Refusing at
+   * boot, instead of silently ignoring the flag, makes a misconfigured production deploy loud.
+   */
+  const demoSeed = (name: string, value: boolean): boolean => {
+    if (!value) return false;
+    if (!debug) {
+      throw new Error(
+        `${name}=true requires APP_ENV=debug: a production deployment must not seed demonstration data or accounts`,
+      );
+    }
+    return true;
   };
 
   const authLimit = (base: AuthThrottleLimits['merchantSignInEmail'], limit: number) => ({
@@ -429,6 +449,7 @@ function buildConfig(env: RawConfig): Config {
   return {
     port: env.PORT,
     adapters: env.ADAPTERS,
+    appEnv,
     build: env.BUILD_SHA || env.RENDER_GIT_COMMIT || 'unknown',
     databasePath: env.DATABASE_PATH || ':memory:',
     allowedOrigins: (env.ALLOWED_ORIGINS || DEV_ALLOWED_ORIGINS)
@@ -436,8 +457,6 @@ function buildConfig(env: RawConfig): Config {
       .map((origin) => origin.trim())
       .filter(Boolean),
     receiptSigning: receiptSigning(env, required),
-    staffTokens: parseStaffTokens(required('STAFF_TOKENS', env.STAFF_TOKENS, DEV_DEFAULTS.staffTokens)),
-    staffPins: parseStaffPins(env.STAFF_PINS || DEV_DEFAULTS.staffPins),
     // The simulated provider signs and verifies its own deliveries inside this process. Outside the
     // dev adapters a published default would let anyone forge a "paid" event, so an unset secret
     // becomes a random one per boot (HACKATHON(#31) hardening; nothing external ever needs it).
@@ -466,11 +485,6 @@ function buildConfig(env: RawConfig): Config {
         AUTH_THROTTLE_LIMITS.merchantSignUpIp,
         env.AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX,
       ),
-      staffSignInIp: authLimit(AUTH_THROTTLE_LIMITS.staffSignInIp, env.AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX),
-      staffSignInStore: authLimit(
-        AUTH_THROTTLE_LIMITS.staffSignInStore,
-        env.AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX,
-      ),
       shopperSessionBurst: authLimit(
         AUTH_THROTTLE_LIMITS.shopperSessionBurst,
         env.AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX,
@@ -480,9 +494,12 @@ function buildConfig(env: RawConfig): Config {
         env.AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX,
       ),
     },
-    seedDemoCatalog: env.SEED_DEMO_CATALOG === SEED_DEFAULT ? dev : (env.SEED_DEMO_CATALOG as boolean),
-    // Off by default in every adapter mode: demonstration sales are opt-in, even in fake mode.
-    seedDemoSales: env.SEED_DEMO_SALES === true,
+    seedDemoCatalog:
+      env.SEED_DEMO_CATALOG === SEED_DEFAULT
+        ? dev && debug
+        : demoSeed('SEED_DEMO_CATALOG', env.SEED_DEMO_CATALOG),
+    // Off by default in every adapter mode: demonstration sales are opt-in, even in debug mode.
+    seedDemoSales: demoSeed('SEED_DEMO_SALES', env.SEED_DEMO_SALES === true),
     pwaDistPath: env.PWA_DIST_PATH,
     pey: dev
       ? null
@@ -551,6 +568,13 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     example: 'fake',
   },
   {
+    name: 'APP_ENV',
+    group: 'Adapters and deployment',
+    description:
+      'What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for `katia`).',
+    example: 'debug',
+  },
+  {
     name: 'PORT',
     group: 'Adapters and deployment',
     description: 'HTTP port the API listens on.',
@@ -567,14 +591,14 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     name: 'SEED_DEMO_CATALOG',
     group: 'Adapters and deployment',
     description:
-      'Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in.',
+      'Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021).',
     example: '',
   },
   {
     name: 'SEED_DEMO_SALES',
     group: 'Adapters and deployment',
     description:
-      'Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant\u2019s store, and the demo store stays simulated so it can never charge real money.',
+      'Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store\u2019s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. Only allowed with APP_ENV=debug (the boot fails otherwise, ADR-0021): a production deployment must never seed demonstration data or accounts. It writes only to the demo store, never to a merchant\u2019s store, and the demo store stays simulated so it can never charge real money.',
     example: '',
   },
   {
@@ -634,21 +658,6 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     example: '',
     secret: true,
     required: 'ADAPTERS != fake (without Ed25519)',
-  },
-  {
-    name: 'STAFF_TOKENS',
-    group: 'Staff credentials',
-    description:
-      'Deprecated bootstrap bearer tokens: store:token,store:token (token at least 12 characters). Runtime tokens issued with `npm run staff:tokens` (#191) take precedence; keep this only for the demo bootstrap.',
-    example: '',
-    required: 'ADAPTERS != fake',
-  },
-  {
-    name: 'STAFF_PINS',
-    group: 'Staff credentials',
-    description:
-      'Counter PINs staff type to obtain their store token: store:pin,store:pin (4 to 8 digits). Published demo PINs: 4821 demo, 4822 katia.',
-    example: '',
   },
   {
     name: 'FAKE_WEBHOOK_SECRET',
@@ -814,12 +823,6 @@ function AUTH_THROTTLE_VARIABLES(): EnvVariableDoc[] {
       'AUTH_THROTTLE_MERCHANT_SIGN_UP_IP_MAX',
       AUTH_THROTTLE_LIMITS.merchantSignUpIp.limit,
     ],
-    ['staff sign-in per IP', 'AUTH_THROTTLE_STAFF_SIGN_IN_IP_MAX', AUTH_THROTTLE_LIMITS.staffSignInIp.limit],
-    [
-      'staff sign-in per store',
-      'AUTH_THROTTLE_STAFF_SIGN_IN_STORE_MAX',
-      AUTH_THROTTLE_LIMITS.staffSignInStore.limit,
-    ],
     [
       'shopper session burst',
       'AUTH_THROTTLE_SHOPPER_SESSION_BURST_MAX',
@@ -924,39 +927,6 @@ function receiptSigning(
   const secret = required('RECEIPT_HMAC_SECRET', env.RECEIPT_HMAC_SECRET, DEV_DEFAULTS.receiptSecret);
   if (secret.length < 32) throw new Error('RECEIPT_HMAC_SECRET must be at least 32 characters');
   return { kind: 'hmac', keyId, secret };
-}
-
-/** `store-a:token1,store-b:token2` */
-function parseStaffTokens(raw: string): { storeId: string; token: string }[] {
-  return raw
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry) => {
-      const separator = entry.indexOf(':');
-      const storeId = entry.slice(0, separator);
-      const token = entry.slice(separator + 1);
-      if (separator <= 0 || token.length < 12) {
-        throw new Error('Invalid STAFF_TOKENS entry (store:token, token ≥ 12 chars)');
-      }
-      return { storeId, token };
-    });
-}
-
-function parseStaffPins(raw: string): { storeId: string; pin: string }[] {
-  return raw
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry) => {
-      const separator = entry.indexOf(':');
-      const storeId = entry.slice(0, separator);
-      const pin = entry.slice(separator + 1);
-      if (separator <= 0 || !/^\d{4,8}$/.test(pin)) {
-        throw new Error('Invalid STAFF_PINS entry (store:pin, 4 to 8 digits)');
-      }
-      return { storeId, pin };
-    });
 }
 
 /** PEM keys in env vars usually carry literal `\n`. */

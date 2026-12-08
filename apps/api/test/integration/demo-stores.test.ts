@@ -9,8 +9,8 @@ import { authorization, client, listen, signUpMerchant, startTestServer } from '
 
 const PRODUCTION_ENV = {
   ADAPTERS: 'production',
+  APP_ENV: 'debug',
   RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-  STAFF_TOKENS: 'store-demo:demo-staff-token',
   PEY_API_KEY: 'key',
   PEY_WEBHOOK_SECRET: 'whsec_test',
   // Production boots only with the encrypted merchant-secret store (#177).

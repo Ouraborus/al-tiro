@@ -1,7 +1,15 @@
+import type { AccountRoleDto } from '@al-tiro/contracts';
 import type { Strings } from '../i18n/es-MX';
 import type { AppServices } from './composition-root';
 import type { DemoAudience } from '../services/demo-notice-preference';
 import type { RouteParams } from './route-pattern';
+
+/**
+ * Who may open a screen (ADR-0020). `public` needs no session; `account` any signed-in role; a
+ * role means exactly that role. The router checks this before the screen's code loads, so a
+ * guarded screen never runs a read its role cannot answer.
+ */
+export type RouteAccess = 'public' | 'account' | AccountRoleDto;
 
 export interface NavigateOptions {
   /** Replace the current history entry instead of adding one (e.g. after a redirect). */
@@ -50,6 +58,8 @@ export interface FeatureDefinition {
    * apply (#213). Screens without one (home, sign-in, staff) never show it.
    */
   readonly audience?: DemoAudience;
+  /** Who may open this screen; omitted means `public` (only the legal and login screens). */
+  readonly access?: RouteAccess;
   /** Document title for the screen (the shell appends the app name). */
   readonly title: (strings: Strings) => string;
   /**

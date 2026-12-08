@@ -128,8 +128,9 @@ export const shell = {
     },
   },
   /**
-   * The app menu (#155), reachable from the top of every screen. The merchant destinations
-   * only show while this device has a merchant session.
+   * The app menu (#155), reachable from the top of every screen. The entries depend on the
+   * signed-in role (ADR-0020); a visitor without a session only sees the public screens and the
+   * way in.
    */
   menu: {
     open: 'Abrir el menú',
@@ -141,12 +142,14 @@ export const shell = {
     impactHint: 'Calcula el ahorro de tu tienda',
     merchant: 'Mis tiendas',
     merchantHint: 'Revisa el QR de tu tienda y sus cobros',
-    merchantGuest: 'Para comercios',
-    merchantGuestHint: 'Da de alta tu tienda y cobra con CoDi',
     panel: 'Panel de ventas',
     panelHint: 'Ventas, horas pico y revisiones',
-    staff: 'Personal de apoyo',
-    staffHint: 'Entra para verificar comprobantes',
+    staff: 'Revisiones de salida',
+    staffHint: 'Verifica los comprobantes en la salida',
+    admin: 'Administración',
+    adminHint: 'Todas las tiendas y sus números',
+    enter: 'Entrar',
+    enterHint: 'Entra a tu cuenta o crea una',
     signOut: 'Cerrar sesión',
     signOutHint: 'Salir de tu cuenta en este teléfono',
   },

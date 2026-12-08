@@ -2,15 +2,18 @@ import { expect, test, type Page } from '@playwright/test';
 import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
 
 /**
- * Published demonstration credential (#108). It is public on purpose, like the staff PINs; the
+ * Published demonstration credential (#108). It is public on purpose, like the demo accounts; the
  * source of truth is `apps/api/src/main/seed/demo-sales.ts` and docs/OPERATIONS.md.
  */
 const DEMO_MERCHANT_EMAIL = 'demo@al-tiro.mx';
 const DEMO_MERCHANT_PASSWORD = 'al-tiro-demo';
 
 const signInDemoMerchant = async (page: Page): Promise<void> => {
+  // `/alta` gates the store screens behind the one login (ADR-0020): the visitor is sent to
+  // `/entrar`, and this seller account lands back on the onboarding screen.
   await page.goto('/alta');
-  await expect(page).toHaveURL(/\/alta\/acceso$/);
+  await expect(page).toHaveURL(/\/entrar\?volver=%2Falta$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
   await page.getByLabel('Correo electrónico').fill(DEMO_MERCHANT_EMAIL);
   await page.getByLabel('Contraseña', { exact: true }).fill(DEMO_MERCHANT_PASSWORD);
   await page.getByRole('button', { name: 'Entrar' }).click();
