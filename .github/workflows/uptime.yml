@@ -1,0 +1,149 @@
+name: Production health
+
+# Uptime and error monitoring for the public demo (#77). The health probe also keeps the instance
+# warm; the Render logs query is the error-tracking half (5xx responses in the last 10 minutes).
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      health_url:
+        description: Health endpoint to probe (use a broken URL to exercise the alert path)
+        required: false
+        default: https://al-tiro.onrender.com/health
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: production-health
+  cancel-in-progress: false
+
+env:
+  HEALTH_URL: ${{ github.event.inputs.health_url || 'https://al-tiro.onrender.com/health' }}
+  RENDER_SERVICE_ID: srv-dc7k04p7lnhs73c0gno0
+  RENDER_OWNER_ID: tea-dc7ju92vcj2c73aoonhg
+  HEALTH_INCIDENT: '[uptime] Production health check is failing'
+  LOGS_INCIDENT: '[render] 5xx responses in production'
+
+jobs:
+  health:
+    name: Health check and 5xx watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe the health endpoint
+        id: health
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          body=$(curl --fail --silent --show-error \
+            --retry 3 --retry-delay 5 --max-time 20 "$HEALTH_URL")
+          echo "$body" | node -e '
+            let input = "";
+            process.stdin.on("data", (chunk) => (input += chunk)).on("end", () => {
+              const health = JSON.parse(input);
+              if (health.status !== "ok") {
+                console.error(`health status is ${health.status}`);
+                process.exit(1);
+              }
+              if (health.webhook !== null && health.webhook !== "ok") {
+                console.error(`webhook is ${health.webhook}`);
+                process.exit(1);
+              }
+              console.log(`build=${health.build} webhook=${health.webhook}`);
+            });
+          '
+          {
+            echo "### Production health"
+            echo ""
+            echo "- URL: \`$HEALTH_URL\`"
+            echo "- Result: **ok**"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or update the health incident
+        if: steps.health.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          body=$(printf 'The scheduled production health check failed.\n\n- URL: `%s`\n- Run: %s/%s/actions/runs/%s\n- Time: %s\n\nCheck `curl -s %s`, then follow the rollback section of `docs/OPERATIONS.md` if the build is bad.' \
+            "$HEALTH_URL" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" "$HEALTH_URL")
+          number=$(gh issue list --state open --search "$HEALTH_INCIDENT in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$HEALTH_INCIDENT" --body "$body" --label 'type:chore,priority:p1'
+          fi
+          {
+            echo "### Production health"
+            echo ""
+            echo "- URL: \`$HEALTH_URL\`"
+            echo "- Result: **failed — incident opened/updated**"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: Close the health incident when recovered
+        if: steps.health.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          number=$(gh issue list --state open --search "$HEALTH_INCIDENT in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "Recovered: \`$HEALTH_URL\` answers with status ok, webhook ok (build check in the run's summary). Closing the incident."
+            gh issue close "$number" --reason completed
+          fi
+
+      - name: Watch Render logs for 5xx responses
+        if: steps.health.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RENDER_API_KEY" ]; then
+            echo "RENDER_API_KEY is not set; skipping the Render logs watch."
+            exit 0
+          fi
+          start=$(date -u -d '10 minutes ago' +%FT%TZ)
+          end=$(date -u +%FT%TZ)
+          curl --fail --silent --show-error \
+            --get \
+            --header "authorization: Bearer $RENDER_API_KEY" \
+            --header 'accept: application/json' \
+            --data-urlencode "ownerId=$RENDER_OWNER_ID" \
+            --data-urlencode "resource=$RENDER_SERVICE_ID" \
+            --data-urlencode "startTime=$start" \
+            --data-urlencode "endTime=$end" \
+            --data-urlencode 'statusCode=5*' \
+            --data-urlencode 'limit=20' \
+            "https://api.render.com/v1/logs" > /tmp/render-logs.json
+          count=$(node -e 'const r = require("/tmp/render-logs.json"); console.log(r.logs?.length ?? 0);')
+          echo "Render 5xx responses in the window: $count"
+          if [ "$count" -eq 0 ]; then
+            number=$(gh issue list --state open --search "$LOGS_INCIDENT in:title" --json number --jq '.[0].number // empty')
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --body "No 5xx responses in the last 10 minutes; closing the incident."
+              gh issue close "$number" --reason completed
+            fi
+            exit 0
+          fi
+          body=$(node -e '
+            const r = require("/tmp/render-logs.json");
+            const lines = r.logs.slice(0, 10).map((log) => "- `" + log.timestamp + "` " + String(log.message).slice(0, 300)).join("\n");
+            console.log("Render reported 5xx responses in the last 10 minutes:\n\n" + lines);
+          ')
+          number=$(gh issue list --state open --search "$LOGS_INCIDENT in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$LOGS_INCIDENT" --body "$body" --label 'type:chore,priority:p1'
+          fi
+          {
+            echo "### Render 5xx watch"
+            echo ""
+            echo "- 5xx responses in the last 10 minutes: **$count** (incident opened/updated)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1

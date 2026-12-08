@@ -146,8 +146,10 @@ single-origin setup the browser does not need CORS headers.
    `PEY_WEBHOOK_SECRET`, set the key's `apiKeyId` as `PEY_API_KEY_ID`, and redeploy. Then check `/health`: `"webhook":"ok"` means the deployed secret passes the sanity
    check; `placeholder` or `malformed` means every real webhook will be rejected. The shop still
    settles by reconciliation, but the fast, auditable path is gone.
-7. Create an uptime check (UptimeRobot free tier, 5 minutes) on
-   `https://<service>.onrender.com/health`.
+7. No external account is needed: the scheduled **Production health** workflow
+   (`.github/workflows/uptime.yml`) probes `/health` every 5 minutes and watches the Render logs
+   for 5xx responses; see [Monitoring and alerts](#monitoring-and-alerts-77). Add the
+   `RENDER_API_KEY` Actions secret for the log watch (`gh secret set RENDER_API_KEY`).
 
 ## Deploying
 
@@ -218,13 +220,46 @@ The Node service sends `Content-Security-Policy`, `Referrer-Policy`, `Permission
   given build ship?". The root `package.json` keeps a `version` because `npm sbom` needs one for
   the root package's purl.
 
+## Monitoring and alerts (#77)
+
+The public demo is watched by `.github/workflows/uptime.yml` (Actions → **Production health**):
+
+- **Uptime:** every 5 minutes it probes `https://al-tiro.onrender.com/health` with retries,
+  requires `status: "ok"` and `webhook: "ok"`, and keeps the instance warm. A failure opens or
+  updates an issue titled `[uptime] Production health check is failing` (with the failing URL and
+  the run link) and fails the run, so GitHub notifies the administrators. When the probe recovers,
+  the next run comments and closes that issue.
+- **Error tracking:** after a healthy probe it queries the Render logs API for `statusCode=5*` in
+  the last 10 minutes (requires the `RENDER_API_KEY` Actions secret; the service and workspace ids
+  are in the workflow env). Any 5xx opens or updates `[render] 5xx responses in production` and
+  fails the run; a clean 10-minute window closes it. The API answering with an empty `logs` array
+  is the normal, healthy case.
+- **Alert drill:** Actions → **Production health** → *Run workflow* with
+  `health_url=https://al-tiro.onrender.com/health-broken` must open the incident and fail the run;
+  the next normal run closes it. Last drill: 2026-12-08 — see the comment on #77.
+- Without `RENDER_API_KEY` the workflow still does the uptime probe; only the 5xx watch is skipped.
+
 ## Rolling back
 
 1. Render → service → **Deploys** → the last known-good deploy → **Redeploy**.
-2. Or `git revert <commit>` and push: CI + deploy do the rest.
-3. After a rollback, re-check `/health` (including `webhook: "ok"`) and a $1 charge.
+2. Or from the API, with a Render account key:
+   `POST /v1/services/{serviceId}/rollback` body `{"deployId": "<last-known-good>"}`; then restore
+   `main` with a new `POST /v1/services/{serviceId}/deploys` (`{}`).
+3. Or `git revert <commit>` and push: CI + deploy do the rest.
+4. After a rollback, re-check `/health` (including `webhook: "ok"`) and, if the change touched the
+   money path, a $1 charge.
 
-A rollback is only real when it has been executed once; record the date here.
+### Rollback drill (2026-12-08)
+
+Executed once through the API:
+
+- **Before:** deploy `dep-dcbk32brjlhs73fsldgg`, build `90c3b89`, `/health` `webhook: ok`.
+- **Rolled back** to `dep-dcbi45s9v7es73ci7c40` (build `589f19c`) at 09:20 America/Mexico_City;
+  live at 09:21 with `/health` `build=589f19c`, `webhook: ok`.
+- **Restored** `main` with a new deploy `dep-dcc20tutlv9c738vej8g` (build `90c3b89`); live at 09:22
+  with `/health` `build=90c3b89`, `webhook: ok`.
+- Each transition took about a minute. The $1 real charge was not repeated for the drill (no money
+  moved during the rollback check).
 
 ## Cold start and keeping it warm
 
