@@ -236,7 +236,9 @@ The public demo is watched by `.github/workflows/uptime.yml` (Actions → **Prod
   is the normal, healthy case.
 - **Alert drill:** Actions → **Production health** → *Run workflow* with
   `health_url=https://al-tiro.onrender.com/health-broken` must open the incident and fail the run;
-  the next normal run closes it. Last drill: 2026-12-08 — see the comment on #77.
+  the next normal run closes it. Last drill: 2026-12-08 — a run with a broken URL opened
+  incident #280 and the next healthy run closed it automatically; that same run also executed the
+  Render 5xx watch successfully.
 - Without `RENDER_API_KEY` the workflow still does the uptime probe; only the 5xx watch is skipped.
 
 ## Rolling back
