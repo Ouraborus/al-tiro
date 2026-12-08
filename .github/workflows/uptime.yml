@@ -21,6 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  GH_REPO: ${{ github.repository }}
   HEALTH_URL: ${{ github.event.inputs.health_url || 'https://al-tiro.onrender.com/health' }}
   RENDER_SERVICE_ID: srv-dc7k04p7lnhs73c0gno0
   RENDER_OWNER_ID: tea-dc7ju92vcj2c73aoonhg
