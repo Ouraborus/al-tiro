@@ -40,7 +40,8 @@ export function wireInvoicing({ config, runtime, persistence }: InvoicingDeps): 
             leases: persistence.repositories.jobLeases,
             invoicing: gateway,
             clock,
-            instanceId: `api-${ids.next()}`,
+            // The same process-wide instance id the scheduler leases its jobs with (#221).
+            instanceId: runtime.instanceId,
             logger,
           }),
   };

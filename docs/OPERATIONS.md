@@ -11,7 +11,7 @@ the same origin:
 
 ```
 https://<service>.onrender.com/            → PWA (SPA fallback)
-https://<service>.onrender.com/health      → liveness + build SHA + money-path counters, JSON
+https://<service>.onrender.com/health      → liveness + build SHA + instance id + job runs + money-path counters, JSON
 https://<service>.onrender.com/v1/…        → API
 https://<service>.onrender.com/v1/webhooks/payments        → pey webhook (every merchant)
 ```
@@ -509,10 +509,53 @@ tokens), reset on restart. Read it when a report is about payments:
 cart was unlocked, the shopper can retry). Because the counters reset with the process, compare them
 with `startedAt` before calling a zero a data loss.
 
+## Scheduled jobs and leases (#221)
+
+Two jobs tick in the API process: payment reconciliation every 15 s (`reconcile-payments`) and the
+hourly maintenance run (`maintenance`, which includes retention and global-invoice stamping). Each
+tick first acquires a row in the `job_leases` table; the instance that wins runs the job, releases
+it when done, and every other instance reports a skip and calls nothing. `/health` shows both
+halves:
+
+- `instanceId`: this process's id, generated once at boot. It is also the owner id the jobs write
+  into their lease, so a run can be attributed to exactly one process.
+- `jobs`: one entry per job with its **last tick** — `job`, `outcome` (`ran`, `failed` or
+  `skipped`), `instanceId`, `startedAt`/`finishedAt`, `durationMs` and a short `detail` message
+  (sanitized; never a stack trace). The array is present and empty (`[]`) until a job first ticks.
+
+| `outcome` | Meaning | Typical cause |
+|---|---|---|
+| `ran` | This instance held the lease and the work completed | normal |
+| `failed` | The work threw (or the lease could not be acquired); the next tick retries | provider or database failing; see `detail` |
+| `skipped` | Another instance held a live lease, so this tick ran nothing | expected whenever more than one instance is up |
+
+**Leases are coordination hints, not guarantees.** A lease keeps two healthy instances from
+running the same job at the same time; it cannot stop a paused process from finishing work after
+its lease expired, so the work itself must stay idempotent (it is: reconciliation re-reads the
+checkout, retention deletes by cutoff, global invoices are keyed per store and period). The TTLs
+are chosen above the longest expected run, so a live instance never loses its lease mid-run, and
+short enough that a crashed instance is replaced soon:
+
+| Job | Interval | Lease TTL | Why |
+|---|---|---|---|
+| `reconcile-payments` | 15 s | 60 s | a sweep is bounded at 50 provider calls (#176); 60 s covers a slow provider, and a crashed instance is replaced within about four intervals |
+| `maintenance` | 1 h | 30 min | retention batches, the 7-period invoice lookback and the 3-outage PAC circuit breaker bound a run well below 30 min, so a takeover happens within the hour |
+
+The **boot run of maintenance also goes through the lease**, so a rolling restart cannot double the
+sweep. Tasks left in `job_leases` are harmless: they are only taken when expired, and a run that
+finishes late releases its own row (a release by a different owner is a no-op).
+
+The deployment is still **pinned to one API instance** (`render.yaml` keeps the replica count at
+one) until the remaining ADR-0017 phases land — Postgres persistence and the shared realtime bus.
+The leases and the DB-backed webhook identity make jobs and payment settlement safe under the
+planned multi-instance topology; they do not by themselves make the deployment scale.
+
 ## Scheduled maintenance
 
 `server.ts` runs `RunMaintenance` once at boot and then hourly (unref'd interval, cleared on
-SIGINT/SIGTERM). One run does, in order:
+SIGINT/SIGTERM), as the `maintenance` job under a `JobLease` (#221): with more than one instance
+only the lease owner runs it, and `/health.jobs` shows the others as `skipped`. One run does, in
+order:
 
 1. **Retired webhook secrets** (#109): deletes `<secretRef>/webhook-secret.previous` when the
    overlap window closed, and clears the retirement instant.
@@ -597,7 +640,8 @@ properties keep it from becoming the outage (#176):
 
 - **No overlap.** `server.ts` schedules it with `startRecurring`: a tick that starts while the
   previous sweep is still running is ignored, so a slow provider never doubles the number of
-  provider calls. The same guard protects the hourly maintenance run.
+  provider calls. Each tick also takes the job's `JobLease` (#221), so a second API instance skips
+  instead of polling the provider too. The same guard and lease protect the hourly maintenance run.
 - **Bounded sweeps.** One sweep polls at most 50 checkouts, oldest first. A backlog drains over
   several runs; a permanently pending checkout is re-polled, but each run stays short.
 

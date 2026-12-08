@@ -156,6 +156,8 @@ export function wirePayments({ config, overrides, runtime, persistence }: Paymen
     // Only pey routes by account; the simulated provider's payloads carry none and fall back to
     // the store in the URL.
     accountHint: new PeyWebhookAccountHint(),
+    // The provider-event claim lease (#222) is measured against the injected clock.
+    clock,
   });
   // `bank.account.updated` arrives on the same URL as payments. Fake mode verifies it with the
   // simulated provider's secret, exactly like its payment webhooks; production reads the store's

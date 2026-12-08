@@ -5,11 +5,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEMO_STORE, aRequestedCheckout } from '@al-tiro/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { composeApp } from '../../src/main/composition-root.js';
 import { loadConfig } from '../../src/main/config.js';
+import { startRecurring } from '../../src/main/scheduler.js';
 
 const fixedClock = { now: () => new Date('2026-12-01T12:00:00.000Z') };
 
@@ -28,7 +29,11 @@ describe('GET /health', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    const { app } = composeApp(loadConfig({}), { clock: fixedClock, logger: new MemoryLogger() });
+    const { app } = composeApp(loadConfig({}), {
+      clock: fixedClock,
+      logger: new MemoryLogger(),
+      instanceId: 'instance-health-test',
+    });
     ({ server, baseUrl } = await listen(app));
   });
 
@@ -44,6 +49,7 @@ describe('GET /health', () => {
       status: 'ok',
       service: 'al-tiro-api',
       build: 'unknown',
+      instanceId: 'instance-health-test',
       adapters: 'fake',
       webhook: null,
       database: 'memory',
@@ -61,8 +67,94 @@ describe('GET /health', () => {
         reconciliationsRun: 0,
         reconciliationsFailed: 0,
       },
+      // Before the first tick: the array is present, not missing, and the process id is reported.
+      jobs: [],
       time: '2026-12-01T12:00:00.000Z',
     });
+  });
+
+  it('reports the last run of a scheduled job with its instance and timing (#221)', async () => {
+    const repositories = inMemoryRepositories();
+    const composed = composeApp(loadConfig({}), {
+      clock: fixedClock,
+      logger: new MemoryLogger(),
+      repositories,
+      instanceId: 'api-test',
+    });
+    const task = startRecurring({
+      everyMs: 60_000,
+      name: 'reconcile-payments',
+      lease: repositories.jobLeases,
+      owner: composed.instanceId,
+      ttlMs: 60_000,
+      run: () => Promise.resolve(),
+      onError: () => undefined,
+      onRun: (report) => composed.jobRuns.record(report),
+      now: fixedClock.now,
+    });
+    await task.trigger();
+    task.stop();
+
+    const { server, baseUrl } = await listen(composed.app);
+    const body = (await (await fetch(`${baseUrl}/health`)).json()) as Record<string, unknown>;
+    await close(server);
+
+    expect(body['instanceId']).toBe('api-test');
+    expect(body['jobs']).toEqual([
+      {
+        job: 'reconcile-payments',
+        outcome: 'ran',
+        instanceId: 'api-test',
+        startedAt: '2026-12-01T12:00:00.000Z',
+        finishedAt: '2026-12-01T12:00:00.000Z',
+        durationMs: 0,
+        detail: null,
+      },
+    ]);
+  });
+
+  it('reports a skipped tick when another instance holds the lease (#221)', async () => {
+    const repositories = inMemoryRepositories();
+    const t0 = fixedClock.now();
+    const composed = composeApp(loadConfig({}), {
+      clock: fixedClock,
+      logger: new MemoryLogger(),
+      repositories,
+      instanceId: 'api-b',
+    });
+    // Instance A owns the maintenance lease; B must report the skip and never call the work.
+    expect(await repositories.jobLeases.acquire('maintenance', 'api-a', t0, 30 * 60_000)).toBe(true);
+    const run = vi.fn(() => Promise.resolve());
+    const task = startRecurring({
+      everyMs: 60_000,
+      name: 'maintenance',
+      lease: repositories.jobLeases,
+      owner: composed.instanceId,
+      ttlMs: 30 * 60_000,
+      run,
+      onError: () => undefined,
+      onRun: (report) => composed.jobRuns.record(report),
+      now: fixedClock.now,
+    });
+    await task.trigger();
+    task.stop();
+
+    const { server, baseUrl } = await listen(composed.app);
+    const body = (await (await fetch(`${baseUrl}/health`)).json()) as Record<string, unknown>;
+    await close(server);
+
+    expect(run).not.toHaveBeenCalled();
+    expect(body['jobs']).toEqual([
+      {
+        job: 'maintenance',
+        outcome: 'skipped',
+        instanceId: 'api-b',
+        startedAt: '2026-12-01T12:00:00.000Z',
+        finishedAt: '2026-12-01T12:00:00.000Z',
+        durationMs: 0,
+        detail: null,
+      },
+    ]);
   });
 
   it('counts the payments a human must reconcile, without leaking who they belong to (#180)', async () => {

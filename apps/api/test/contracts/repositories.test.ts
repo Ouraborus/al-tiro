@@ -57,6 +57,31 @@ describe('SQLite database', () => {
     reopened.close();
   });
 
+  it('gives one winner when two connections to the same file claim one delivery (#222)', async () => {
+    const file = tempFile();
+    const firstDb = openSqliteDatabase(file);
+    const secondDb = openSqliteDatabase(file);
+    const first = sqliteRepositories(firstDb);
+    const second = sqliteRepositories(secondDb);
+    const identity = { storeId: DEMO_STORE, provider: 'pey', eventId: 'evt-shared' };
+    const now = new Date('2026-12-03T07:00:00.000Z');
+
+    const [a, b] = await Promise.all([
+      first.providerEvents.claim(identity, now, 60_000),
+      second.providerEvents.claim(identity, now, 60_000),
+    ]);
+    expect([a.outcome, b.outcome].sort()).toEqual(['duplicate', 'new']);
+
+    // A completion written through one connection is visible to the other, so it can never replay.
+    await first.providerEvents.complete(identity);
+    expect(await second.providerEvents.claim(identity, new Date(now.getTime() + 3_600_000), 60_000)).toEqual({
+      outcome: 'duplicate',
+      reason: 'completed',
+    });
+    firstDb.close();
+    secondDb.close();
+  });
+
   it('migration 2 backfills session and creation time for existing checkouts', async () => {
     const file = tempFile();
     const v1 = openSqliteDatabase(file, MIGRATIONS.slice(0, 1));

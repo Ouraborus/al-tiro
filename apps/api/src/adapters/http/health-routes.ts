@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { Clock } from '../../application/ports/clock.js';
+import type { JobRunReport } from '../../application/ports/job-run-registry.js';
 import { zeroOperationCounts, type OperationCounts } from '../../application/ports/operation-counters.js';
 import type { WebhookSecretStatus } from '../../application/services/webhook-secret.js';
 
@@ -12,10 +13,20 @@ export interface HealthRoutesDependencies {
    * `unknown` locally). Lets a report or a deploy be tied to a behaviour change (#187).
    */
   readonly build?: string;
+  /**
+   * This process's instance id (#221). It is also the owner id the scheduled jobs use for their
+   * `JobLease`, so `/health` says which process ran (or skipped) each tick.
+   */
+  readonly instanceId?: string | null;
   /** When this process composed its dependencies; the deploy started serving shortly after. */
   readonly startedAt?: Date | null;
   /** Money-path counters (#187): counts only, never row contents or personal data. */
   readonly counters?: () => OperationCounts;
+  /**
+   * The last tick of every scheduled job (#221). Ids, outcome, timings and one short message only;
+   * never inputs, store or shopper data, credentials or stack traces. `[]` before the first tick.
+   */
+  readonly jobs?: () => readonly JobRunReport[];
   /** Webhook secret state; `null` when no provider is wired (fake adapters). Never the secret. */
   readonly webhook?: WebhookSecretStatus | null;
   /**
@@ -45,8 +56,10 @@ export function healthRoutes({
   clock,
   adapters,
   build = 'unknown',
+  instanceId = null,
   startedAt = null,
   counters = zeroOperationCounts,
+  jobs = () => [],
   webhook = null,
   database = 'memory',
   secrets = 'memory',
@@ -58,6 +71,7 @@ export function healthRoutes({
       status: 'ok',
       service: 'al-tiro-api',
       build,
+      instanceId,
       adapters,
       webhook,
       database,
@@ -65,8 +79,22 @@ export function healthRoutes({
       payments: { needsReview: needsReview === undefined ? 0 : await needsReview() },
       startedAt: startedAt?.toISOString() ?? null,
       counters: counters(),
+      jobs: jobs().map(jobRun),
       time: clock.now().toISOString(),
     });
   });
   return router;
+}
+
+/** One job run as JSON: the shared record with its instants serialized. */
+function jobRun(run: JobRunReport): Readonly<Record<string, unknown>> {
+  return {
+    job: run.job,
+    outcome: run.outcome,
+    instanceId: run.instanceId,
+    startedAt: run.startedAt.toISOString(),
+    finishedAt: run.finishedAt.toISOString(),
+    durationMs: run.durationMs,
+    detail: run.detail,
+  };
 }

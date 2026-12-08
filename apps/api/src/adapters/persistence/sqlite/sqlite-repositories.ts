@@ -41,6 +41,11 @@ import {
   type AuthAttemptLimit,
   type AuthAttemptStore,
 } from '../../../application/ports/auth-attempt-store.js';
+import type {
+  ProviderEventClaimResult,
+  ProviderEventIdentity,
+  ProviderEventStore,
+} from '../../../application/ports/provider-event-store.js';
 import {
   EmailInUseError,
   IdentityInUseError,
@@ -680,7 +685,64 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     metrics: new SqliteMetricsRepository(db),
     globalInvoices: new SqliteGlobalInvoiceRepository(db),
     jobLeases: new SqliteJobLease(db),
+    providerEvents: new SqliteProviderEventStore(db),
   };
+}
+
+/**
+ * Provider webhook deliveries in the `provider_events` table (migration 19, #222).
+ *
+ * Each method is one statement, so two API instances on the same database cannot both win the
+ * same claim. The upsert re-claims a row only when it is still `processing` and its lease expired:
+ * a completed delivery is never touched again, and a live claim stays a duplicate.
+ */
+export class SqliteProviderEventStore implements ProviderEventStore {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async claim(identity: ProviderEventIdentity, now: Date, ttlMs: number): Promise<ProviderEventClaimResult> {
+    const nowIso = now.toISOString();
+    const result = this.db
+      .prepare(
+        `INSERT INTO provider_events (store_id, provider, event_id, status, claimed_at, expires_at)
+         VALUES (?, ?, ?, 'processing', ?, ?)
+         ON CONFLICT (store_id, provider, event_id) DO UPDATE SET
+           status = 'processing', claimed_at = excluded.claimed_at, expires_at = excluded.expires_at
+         WHERE provider_events.status = 'processing' AND provider_events.expires_at <= excluded.claimed_at`,
+      )
+      .run(
+        identity.storeId,
+        identity.provider,
+        identity.eventId,
+        nowIso,
+        new Date(now.getTime() + ttlMs).toISOString(),
+      );
+    if (Number(result.changes) === 1) return { outcome: 'new' };
+    // Nothing was written: say why, so an operator can tell "already handled" from "another
+    // instance is processing it right now". A concurrent release can leave no row; that is also
+    // reported as in-progress, and the caller's answer (do nothing) is the same either way.
+    const row = this.db
+      .prepare('SELECT status FROM provider_events WHERE store_id = ? AND provider = ? AND event_id = ?')
+      .get(identity.storeId, identity.provider, identity.eventId) as { status: string } | undefined;
+    return { outcome: 'duplicate', reason: row?.status === 'completed' ? 'completed' : 'in-progress' };
+  }
+
+  async release(identity: ProviderEventIdentity): Promise<void> {
+    this.db
+      .prepare(
+        `DELETE FROM provider_events
+         WHERE store_id = ? AND provider = ? AND event_id = ? AND status = 'processing'`,
+      )
+      .run(identity.storeId, identity.provider, identity.eventId);
+  }
+
+  async complete(identity: ProviderEventIdentity): Promise<void> {
+    this.db
+      .prepare(
+        `UPDATE provider_events SET status = 'completed'
+         WHERE store_id = ? AND provider = ? AND event_id = ? AND status = 'processing'`,
+      )
+      .run(identity.storeId, identity.provider, identity.eventId);
+  }
 }
 
 export class SqliteStoreRepository implements StoreRepository {

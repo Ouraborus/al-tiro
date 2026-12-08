@@ -48,6 +48,7 @@ function pipeline(repos: Repositories, gateway: PaymentGateway, clock: FixedCloc
       settlement,
       logger,
       accountHint: new FakeWebhookAccountHint(),
+      clock,
     }),
     settlement,
     reconcile: new ReconcilePayments({ repos, gateways, settlement, clock, logger, counters }),

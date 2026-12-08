@@ -174,7 +174,7 @@ the list when the wiring split landed (#184), and the payments view left it in #
 | `GoogleIdentityVerifier` (verify a Google ID token against Google's JWKS) | `GoogleJwksIdentityVerifier` (`node:crypto` + cached JWKS fetch), configured by `GOOGLE_CLIENT_ID` | `FakeGoogleIdentityVerifier` (scriptable, ADAPTERS=fake) |
 | `InvoicingGateway` (CFDI 4.0 through an authorized PAC with the merchant's CSD: register issuer, issue, cancel, status) | Pending provider choice (#132) | `FakeInvoicingGateway` (in-memory PAC, SAT cancellation rules, `INVOICING_PROVIDER=fake` with ADAPTERS=fake only) ([ADR-0016](adr/0016-cfdi-invoicing-through-a-pac.md)) |
 | `GlobalInvoiceRepository` (global invoice status per store and period: pending, blocked, stamped, empty, cancelled) | SQLite `global_invoices` (migration 12) | in-memory |
-| `JobLease` (one instance at a time per piece of scheduled work) | SQLite `job_leases` (migration 12), one atomic upsert per acquire | in-memory (single process) |
+| `JobLease` (one instance at a time per scheduled job) | SQLite `job_leases` (migration 12), one atomic upsert per acquire; every job in `startRecurring` acquires one with this process's `instanceId` and a TTL above its longest run (#221) | in-memory (single process) |
 | `AuthAttemptStore` (fixed-window authentication failures by hashed identity and client IP) | SQLite `auth_throttle` (migration 10), window expiry index for the maintenance job | in-memory |
 | `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window, bucketed in the store's zone) | `SqliteMetricsRepository`: indexed range scan of `receipts` (sales and hourly series, bucketed in application code) and aggregate SQL over `audit_checks` (checks), using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
 | `PasswordHasher`, `MerchantTokens`, `MerchantAuthenticator` | `ScryptPasswordHasher` (N=16384, per-account salt), `HashedMerchantTokens` (SHA-256 digest, 12 h TTL), `SessionMerchantAuthenticator` | scripted in tests |
@@ -237,6 +237,43 @@ lose one verification count, which is a loss-prevention signal, not money. New a
 use the versioned contract and the concurrency helpers in
 `apps/api/test/support/concurrency.ts`.
 
+## Webhook idempotency across instances (#222)
+
+A provider delivers a webhook **at least once**: it retries calls it could not answer and may
+deliver the same event to whichever API instance the load balancer picks. `HandlePaymentWebhook`
+therefore persists the delivery identity `(store, provider, event id)` in the `provider_events`
+table (migration 19), through the `ProviderEventStore` port
+(`apps/api/src/application/ports/provider-event-store.ts`):
+
+- Once a delivery is authenticated and matched to one of the store's checkouts, it is **claimed**
+  before any effect. The claim is one atomic statement, so of two instances claiming the same
+  identity exactly one wins; the loser answers `{ status: 'duplicate' }`, logs once and touches
+  nothing.
+- A completed identity is never claimed again, so at-least-once delivery yields at-most-once
+  effects: one settlement, one receipt, one `PaymentConfirmed`, no matter how many deliveries
+  arrive or which instance handles them.
+- A claim is a **lease with a TTL** (`PROVIDER_EVENT_CLAIM_TTL_MS`). If a process dies between the
+  claim and the completion, the delivery becomes claimable again and the provider's retry can
+  finish it; trusting the claim forever would instead silence a real payment. If settlement
+  throws, the handler releases the claim immediately for the same reason.
+- Identities are store-scoped: the same provider event id in another store, or from another
+  provider, is a different delivery, so one tenant's traffic can never suppress another's.
+- A delivery that cannot be matched to a checkout (`ignored`) is **not** claimed, so a later retry
+  can still process it once the state is visible.
+
+The checkout state machine keeps its guarantees independently of this layer: `paid` is terminal
+(#174), there is one receipt per checkout, and versioned saves (#175) make a replay that slips past
+a claim (for example after a crash, once the lease expired) a no-op rather than a second charge or
+receipt. Bank-account webhooks (`bank.account.updated`) do not use this store yet: that handler is
+idempotent on its own (the account status update is an upsert) and was out of scope for #222.
+
+The provider-request side is symmetric. `CreateCheckout` derives the `idempotencyKey` from the
+checkout id — deterministic, not process memory — and the one-active-checkout-per-session invariant
+(#174, migration 13) means only one instance can create a checkout, and therefore a provider
+request, for a session. The `PeyGatewayFactory` cache only saves latency: a restart or a second
+instance with an empty cache cannot duplicate a charge, and settlement comes from the verified
+webhook or from reconciliation over the stored request id.
+
 ## Critical flow: pay and leave
 
 Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
@@ -255,6 +292,9 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    adapter for tests (the simulated provider sends no account unless asked to). The same URL
    also receives `bank.account.updated` (see [Payment-account lifecycle](#payment-account-lifecycle-suspension-and-offboarding)):
    `HandleProviderWebhook` reads the claimed `type` only to route it to `HandleBankAccountWebhook`.
+   A delivery matched to one of the store's checkouts claims its identity in the database before
+   any effect, so a duplicate — from a provider retry or handled by another instance — is a
+   database-backed no-op (see [Webhook idempotency across instances](#webhook-idempotency-across-instances-222)).
    Then `PaymentSettlement` applies the outcome idempotently: `paid` →
    signed `Receipt` issued once and session completed; `expired` / `failed` → cart unlocked
    for a retry; anything inconsistent (e.g. a different amount) → a persisted `needsReview` mark
@@ -279,11 +319,13 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
 Fallback: `ReconcilePayments` runs every 15 s and asks the provider for the status of checkouts
 that have waited more than 20 s, applying the same `PaymentSettlement`. A rejected settlement
 leaves a queryable mark (`CheckoutRepository.findNeedsReview(storeId)` +
-`countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`. that have waited more than 20 s, applying the same `PaymentSettlement`. One sweep is bounded
+`countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`. One sweep is bounded
 (#176): it polls at most 50 checkouts, oldest first, so a backlog drains over several runs
 instead of one unbounded sweep. `server.ts` schedules both this job and `RunMaintenance` through
 `startRecurring`, so a run that outlasts its interval never starts a second one on top of itself.
-Each sweep writes one structured `reconciliation run finished` line with `checked`, `applied`,
+Each tick also acquires the job's `JobLease` first (#221): with more than one instance only the
+owner runs, and the others report a skip. Each sweep writes one structured
+`reconciliation run finished` line with `checked`, `applied`,
 `needsReview`, `failed` and `durationMs` — counts only, never checkout contents.
 
 Development: `POST /v1/dev/payments/{paymentRequestId}/settle`
@@ -386,10 +428,12 @@ assets, the SPA fallback and error responses:
 Operations (#187): the same middleware writes exactly one `request` line per request — `method`,
 Express `route` pattern (never the raw path, so ids and query strings stay out of logs),
 `status`, `durationMs` and the adapter mode — and `/health` reports `build` (the commit SHA from
-`RENDER_GIT_COMMIT`, or `BUILD_SHA` elsewhere), `startedAt` and in-process money-path counters
-(checkouts created, charges requested, webhooks accepted/duplicate/rejected/ignored, settlements
-`needs-review`, reconciliation sweeps run/failed). Counts only, never personal data; they reset
-on restart, which `startedAt` makes visible.
+`RENDER_GIT_COMMIT`, or `BUILD_SHA` elsewhere), the process `instanceId`, `startedAt`, in-process
+money-path counters (checkouts created, charges requested, webhooks
+accepted/duplicate/rejected/ignored, settlements `needs-review`, reconciliation sweeps run/failed)
+and the last tick of each scheduled job (`jobs`: job and instance ids, outcome
+`ran`/`failed`/`skipped`, start/finish instants, duration and one short message, #221). Counts and
+timings only, never personal data; they reset on restart, which `startedAt` makes visible.
 
 ## Multi-tenancy and money flow
 
@@ -551,8 +595,9 @@ skips any row a receipt references, so a sweep never orphans either. Counts are 
 never row contents.
 
 Every step is idempotent, isolated from the others, and safe with more than one instance; the
-rotation window clean-up of ADR-0010 is the first step of the same run. The operator runbook is
-`docs/OPERATIONS.md` (Data retention).
+rotation window clean-up of ADR-0010 is the first step of the same run. The whole run is one
+leased job (#221): the instance that holds the `maintenance` `JobLease` runs it, and the others
+report a skip on `/health`. The operator runbook is `docs/OPERATIONS.md` (Data retention).
 
 ## Digital receipt verification
 
@@ -640,10 +685,11 @@ this repository today.
 
 ## Scalability notes
 
-The API is deployed as **one instance** today, on purpose: SQLite on a persistent disk, an
-in-process event bus and per-process job guards (ADR-0007). The ports are the seam for scaling;
-[ADR-0017](adr/0017-multi-instance-scale-out.md) records the phased plan and what each adapter must
-guarantee before the replica count can grow.
+The API is deployed as **one instance** today, on purpose: SQLite on a persistent disk with a
+single writer and an in-process event bus (ADR-0007). The ports are the seam for scaling: scheduled
+work already goes through persisted leases (#221), but persistence and realtime still pin the
+replica count. [ADR-0017](adr/0017-multi-instance-scale-out.md) records the phased plan and what
+each adapter must guarantee before the count can grow.
 
 - API handlers are stateless: no request state lives in the process.
 - SSE fan-out goes through `EventPublisher`/`EventSubscriber`; the in-memory bus is replaced by a
@@ -651,9 +697,14 @@ guarantee before the replica count can grow.
 - `storeId` on every aggregate → multi-store and multi-chain ready.
 - Repositories are the only persistence boundary; swapping SQLite for Postgres is an adapter change
   (#219), and the same contract suite must pass on both.
-- Every scheduled job must run under a persisted `JobLease` before a second instance exists (#221);
-  only global-invoice issuing does today.
-- Webhook/provider idempotency must not depend on process memory (#222).
+- Every scheduled job (payment reconciliation and the hourly maintenance run, global invoices
+  included) acquires a persisted `JobLease` with this process's `instanceId` and a TTL above its
+  longest run (#221); the local overlap guard stays as defence in depth. `/health` reports the last
+  tick of each job, so a skip is visible from outside.
+- Webhook deliveries are de-duplicated in the database (`provider_events`, migration 19, #222) and
+  the provider idempotency key is deterministic, so the in-process gateway cache is a latency
+  optimization only. Persistence and the realtime bus are what still wait on the Postgres adapter
+  (#219) and the shared bus (#220) before the replica count can grow.
 
 ## Testing strategy
 

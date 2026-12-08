@@ -21,6 +21,7 @@ export type { HourlySales, MetricsRepository, MetricsSample, MetricsWindow } fro
 
 import type { AuthAttemptStore } from '../auth-attempt-store.js';
 import type { JobLease } from '../job-lease.js';
+import type { ProviderEventStore } from '../provider-event-store.js';
 import type { GlobalInvoiceRepository } from './global-invoice-repository.js';
 import type { CartRepository } from './cart-repository.js';
 import type { CatalogRepository } from './catalog-repository.js';
@@ -58,4 +59,6 @@ export interface Repositories {
   readonly globalInvoices: GlobalInvoiceRepository;
   /** Leases for scheduled work across API instances (#125). */
   readonly jobLeases: JobLease;
+  /** Provider webhook delivery identities, so a duplicate is a database no-op (#222). */
+  readonly providerEvents: ProviderEventStore;
 }

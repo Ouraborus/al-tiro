@@ -14,6 +14,11 @@ services:
     # (`0.5c-512mb` is the instance-type id; `starter` is its legacy alias.)
     plan: 0.5c-512mb
     region: oregon
+    # One instance, pinned on purpose (ADR-0017). SSE events only reach clients of the process that
+    # published them until the shared bus lands (#220) and two writers on one SQLite file are not
+    # safe until the server database lands (#219), so raising this without those phases silently
+    # breaks payment screens and leaks double-run jobs. Change this only with ADR-0017 phases 1–2.
+    numInstances: 1
     buildCommand: npm ci && npm run build
     startCommand: node apps/api/dist/main/server.js
     healthCheckPath: /health
