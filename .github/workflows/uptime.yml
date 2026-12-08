@@ -3,8 +3,17 @@ name: Production health
 # Uptime and error monitoring for the public demo (#77). The health probe also keeps the instance
 # warm; the Render logs query is the error-tracking half (5xx responses in the last 10 minutes).
 on:
+  # Editing this workflow runs it once, so a change to the monitor is itself validated, and the
+  # push makes GitHub re-ingest the cron entry (a newly added schedule can take hours to register
+  # on a young repository and only a dispatch/push refresh forces the resync).
+  push:
+    paths:
+      - .github/workflows/uptime.yml
   schedule:
-    - cron: '*/5 * * * *'
+    # Minutes 2/7/12/…, not */5: the :00 and :30 slots are GitHub's busiest, and a 5-minute cron is
+    # delayed or dropped there often enough that the probe misses its window. Offsetting keeps the
+    # cadence at five minutes without competing for the top-of-hour queue.
+    - cron: '2-59/5 * * * *'
   workflow_dispatch:
     inputs:
       health_url:
