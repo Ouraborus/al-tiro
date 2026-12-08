@@ -546,9 +546,9 @@ sweep. Tasks left in `job_leases` are harmless: they are only taken when expired
 finishes late releases its own row (a release by a different owner is a no-op).
 
 The deployment is still **pinned to one API instance** (`render.yaml` keeps the replica count at
-one) until the remaining ADR-0017 phases land — Postgres persistence, shared realtime and
-DB-backed provider idempotency. The leases make the scheduled jobs safe under the planned
-multi-instance topology; they do not by themselves make the deployment scale.
+one) until the remaining ADR-0017 phases land — Postgres persistence and the shared realtime bus.
+The leases and the DB-backed webhook identity make jobs and payment settlement safe under the
+planned multi-instance topology; they do not by themselves make the deployment scale.
 
 ## Scheduled maintenance
 
