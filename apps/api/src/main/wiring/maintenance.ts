@@ -47,6 +47,8 @@ export function wireMaintenance({
     carts: persistence.repositories.carts,
     checkouts: persistence.repositories.checkouts,
     receipts: persistence.repositories.receipts,
+    // Completed provider webhook identities (#283): bounded by their own retention window.
+    providerEvents: persistence.repositories.providerEvents,
     retention: config.retention,
     clock,
     logger,

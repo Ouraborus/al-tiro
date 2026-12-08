@@ -33,6 +33,7 @@ import type { Logger } from '../../../src/application/ports/logger.js';
 import type { AuditCheckRepository } from '../../../src/application/ports/repositories/audit-check-repository.js';
 import type { CartRepository } from '../../../src/application/ports/repositories/cart-repository.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
+import type { ProviderEventStore } from '../../../src/application/ports/provider-event-store.js';
 import type { MerchantSessionRepository } from '../../../src/application/ports/repositories/merchant-session-repository.js';
 import type { SessionRepository } from '../../../src/application/ports/repositories/session-repository.js';
 import type {
@@ -117,6 +118,7 @@ describe('RunMaintenance', () => {
       carts: repos.carts,
       checkouts: repos.checkouts,
       receipts: repos.receipts,
+      providerEvents: repos.providerEvents,
       retention: {
         sessionCartHours: RETENTION_SESSION_CART_HOURS,
         unpaidCheckoutDays: RETENTION_UNPAID_CHECKOUT_DAYS,
@@ -215,6 +217,7 @@ describe('RunMaintenance', () => {
           merchantSessionsDeleted: 1,
           throttleRowsDeleted: 1,
           auditChecksDeleted: 0,
+          providerEventsDeleted: 0,
           shoppingSessionsDeleted: 0,
           shoppingCartsDeleted: 0,
           unpaidCheckoutsDeleted: 0,
@@ -877,6 +880,87 @@ describe('RunMaintenance', () => {
       });
       expect(logs.find((l) => l.message === 'global invoice run failed; will retry')?.context).toEqual({
         reason: 'pac exploded',
+      });
+    });
+  });
+
+  describe('provider event retention (#283)', () => {
+    const EVENT_STORE = storeId('store-a');
+    const OTHER_EVENT_STORE = storeId('store-b');
+    const daysBefore = (days: number) => new Date(BASE.getTime() - days * DAY);
+    const oldDelivery = { storeId: EVENT_STORE, provider: 'pey', eventId: 'evt-old' };
+    const recentDelivery = { storeId: EVENT_STORE, provider: 'pey', eventId: 'evt-recent' };
+    const processingDelivery = { storeId: EVENT_STORE, provider: 'pey', eventId: 'evt-processing' };
+    const otherStoreDelivery = { storeId: OTHER_EVENT_STORE, provider: 'pey', eventId: 'evt-old' };
+
+    const seedDeliveries = async (): Promise<void> => {
+      await seedStore({ id: EVENT_STORE });
+      // Old, completed: past the seven-day window.
+      await repos.providerEvents.claim(oldDelivery, daysBefore(10), 60_000);
+      await repos.providerEvents.complete(oldDelivery);
+      // Recent, completed: inside the window.
+      await repos.providerEvents.claim(recentDelivery, daysBefore(1), 60_000);
+      await repos.providerEvents.complete(recentDelivery);
+      // Old but still processing: never retention's (an expired claim is reusable).
+      await repos.providerEvents.claim(processingDelivery, daysBefore(10), 60_000);
+      // Old and completed, but another store: a store's sweep must not touch it.
+      await repos.providerEvents.claim(otherStoreDelivery, daysBefore(10), 60_000);
+      await repos.providerEvents.complete(otherStoreDelivery);
+    };
+
+    it('deletes completed identities after the window, store by store, and never a claim', async () => {
+      await seedDeliveries();
+
+      const counts = await maintenance.execute();
+
+      expect(counts.providerEventsDeleted).toBe(1);
+      expect(storeLogs('provider event retention sweep')).toEqual([
+        expect.objectContaining({
+          level: 'info',
+          context: { storeId: EVENT_STORE, providerEventsDeleted: 1 },
+        }),
+      ]);
+      // The deleted identity is claimable again; the recent completed one is not, the processing
+      // claim is reusable on its own, and the other store kept its identity.
+      expect(await repos.providerEvents.claim(oldDelivery, daysBefore(1), 60_000)).toEqual({
+        outcome: 'new',
+      });
+      expect(await repos.providerEvents.claim(recentDelivery, daysBefore(1), 60_000)).toEqual({
+        outcome: 'duplicate',
+        reason: 'completed',
+      });
+      expect(await repos.providerEvents.claim(processingDelivery, daysBefore(1), 60_000)).toEqual({
+        outcome: 'new',
+      });
+      expect(await repos.providerEvents.claim(otherStoreDelivery, daysBefore(1), 60_000)).toEqual({
+        outcome: 'duplicate',
+        reason: 'completed',
+      });
+    });
+
+    it('is idempotent: the next run has nothing left to delete', async () => {
+      await seedDeliveries();
+      await maintenance.execute();
+      expect((await maintenance.execute()).providerEventsDeleted).toBe(0);
+    });
+
+    it('keeps the other steps going when the provider event sweep fails', async () => {
+      await seedStore({ id: EVENT_STORE });
+      await repos.merchantSessions.save(session('a', BASE));
+      clock.advance(DAY);
+      const failing = {
+        deleteCompletedBefore: async () => {
+          throw new Error('provider events unavailable');
+        },
+      } as unknown as ProviderEventStore;
+      const run = maintenanceWith({ providerEvents: failing });
+      expect(await run.execute()).toMatchObject({ merchantSessionsDeleted: 1, providerEventsDeleted: 0 });
+      expect(
+        logs.find((l) => l.message === 'could not purge shopper purchase data; will retry')?.context,
+      ).toEqual({
+        storeId: EVENT_STORE,
+        bucket: 'provider-events',
+        reason: 'provider events unavailable',
       });
     });
   });

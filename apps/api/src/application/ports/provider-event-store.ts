@@ -59,6 +59,15 @@ export interface ProviderEventStore {
   release(identity: ProviderEventIdentity): Promise<void>;
   /** Marks the delivery handled. Idempotent; never re-opens a completed identity. */
   complete(identity: ProviderEventIdentity): Promise<void>;
+  /**
+   * Retention (§8, #283): deletes up to `limit` **completed** deliveries of one store whose claim
+   * expiry is at or before `before`, and returns how many rows went. A `processing` claim is never
+   * deleted, even when its lease expired: a live instance may still be settling it, and the claim
+   * becomes reusable on its own. A completed row keeps the lease it was claimed with, so its age is
+   * the completion instant within the claim TTL (`PROVIDER_EVENT_CLAIM_TTL_MS`, minutes), far below
+   * the retention window. Callers pass one store at a time (multi-tenant rule, AGENTS.md §2.10).
+   */
+  deleteCompletedBefore(storeId: StoreId, before: Date, limit: number): Promise<number>;
 }
 
 /**

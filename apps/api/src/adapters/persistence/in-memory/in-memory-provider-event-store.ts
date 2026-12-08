@@ -1,3 +1,4 @@
+import type { StoreId } from '@al-tiro/domain';
 import type {
   ProviderEventClaimResult,
   ProviderEventIdentity,
@@ -5,9 +6,10 @@ import type {
 } from '../../../application/ports/provider-event-store.js';
 
 interface ClaimRow {
+  readonly storeId: StoreId;
   status: 'processing' | 'completed';
-  /** `null` once completed: a finished delivery has no lease to expire. */
-  expiresAt: Date | null;
+  /** Claim expiry. A completed row keeps it, so retention can date the delivery within the TTL. */
+  readonly expiresAt: Date;
 }
 
 const keyOf = (identity: ProviderEventIdentity): string =>
@@ -28,10 +30,14 @@ export class InMemoryProviderEventStore implements ProviderEventStore {
     const key = keyOf(identity);
     const current = this.events.get(key);
     if (current?.status === 'completed') return { outcome: 'duplicate', reason: 'completed' };
-    if (current && current.expiresAt !== null && current.expiresAt.getTime() > now.getTime()) {
+    if (current && current.expiresAt.getTime() > now.getTime()) {
       return { outcome: 'duplicate', reason: 'in-progress' };
     }
-    this.events.set(key, { status: 'processing', expiresAt: new Date(now.getTime() + ttlMs) });
+    this.events.set(key, {
+      storeId: identity.storeId,
+      status: 'processing',
+      expiresAt: new Date(now.getTime() + ttlMs),
+    });
     return { outcome: 'new' };
   }
 
@@ -44,6 +50,21 @@ export class InMemoryProviderEventStore implements ProviderEventStore {
   async complete(identity: ProviderEventIdentity): Promise<void> {
     const key = keyOf(identity);
     const current = this.events.get(key);
-    if (current?.status === 'processing') this.events.set(key, { status: 'completed', expiresAt: null });
+    // The claim instant is kept: a completed delivery has no lease to expire, but retention still
+    // needs an age, and the claim TTL makes it at most minutes older than the completion.
+    if (current?.status === 'processing') current.status = 'completed';
+  }
+
+  async deleteCompletedBefore(storeId: StoreId, before: Date, limit: number): Promise<number> {
+    const cutoff = before.getTime();
+    let deleted = 0;
+    for (const [key, row] of this.events) {
+      if (deleted >= limit) break;
+      if (row.storeId !== storeId || row.status !== 'completed') continue;
+      if (row.expiresAt.getTime() > cutoff) continue;
+      this.events.delete(key);
+      deleted += 1;
+    }
+    return deleted;
   }
 }
