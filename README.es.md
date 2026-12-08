@@ -50,6 +50,9 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
     etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, ligado a la tienda de demostración.
   - **Admin** `admin@al-tiro.mx` → `/admin`, una vista de plataforma de solo lectura.
+- **Los datos de demostración son opt-in:** el demo público corre como entorno de depuración
+  (`APP_ENV=debug`, ADR-0021). Un despliegue de producción (`APP_ENV=production`) arranca vacío y
+  nunca siembra las tiendas de demostración ni esas cuentas.
 - **PIN de mostrador (heredado):** `/staff` con `demo` / `4821`, o `katia` / `4822`, sigue
   funcionando en un dispositivo sin cuenta; la ruta recomendada son los cuatro roles.
 - **Catálogo de prueba:** [`docs/demo/barcodes.html`](docs/demo/barcodes.html) es imprimible.

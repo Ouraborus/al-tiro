@@ -34,8 +34,12 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const invoicing = wireInvoicing({ config, runtime, persistence });
   const maintenance = wireMaintenance({ config, runtime, persistence, payments, invoicing });
   const auth = wireAuth({ config, runtime, persistence });
-  /** The two demonstration stores every deployment offers on its landing page. */
-  const fixtures = fixtureStores({ realPayments: config.pey !== null });
+  /**
+   * The two demonstration stores, offered on the landing page and seeded at boot. They are demo
+   * data, so they only exist in the debug environment (ADR-0021): a production tenant deployment
+   * starts empty and registers its own store.
+   */
+  const fixtures = config.appEnv === 'debug' ? fixtureStores({ realPayments: config.pey !== null }) : [];
   const app = wireHttp({
     config,
     overrides,

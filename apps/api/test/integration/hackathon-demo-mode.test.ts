@@ -59,6 +59,7 @@ const productFor = (store: StoreId, code: string) =>
 
 const productionEnv = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   ADAPTERS: 'production',
+  APP_ENV: 'debug',
   RECEIPT_HMAC_SECRET: 'x'.repeat(40),
   STAFF_TOKENS: 'store-demo:demo-staff-token',
   PEY_API_KEY: 'sk_live_katia',

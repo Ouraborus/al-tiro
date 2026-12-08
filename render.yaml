@@ -38,6 +38,11 @@ services:
         value: '22'
       - key: ADAPTERS
         value: production
+      # The public demo is the debug environment (ADR-0021): the only deployment allowed to seed
+      # the demonstration stores, catalog, sales and accounts. A real tenant deployment leaves this
+      # unset (production) and must never enable SEED_DEMO_SALES/SEED_DEMO_CATALOG.
+      - key: APP_ENV
+        value: debug
       # Both seeded stores (simulated `demo` and real `katia`) get the fictional test catalog.
       - key: SEED_DEMO_CATALOG
         value: 'true'

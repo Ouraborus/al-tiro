@@ -14,6 +14,16 @@ import {
 export const ADAPTER_MODES = ['fake', 'sandbox', 'production'] as const;
 export type AdapterMode = (typeof ADAPTER_MODES)[number];
 
+/**
+ * What the deployment is for (ADR-0021). `debug` is the demonstration/development environment:
+ * the only one that seeds demo stores, the demo catalog, demonstration sales and the published
+ * demo accounts. A production tenant deployment is `production` and can never seed them, even by
+ * turning a flag on by mistake. Default: `debug` with the fake adapters (local dev and tests),
+ * `production` everywhere else, so a real deployment is safe unless it opts in.
+ */
+export const APP_ENVS = ['debug', 'production'] as const;
+export type AppEnv = (typeof APP_ENVS)[number];
+
 export type ReceiptSigningConfig =
   | {
       readonly kind: 'ed25519';
@@ -75,6 +85,21 @@ const PRODUCTION_PEY_BASE_URL = 'https://api.pey.mx';
 const MASTER_KEY_ID = /^[A-Za-z0-9._-]{1,32}$/;
 const MASTER_KEY_HINT = '32 bytes encoded as base64 (generate one with: openssl rand -base64 32)';
 const SEED_DEFAULT = 'default' as const;
+
+/**
+ * `APP_ENV` default (ADR-0021): fake adapters are the local development and test environment, so
+ * they are `debug`; every other adapter family is a production deployment unless it says otherwise.
+ * The public demonstration deployment sets `APP_ENV=debug` explicitly, because it runs the real
+ * payment adapters while still owning demonstration stores and accounts.
+ */
+function resolveAppEnv(raw: string, dev: boolean): AppEnv {
+  const value = raw.trim().toLowerCase();
+  if (!value) return dev ? 'debug' : 'production';
+  if (!(APP_ENVS as readonly string[]).includes(value)) {
+    throw new Error(`Invalid APP_ENV: "${raw}". Expected one of: ${APP_ENVS.join(', ')}`);
+  }
+  return value as AppEnv;
+}
 
 /**
  * The one boot error for a production deploy without a durable merchant secret store (#177).
@@ -222,6 +247,7 @@ const RawConfigSchema = z.object({
     expected: 'an integer between 0 and 65535',
   }),
   ADAPTERS: choice('ADAPTERS', ADAPTER_MODES, 'fake'),
+  APP_ENV: text(),
   BUILD_SHA: text(),
   RENDER_GIT_COMMIT: text(),
   DATABASE_PATH: text(),
@@ -325,6 +351,7 @@ export const CONFIG_SCHEMA = RawConfigSchema;
 export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'PORT',
   'ADAPTERS',
+  'APP_ENV',
   'BUILD_SHA',
   'RENDER_GIT_COMMIT',
   'DATABASE_PATH',
@@ -371,6 +398,8 @@ type RawConfig = z.infer<typeof RawConfigSchema>;
 interface Config {
   readonly port: number;
   readonly adapters: AdapterMode;
+  /** The deployment's purpose (ADR-0021): only `debug` seeds demonstration data and accounts. */
+  readonly appEnv: AppEnv;
   readonly build: string;
   readonly databasePath: string;
   readonly allowedOrigins: readonly string[];
@@ -414,11 +443,27 @@ interface Config {
 /** Builds the typed configuration from the validated environment. Cross-field rules live here. */
 function buildConfig(env: RawConfig): Config {
   const dev = env.ADAPTERS === 'fake';
+  const appEnv = resolveAppEnv(env.APP_ENV, dev);
+  const debug = appEnv === 'debug';
 
   const required = (name: string, value: string, fallback: string): string => {
     if (value) return value;
     if (dev) return fallback;
     throw new Error(`${name} is required when ADAPTERS=${env.ADAPTERS}`);
+  };
+
+  /**
+   * Demonstration data and accounts only exist in the debug environment (ADR-0021). Refusing at
+   * boot, instead of silently ignoring the flag, makes a misconfigured production deploy loud.
+   */
+  const demoSeed = (name: string, value: boolean): boolean => {
+    if (!value) return false;
+    if (!debug) {
+      throw new Error(
+        `${name}=true requires APP_ENV=debug: a production deployment must not seed demonstration data or accounts`,
+      );
+    }
+    return true;
   };
 
   const authLimit = (base: AuthThrottleLimits['merchantSignInEmail'], limit: number) => ({
@@ -429,6 +474,7 @@ function buildConfig(env: RawConfig): Config {
   return {
     port: env.PORT,
     adapters: env.ADAPTERS,
+    appEnv,
     build: env.BUILD_SHA || env.RENDER_GIT_COMMIT || 'unknown',
     databasePath: env.DATABASE_PATH || ':memory:',
     allowedOrigins: (env.ALLOWED_ORIGINS || DEV_ALLOWED_ORIGINS)
@@ -437,7 +483,10 @@ function buildConfig(env: RawConfig): Config {
       .filter(Boolean),
     receiptSigning: receiptSigning(env, required),
     staffTokens: parseStaffTokens(required('STAFF_TOKENS', env.STAFF_TOKENS, DEV_DEFAULTS.staffTokens)),
-    staffPins: parseStaffPins(env.STAFF_PINS || DEV_DEFAULTS.staffPins),
+    // The published demo PINs are demonstration credentials too: only the debug environment gets
+    // them without asking (ADR-0021). A production deployment sets STAFF_PINS explicitly or has
+    // no legacy PIN at all.
+    staffPins: parseStaffPins(env.STAFF_PINS || (debug ? DEV_DEFAULTS.staffPins : '')),
     // The simulated provider signs and verifies its own deliveries inside this process. Outside the
     // dev adapters a published default would let anyone forge a "paid" event, so an unset secret
     // becomes a random one per boot (HACKATHON(#31) hardening; nothing external ever needs it).
@@ -480,9 +529,12 @@ function buildConfig(env: RawConfig): Config {
         env.AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX,
       ),
     },
-    seedDemoCatalog: env.SEED_DEMO_CATALOG === SEED_DEFAULT ? dev : (env.SEED_DEMO_CATALOG as boolean),
-    // Off by default in every adapter mode: demonstration sales are opt-in, even in fake mode.
-    seedDemoSales: env.SEED_DEMO_SALES === true,
+    seedDemoCatalog:
+      env.SEED_DEMO_CATALOG === SEED_DEFAULT
+        ? dev && debug
+        : demoSeed('SEED_DEMO_CATALOG', env.SEED_DEMO_CATALOG),
+    // Off by default in every adapter mode: demonstration sales are opt-in, even in debug mode.
+    seedDemoSales: demoSeed('SEED_DEMO_SALES', env.SEED_DEMO_SALES === true),
     pwaDistPath: env.PWA_DIST_PATH,
     pey: dev
       ? null
@@ -551,6 +603,13 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     example: 'fake',
   },
   {
+    name: 'APP_ENV',
+    group: 'Adapters and deployment',
+    description:
+      'What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for `katia`).',
+    example: 'debug',
+  },
+  {
     name: 'PORT',
     group: 'Adapters and deployment',
     description: 'HTTP port the API listens on.',
@@ -567,14 +626,14 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     name: 'SEED_DEMO_CATALOG',
     group: 'Adapters and deployment',
     description:
-      'Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in.',
+      'Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021).',
     example: '',
   },
   {
     name: 'SEED_DEMO_SALES',
     group: 'Adapters and deployment',
     description:
-      'Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store\u2019s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant\u2019s store, and the demo store stays simulated so it can never charge real money. Never enable it on a deployment with real tenants.',
+      'Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store\u2019s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. Only allowed with APP_ENV=debug (the boot fails otherwise, ADR-0021): a production deployment must never seed demonstration data or accounts. It writes only to the demo store, never to a merchant\u2019s store, and the demo store stays simulated so it can never charge real money.',
     example: '',
   },
   {

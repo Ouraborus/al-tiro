@@ -20,40 +20,57 @@ describe('loadConfig', () => {
     expect(config.receiptSigning.kind).toBe('hmac');
   });
 
-  it('seeds the demo catalog in fake mode, and elsewhere only when asked', () => {
+  /** A production deployment's required environment, so a test varies only what it is about. */
+  const productionEnv = (): NodeJS.ProcessEnv => ({
+    ADAPTERS: 'production',
+    RECEIPT_HMAC_SECRET: 'x'.repeat(40),
+    STAFF_TOKENS: 'store-demo:demo-staff-token',
+    PEY_API_KEY: 'key',
+    PEY_WEBHOOK_SECRET: 'whsec_x',
+    SECRETS_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
+  });
+
+  it('is the debug environment in fake mode and production elsewhere unless it opts in (ADR-0021)', () => {
+    expect(loadConfig({}).appEnv).toBe('debug');
+    expect(loadConfig(productionEnv()).appEnv).toBe('production');
+    // The public demo runs the production adapters and still owns demonstration data: explicit.
+    expect(loadConfig({ ...productionEnv(), APP_ENV: 'debug' }).appEnv).toBe('debug');
+    // A fake deployment can be labelled production too (CI or a hardening probe): no demo seeds.
+    expect(loadConfig({ ADAPTERS: 'fake', APP_ENV: 'production' }).appEnv).toBe('production');
+    expect(() => loadConfig({ ...productionEnv(), APP_ENV: 'staging' })).toThrow(/Invalid APP_ENV/);
+  });
+
+  it('seeds the demo catalog only in the debug environment', () => {
     expect(loadConfig({}).seedDemoCatalog).toBe(true);
     expect(loadConfig({ SEED_DEMO_CATALOG: 'false' }).seedDemoCatalog).toBe(false);
     expect(loadConfig({ SEED_DEMO_CATALOG: 'true' }).seedDemoCatalog).toBe(true);
+    // Defaults follow the environment, and an explicit opt-in in production fails loudly.
+    expect(loadConfig({ ADAPTERS: 'fake', APP_ENV: 'production' }).seedDemoCatalog).toBe(false);
+    expect(() => loadConfig({ ...productionEnv(), SEED_DEMO_CATALOG: 'true' })).toThrow(/APP_ENV=debug/);
     expect(
-      loadConfig({
-        ADAPTERS: 'production',
-        RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-        STAFF_TOKENS: 'store-demo:demo-staff-token',
-        PEY_API_KEY: 'key',
-        PEY_WEBHOOK_SECRET: 'whsec_x',
-        SECRETS_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
-        SEED_DEMO_CATALOG: 'true',
-      }).seedDemoCatalog,
+      loadConfig({ ...productionEnv(), APP_ENV: 'debug', SEED_DEMO_CATALOG: 'true' }).seedDemoCatalog,
     ).toBe(true);
   });
 
-  it('seeds demonstration sales only when asked, in any adapter mode', () => {
+  it('seeds demonstration sales and the demo accounts only in the debug environment', () => {
     // Off by default everywhere: the seed is opt-in, unlike the demo catalog.
     expect(loadConfig({}).seedDemoSales).toBe(false);
     expect(loadConfig({ SEED_DEMO_SALES: 'false' }).seedDemoSales).toBe(false);
     expect(loadConfig({ SEED_DEMO_SALES: 'true' }).seedDemoSales).toBe(true);
-    // The public demo runs the production adapter family and still opts in (#108).
-    expect(
-      loadConfig({
-        ADAPTERS: 'production',
-        RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-        STAFF_TOKENS: 'store-demo:demo-staff-token',
-        PEY_API_KEY: 'key',
-        PEY_WEBHOOK_SECRET: 'whsec_x',
-        SECRETS_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
-        SEED_DEMO_SALES: 'true',
-      }).seedDemoSales,
-    ).toBe(true);
+    expect(() => loadConfig({ ...productionEnv(), SEED_DEMO_SALES: 'true' })).toThrow(/APP_ENV=debug/);
+    expect(loadConfig({ ...productionEnv(), APP_ENV: 'debug', SEED_DEMO_SALES: 'true' }).seedDemoSales).toBe(
+      true,
+    );
+  });
+
+  it('keeps the published demo staff PINs inside the debug environment', () => {
+    expect(loadConfig({}).staffPins).toHaveLength(2);
+    // A production deployment has no legacy PIN unless its operator configures one.
+    expect(loadConfig(productionEnv()).staffPins).toEqual([]);
+    expect(loadConfig({ ...productionEnv(), APP_ENV: 'debug' }).staffPins).toHaveLength(2);
+    expect(loadConfig({ ...productionEnv(), STAFF_PINS: 'store-demo:9999' }).staffPins).toEqual([
+      { storeId: 'store-demo', pin: '9999' },
+    ]);
   });
 
   it("reports the deployed commit for /health, from BUILD_SHA or Render's own variable", () => {

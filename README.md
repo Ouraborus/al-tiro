@@ -49,6 +49,9 @@ On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
     labelled "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, linked to the demo store.
   - **Admin** `admin@al-tiro.mx` → `/admin`, a read-only platform overview.
+- **Demo data is opt-in:** the public demo runs as the debug environment (`APP_ENV=debug`,
+  ADR-0021). A production deployment (`APP_ENV=production`) starts empty and never seeds the
+  demonstration stores or those accounts.
 - **Legacy counter PIN:** `/staff` with `demo` / `4821`, or `katia` / `4822`, still works on a
   device without an account; the four roles above are the intended path.
 - **Test catalog:** [`docs/demo/barcodes.html`](docs/demo/barcodes.html) is printable.

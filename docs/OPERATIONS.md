@@ -46,9 +46,14 @@ the fixture, so a database written before this split stops charging real money i
 With `SEED_DEMO_SALES` on, the `demo` store also belongs to the published demo merchant (below),
 so a judge can open its dashboard; shoppers still enter it with the same `demo` code.
 
+All of that — the two fixture stores, the demo catalog, the demonstration sales and their
+accounts — exists only in the **debug environment** (`APP_ENV=debug`, ADR-0021). The public demo
+declares it in `render.yaml`; a production tenant deployment leaves `APP_ENV` unset (production),
+starts empty, and refuses to boot if `SEED_DEMO_CATALOG` or `SEED_DEMO_SALES` is turned on.
+
 ### Demonstration data for the dashboard (#108)
 
-The public demo sets `SEED_DEMO_SALES=true`. On boot the API publishes one account per role,
+The public demo (`APP_ENV=debug`) sets `SEED_DEMO_SALES=true`. On boot the API publishes one account per role,
 all with the password **`al-tiro-demo`** (ADR-0020): seller **`demo@al-tiro.mx`** (owns only the
 fictional `demo` store), buyer **`comprador@al-tiro.mx`**, reviewer **`revisor@al-tiro.mx`**
 (linked to `demo`) and admin **`admin@al-tiro.mx`** (read-only `/admin`). Every role signs in at
@@ -83,10 +88,11 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
 | `ADAPTERS` | No | `fake` | Adapter family wired by the composition root: fake, sandbox or production. pey has no test environment yet; sandbox is reserved and production is tested with real MXN 0.01 charges. |
+| `APP_ENV` | No | `debug` | What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for `katia`). |
 | `PORT` | No | `3000` | HTTP port the API listens on. |
 | `DATABASE_PATH` | No | `:memory:` | SQLite file path. `:memory:` keeps everything in memory (lost on restart); production points at the persistent disk (/var/data/al-tiro.db, ADR-0007). |
-| `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in. |
-| `SEED_DEMO_SALES` | No | — | Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store’s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. It writes only to the demo store, never to a merchant’s store, and the demo store stays simulated so it can never charge real money. Never enable it on a deployment with real tenants. |
+| `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021). |
+| `SEED_DEMO_SALES` | No | — | Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store’s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. Only allowed with APP_ENV=debug (the boot fails otherwise, ADR-0021): a production deployment must never seed demonstration data or accounts. It writes only to the demo store, never to a merchant’s store, and the demo store stays simulated so it can never charge real money. |
 | `PWA_DIST_PATH` | No | — | Directory of the built PWA to serve from the API (single-origin deployment). Empty = API only. |
 | `ALLOWED_ORIGINS` | No | `http://localhost:5173` | Comma-separated browser origins allowed to call the API. Only needed when the PWA calls the API cross-origin. |
 | `BUILD_SHA` | No | — | Commit SHA reported by /health. Optional: falls back to Render’s RENDER_GIT_COMMIT, then unknown. |

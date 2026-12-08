@@ -122,7 +122,7 @@ Para correr las pruebas del repositorio:
 
 ```bash
 npm run build
-npm test                  # 1,999 pruebas de unidad, integración y arquitectura
+npm test                  # 2,004 pruebas de unidad, integración y arquitectura
 npm run test:e2e          # 65 pruebas de navegador a 360×780
 ```
 

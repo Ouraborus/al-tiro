@@ -77,7 +77,8 @@ every new surface invented its own credential. The product now needs four roles 
 - Admin mutates nothing: no impersonation, no payment changes, no account editing. A future
   account-management surface is a separate decision.
 
-**Demo accounts.** With `SEED_DEMO_SALES` on, the seeded dataset creates one account per role
+**Demo accounts.** With `SEED_DEMO_SALES` on in the `debug` environment (ADR-0021), the seeded
+dataset creates one account per role
 with the published password (`al-tiro-demo`): seller `demo@al-tiro.mx`, buyer
 `comprador@al-tiro.mx`, reviewer `revisor@al-tiro.mx` (linked to `store-demo`) and admin
 `admin@al-tiro.mx`. They are demonstrations of the UI, not claims about real usage.
