@@ -142,9 +142,9 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
       receiptId: id,
       staffStoreId: staff.storeId,
       outcome: input.outcome,
-      // The legacy staff bearer token is gone; the audit row keeps the nullable attribution
-      // column, and the reviewer identity that will fill it is a separate decision, so it is
-      // null for every check performed with an account session.
+      // The account session is the staff credential: the check keeps the reviewer account id
+      // (ADR-0022). The historical staff-token column stays null.
+      reviewerAccountId: staff.reviewerAccountId,
       staffTokenId: null,
     });
     if (!summary) return sendError(res, 'receipt-not-found', 'Unknown receipt for this store');

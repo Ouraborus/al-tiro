@@ -1,4 +1,4 @@
-import { Receipt, receiptId } from '@al-tiro/domain';
+import { Receipt, merchantId, receiptId } from '@al-tiro/domain';
 import { DEMO_STORE, FixedClock, OTHER_STORE, SequentialIds, aPaidCheckout } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryAuditCheckRepository } from '../../../src/adapters/persistence/in-memory/in-memory-audit-check-repository.js';
@@ -52,14 +52,21 @@ describe('RecordAuditCheck', () => {
     ).toBeNull();
   });
 
-  it('records the check with no credential identity: the account session is the only staff credential', async () => {
-    await record.execute({ receiptId: receipt, staffStoreId: DEMO_STORE, outcome: 'matched' });
+  it('keeps the reviewer account as the identity of the check, and no staff token', async () => {
+    const reviewer = merchantId('account-reviewer');
+    await record.execute({
+      receiptId: receipt,
+      staffStoreId: DEMO_STORE,
+      outcome: 'matched',
+      reviewerAccountId: reviewer,
+    });
     expect(checks.all()).toMatchObject([
       {
         storeId: DEMO_STORE,
         receiptId: receipt,
         outcome: 'matched',
         totalCentavos: 5_300,
+        reviewerAccountId: reviewer,
         staffTokenId: null,
       },
     ]);

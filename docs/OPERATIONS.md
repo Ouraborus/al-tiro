@@ -817,9 +817,10 @@ and write.
 - **Revocation**: signing the account out (`POST /v1/merchant/sessions/sign-out`) revokes its
   session; a role or store change takes effect on the next request because the role is re-read
   from the account.
-- **Audit trail**: every check stores the store and the outcome. An account session has no staff
-  token id, so `audit_checks.staff_token_id` stays `NULL` (issue #288 tracks giving the reviewer a
-  real identity). The retired token tables remain in the migration history only; nothing reads or
+- **Audit trail**: every check stores the store, the outcome and the **reviewer account id**
+  (`audit_checks.reviewer_account_id`, migration 20), so support can identify who verified a
+  receipt without a second credential. The historical `staff_token_id` stays `NULL` for every new
+  check; the retired token tables remain in the migration history only and nothing reads or
   writes them.
 
 ## Sign in with Google (optional, #117)

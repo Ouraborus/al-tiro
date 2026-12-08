@@ -89,6 +89,13 @@ describe('schema upgrades from the oldest migration (#186)', () => {
     // First boot after the upgrade: every pending migration runs.
     const upgraded = openSqliteDatabase(file);
     expect(schemaVersion(upgraded)).toBe(latest.version);
+    // ADR-0022: the reviewer account is the audit identity; the old token column stays nullable.
+    const auditColumns = (
+      upgraded.prepare('PRAGMA table_info(audit_checks)').all() as unknown as readonly {
+        name: string;
+      }[]
+    ).map((column) => column.name);
+    expect(auditColumns).toEqual(expect.arrayContaining(['reviewer_account_id', 'staff_token_id']));
     const repos = sqliteRepositories(upgraded);
 
     expect((await repos.catalog.findByBarcode(DEMO_STORE, barcode))?.name).toBe(product.name);

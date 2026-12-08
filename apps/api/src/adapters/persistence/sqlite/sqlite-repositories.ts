@@ -845,8 +845,9 @@ export class SqliteAuditCheckRepository implements AuditCheckRepository {
     this.db
       .prepare(
         `INSERT INTO audit_checks
-           (id, store_id, receipt_id, outcome, total_centavos, checked_at, staff_token_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           (id, store_id, receipt_id, outcome, total_centavos, checked_at, reviewer_account_id,
+            staff_token_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         check.id,
@@ -855,6 +856,7 @@ export class SqliteAuditCheckRepository implements AuditCheckRepository {
         check.outcome,
         check.totalCentavos,
         check.checkedAt.toISOString(),
+        check.reviewerAccountId ?? null,
         check.staffTokenId ?? null,
       );
   }

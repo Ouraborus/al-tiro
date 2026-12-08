@@ -1,4 +1,4 @@
-import type { AuditSample, StoreId } from '@al-tiro/domain';
+import type { AuditSample, MerchantId, StoreId } from '@al-tiro/domain';
 
 /** What a quick check found. `matched`: the bag matched the receipt, which is the common case. */
 export type AuditOutcome = 'matched' | 'mismatch';
@@ -12,10 +12,12 @@ export interface AuditCheckRecord {
   readonly totalCentavos: number;
   readonly checkedAt: Date;
   /**
-   * The credential that performed the check. The legacy staff token id column stayed in the
-   * schema (append-only migrations); with the account session as the only credential it is
-   * `null` until a reviewer identity is decided, so every check recorded today is unattributed.
+   * The reviewer account that performed the check (ADR-0022). It is the identity the account
+   * session gives the audit trail; `null` for the seeded demonstration checks and for rows
+   * written before the role work.
    */
+  readonly reviewerAccountId?: MerchantId | null;
+  /** Historical column: retired staff-token ids. `null` for every check recorded now. */
   readonly staffTokenId?: string | null;
 }
 

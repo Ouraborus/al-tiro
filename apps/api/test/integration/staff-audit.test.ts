@@ -6,10 +6,11 @@ import {
   StaffReceiptDto,
   VerificationDto,
 } from '@al-tiro/contracts';
-import { checkoutId, paymentRequestId } from '@al-tiro/domain';
+import { checkoutId, merchantId, paymentRequestId } from '@al-tiro/domain';
 import { BARCODES } from '@al-tiro/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { client, startTestServer, type TestServer } from './support.js';
+import type { InMemoryAuditCheckRepository } from '../../src/adapters/persistence/in-memory/in-memory-audit-check-repository.js';
 import { reviewerHeaders, signUpReviewer, type ReviewerAccount } from './reviewer.js';
 
 describe('staff audit checks over HTTP', () => {
@@ -62,6 +63,14 @@ describe('staff audit checks over HTTP', () => {
     expect(second.body).toEqual({ checks: 2, mismatches: 1 });
 
     expect((await api.get('/v1/staff/checks', STAFF)).body).toEqual({ checks: 2, mismatches: 1 });
+
+    // The account session is the identity: both checks keep the reviewer account, never a token.
+    const stored = (server.repositories.auditChecks as InMemoryAuditCheckRepository).all();
+    expect(stored.map((check) => check.reviewerAccountId)).toEqual([
+      merchantId(reviewer.merchantId),
+      merchantId(reviewer.merchantId),
+    ]);
+    expect(stored.every((check) => (check.staffTokenId ?? null) === null)).toBe(true);
   });
 
   it('refuses a receipt that is not the staff store’s own', async () => {

@@ -17,6 +17,6 @@ export class AccountStaffAuthenticator implements StaffAuthenticator {
     if (credential.length === 0) return null;
     const account = await this.accounts.authenticate(credential);
     if (!account || account.role !== 'reviewer' || account.storeId === null) return null;
-    return { storeId: account.storeId };
+    return { storeId: account.storeId, reviewerAccountId: account.id };
   }
 }

@@ -20,7 +20,8 @@ The API still issues and accepts staff tokens, the environment still carries `ST
 `STAFF_PINS`, the demo PINs are published, and several documents told a judge to type them. The
 product therefore had two credentials for the same counter: a documented one that does not work
 and a working one that duplicates the role model. It also kept an audit dimension
-(`staffTokenId`) that an account session can never fill.
+(`staffTokenId`) tied to the token rather than to the person, so the account session needed its own
+reviewer identity in the audit trail.
 
 ## Decision
 
@@ -38,8 +39,10 @@ and a working one that duplicates the role model. It also kept an audit dimensio
   nothing reads or writes them any more. Existing rows are historical audit data, not credentials.
 - The published demo PINs disappear from the product and from the submission instructions: a
   judge enters `/staff` with the reviewer demo account, the same way as every other role.
-- Audit checks keep recording `staffTokenId: null` for an account session until a reviewer
-  identity is decided (a separate decision, issue #288); the removal does not silently invent one.
+- Audit checks record the **reviewer account id** in a new nullable `reviewer_account_id` column
+  (migration 20), because the account session, not a token, is what identifies the reviewer. The
+  historical `staff_token_id` stays in the schema for the retired rows and is `null` for every
+  check recorded now.
 
 ## Consequences
 
@@ -54,7 +57,9 @@ and a working one that duplicates the role model. It also kept an audit dimensio
 - **Less code and a smaller attack surface.** The PIN exchange, token hashing, token storage,
   throttling buckets and the composite authenticator are gone; the staff routes keep one
   authentication path with the same CSRF and store-scoping tests.
-- **The audit trail is thinner for account sessions.** Every staff action records the store and
-  the outcome but not which reviewer performed it (the old token id was the only identity). That
-  is tracked in issue #288; the alternative — a reviewer account id on the audit row — is a schema
-  change, not part of this removal.
+- **The reviewer is identifiable without a second credential.** `audit_checks.reviewer_account_id`
+  records the account that performed the check; a support query can still tell who verified a
+  receipt, using the account the person already signs in with.
+- **The audit rows written before the role work have no account identity.** Their token ids are
+  historical and cannot be mapped to an account; new rows carry `reviewer_account_id`. Retention
+  eventually removes the old rows with the rest of the evidence window.
