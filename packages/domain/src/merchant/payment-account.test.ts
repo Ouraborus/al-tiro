@@ -8,6 +8,7 @@ import {
   paymentAccountSecretRefs,
   previousWebhookSecretExpiresAt,
   rotatePaymentAccountSecrets,
+  withReportedCodiStatus,
   type PaymentAccount,
 } from './payment-account.js';
 
@@ -204,5 +205,59 @@ describe('clearPreviousWebhookSecret', () => {
     expect(previousWebhookSecretExpiresAt(cleared)).toBeNull();
     // Idempotent: cleaning an already clean account returns it unchanged.
     expect(clearPreviousWebhookSecret(cleared)).toBe(cleared);
+  });
+});
+
+describe('withReportedCodiStatus', () => {
+  const FIRST_ERROR = new Date('2026-12-02T12:00:00.000Z');
+  const LATER = new Date('2026-12-02T13:00:00.000Z');
+  const KEY_REJECTED_AT = new Date('2026-12-01T13:00:00.000Z');
+
+  it('suspends an unsuspended account with account-error when pey reports ERROR', () => {
+    const reported = withReportedCodiStatus(connected({ codiStatus: 'ACTIVE' }), 'ERROR', FIRST_ERROR);
+    expect(reported).toMatchObject({
+      codiStatus: 'ERROR',
+      suspendedAt: FIRST_ERROR,
+      suspensionReason: 'account-error',
+    });
+  });
+
+  it('reports a repeated ERROR unchanged, keeping the first suspension instant', () => {
+    const first = withReportedCodiStatus(connected({ codiStatus: 'ACTIVE' }), 'ERROR', FIRST_ERROR);
+    const repeated = withReportedCodiStatus(first, 'ERROR', LATER);
+    // Same object: the delivery repeats the state we already have, so the webhook reports it as a
+    // duplicate instead of moving the suspension instant (#303).
+    expect(repeated).toBe(first);
+    expect(repeated.suspendedAt).toEqual(FIRST_ERROR);
+  });
+
+  it('never replaces another suspension reason: a key-rejected account stays key-rejected', () => {
+    const keyRejected = connected({
+      codiStatus: 'ACTIVE',
+      suspendedAt: KEY_REJECTED_AT,
+      suspensionReason: 'key-rejected',
+    });
+    // ADR-0009: a rejected key needs the merchant to reconnect. A bank-account status must not
+    // downgrade that suspension to account-error (which ACTIVE would then clear).
+    expect(withReportedCodiStatus(keyRejected, 'ERROR', LATER)).toBe(keyRejected);
+  });
+
+  it('clears only an account-error suspension on ACTIVE, recording the reported status', () => {
+    const errorSuspended = withReportedCodiStatus(connected({ codiStatus: 'ACTIVE' }), 'ERROR', FIRST_ERROR);
+    expect(withReportedCodiStatus(errorSuspended, 'ACTIVE', LATER)).toMatchObject({
+      codiStatus: 'ACTIVE',
+      suspendedAt: null,
+      suspensionReason: null,
+    });
+  });
+
+  it('keeps a key-rejected suspension on ACTIVE but records the new status', () => {
+    const keyRejected = connected({
+      suspendedAt: KEY_REJECTED_AT,
+      suspensionReason: 'key-rejected',
+    });
+    const active = withReportedCodiStatus(keyRejected, 'ACTIVE', LATER);
+    expect(active).toMatchObject({ codiStatus: 'ACTIVE', suspensionReason: 'key-rejected' });
+    expect(active.suspendedAt).toEqual(KEY_REJECTED_AT);
   });
 });
