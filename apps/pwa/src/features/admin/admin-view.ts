@@ -209,16 +209,32 @@ export class AdminView extends HTMLElement implements FeatureView {
     const sales = el('div', 'admin__sales');
     sales.append(
       el('p', 'admin__eyebrow', copy.totals.sales),
-      el('p', 'admin__amount', formatMoney(totals.salesCentavos)),
+      el('p', 'admin__amount', formatMoney(totals.real.salesCentavos)),
+    );
+
+    // Demonstration money is shown apart and never added to the real figure (#300): the panel
+    // must not present simulated sales as platform activity.
+    const demonstration = el('p', 'admin__demonstration');
+    demonstration.append(
+      el('span', 'admin__demonstration-label', copy.totals.demonstration),
+      el(
+        'span',
+        'admin__demonstration-value',
+        copy.totals.demonstrationLine(
+          formatMoney(totals.demonstration.salesCentavos),
+          totals.demonstration.transactions,
+          totals.demonstration.checks.total,
+        ),
+      ),
     );
 
     const stats = el('dl', 'admin__stats');
     stats.append(
       this.stat(counts.format(totals.stores), copy.totals.stores),
-      this.stat(counts.format(totals.transactions), copy.totals.transactions),
-      this.stat(counts.format(totals.checks.total), copy.totals.checks),
+      this.stat(counts.format(totals.real.transactions), copy.totals.transactions),
+      this.stat(counts.format(totals.real.checks.total), copy.totals.checks),
     );
-    section.append(sales, stats, this.accounts(copy, totals));
+    section.append(sales, demonstration, stats, this.accounts(copy, totals));
 
     return section;
   }

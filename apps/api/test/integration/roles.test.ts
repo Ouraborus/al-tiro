@@ -231,16 +231,23 @@ describe('account roles across the API (ADR-0020)', () => {
       expect(overview.stores.every((store) => store.owner === null)).toBe(true);
       expect(overview.totals.accounts).toEqual({ sellers: 1, buyers: 1, reviewers: 0, admins: 1 });
 
-      // Every total is exactly the sum of the rows below it.
+      // Every total is exactly the sum of the rows below it, split real/demonstration (#300).
       const sum = (pick: (store: (typeof overview.stores)[number]) => number) =>
         overview.stores.reduce((total, store) => total + pick(store), 0);
-      expect(overview.totals.salesCentavos).toBe(sum((store) => store.salesCentavos));
-      expect(overview.totals.transactions).toBe(sum((store) => store.transactions));
-      expect(overview.totals.checks).toEqual({
-        total: sum((store) => store.checks.total),
-        matched: sum((store) => store.checks.matched),
-        mismatch: sum((store) => store.checks.mismatch),
+      const split = (kind: 'real' | 'demonstration') => ({
+        salesCentavos:
+          kind === 'real'
+            ? sum((store) => (store.demoData || store.paymentMode === 'demo' ? 0 : store.salesCentavos))
+            : sum((store) => (store.demoData || store.paymentMode === 'demo' ? store.salesCentavos : 0)),
       });
+      expect(overview.totals.real.salesCentavos).toBe(split('real').salesCentavos);
+      expect(overview.totals.demonstration.salesCentavos).toBe(split('demonstration').salesCentavos);
+      expect(overview.totals.real.transactions + overview.totals.demonstration.transactions).toBe(
+        sum((store) => store.transactions),
+      );
+      expect(overview.totals.real.checks.total + overview.totals.demonstration.checks.total).toBe(
+        sum((store) => store.checks.total),
+      );
 
       // An empty or inverted window is a client error, not an internal one.
       for (const [from, to] of [
@@ -253,6 +260,37 @@ describe('account roles across the API (ADR-0020)', () => {
         );
         expect([invalidWindow.status, errorCode(invalidWindow.body)]).toEqual([400, 'validation-failed']);
       }
+    }));
+
+  it('never publishes a real seller contact to the admin overview (#300)', () =>
+    withServer(async (http) => {
+      const adminAccount = await signUpAccount(http, 'seller');
+      await provision(server, adminAccount, 'admin');
+
+      const realEmail = 'real-seller@example.com';
+      const signUp = await http.post('/v1/merchant/accounts', {
+        name: 'Real Vendedora',
+        email: realEmail,
+        password: PASSWORD,
+        role: 'seller',
+      });
+      const real = MerchantSessionDto.parse(signUp.body);
+      const created = await http.post('/v1/stores', { name: 'Tienda Privada' }, authorization(real.token));
+      expect(created.status).toBe(200);
+
+      const response = await http.get('/v1/admin/overview', authorization(adminAccount.token));
+      expect(response.status).toBe(200);
+      // Neither the full email nor the full name is reachable with the published admin login.
+      expect(JSON.stringify(response.body)).not.toContain(realEmail);
+      expect(JSON.stringify(response.body)).not.toContain('Real Vendedora');
+
+      const overview = AdminOverviewDto.parse(response.body);
+      const row = overview.stores.find((store) => store.name === 'Tienda Privada');
+      expect(row?.owner).toEqual({
+        id: real.merchant.id,
+        name: 'Real V.',
+        email: 'r•••@example.com',
+      });
     }));
 
   it('stamps the buyer account on a shopping session, and leaves an anonymous visit unowned', () =>

@@ -70,6 +70,10 @@ flag: it is that "demo" had no single, explicit meaning for a deployment.
 - **The public demo cannot go empty after week one.** Because the window is refreshed in place
   (#293), there is no "already seeded" state to freeze the dashboard: a judge opening `/panel` on
   any day sees a labelled week, and no seeded sale is ever dated in the future.
+- **The admin overview masks what it shows.** Even on a debug deployment that publishes the
+  admin login, the overview lists a real account's first name, surname initial and masked email,
+  and keeps real money apart from demonstration money instead of adding them (#300). The
+  published demo accounts stay readable because they are fictional.
 - **Tests keep their fixtures.** The fake adapters are debug by default, so the existing suite
   and the E2E `webServer` keep the demo stores and the demonstration week; the environment test
   pins both sides, including the empty production start.

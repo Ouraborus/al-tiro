@@ -14,13 +14,18 @@ export const admin = {
   window: (from: string, to: string) => `Del ${from} al ${to}`,
   totals: {
     heading: 'Resumen',
-    lede: 'Todo lo que pasó en la plataforma durante el periodo.',
+    lede: 'Ventas reales de la plataforma durante el periodo. Los datos de demostración van aparte.',
     stores: 'Tiendas',
-    sales: 'Ventas',
+    sales: 'Ventas reales',
     transactions: 'Compras',
     checks: 'Revisiones',
     accounts: 'Cuentas',
     accountsLede: 'Quiénes tienen cuenta y con qué rol.',
+    demonstration: 'Datos de demostración',
+    demonstrationLine: (sales: string, transactions: number, checks: number) =>
+      `${sales} en ${transactions === 1 ? '1 compra' : `${transactions} compras`} y ${
+        checks === 1 ? '1 revisión' : `${checks} revisiones`
+      }.`,
   },
   roles: {
     sellers: 'Vendedores',

@@ -36,9 +36,12 @@ const OVERVIEW: AdminOverviewDto = {
   totals: {
     stores: 2,
     accounts: { sellers: 1, buyers: 3, reviewers: 1, admins: 1 },
-    salesCentavos: 186_640,
-    transactions: 4,
-    checks: { total: 3, matched: 2, mismatch: 1 },
+    real: { salesCentavos: 160_140, transactions: 3, checks: { total: 2, matched: 2, mismatch: 0 } },
+    demonstration: {
+      salesCentavos: 26_500,
+      transactions: 1,
+      checks: { total: 1, matched: 0, mismatch: 1 },
+    },
   },
   stores: [
     {
@@ -75,9 +78,12 @@ const EMPTY: AdminOverviewDto = {
   totals: {
     ...OVERVIEW.totals,
     stores: 0,
-    salesCentavos: 0,
-    transactions: 0,
-    checks: { total: 0, matched: 0, mismatch: 0 },
+    real: { salesCentavos: 0, transactions: 0, checks: { total: 0, matched: 0, mismatch: 0 } },
+    demonstration: {
+      salesCentavos: 0,
+      transactions: 0,
+      checks: { total: 0, matched: 0, mismatch: 0 },
+    },
     accounts: { sellers: 0, buyers: 0, reviewers: 0, admins: 1 },
   },
   stores: [],
@@ -139,10 +145,15 @@ describe('AdminView', () => {
     expect(view.querySelector('.admin__window')?.textContent).toBe(
       copy.window(dayOf(OVERVIEW.from), dayOf(OVERVIEW.to)),
     );
-    expect(view.querySelector('.admin__amount')?.textContent).toBe(formatMoney(186_640));
+    // Only real money is the headline; demonstration money is a separate line (#300).
+    expect(view.querySelector('.admin__amount')?.textContent).toBe(formatMoney(160_140));
+    expect(view.querySelector('.admin__demonstration-label')?.textContent).toBe(copy.totals.demonstration);
+    expect(view.querySelector('.admin__demonstration-value')?.textContent).toBe(
+      copy.totals.demonstrationLine(formatMoney(26_500), 1, 1),
+    );
     expect(valueOf(view, 'admin__stat', copy.totals.stores)).toBe('2');
-    expect(valueOf(view, 'admin__stat', copy.totals.transactions)).toBe('4');
-    expect(valueOf(view, 'admin__stat', copy.totals.checks)).toBe('3');
+    expect(valueOf(view, 'admin__stat', copy.totals.transactions)).toBe('3');
+    expect(valueOf(view, 'admin__stat', copy.totals.checks)).toBe('2');
     expect(valueOf(view, 'admin__account', copy.roles.sellers)).toBe('1');
     expect(valueOf(view, 'admin__account', copy.roles.buyers)).toBe('3');
     expect(valueOf(view, 'admin__account', copy.roles.reviewers)).toBe('1');
@@ -191,7 +202,7 @@ describe('AdminView', () => {
     const { view } = mount(successApi(OVERVIEW));
     await settle(view);
 
-    expect(view.querySelector('.admin__amount')?.textContent).toBe('$1,866.40');
+    expect(view.querySelector('.admin__amount')?.textContent).toBe('$1,601.40');
     const cards = [...view.querySelectorAll('.admin__store')];
     expect(valueOf(cards[0] as HTMLElement, 'admin__fact', copy.stores.sales)).toBe('$1,601.40');
     expect(valueOf(cards[1] as HTMLElement, 'admin__fact', copy.stores.sales)).toBe('$265.00');
@@ -245,7 +256,7 @@ describe('AdminView', () => {
 
     retry?.click();
     await vi.waitFor(() => {
-      expect(view.querySelector('.admin__amount')?.textContent).toBe(formatMoney(186_640));
+      expect(view.querySelector('.admin__amount')?.textContent).toBe(formatMoney(160_140));
     });
     expect(calls).toBe(2);
   });

@@ -19,6 +19,8 @@ import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memor
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import {
   ReadPlatformOverview,
+  maskEmail,
+  maskName,
   type PlatformOverview,
 } from '../../../src/application/use-cases/admin/read-platform-overview.js';
 
@@ -31,17 +33,24 @@ const WINDOW = {
 const STORE_A = storeId('store-a');
 const STORE_B = storeId('store-b');
 const OWNER = merchantId('merchant-owner');
+/** A seeded demonstration account (ADR-0021), injected so its contact stays readable. */
+const DEMO_OWNER = merchantId('merchant-demo-owner');
 
 const aStore = (
   id: StoreId,
-  overrides: { name?: string; owner?: MerchantId | null; createdAt?: Date } = {},
+  overrides: {
+    name?: string;
+    owner?: MerchantId | null;
+    createdAt?: Date;
+    paymentMode?: 'demo' | 'live';
+  } = {},
 ) =>
   Store.restore({
     id,
     name: overrides.name ?? `Tienda ${id}`,
     branch: null,
     entryCode: `code-${id}`,
-    paymentMode: 'demo',
+    paymentMode: overrides.paymentMode ?? 'demo',
     createdAt: overrides.createdAt ?? new Date(0),
     merchantId: overrides.owner ?? null,
   });
@@ -115,6 +124,7 @@ describe('ReadPlatformOverview', () => {
       merchants: repos.merchants,
       metrics: repos.metrics,
       clock,
+      demoAccountIds: [DEMO_OWNER],
     });
   });
 
@@ -152,15 +162,20 @@ describe('ReadPlatformOverview', () => {
       to: WINDOW.to,
       stores: [],
       accounts: { buyer: 0, seller: 0, reviewer: 0, admin: 0 },
-      salesCentavos: 0,
-      transactions: 0,
-      checks: { total: 0, matched: 0, mismatch: 0 },
+      totals: {
+        real: { salesCentavos: 0, transactions: 0, checks: { total: 0, matched: 0, mismatch: 0 } },
+        demonstration: {
+          salesCentavos: 0,
+          transactions: 0,
+          checks: { total: 0, matched: 0, mismatch: 0 },
+        },
+      },
     });
   });
 
   it('adds one row per store with its own metrics and totals that equal the rows', async () => {
     await repos.merchants.save(anAccount(OWNER, 'seller'));
-    await repos.stores.save(aStore(STORE_A, { name: 'Abarrotes Norte', owner: OWNER }));
+    await repos.stores.save(aStore(STORE_A, { name: 'Abarrotes Norte', owner: OWNER, paymentMode: 'live' }));
     await repos.stores.save(aStore(STORE_B, { name: 'Papelería Centro' }));
     await seedSale(repos, 'sale-a', STORE_A, new Date('2026-12-02T18:00:00.000Z'), 5_300);
     await seedSale(repos, 'sale-b1', STORE_B, new Date('2026-12-02T17:00:00.000Z'), 1_000);
@@ -189,15 +204,54 @@ describe('ReadPlatformOverview', () => {
       checks: { total: 1, matched: 0, mismatch: 1 },
     });
 
-    // No drift between the rows and the totals the panel shows above them.
-    expect(value.salesCentavos).toBe(sumOf(value.stores, (row) => row.salesCentavos));
-    expect(value.transactions).toBe(sumOf(value.stores, (row) => row.transactions));
-    expect(value.checks.total).toBe(sumOf(value.stores, (row) => row.checks.total));
-    expect(value.checks.matched).toBe(sumOf(value.stores, (row) => row.checks.matched));
-    expect(value.checks.mismatch).toBe(sumOf(value.stores, (row) => row.checks.mismatch));
-    expect(value.salesCentavos).toBe(8_300);
-    expect(value.transactions).toBe(3);
-    expect(value.checks).toEqual({ total: 2, matched: 1, mismatch: 1 });
+    // Real and demonstration money are never added together (#300): STORE_A is live, STORE_B is
+    // a simulated store, and the panel shows each figure on its own.
+    expect(value.totals.real).toEqual({
+      salesCentavos: 5_300,
+      transactions: 1,
+      checks: { total: 1, matched: 1, mismatch: 0 },
+    });
+    expect(value.totals.demonstration).toEqual({
+      salesCentavos: 3_000,
+      transactions: 2,
+      checks: { total: 1, matched: 0, mismatch: 1 },
+    });
+    // No drift between the rows and the split totals the panel shows above them.
+    expect(value.totals.real.salesCentavos + value.totals.demonstration.salesCentavos).toBe(
+      sumOf(value.stores, (row) => row.salesCentavos),
+    );
+    expect(value.totals.real.transactions + value.totals.demonstration.transactions).toBe(
+      sumOf(value.stores, (row) => row.transactions),
+    );
+    expect(value.totals.real.checks.total + value.totals.demonstration.checks.total).toBe(
+      sumOf(value.stores, (row) => row.checks.total),
+    );
+  });
+
+  it('masks the contact of a real seller and keeps the seeded demonstration accounts readable', async () => {
+    const real = anAccount(OWNER, 'seller', 'real@example.com');
+    const demo = anAccount('merchant-demo-owner', 'seller', 'demo@al-tiro.mx');
+    await repos.merchants.save(real);
+    await repos.merchants.save(demo);
+    await repos.stores.save(aStore(STORE_A, { owner: OWNER, paymentMode: 'live' }));
+    await repos.stores.save(aStore(STORE_B, { owner: DEMO_OWNER }));
+
+    const result = await read();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    // The published admin credentials can list a real seller without publishing their data.
+    expect(result.value.stores[0]?.owner).toEqual({
+      id: OWNER,
+      name: 'Cuenta M.',
+      email: 'r•••@example.com',
+    });
+    // The fictional demo accounts are the operator's own: no need to hide them.
+    expect(result.value.stores[1]?.owner).toEqual({
+      id: DEMO_OWNER,
+      name: 'Cuenta merchant-demo-owner',
+      email: 'demo@al-tiro.mx',
+    });
   });
 
   it('counts the accounts of every role', async () => {
@@ -221,5 +275,22 @@ describe('ReadPlatformOverview', () => {
     const second = await read();
     expect(second.ok && second.value.generatedAt).toEqual(new Date(clock.now()));
     expect(second.ok && second.value.generatedAt).not.toEqual(new Date(NOW));
+  });
+});
+
+describe('contact masking (#300)', () => {
+  it('keeps the first character and the domain of an email', () => {
+    expect(maskEmail('real@example.com')).toBe('r•••@example.com');
+    expect(maskEmail('Katia.Lopez@gmail.com')).toBe('K•••@gmail.com');
+    expect(maskEmail('a@b.co')).toBe('a•••@b.co');
+    // Not an email: hide it instead of guessing.
+    expect(maskEmail('sin-arroba')).toBe('•••');
+  });
+
+  it('keeps the first name and the surname initial', () => {
+    expect(maskName('Katia Ramírez')).toBe('Katia R.');
+    expect(maskName('Katia  Ramírez  Pérez')).toBe('Katia R.');
+    expect(maskName('Katia')).toBe('Katia');
+    expect(maskName('  ')).toBe('');
   });
 });
