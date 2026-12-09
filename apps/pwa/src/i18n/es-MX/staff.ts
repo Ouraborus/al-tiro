@@ -126,6 +126,9 @@ export const staff = {
       'already-verified': {
         title: 'Este comprobante ya se escaneó',
         body: 'Alguien más ya lo escaneó. Revisa la compra antes de dejarlo pasar.',
+        /** The same warning with the receipt to compare: staff record the outcome instead. */
+        reusedBody: (time: string) =>
+          `Se usó por primera vez a las ${time}. Compara los productos con la compra antes de dejarlo pasar.`,
       },
       expired: {
         title: 'Este comprobante venció',
