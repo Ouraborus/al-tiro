@@ -2,6 +2,7 @@ import {
   Checkout,
   checkoutId,
   err,
+  noDiscounts,
   ok,
   paymentRequestId,
   type Cart,
@@ -93,6 +94,8 @@ export class CreateCheckout {
       id: checkoutId(this.deps.ids.next()),
       cart: lockedCart.value,
       now,
+      // #330 injects the deployment's policy (the demo discount in debug).
+      discounts: noDiscounts,
     });
     if (!opened.ok) return err('empty-cart');
     const openedSave = await this.deps.repos.checkouts.save(opened.value);

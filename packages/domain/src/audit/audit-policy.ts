@@ -4,6 +4,10 @@ import type { Random } from '../shared/ports.js';
 /** What the exit check may know about a basket. No personal data, no shopper identity. */
 export interface AuditInput {
   readonly basketLines: number;
+  /**
+   * Value of the goods in the basket, not the amount paid: callers pass the receipt `subtotal`
+   * (#329), so a MXN 0.01 receipt for MXN 900 of goods is still drawn as a high-value basket.
+   */
   readonly total: Money;
   /** Lines whose product the store flagged as worth checking (alcohol, electronics…). */
   readonly highRiskLines?: number;

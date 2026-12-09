@@ -86,6 +86,15 @@ export class Money {
     return Money.of(this.centavos + other.centavos);
   }
 
+  /**
+   * Difference of two amounts. `other` must not be larger: a negative amount is a bug in the
+   * caller's arithmetic, not an expected failure, so it throws.
+   */
+  minus(other: Money): Money {
+    if (other.centavos > this.centavos) throw new Error('Money cannot be negative');
+    return Money.of(this.centavos - other.centavos);
+  }
+
   /** Price × whole units. */
   times(units: number): Money {
     if (!Number.isSafeInteger(units) || units < 0) throw new Error(`Invalid units ${units}`);
