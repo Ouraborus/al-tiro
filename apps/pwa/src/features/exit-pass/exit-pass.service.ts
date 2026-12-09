@@ -1,5 +1,6 @@
 import type { ReceiptQrDto, SessionDto } from '@al-tiro/contracts';
 import type { AppServices } from '../../app/composition-root';
+import type { ApiResult } from '../../services/api/shopper-api';
 import { stateForError, stateForReceipt, type ExitPassState } from './exit-pass-state';
 
 /** The receipt screen's use of the app services. No DOM. */
@@ -33,11 +34,15 @@ export class ExitPassService {
     return stateForReceipt(result.value, this.now());
   }
 
-  async qr(): Promise<ReceiptQrDto | null> {
+  /**
+   * The next signed code, or the API's refusal. The view needs the refusal: `receipt-expired`
+   * means the pass is over, while a transient failure is worth retrying with the code on screen.
+   * It asks for the same receipt `load()` shows: the current visit's, or the last paid one (#292).
+   */
+  async qr(): Promise<ApiResult<ReceiptQrDto> | null> {
     const target = this.receiptTarget();
     if (!target) return null;
-    const result = await this.services.api.getReceiptQr(target.sessionId);
-    return result.ok ? result.value : null;
+    return this.services.api.getReceiptQr(target.sessionId);
   }
 
   /**

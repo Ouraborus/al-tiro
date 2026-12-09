@@ -656,7 +656,10 @@ issued by Al Tiro, the payment was confirmed by pey, and it belongs to this stor
 
 Implementation (#32): token `AT1.<base64url payload>.<base64url signature>` with payload
 `{k: keyId, r: receiptId, s: storeId, w: window, e: expiresAt}`. A new QR every 15 s,
-accepted for its window plus 15 s of grace and never beyond the receipt's own expiry.
+accepted for its window plus 15 s of grace. Token freshness and receipt expiry are separate
+checks (#299): a current code is never clipped by the receipt's 30-minute window, so a live QR
+on an ended receipt reaches `Receipt.verify` and answers `expired`, never `stale-qr`; the
+shopper QR endpoint stops issuing codes on an ended receipt with `receipt-expired` (HTTP 410).
 `Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is configured (several public keys at
 once, so keys rotate without breaking live receipts); `HmacReceiptSigner` otherwise and for
 development. The public Render blueprint currently signs with HMAC (`render.yaml`). Use case:

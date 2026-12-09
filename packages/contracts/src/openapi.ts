@@ -27,6 +27,7 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   /** A paid visit is not gone: 409 tells the client to keep the receipt (#292). */
   'visit-completed': 409,
   'receipt-not-ready': 409,
+  'receipt-expired': 410,
   'checkout-in-progress': 409,
   'cart-locked': 409,
   'empty-cart': 409,

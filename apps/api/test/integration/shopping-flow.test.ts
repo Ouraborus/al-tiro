@@ -145,6 +145,23 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     expect((await api.get(`${base}/cart`)).status).toBe(200);
   });
 
+  it('reports an expired receipt as receipt-expired, never as a screenshot (#299)', async () => {
+    const { base } = await enter();
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    const checkout = await checkoutWithPush(base);
+    await api.post(`/v1/dev/payments/${await requestIdOf(checkout)}/settle`, { outcome: 'paid' });
+    expect((await api.get(`${base}/receipt/qr`)).status).toBe(200);
+
+    // The exit window (30 min) is over: the code endpoint refuses a token with a typed error,
+    // so the PWA shows "vencido" instead of retrying a pass that never expires.
+    server.clock.advance(31 * 60_000);
+    const expiredQr = await api.get(`${base}/receipt/qr`);
+    expect(expiredQr.status).toBe(410);
+    expect(errorCode(expiredQr.body)).toBe('receipt-expired');
+    // The receipt itself stays readable: the screen shows the expired state with its summary.
+    expect((await api.get(`${base}/receipt`)).status).toBe(200);
+  });
+
   it('ends an open checkout stream when shutdown drains the SSE registry (#178)', async () => {
     const { base } = await enter();
     await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });

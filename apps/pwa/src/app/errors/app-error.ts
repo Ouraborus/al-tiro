@@ -99,6 +99,9 @@ const KIND_BY_API_CODE: Record<ApiErrorCode, ErrorKind> = {
   'payment-rejected': 'unavailable',
   'receipt-not-found': 'not-found',
   'receipt-not-ready': 'conflict',
+  // The exit window ended while the receipt screen was open. The screen has its own `expired`
+  // state with the receipt summary, so this kind is only the fallback if one ever shows it.
+  'receipt-expired': 'conflict',
   'invalid-webhook': 'bug',
   'invalid-credentials': 'auth',
   'entry-code-taken': 'invalid-input',

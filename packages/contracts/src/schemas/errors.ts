@@ -29,6 +29,11 @@ export const ERROR_CODES = [
   'payment-rejected',
   'receipt-not-found',
   'receipt-not-ready',
+  /**
+   * The receipt exists but its exit window (30 min TTL) is over, so the rotating QR can no longer
+   * be issued. HTTP 410: the pass is gone, and staff must not read it as a screenshot (#299).
+   */
+  'receipt-expired',
   'invalid-webhook',
   'invalid-credentials',
   'entry-code-taken',

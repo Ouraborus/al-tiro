@@ -21,6 +21,8 @@ export type ReceiptQrError = 'forged' | 'stale-qr';
 /**
  * Issues and reads the rotating QR shown on the digital receipt. Each QR is valid for at most
  * `rotationSeconds + graceSeconds`, so a screenshot shared with someone else goes stale quickly.
+ * That freshness bound is independent of the receipt's own 30-minute exit window: `read` only
+ * judges the token, and `Receipt.verify` decides that the receipt itself expired (#299).
  */
 export class ReceiptQrService {
   constructor(
@@ -35,12 +37,14 @@ export class ReceiptQrService {
     const nowSeconds = Math.floor(now.getTime() / 1000);
     const window = Math.floor(nowSeconds / this.options.rotationSeconds);
     const windowEnd = (window + 1) * this.options.rotationSeconds;
-    const receiptEnd = Math.floor(receipt.expiresAt.getTime() / 1000);
     const claims: ReceiptClaims = {
       receiptId: receipt.id,
       storeId: receipt.storeId,
       window,
-      expiresAt: Math.min(windowEnd + this.options.graceSeconds, receiptEnd),
+      // The token's freshness is its own check: a live QR stays readable for its window plus
+      // grace even after the receipt's exit window ends. `Receipt.verify` answers `expired`,
+      // so staff never see a current code reported as a screenshot (#299).
+      expiresAt: windowEnd + this.options.graceSeconds,
     };
     return { token: this.signer.sign(claims), refreshAt: new Date(windowEnd * 1000) };
   }

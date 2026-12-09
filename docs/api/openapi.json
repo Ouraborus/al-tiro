@@ -1852,6 +1852,16 @@
                 }
               }
             }
+          },
+          "410": {
+            "description": "Error: receipt-expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -6814,6 +6824,7 @@
                   "payment-rejected",
                   "receipt-not-found",
                   "receipt-not-ready",
+                  "receipt-expired",
                   "invalid-webhook",
                   "invalid-credentials",
                   "entry-code-taken",
