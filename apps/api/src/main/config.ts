@@ -1,5 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { WEBHOOK_SECRET_OVERLAP_MS, isValidPaymentAccountId, storeId, type StoreId } from '@al-tiro/domain';
+import { MIN_MERCHANT_PASSWORD_LENGTH } from '@al-tiro/contracts';
+import {
+  WEBHOOK_SECRET_OVERLAP_MS,
+  isValidMerchantEmail,
+  isValidPaymentAccountId,
+  normalizeMerchantEmail,
+  storeId,
+  type StoreId,
+} from '@al-tiro/domain';
 import * as z from 'zod/mini';
 import { AUDIT_EVIDENCE_RETENTION_DAYS } from '../application/services/audit-window.js';
 import { AUTH_THROTTLE_LIMITS, type AuthThrottleLimits } from '../application/services/auth-throttle.js';
@@ -9,6 +17,7 @@ import {
   RETENTION_UNPAID_CHECKOUT_DAYS,
   type RetentionWindows,
 } from '../application/services/retention-policy.js';
+import type { ReviewerProvision } from '../application/use-cases/merchant/provision-reviewers.js';
 
 /** Which adapter family the composition root wires. See docs/ARCHITECTURE.md. */
 export const ADAPTER_MODES = ['fake', 'sandbox', 'production'] as const;
@@ -313,6 +322,8 @@ const RawConfigSchema = z.object({
   ),
   SEED_DEMO_CATALOG: yesNo('SEED_DEMO_CATALOG'),
   SEED_DEMO_SALES: yesNo('SEED_DEMO_SALES'),
+  OPERATOR_REVIEWERS: text(),
+  OPERATOR_REVIEWER_PASSWORD: text(),
   PWA_DIST_PATH: optionalText(),
   PEY_API_KEY: text(),
   PEY_API_BASE_URL: baseUrl(),
@@ -357,6 +368,8 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
   'SEED_DEMO_CATALOG',
   'SEED_DEMO_SALES',
+  'OPERATOR_REVIEWERS',
+  'OPERATOR_REVIEWER_PASSWORD',
   'PWA_DIST_PATH',
   'PEY_API_KEY',
   'PEY_API_BASE_URL',
@@ -390,6 +403,17 @@ interface Config {
    * turns it on. It never touches a merchant's store and the seeded store stays simulated.
    */
   readonly seedDemoSales: boolean;
+  /**
+   * Reviewer accounts provisioned from configuration on every boot (#291), as
+   * `OPERATOR_REVIEWERS` pairs. Empty when unset: only the seeded demo accounts (debug
+   * environments) can verify receipts then. See `ProvisionReviewers` and `docs/OPERATIONS.md`.
+   */
+  readonly operatorReviewers: readonly ReviewerProvision[];
+  /**
+   * Password for every account in `operatorReviewers`; required with them, at least the sign-up
+   * minimum. Never logged, stored or returned.
+   */
+  readonly operatorReviewerPassword: string;
   readonly pey: PeyConfig | null;
   readonly webhookSecretOverlapMs: number;
   readonly suspendedAlertAfterMs: number;
@@ -446,6 +470,8 @@ function buildConfig(env: RawConfig): Config {
     limit,
   });
 
+  const operator = operatorReviewers(env.OPERATOR_REVIEWERS, env.OPERATOR_REVIEWER_PASSWORD);
+
   return {
     port: env.PORT,
     adapters: env.ADAPTERS,
@@ -500,6 +526,8 @@ function buildConfig(env: RawConfig): Config {
         : demoSeed('SEED_DEMO_CATALOG', env.SEED_DEMO_CATALOG),
     // Off by default in every adapter mode: demonstration sales are opt-in, even in debug mode.
     seedDemoSales: demoSeed('SEED_DEMO_SALES', env.SEED_DEMO_SALES === true),
+    operatorReviewers: operator.reviewers,
+    operatorReviewerPassword: operator.password,
     pwaDistPath: env.PWA_DIST_PATH,
     pey: dev
       ? null
@@ -747,6 +775,22 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     example: '',
   },
   {
+    name: 'OPERATOR_REVIEWERS',
+    group: 'Operations',
+    description:
+      'Reviewer accounts provisioned from configuration at boot (#291), as comma-separated storeId=email pairs (for example store-katia=caja.katia@al-tiro.mx). Each pair becomes a reviewer account bound to that store; the run is idempotent, an unknown store or an email that already belongs to another account is logged as a warning and skipped, and never converted. Empty = none: only the seeded demo reviewer (debug environments) can verify receipts. Pairs are handled by ProvisionReviewers and the password is required with them.',
+    example: '',
+  },
+  {
+    name: 'OPERATOR_REVIEWER_PASSWORD',
+    group: 'Operations',
+    description:
+      'Password for every account in OPERATOR_REVIEWERS; at least 10 characters (the sign-up minimum, shared with `MIN_MERCHANT_PASSWORD_LENGTH`). Required when OPERATOR_REVIEWERS is set. Rotating it rewrites the provisioned hashes on the next boot. The value is never logged, stored in the repository or returned by the API.',
+    example: '',
+    required: 'OPERATOR_REVIEWERS is set',
+    secret: true,
+  },
+  {
     name: 'SECRETS_MASTER_KEY',
     group: 'Operations',
     description:
@@ -852,6 +896,50 @@ function invoicingProvider(raw: InvoicingProvider, adapters: AdapterMode): Invoi
     throw new Error('INVOICING_PROVIDER=fake is only allowed with ADAPTERS=fake');
   }
   return raw;
+}
+
+/**
+ * `OPERATOR_REVIEWERS` (`storeId=email,…`) and `OPERATOR_REVIEWER_PASSWORD` (#291). An invalid
+ * pair fails the boot instead of silently leaving a store without a reviewer; the password is
+ * required with the list and held to the sign-up minimum, and never appears in an error.
+ */
+function operatorReviewers(
+  rawReviewers: string,
+  rawPassword: string,
+): { readonly reviewers: readonly ReviewerProvision[]; readonly password: string } {
+  const entries = rawReviewers
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  // `,` or ` , ` would otherwise mean "nobody": say so at boot instead.
+  if (rawReviewers.trim() !== '' && entries.length === 0) {
+    throw new Error(
+      'OPERATOR_REVIEWERS lists no store: use storeId=email pairs separated by commas, or unset it',
+    );
+  }
+
+  const reviewers = entries.map((entry): ReviewerProvision => {
+    const separator = entry.indexOf('=');
+    const id = separator > 0 ? entry.slice(0, separator).trim() : '';
+    const email = separator > 0 ? entry.slice(separator + 1).trim() : '';
+    if (!STORE_ID_SHAPE.test(id) || !isValidMerchantEmail(email)) {
+      throw new Error(
+        `Invalid OPERATOR_REVIEWERS: expected storeId=email pairs separated by commas: "${entry}"`,
+      );
+    }
+    return { storeId: storeId(id), email: normalizeMerchantEmail(email) };
+  });
+
+  if (reviewers.length === 0) return { reviewers, password: rawPassword };
+  if (rawPassword.length === 0) {
+    throw new Error('OPERATOR_REVIEWER_PASSWORD is required when OPERATOR_REVIEWERS is set');
+  }
+  if (rawPassword.length < MIN_MERCHANT_PASSWORD_LENGTH) {
+    throw new Error(
+      `OPERATOR_REVIEWER_PASSWORD must be at least ${MIN_MERCHANT_PASSWORD_LENGTH} characters (the sign-up minimum)`,
+    );
+  }
+  return { reviewers, password: rawPassword };
 }
 
 /** `SECRETS_MASTER_KEY` (base64, 32 bytes) + id + `SECRETS_PREVIOUS_MASTER_KEYS` (`kid=base64;…`). */

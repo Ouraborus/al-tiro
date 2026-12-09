@@ -113,6 +113,8 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `RETENTION_SESSION_CART_HOURS` | No | — | Hours a shopping session and its cart are kept after the session expiry (#105): the hourly maintenance deletes older rows in store-scoped batches. Default 24; between 1 and 8760. A cart cannot outlive its session, so both windows are the same. |
 | `RETENTION_UNPAID_CHECKOUT_DAYS` | No | — | Days a checkout that never produced a receipt is kept (#105). Default 7; between 1 and 3650. A paid checkout referenced by a receipt is never deleted by this sweep: it leaves with its receipt after `RETENTION_RECEIPT_DAYS`. |
 | `RETENTION_RECEIPT_DAYS` | No | — | Days a receipt is kept (#105). Default 366; between 366 and 3650. The floor is the dashboard’s largest window (366 days); a shorter value would delete receipts it can still request and silently truncate the numbers. The receipt and its paid checkout are deleted together, never one without the other. |
+| `OPERATOR_REVIEWERS` | No | — | Reviewer accounts provisioned from configuration at boot (#291), as comma-separated storeId=email pairs (for example store-katia=caja.katia@al-tiro.mx). Each pair becomes a reviewer account bound to that store; the run is idempotent, an unknown store or an email that already belongs to another account is logged as a warning and skipped, and never converted. Empty = none: only the seeded demo reviewer (debug environments) can verify receipts. Pairs are handled by ProvisionReviewers and the password is required with them. |
+| `OPERATOR_REVIEWER_PASSWORD` | Yes (OPERATOR_REVIEWERS is set) | — | Password for every account in OPERATOR_REVIEWERS; at least 10 characters (the sign-up minimum, shared with `MIN_MERCHANT_PASSWORD_LENGTH`). Required when OPERATOR_REVIEWERS is set. Rotating it rewrites the provisioned hashes on the next boot. The value is never logged, stored in the repository or returned by the API. Secret: never commit or log it. |
 | `SECRETS_MASTER_KEY` | Yes (ADAPTERS=production) | — | Master key (32 bytes base64, `openssl rand -base64 32`) that encrypts per-store secrets at rest (ADR-0006). Required with ADAPTERS=production (#177); losing it makes every stored secret unreadable. Secret: never commit or log it. |
 | `SECRETS_MASTER_KEY_ID` | No | `k1` | Id stored with every encrypted value; change it when rotating the master key. |
 | `SECRETS_PREVIOUS_MASTER_KEYS` | No | — | Retired master keys still accepted for decryption after a rotation, as kid=base64;kid=base64. Secret: never commit or log it. |
@@ -136,7 +138,9 @@ single-origin setup the browser does not need CORS headers.
 2. Fill the `sync: false` secrets (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `SECRETS_MASTER_KEY`).
    Generate the master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep
    a copy outside Render: without it every stored merchant secret is unreadable. Staff do not need
-   a secret: a reviewer signs in at `/entrar` with its account (ADR-0020, ADR-0022).
+   a secret: a reviewer signs in at `/entrar` with its account (ADR-0020, ADR-0022). A deployment
+   that must verify receipts of a real store also sets `OPERATOR_REVIEWERS` and
+   `OPERATOR_REVIEWER_PASSWORD` (see [Provisioning a reviewer for the real store](#provisioning-a-reviewer-for-the-real-store-291)).
 3. Plan and disk (ADR-0007): the service must be on **`0.5c-512mb`** (the $7/month Starter
    instance type; Free cannot attach disks) with a **1 GB disk mounted at `/var/data`** and
    `DATABASE_PATH=/var/data/al-tiro.db`. Apply it from the dashboard or a blueprint sync after
@@ -822,6 +826,36 @@ and write.
   receipt without a second credential. The historical `staff_token_id` stays `NULL` for every new
   check; the retired token tables remain in the migration history only and nothing reads or
   writes them.
+
+### Provisioning a reviewer for the real store (#291)
+
+The demo seed publishes one reviewer bound to `demo`, and `VerifyReceipt` refuses a receipt from
+another store. Without an account bound to `store-katia`, nothing can verify a real charge, which
+is why the submission instructions leave `katia` receipts to the team. The team provisions that
+account from configuration, so no shell access to the Render service is needed:
+
+1. Render → the service → **Environment** → add `OPERATOR_REVIEWERS` as
+   `store-katia=<email>` (comma-separate several `storeId=email` pairs) and
+   `OPERATOR_REVIEWER_PASSWORD` (at least 10 characters, the sign-up minimum). Both are
+   `sync: false` in `render.yaml`, so a blueprint sync never overwrites the dashboard values.
+2. Deploy. At boot, after the fixture stores exist and whatever `SEED_DEMO_SALES` says,
+   `ProvisionReviewers` (`apps/api/src/application/use-cases/merchant/provision-reviewers.ts`)
+   creates one `reviewer` account per pair, bound to that store. The log line
+   `operator reviewers provisioned` reports `{ created, updated, skipped }`.
+3. Sign in at `/entrar` with that email and password: `/staff` verifies that store's receipts and
+   `GET /v1/staff/session` reports the store. The demo reviewer still only verifies `demo`
+   receipts, on purpose.
+
+The run is idempotent and conservative: a second boot changes nothing; rotating
+`OPERATOR_REVIEWER_PASSWORD` re-hashes the provisioned accounts on the next boot; an unknown store
+(a tenant registers it after the first boot) or an email already used by another account is
+skipped with a `warn` line and never converted. The plaintext password never appears in a log
+line, the repository or the client bundle; emails may appear in the warnings so an operator can
+fix the setup.
+
+**Do not publish the `katia` reviewer password.** It can consume real customers' passes, so the
+submission instructions state that a `katia` receipt is verified by the team during the
+evaluation.
 
 ## Sign in with Google (optional, #117)
 

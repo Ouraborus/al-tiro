@@ -26,11 +26,18 @@ export const MerchantDto = z.object({
 });
 export type MerchantDto = z.infer<typeof MerchantDto>;
 
+/**
+ * The password minimum of the sign-up form. Operator-provisioned reviewer accounts (#291) read the
+ * same constant, so a configured `OPERATOR_REVIEWER_PASSWORD` can never be weaker than the
+ * password a person can choose at `/alta`.
+ */
+export const MIN_MERCHANT_PASSWORD_LENGTH = 10;
+
 /** A password is long, not decorated: length is what actually helps. */
 export const MerchantSignUpRequest = z.object({
   name: z.string().check(z.minLength(2), z.maxLength(80)),
   email: z.string().check(z.minLength(5), z.maxLength(254)),
-  password: z.string().check(z.minLength(10), z.maxLength(200)),
+  password: z.string().check(z.minLength(MIN_MERCHANT_PASSWORD_LENGTH), z.maxLength(200)),
   /**
    * The role the person chooses for their own account (`buyer` or `seller`). Omitted keeps the
    * historical `seller`, so an older client still creates a store owner. `reviewer` and `admin`

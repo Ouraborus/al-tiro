@@ -96,7 +96,8 @@ with the published password (`al-tiro-demo`): seller `demo@al-tiro.mx`, buyer
 - **The menu is role-aware**, but a link to another role's screen is harmless: the router
   redirects and the API refuses.
 - **The staff PIN path and its tokens are gone (ADR-0022).** A counter device needs a reviewer
-  account; provisioning accounts outside the demo seed is the remaining operator gap.
+  account; operator provisioning from configuration (`OPERATOR_REVIEWERS`, #291) covers accounts
+  outside the demo seed (ADR-0022).
 - **Google creates a seller.** A first Google sign-in cannot choose a role (the provider only
   asserts an email), so it keeps the historical seller default; a buyer can sign up with a
   password or be provisioned. A role choice for Google is a later decision.

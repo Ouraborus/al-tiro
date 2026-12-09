@@ -52,6 +52,15 @@ services:
       - key: SEED_DEMO_SALES
         value: 'true'
         sync: false
+      # Operator reviewer accounts (#291): `storeId=email` pairs that get a reviewer account bound
+      # to that store on every boot, so the team's real store `katia` can be verified by someone
+      # other than the demo reviewer (which stays bound to `demo`). `sync: false`: the pair and its
+      # password are set by hand in the Render dashboard, never stored here. Do not publish the
+      # `katia` password: it can consume real customers' passes.
+      - key: OPERATOR_REVIEWERS
+        sync: false
+      - key: OPERATOR_REVIEWER_PASSWORD
+        sync: false
       - key: PWA_DIST_PATH
         value: apps/pwa/dist
       # SQLite file on the persistent disk. Without it the API falls back to :memory:.

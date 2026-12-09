@@ -57,8 +57,9 @@ flag: it is that "demo" had no single, explicit meaning for a deployment.
   and the health/operations docs describe it; a judge or an operator can tell the two kinds of
   deployment apart without reading the seed code.
 - **Demo accounts are not provisionable in production by this path.** An operator who needs a
-  reviewer or admin account on a real deployment must provision it through a future operator
-  tool; the seed is not a substitute for it (ADR-0020 defers that surface on purpose).
+  reviewer account on a real deployment provisions it from configuration (`OPERATOR_REVIEWERS`,
+  #291); the seed is not a substitute for it. An admin account still has no provisioning path
+  (ADR-0020 defers that surface on purpose).
 - **Tests keep their fixtures.** The fake adapters are debug by default, so the existing suite
   and the E2E `webServer` keep the demo stores and the demonstration week; the environment test
   pins both sides, including the empty production start.
