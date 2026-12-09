@@ -68,6 +68,12 @@ export interface RunMaintenanceDependencies {
   /** Stamps owed global invoices (#125); `null` or absent when no PAC is configured. */
   readonly issueGlobalInvoices?: IssueGlobalInvoices | null;
   /**
+   * Refreshes the demonstration sales (#293). Wired from the composition root only when
+   * `SEED_DEMO_SALES` is on, so this use case never knows about seed data; `null` or absent means
+   * "no demonstration data on this deployment".
+   */
+  readonly refreshDemoSales?: (() => Promise<void>) | null;
+  /**
    * HACKATHON(#31): remove after Hackatón México 2026. Re-applies the live-payments allowlist on
    * every pass, so a store connected with a third party's key after boot is purged within the hour.
    */
@@ -164,6 +170,7 @@ export class RunMaintenance {
     const auditChecksDeleted = await this.purgeAuditEvidence(now);
 
     const globalInvoices = await this.issueGlobalInvoices();
+    await this.refreshDemoSales();
 
     const counts: MaintenanceCounts = {
       retiredSecretsDeleted,
@@ -198,6 +205,22 @@ export class RunMaintenance {
         reason: describeError(error),
       });
       return { demoted: 0, purged: 0 };
+    }
+  }
+
+  /**
+   * The demonstration week rolls with the calendar (#293), so it is refreshed on the same hourly
+   * cadence: each new day and each remaining slot of today appears without a redeploy. Wired only
+   * in the debug deployment; a failure is logged and the next pass retries.
+   */
+  private async refreshDemoSales(): Promise<void> {
+    if (!this.deps.refreshDemoSales) return;
+    try {
+      await this.deps.refreshDemoSales();
+    } catch (error) {
+      this.deps.logger?.error('could not refresh the demonstration sales; will retry', {
+        reason: describeError(error),
+      });
     }
   }
 

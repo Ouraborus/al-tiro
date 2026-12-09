@@ -290,6 +290,43 @@ describe('RunMaintenance', () => {
     expect(recording.deleted).toEqual([]);
   });
 
+  it('refreshes the demonstration sales on every pass when a refresher is wired (#293)', async () => {
+    let calls = 0;
+    const run = maintenanceWith({
+      refreshDemoSales: async () => {
+        calls += 1;
+      },
+    });
+
+    await run.execute();
+    await run.execute();
+
+    // The hourly cadence is what keeps "Hoy" filling up and every new day seeded.
+    expect(calls).toBe(2);
+  });
+
+  it('logs a failing demonstration refresh without failing the rest of the run (#293)', async () => {
+    await seedStore({ id: storeId('store-a'), retiredAt: null });
+    await secrets.put(previousRef(storeId('store-a')), RETIRED_SECRET);
+    const run = maintenanceWith({
+      refreshDemoSales: async () => {
+        throw new Error('demo disk unavailable');
+      },
+    });
+
+    const counts = await run.execute();
+
+    // Every other bucket still ran; the refresh is retried on the next hourly pass.
+    expect(counts.orphanSecretsDeleted).toBe(1);
+    expect(storeLogs('could not refresh the demonstration sales; will retry')).toEqual([
+      {
+        level: 'error',
+        message: 'could not refresh the demonstration sales; will retry',
+        context: { reason: 'demo disk unavailable' },
+      },
+    ]);
+  });
+
   it('tolerates an unavailable read and still purges the other buckets', async () => {
     await seedStore({ id: storeId('store-a'), retiredAt: null });
     await repos.merchantSessions.save(session('a', BASE));

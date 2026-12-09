@@ -19,18 +19,21 @@ import { authorization, client, errorCode, listen, signUpMerchant } from './supp
 
 /** Friday 2026-12-04, 18:00 UTC = 12:00 in America/Mexico_City. */
 const NOW = '2026-12-04T18:00:00.000Z';
+/** 2026-12-04, 08:00 local: before the first demonstration sale of the day. */
+const MORNING = '2026-12-04T14:00:00.000Z';
+/** 2026-12-04, 20:00 local: every demonstration slot of the day is in the past. */
+const EVENING = '2026-12-05T02:00:00.000Z';
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** The demo database outlived its first seeded week (#293). */
+const EIGHT_DAYS_LATER = new Date(new Date(NOW).getTime() + 8 * DAY_MS).toISOString();
 
-const metricsWindow = () => {
-  const now = new Date(NOW);
-  return {
-    from: demoLocalInstant(now, 6, 0, 0),
-    to: new Date(demoLocalInstant(now, 0, 0, 0).getTime() + DAY_MS),
-  };
-};
+const metricsWindow = (now: Date = new Date(NOW)) => ({
+  from: demoLocalInstant(now, 6, 0, 0),
+  to: new Date(demoLocalInstant(now, 0, 0, 0).getTime() + DAY_MS),
+});
 
-const metricsPath = (storeId: string) => {
-  const { from, to } = metricsWindow();
+const metricsPath = (storeId: string, now: Date = new Date(NOW)) => {
+  const { from, to } = metricsWindow(now);
   return (
     `/v1/merchant/metrics?storeId=${encodeURIComponent(storeId)}` +
     `&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`
@@ -52,22 +55,25 @@ interface TestServer {
   readonly baseUrl: string;
   readonly databasePath: string;
   readonly logger: MemoryLogger;
+  readonly clock: FixedClock;
   stop(): Promise<void>;
 }
 
 const startServer = async (options: {
   readonly seedDemoSales: boolean;
   readonly dir?: string;
+  readonly now?: string;
 }): Promise<TestServer> => {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'al-tiro-demo-sales-'));
   const databasePath = join(dir, 'test.db');
   const logger = new MemoryLogger();
+  const clock = new FixedClock(options.now ?? NOW);
   const composed = composeApp(
     loadConfig({
       DATABASE_PATH: databasePath,
       ...(options.seedDemoSales ? { SEED_DEMO_SALES: 'true' } : {}),
     }),
-    { clock: new FixedClock(NOW), ids: new SequentialIds('d'), logger, sseHeartbeatMs: 50 },
+    { clock, ids: new SequentialIds('d'), logger, sseHeartbeatMs: 50 },
   );
   await composed.ready;
   const { baseUrl, stop } = await listen(composed.app);
@@ -76,6 +82,7 @@ const startServer = async (options: {
     baseUrl,
     databasePath,
     logger,
+    clock,
     stop: async () => {
       await stop();
       composed.close();
@@ -111,9 +118,11 @@ describe('demonstration sales seed (#108)', () => {
       const metrics = StoreMetricsDto.parse(response.body);
       expect(metrics.demoData).toBe(true);
       expect(metrics.timezone).toBe('America/Mexico_City');
-      expect(metrics.transactions).toBeGreaterThan(0);
+      // Noon local: six past days plus the one slot of "today" already due, never the future.
+      expect(metrics.transactions).toBe(25);
       expect(metrics.salesCentavos).toBeGreaterThan(0);
-      expect(metrics.checks).toEqual({ total: 7, matched: 5, mismatch: 2 });
+      // Six past days have their check each; today's exit check is later in the day.
+      expect(metrics.checks).toEqual({ total: 6, matched: 4, mismatch: 2 });
       expect(metrics.byHour.reduce((sum, bucket) => sum + bucket.transactions, 0)).toBe(metrics.transactions);
 
       // The consistency test of #35, for the seeded rows: receipts == paid checkouts in the window.
@@ -245,10 +254,97 @@ describe('demonstration sales seed (#108)', () => {
       db.close();
       expect(after).toEqual(counts);
       expect(after.receipts).toBeGreaterThan(0);
-      expect(after.checks).toBe(7);
+      expect(after.checks).toBe(6);
     } finally {
       await second.stop();
       removeDir(second);
+    }
+  });
+
+  it('keeps /panel populated when the demo database outlives its first seeded week (#293)', async () => {
+    const first = await startServer({ seedDemoSales: true });
+    const dir = join(first.databasePath, '..');
+    let firstWeek: number;
+    try {
+      const http = client(first.baseUrl);
+      const session = await signInDemoMerchant(http);
+      firstWeek = StoreMetricsDto.parse(
+        (await http.get(metricsPath(DEMO_SALES_STORE_ID), authorization(session.token))).body,
+      ).transactions;
+      expect(firstWeek).toBe(25);
+    } finally {
+      await first.stop();
+    }
+
+    // Eight days later the same Render disk boots again: the week must roll, not stay frozen.
+    const second = await startServer({ seedDemoSales: true, dir, now: EIGHT_DAYS_LATER });
+    try {
+      expect(second.logger.entries).toContainEqual(
+        expect.objectContaining({ message: 'demo sales loaded (test data)' }),
+      );
+      const http = client(second.baseUrl);
+      const session = await signInDemoMerchant(http);
+      const now = second.clock.now();
+      const metrics = StoreMetricsDto.parse(
+        (await http.get(metricsPath(DEMO_SALES_STORE_ID, now), authorization(session.token))).body,
+      );
+      // Same populated week a judge saw on the first day, now ending eight days later.
+      expect(metrics.transactions).toBe(firstWeek);
+      expect(metrics.checks).toEqual({ total: 6, matched: 4, mismatch: 2 });
+      expect(metrics.demoData).toBe(true);
+
+      const db = openSqliteDatabase(second.databasePath);
+      const future = db
+        .prepare('SELECT COUNT(*) AS count FROM receipts WHERE issued_at > ?')
+        .get(now.toISOString()) as { count: number };
+      const total = db.prepare('SELECT COUNT(*) AS count FROM receipts').get() as { count: number };
+      db.close();
+      // Nothing dated in the future, and the old rows stay (retention owns them, not the seed).
+      expect(Number(future.count)).toBe(0);
+      expect(Number(total.count)).toBe(50);
+    } finally {
+      await second.stop();
+      removeDir(second);
+    }
+  });
+
+  it('fills the rest of "today" from the hourly maintenance job (#293)', async () => {
+    const server = await startServer({ seedDemoSales: true, now: MORNING });
+    try {
+      const http = client(server.baseUrl);
+      const session = await signInDemoMerchant(http);
+      const auth = authorization(session.token);
+      const morning = server.clock.now();
+      const before = StoreMetricsDto.parse(
+        (await http.get(metricsPath(DEMO_SALES_STORE_ID, morning), auth)).body,
+      );
+      expect(before.transactions).toBe(24);
+
+      // The store stays open: at 20:00 local every demonstration slot of the day has passed.
+      server.clock.advance(new Date(EVENING).getTime() - morning.getTime());
+      await server.composed.maintenance.execute();
+
+      // Twelve hours later the demonstration session expired too, so sign in again.
+      const eveningSession = await signInDemoMerchant(http);
+      const evening = server.clock.now();
+      const after = StoreMetricsDto.parse(
+        (await http.get(metricsPath(DEMO_SALES_STORE_ID, evening), authorization(eveningSession.token))).body,
+      );
+      expect(after.transactions).toBe(28);
+      expect(after.checks).toEqual({ total: 7, matched: 5, mismatch: 2 });
+      expect(server.logger.entries).toContainEqual(
+        expect.objectContaining({ message: 'demo sales refreshed (test data)' }),
+      );
+
+      const db = openSqliteDatabase(server.databasePath);
+      const future = db
+        .prepare('SELECT COUNT(*) AS count FROM receipts WHERE issued_at > ?')
+        .get(evening.toISOString()) as { count: number };
+      db.close();
+      expect(Number(future.count)).toBe(0);
+    } finally {
+      await server.stop();
+      removeDir(server);
     }
   });
 });

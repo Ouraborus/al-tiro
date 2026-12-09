@@ -58,22 +58,25 @@ export async function seedDeployment({
       if (count > 0) logger.info('demo catalog loaded (test data)', { storeId: store.id, products: count });
     }
   }
-  // Demonstration sales (#108): a deterministic week of data for the fictional store, so
-  // `/panel` has something to show. Off by default; the public demo opts in. The seed writes
-  // only to `store-demo` and is idempotent, so a restart never duplicates it.
+  // Demonstration sales (#108): a rolling week of data for the fictional store, so `/panel` has
+  // something to show on any day. Off by default; the public demo opts in. The seed writes only
+  // to `store-demo` and inserts only what is missing, so a restart never duplicates a row; the
+  // maintenance job keeps the window rolling during the day (#293).
   if (!config.seedDemoSales) return;
   const demo = await seedDemoSales({ repos: persistence.repositories, passwords, clock });
-  if (demo.skipped === null) {
+  if (demo.skipped !== null) {
+    logger.warn('demo sales seed skipped (test data)', {
+      storeId: demo.storeId,
+      reason: demo.skipped,
+    });
+    return;
+  }
+  if (demo.receipts > 0 || demo.checks > 0) {
     logger.info('demo sales loaded (test data)', {
       storeId: demo.storeId,
       merchantId: demo.merchantId,
       receipts: demo.receipts,
       checks: demo.checks,
-    });
-  } else if (demo.skipped !== 'already-seeded') {
-    logger.warn('demo sales seed skipped (test data)', {
-      storeId: demo.storeId,
-      reason: demo.skipped,
     });
   }
 }

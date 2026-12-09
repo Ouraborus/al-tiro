@@ -59,14 +59,18 @@ fictional `demo` store), buyer **`comprador@al-tiro.mx`**, reviewer **`revisor@a
 (linked to `demo`) and admin **`admin@al-tiro.mx`** (read-only `/admin`). Every role signs in at
 `/entrar`; the stored role decides the home and the menu. That admin reads every store’s owner
 email and numbers at `/admin` (`GET /v1/admin/overview`), so never enable this flag on a deployment
-with real tenants. When the demo store has no seeded receipts yet, the seed also writes a
-deterministic week of paid checkouts with their receipts and a sample of exit checks (matched and
-mismatch). Identifiers are prefixed `demo-sales-`, so the seed recognises its own rows. A judge
-signs in with that credential and opens `/panel`: the week is labelled **"Datos de demostración"**.
+with real tenants. The seed also writes a labelled week of paid checkouts with their receipts and
+exit checks (matched and mismatch). Identifiers are prefixed `demo-sales-` and keyed by the sale's
+local date plus its slot, so the seed recognises its own rows. A judge signs in with that
+credential and opens `/panel`: the week is labelled **"Datos de demostración"**.
 
-- **Idempotent**: a restart or a redeploy writes nothing twice; a database that already holds the
-  seeded receipts is left alone. The four accounts are created by id, so a durable database keeps
-  the ones it has and an email that belongs to a real account is never overwritten.
+- **Rolling**: the week is the last seven local days ending today and is refreshed at boot and on
+  every hourly maintenance pass, so `/panel` is never empty eight days after the first boot and
+  never shows a sale from the future. Each run inserts only the rows the database does not hold:
+  a new day gets its four sales, and later slots of "today" appear as their time passes.
+- **Idempotent**: a restart or a redeploy writes nothing twice; a run over an up-to-date database
+  inserts zero rows. The four accounts are created by id, so a durable database keeps the ones it
+  has and an email that belongs to a real account is never overwritten.
 - **Isolated**: it never touches a store registered by a real merchant. The demo store keeps
   `paymentMode: demo`, has no pey credentials and is outside `LIVE_PAYMENT_STORES`, so it cannot
   charge real money.
@@ -75,7 +79,8 @@ signs in with that credential and opens `/panel`: the week is labelled **"Datos 
 - **Turning it off**: set `SEED_DEMO_SALES=false` in the Render dashboard (the blueprint marks it
   `sync: false`, so a sync does not overwrite the dashboard value). No new data is seeded; the
   seeded rows are receipts and paid checkouts, so the retention sweep keeps them for the receipt
-  window (`RETENTION_RECEIPT_DAYS`, 366 days) and then deletes each receipt with its checkout.
+  window (`RETENTION_RECEIPT_DAYS`, 366 days) and then deletes each receipt with its checkout. The
+  seed itself never deletes an old week: rows outside the seven-day window are ignored by `/panel`.
 
 Same origin means no CORS and a single URL to submit. `PWA_DIST_PATH=apps/pwa/dist` turns
 the static serving on; without it the API only answers `/v1` and `/health`.
