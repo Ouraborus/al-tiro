@@ -68,6 +68,9 @@ describePaymentGatewayContract(
     webhookOutcomes: [],
     // The push webhook carries no request id: correlation is our checkout id.
     echoesRequestId: false,
+    // Push requests are only addressable through the account-wide listing: an unmatched request
+    // reads as pending, never as not-found (that is exactly what polling after a restart needs).
+    unknownRequestStatus: 'pending',
   },
 );
 
@@ -282,14 +285,25 @@ describe('PeyCodiGateway', () => {
   });
 
   describe('status: the paid amount pey reports is read exactly too (#151)', () => {
+    // One checkout per case: the fake server keeps every charge, and status must only match the
+    // transaction of the checkout being polled (#290).
+    let statusCase = 0;
     const paidStatus = async (reported: unknown) => {
       const { logger, warnings } = recordingLogger();
       const gateway = makeGateway({ logger });
-      const created = await gateway.createRequest(validRequest({ amount: Money.of(8_650) }));
+      const caseCheckout = checkoutId(`co-amount-${++statusCase}`);
+      const created = await gateway.createRequest(
+        validRequest({ amount: Money.of(8_650), checkoutId: caseCheckout }),
+      );
       if (!created.ok) throw new Error('setup');
       server.settle(created.value.id);
       server.reportPaidAmount(created.value.id, reported);
-      const status = await gateway.getStatus(created.value.id);
+      const status = await gateway.getStatus({
+        paymentRequestId: created.value.id,
+        checkoutId: caseCheckout,
+        amount: Money.of(8_650),
+        channel: 'push',
+      });
       if (!status.ok) throw new Error(status.error);
       return { snapshot: status.value, warnings };
     };
@@ -382,9 +396,7 @@ describe('PeyCodiGateway status matching (#290)', () => {
 
     expect(status.ok && status.value).toMatchObject({ status: 'paid', reference: 'tx-paid' });
     expect(status.ok && status.value.amount.centavos).toBe(5_300);
-    expect(status.ok && status.value.paidAt?.toISOString()).toBe(
-      new Date(1_796_175_103_000).toISOString(),
-    );
+    expect(status.ok && status.value.paidAt?.toISOString()).toBe(new Date(1_796_175_103_000).toISOString());
   });
 
   it('matches a paid transaction by payableId when the provider sends one', async () => {

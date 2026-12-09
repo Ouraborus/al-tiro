@@ -191,9 +191,15 @@ and its contract suite stay unchanged.
 - 400 → `provider-rejected`, logging pey's `type` and `requestId` but never the key. 429 and
   5xx are retried with exponential backoff. A **timeout is not retried**: pey has no
   idempotency header, so a retry could duplicate the charge.
-- `getStatus` polls QR requests at `/transaction/codi/qr/{id}` and finds push requests in
-  `/transaction/api-key` by `payableId`. A request this process did not create cannot be
-  polled — pey has no "get request by id" for push — but its webhook still settles it.
+- `getStatus` polls QR requests at `/transaction/codi/qr/{id}` (the endpoint is already scoped by
+  the request id) and finds push requests in the account-wide `/transaction/api-key` listing
+  **only** by our request id (`payableId`, when pey sends one) or by the `checkoutId` pey echoes
+  inside `metadata.externalMetadata`. Real transactions carry no `payableId`
+  (`docs/evidence/production-test.md`), so a missing id is never a match: treating it as one
+  confirmed another sale's payment as this checkout (#290). The query is built from the persisted
+  checkout (request id, checkout id, amount, channel), so a restart or another instance with an
+  empty in-memory cache can still poll every pending request; `link` is not pollable and answers
+  `not-found`.
 - pey only sends `paid` webhooks; expiry and failure are detected by reconciliation. The
   contract suite declares that capability explicitly instead of pretending otherwise.
 

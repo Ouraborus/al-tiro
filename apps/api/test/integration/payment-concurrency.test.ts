@@ -107,12 +107,12 @@ describe('payment settlement under concurrent writers (#174)', () => {
         throw new Error('not used');
       },
       parseWebhook: () => ok(paidWebhookEvent(checkout)),
-      getStatus: async (id): Promise<{ ok: true; value: PaymentStatusSnapshot }> => {
+      getStatus: async (query): Promise<{ ok: true; value: PaymentStatusSnapshot }> => {
         pollStarted();
         await pollGate;
         // Still pending, but past its deadline: the stale sweep would expire the checkout.
         return ok({
-          paymentRequestId: id,
+          paymentRequestId: query.paymentRequestId,
           status: 'pending',
           amount: checkout.amount,
           reference: null,

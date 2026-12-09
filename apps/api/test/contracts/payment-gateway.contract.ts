@@ -6,6 +6,7 @@ import type {
   PaymentChannel,
   PaymentGateway,
   PaymentRequestCreated,
+  PaymentStatusQuery,
   RawWebhook,
 } from '../../src/application/ports/payment-gateway.js';
 
@@ -43,6 +44,13 @@ export interface PaymentGatewayContractOptions {
   readonly webhookOutcomes?: readonly ('expired' | 'failed')[];
   /** False when the provider's webhook carries no request id. Defaults to true. */
   readonly echoesRequestId?: boolean;
+  /**
+   * What `getStatus` answers for a request no adapter ever created. `not-found` when the adapter
+   * can prove nonexistence (its own memory, a provider endpoint scoped by request id); `pending`
+   * when the provider only offers an account-wide listing, where a transaction that cannot be
+   * matched to the query means "not paid yet" rather than "unknown" (pey push, #290).
+   */
+  readonly unknownRequestStatus?: 'not-found' | 'pending';
 }
 
 export const CONTRACT_CHECKOUT = checkoutId('co-contract');
@@ -74,9 +82,22 @@ export function describePaymentGatewayContract(
   const channels = options.channels ?? (['push', 'qr', 'link'] as const);
   const webhookOutcomes = options.webhookOutcomes ?? (['expired', 'failed'] as const);
   const echoesRequestId = options.echoesRequestId ?? true;
+  const unknownRequestStatus = options.unknownRequestStatus ?? 'not-found';
 
   const request = (overrides: Partial<CreatePaymentRequest> = {}): CreatePaymentRequest =>
     validRequest({ channel: defaultChannel, ...overrides });
+
+  /** The query reconciliation builds from the persisted checkout of a freshly created request. */
+  const statusQuery = (
+    created: PaymentRequestCreated,
+    overrides: Partial<PaymentStatusQuery> = {},
+  ): PaymentStatusQuery => ({
+    paymentRequestId: created.id,
+    checkoutId: CONTRACT_CHECKOUT,
+    amount: Money.of(5_300),
+    channel: created.channel,
+    ...overrides,
+  });
 
   describe(`PaymentGateway contract: ${name}`, () => {
     let harness: PaymentGatewayHarness;
@@ -102,7 +123,7 @@ export function describePaymentGatewayContract(
         expect(created.channel).toBe(defaultChannel.kind);
         expect(created.expiresAt.getTime()).toBeGreaterThan(before.getTime() - 60_000);
 
-        const status = await gateway.getStatus(created.id);
+        const status = await gateway.getStatus(statusQuery(created));
         expect(status.ok && status.value).toMatchObject({ status: 'pending', paidAt: null });
         expect(status.ok && status.value.amount.centavos).toBe(5_300);
       });
@@ -152,7 +173,7 @@ export function describePaymentGatewayContract(
         });
         expect(event.ok && event.value.type === 'paid' && event.value.amount.centavos).toBe(5_300);
 
-        const status = await gateway.getStatus(created.id);
+        const status = await gateway.getStatus(statusQuery(created));
         expect(status.ok && status.value.status).toBe('paid');
         expect(status.ok && status.value.paidAt).toBeInstanceOf(Date);
       });
@@ -173,7 +194,7 @@ export function describePaymentGatewayContract(
           checkoutId: CONTRACT_CHECKOUT,
           ...(echoesRequestId ? { paymentRequestId: created.id } : {}),
         });
-        const status = await gateway.getStatus(created.id);
+        const status = await gateway.getStatus(statusQuery(created));
         expect(status.ok && status.value.status).toBe(outcome);
       });
 
@@ -206,11 +227,27 @@ export function describePaymentGatewayContract(
     });
 
     describe('getStatus', () => {
-      it('answers not-found for unknown requests', async () => {
-        expect(await gateway.getStatus(paymentRequestId('does-not-exist'))).toEqual({
-          ok: false,
-          error: 'not-found',
-        });
+      it(`answers ${unknownRequestStatus} for a request the adapter never created`, async () => {
+        // A checkout id no test created a request for: a wide account listing must not match it
+        // with another sale's paid transaction (#290).
+        const query: PaymentStatusQuery = {
+          paymentRequestId: paymentRequestId('does-not-exist'),
+          checkoutId: checkoutId('co-does-not-exist'),
+          amount: Money.of(5_300),
+          channel: defaultChannel.kind,
+        };
+        const status = await gateway.getStatus(query);
+
+        if (unknownRequestStatus === 'not-found') {
+          expect(status).toEqual({ ok: false, error: 'not-found' });
+        } else {
+          expect(status.ok && status.value).toMatchObject({
+            status: 'pending',
+            amount: Money.of(5_300),
+            reference: null,
+            paidAt: null,
+          });
+        }
       });
     });
   });

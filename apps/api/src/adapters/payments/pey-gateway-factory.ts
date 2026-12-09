@@ -45,15 +45,14 @@ export interface PeyGatewayFactoryOptions {
  * One `PeyCodiGateway` per store, built from **that store's** credentials (AGENTS.md §2.11):
  * a sale can only ever be charged to the merchant's own key and account.
  *
- * Gateways are cached per store because that instance remembers the requests it created: a retried
- * call reuses the same provider request and `getStatus` can answer for it. The cache is a **latency
- * optimization, not a correctness guarantee** (#222): it is process memory, so a restart or a second
- * instance starts empty. Losing it is safe for the money path — the idempotency key is the
- * deterministic checkout id (`CreateCheckout`), the one-active-checkout-per-session invariant
- * (#174) means only one instance can create a checkout for a session, and a paid sale is settled by
- * its signed webhook or by reconciliation over the stored request id, never by this memory. With an
- * empty cache `getStatus` answers `not-found` for requests this process did not create (a
- * documented pey limitation); the webhook remains the path that settles them.
+ * Gateways are cached per store because that instance remembers the requests it created, so a
+ * retried call reuses the same provider request. The cache is a **latency optimization, not a
+ * correctness guarantee** (#222): it is process memory, so a restart or a second instance starts
+ * empty. Losing it is safe for the money path — the idempotency key is the deterministic checkout
+ * id (`CreateCheckout`), the one-active-checkout-per-session invariant (#174) means only one
+ * instance can create a checkout for a session, and a paid sale is settled by its signed webhook or
+ * by reconciliation, which builds the status query from the stored checkout and therefore needs no
+ * process memory (#290).
  *
  * The cache entry is keyed by a hash of the credentials and destination, so a rotated key, secret or
  * bank account builds a fresh gateway on the next request and the stale one is never used again.

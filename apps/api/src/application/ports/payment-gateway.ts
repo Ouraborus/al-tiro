@@ -21,15 +21,37 @@ import type { CheckoutId, Money, PaymentRequestId, Result, StoreId } from '@al-t
  *   no request id at all, only the charge metadata we sent.
  * - An event carries `accountId`, the provider account (pey: `apiKeyId`) it was delivered for,
  *   when the provider sends one. It is read only after the signature is verified.
- * - `getStatus` is the source of truth used by reconciliation when a webhook is late. It may only
- *   answer for requests this process created when the provider has no "get by id" (pey push); the
- *   webhook still settles the others.
+ * - `getStatus` is the source of truth used by reconciliation when a webhook is late. It answers
+ *   from `PaymentStatusQuery`, which is built from the **persisted checkout** (request id, checkout
+ *   id, amount and channel), so an adapter must never rely on process memory to answer it: a
+ *   restart or a second instance must be able to poll every request the checkout still stores.
+ *   Adapters also only accept an outcome they can prove belongs to that request (see
+ *   `PaymentStatusQuery`), because a provider listing may mix the account's other sales.
  * - Network failures map to `provider-unavailable` or `timeout`; they never throw.
  */
 export interface PaymentGateway {
   createRequest(input: CreatePaymentRequest): Promise<Result<PaymentRequestCreated, CreateRequestError>>;
   parseWebhook(webhook: RawWebhook): Result<PaymentWebhookEvent, WebhookError>;
-  getStatus(id: PaymentRequestId): Promise<Result<PaymentStatusSnapshot, StatusError>>;
+  getStatus(query: PaymentStatusQuery): Promise<Result<PaymentStatusSnapshot, StatusError>>;
+}
+
+/**
+ * Everything an adapter needs to ask the provider about a request that may have been created by
+ * another process, before a restart, or by another instance: it comes from the persisted checkout,
+ * never from adapter memory.
+ *
+ * An adapter may only answer `paid` for an outcome it can tie to this query — the provider's
+ * request id or our `checkoutId` echoed back in the charge metadata. A provider listing that also
+ * carries the account's other sales (pey's `GET /transaction/api-key`) must never be matched by
+ * absence of an identifier: treating a missing `payableId` as "ours" settles one shopper's
+ * checkout with another shopper's payment (#290).
+ */
+export interface PaymentStatusQuery {
+  readonly paymentRequestId: PaymentRequestId;
+  readonly checkoutId: CheckoutId;
+  /** The checkout amount, so an adapter can answer `pending` without knowing the request. */
+  readonly amount: Money;
+  readonly channel: 'push' | 'link' | 'qr';
 }
 
 /** How the shopper receives the request. `push` goes straight to their banking app. */

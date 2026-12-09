@@ -214,7 +214,9 @@ export class FakePeyServer {
       return this.createCharge(res, 'qr', body, auth);
     }
     if (req.method === 'GET' && url.pathname === '/transaction/api-key') {
-      // Like pey: a key only sees its own transactions.
+      // Like pey: a key only sees its own transactions, paid ones carry no `payableId`, and the
+      // charge metadata comes back nested under `metadata.externalMetadata` (production shape,
+      // `docs/evidence/production-test.md`).
       const items = [...this.charges.values()]
         .filter((charge) => charge.paid && charge.auth === auth)
         .map((charge) => ({
@@ -222,7 +224,7 @@ export class FakePeyServer {
           status: 'PAID',
           amount: charge.reported ? charge.reported.amount : charge.amount,
           datePaid: charge.datePaid,
-          payableId: charge.id,
+          metadata: { externalMetadata: charge.metadata },
         }));
       return json(res, 200, { items, nextToken: null });
     }

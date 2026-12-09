@@ -96,7 +96,14 @@ export class ReconcilePayments {
       const gateway = await this.deps.gateways.forStore(checkout.storeId);
       if (!request || !gateway.ok) continue;
 
-      const status = await gateway.value.getStatus(request.id);
+      // Built from the persisted checkout, never from gateway memory: after a restart or on another
+      // instance the adapter must still be able to answer (#290).
+      const status = await gateway.value.getStatus({
+        paymentRequestId: request.id,
+        checkoutId: checkout.id,
+        amount: checkout.amount,
+        channel: request.channel,
+      });
       if (!status.ok) {
         failed += 1;
         this.deps.logger.warn('reconciliation status failed', {

@@ -322,7 +322,13 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    identifier is stored or returned.
 
 Fallback: `ReconcilePayments` runs every 15 s and asks the provider for the status of checkouts
-that have waited more than 20 s, applying the same `PaymentSettlement`. A rejected settlement
+that have waited more than 20 s, applying the same `PaymentSettlement`. The status query
+(`PaymentStatusQuery`) is built from the **persisted checkout** — request id, checkout id, amount
+and channel — so polling keeps working after a restart or from another instance with an empty
+in-memory cache. Adapters may only report a payment they can tie to that query: pey's push channel
+searches the account-wide transaction listing by our request id or by the `checkoutId` in the
+charge metadata, never by a missing `payableId`, which is how a key's earlier sale could confirm an
+unpaid checkout (#290). A rejected settlement
 leaves a queryable mark (`CheckoutRepository.findNeedsReview(storeId)` +
 `countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`. One sweep is bounded
 (#176): it polls at most 50 checkouts, oldest first, so a backlog drains over several runs
