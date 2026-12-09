@@ -100,7 +100,7 @@ type Attempt =
  * - `getStatus` answers from the `PaymentStatusQuery` alone (see `docs/integrations/pey.md`): push
  *   requests are found in the account's transaction listing only by our request id (`payableId`)
  *   or by the `checkoutId` pey echoes in the metadata, never by the absence of an identifier
- *   (#290). The in-memory maps are used for idempotent creates only, so a restart can still poll.
+ *   (#290). The in-memory map is used for idempotent creates only, so a restart can still poll.
  */
 export class PeyCodiGateway implements PaymentGateway {
   private readonly fetchImpl: typeof fetch;
