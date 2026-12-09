@@ -2219,6 +2219,13 @@
                     "type": "string",
                     "minLength": 20,
                     "maxLength": 8192
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "buyer",
+                      "seller"
+                    ]
                   }
                 },
                 "required": [

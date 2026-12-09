@@ -61,6 +61,12 @@ export type MerchantSignInRequest = z.infer<typeof MerchantSignInRequest>;
  */
 export const GoogleSignInRequest = z.object({
   idToken: z.string().check(z.minLength(20), z.maxLength(8_192)),
+  /**
+   * The role a **first-time** Google sign-in may create (#301): a shopper who tapped Google on the
+   * way from a store is a buyer, not a seller. Only the roles a person may self-assign are
+   * accepted; reviewer and admin are provisioned. An existing or linked account keeps its role.
+   */
+  role: z.optional(z.enum(['buyer', 'seller'])),
 });
 export type GoogleSignInRequest = z.infer<typeof GoogleSignInRequest>;
 

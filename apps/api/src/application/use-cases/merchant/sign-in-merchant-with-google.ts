@@ -6,6 +6,7 @@ import {
   MerchantIdentity,
   err,
   merchantId,
+  isSelfSignupRole,
   normalizeMerchantEmail,
   ok,
   type IdGenerator,
@@ -26,6 +27,11 @@ import { openMerchantSession, type OpenedMerchantSession } from '../../services/
 
 export interface SignInMerchantWithGoogleInput {
   readonly idToken: string;
+  /**
+   * The role a first-time account is created with (#301). Anything that is not a self-signup role
+   * is ignored and the account becomes a seller, exactly like before roles existed.
+   */
+  readonly role?: string | undefined;
 }
 
 /**
@@ -89,7 +95,7 @@ export class SignInMerchantWithGoogle {
     const now = this.deps.clock.now();
     let merchant: Result<Merchant, SignInMerchantWithGoogleError>;
     try {
-      merchant = await this.resolveMerchant(verified.value, now);
+      merchant = await this.resolveMerchant(verified.value, now, input.role);
     } catch (error) {
       // Only a race that survived the retry lands here; repositories answer expected failures
       // with Result values, so anything else is a bug and is thrown.
@@ -107,6 +113,7 @@ export class SignInMerchantWithGoogle {
   private async resolveMerchant(
     identity: GoogleIdentity,
     now: Date,
+    role?: string,
   ): Promise<Result<Merchant, SignInMerchantWithGoogleError>> {
     const linked = await this.deps.identities.find(GOOGLE_IDENTITY_PROVIDER, identity.subject);
     if (linked) return ok(await this.merchantOf(linked.merchantId));
@@ -120,6 +127,9 @@ export class SignInMerchantWithGoogle {
       name: merchantName(identity),
       email,
       password: null,
+      // A shopper who tapped Google on the way from a store becomes a buyer (#301); the default
+      // for every other case stays `seller`, and an existing account never changes role.
+      ...(isSelfSignupRole(role) ? { role } : {}),
       now,
     });
     if (!registered.ok) {

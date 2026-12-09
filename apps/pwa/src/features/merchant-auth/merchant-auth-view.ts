@@ -206,7 +206,7 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     this.syncValues();
     this.setState({ ...this.state, googlePending: true, googleError: null });
 
-    const result = await service.signInWithGoogle(idToken);
+    const result = await service.signInWithGoogle(idToken, this.googleRole());
     if (!this.isConnected) return;
     if (!result.ok) {
       // The address Google proved is the account that already exists: prefill it so the merchant
@@ -228,6 +228,17 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   private usePasswordInstead(): void {
     if (this.state.mode === 'sign-up') this.switchMode('sign-in');
     this.inputs.password?.focus();
+  }
+
+  /**
+   * The role this Google sign-in may create (#301): a shopper arriving from a store, or the
+   * sign-up form's buyer choice, creates a buyer; everything else keeps the seller default. It
+   * only decides a first-time account — the API never changes an existing one's role.
+   */
+  private googleRole(): SignupRole {
+    const back = this.context?.query.get('volver') ?? null;
+    const signupBuyer = this.state.mode === 'sign-up' && this.state.role === 'buyer';
+    return isShopperReturnPath(back) || signupBuyer ? 'buyer' : 'seller';
   }
 
   /** Where a signed-in account goes next: its role home, or the buyer's original destination. */
@@ -585,6 +596,27 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
  * `volver="/\t//evil.example"` would resolve to `https://evil.example/` and turn the login into an
  * open redirect. The final origin comparison is the authority, not the string shape.
  */
+/** The fixed shopper screens a buyer may be returned to after signing in (#301). */
+const SHOPPER_RETURN_PATHS: ReadonlySet<string> = new Set([
+  PATHS.home,
+  PATHS.scanner,
+  PATHS.cart,
+  PATHS.checkout,
+  PATHS.receipt,
+]);
+
+/**
+ * Whether a login return address points at a shopper screen: the store door (`/s/<code>`) or one
+ * of the fixed shopper addresses. Used to decide the role a first Google sign-in may create
+ * (#301); the same `safeReturnPath` guards the redirect itself.
+ */
+function isShopperReturnPath(value: string | null): boolean {
+  const path = value === null ? null : safeReturnPath(value);
+  if (path === null) return false;
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  return pathname.startsWith('/s/') || SHOPPER_RETURN_PATHS.has(pathname);
+}
+
 function safeReturnPath(value: string): string | null {
   if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return null;
   if (

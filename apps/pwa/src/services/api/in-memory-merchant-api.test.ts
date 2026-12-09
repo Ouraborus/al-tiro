@@ -201,7 +201,7 @@ describe('InMemoryMerchantApi Google sign-in', () => {
       ok: true,
       value: { merchant: { name: 'Katia López', email: 'katia@ejemplo.mx' } },
     });
-    expect(api.googleSignInRequests).toEqual([{ idToken: googleToken }]);
+    expect(api.googleSignInRequests).toEqual([{ idToken: googleToken, role: 'seller' }]);
     // The fake opened its "cookie": merchant calls now work without another credential.
     expect(await api.me()).toMatchObject({ ok: true, value: { email: 'katia@ejemplo.mx' } });
   });

@@ -205,7 +205,7 @@ describe('merchant auth service', () => {
 
     expect(result.ok).toBe(true);
     expect(service.session()?.merchant.email).toBe('katia@ejemplo.mx');
-    expect(merchantApi.googleSignInRequests).toEqual([{ idToken: 'google-token' }]);
+    expect(merchantApi.googleSignInRequests).toEqual([{ idToken: 'google-token', role: 'seller' }]);
   });
 
   it('reports a forged Google token without opening a session', async () => {
@@ -621,7 +621,45 @@ describe('merchant auth with Google', () => {
       expect(navigate).toHaveBeenCalledWith(PATHS.merchantOnboarding, { replace: true }),
     );
     expect(services.merchantSession.load()?.merchant.email).toBe('katia@ejemplo.mx');
-    expect(merchantApi.googleSignInRequests).toEqual([{ idToken: SCRIPTED_TOKEN }]);
+    // No shopper destination and the sign-in form: the login keeps the seller default (#301).
+    expect(merchantApi.googleSignInRequests).toEqual([{ idToken: SCRIPTED_TOKEN, role: 'seller' }]);
+  });
+
+  it('creates a buyer and returns to the store when Google is used from a store door (#301)', async () => {
+    const google = new FakeGoogleSignIn({ idToken: SCRIPTED_TOKEN });
+    const merchantApi = googleMerchantApi();
+    const { navigate, services } = mount({
+      merchantApi,
+      googleSignIn: google,
+      query: 'volver=%2Fs%2Fkatia',
+    });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    google.signIn();
+
+    // The shopper route is what makes this a buyer: it is sent with the token and honoured after.
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/s/katia', { replace: true }));
+    expect(merchantApi.googleSignInRequests).toEqual([{ idToken: SCRIPTED_TOKEN, role: 'buyer' }]);
+    expect(services.merchantSession.load()?.merchant.role).toBe('buyer');
+  });
+
+  it('keeps the seller default when the return path is not a shopper route (#301)', async () => {
+    const google = new FakeGoogleSignIn({ idToken: SCRIPTED_TOKEN });
+    const merchantApi = googleMerchantApi();
+    const { navigate, services } = mount({
+      merchantApi,
+      googleSignIn: google,
+      query: 'volver=%2Falta',
+    });
+    await vi.waitFor(() => expect(google.mountCount).toBe(1));
+
+    google.signIn();
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(PATHS.merchantOnboarding, { replace: true }),
+    );
+    expect(merchantApi.googleSignInRequests).toEqual([{ idToken: SCRIPTED_TOKEN, role: 'seller' }]);
+    expect(services.merchantSession.load()?.merchant.role).toBe('seller');
   });
 
   it('explains that the Google button could not load and leaves the password form working', async () => {
