@@ -1,24 +1,33 @@
 import {
+  Checkout,
   Money,
   checkoutId,
   err,
   ok,
   paymentRequestId,
-  type Checkout,
   type CheckoutId,
   type PaymentRequestId,
 } from '@al-tiro/domain';
-import { DEMO_STORE, FixedClock, StaticPaymentGatewayResolver, aRequestedCheckout } from '@al-tiro/testing';
+import {
+  DEMO_STORE,
+  FixedClock,
+  SequentialIds,
+  StaticPaymentGatewayResolver,
+  aRequestedCheckout,
+} from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
+import { InMemoryOperationCounters } from '../../../src/adapters/observability/in-memory-operation-counters.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { FakeWebhookAccountHint } from '../../../src/adapters/payments/webhook-account-hints.js';
+import { InMemoryEventBus } from '../../../src/adapters/realtime/in-memory-event-bus.js';
 import type { PaymentGateway, PaymentWebhookEvent } from '../../../src/application/ports/payment-gateway.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import type {
   PaymentOutcome,
   PaymentSettlement,
 } from '../../../src/application/services/payment-settlement.js';
+import { PaymentSettlement as RealPaymentSettlement } from '../../../src/application/services/payment-settlement.js';
 import { HandlePaymentWebhook } from '../../../src/application/use-cases/payments/handle-payment-webhook.js';
 
 const CHECKOUT_ID = checkoutId('co-1');
@@ -160,6 +169,38 @@ describe('HandlePaymentWebhook', () => {
     await repos.checkouts.save(aRequestedCheckout());
     expect(await handler.execute(DEMO_STORE, rawWebhook)).toEqual({ status: 'applied' });
     expect(outcomes).toHaveLength(1);
+  });
+
+  // #294: a push create that timed out left the checkout `requested` with no provider request id
+  // to store. The signed webhook carries only our checkoutId in the metadata, so the stored
+  // provisional id is the correlation — and the sale must end in a receipt, never `ignored`.
+  it('settles a timed-out push checkout by its checkout id and issues the receipt (#294)', async () => {
+    const base = aRequestedCheckout().toSnapshot();
+    const timedOut = Checkout.restore({
+      ...base,
+      paymentRequest: base.paymentRequest && {
+        ...base.paymentRequest,
+        id: paymentRequestId('unconfirmed-co-1'),
+      },
+    });
+    await repos.checkouts.save(timedOut);
+    const realSettlement = new RealPaymentSettlement({
+      repos,
+      clock,
+      ids: new SequentialIds('receipt'),
+      events: new InMemoryEventBus(),
+      logger,
+      counters: new InMemoryOperationCounters(),
+    });
+    // pey's push webhook: our checkoutId in the metadata, no provider request id at all.
+    const event = aPaidEvent({ checkoutId: CHECKOUT_ID, paymentRequestId: null });
+
+    expect(await handlerWith(event, realSettlement).execute(DEMO_STORE, rawWebhook)).toEqual({
+      status: 'applied',
+    });
+    expect((await repos.checkouts.findById(CHECKOUT_ID))?.status).toBe('paid');
+    expect(await repos.receipts.findByCheckoutId(CHECKOUT_ID)).not.toBeNull();
+    expect((await repos.checkouts.findById(CHECKOUT_ID))?.needsReview).toBeNull();
   });
 
   it('releases the claim when settlement throws, so the provider retry processes the delivery (#222)', async () => {

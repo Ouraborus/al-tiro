@@ -3,9 +3,11 @@ import {
   checkoutId,
   err,
   ok,
+  paymentRequestId,
   type Cart,
   type Clock,
   type IdGenerator,
+  type PaymentRequest,
   type SessionId,
   type StoreId,
 } from '@al-tiro/domain';
@@ -24,6 +26,13 @@ import { loadShopperContext } from './session-access.js';
 // pey rejects a push request shorter than 360 s; the checkout and the request must expire
 // together, or a payment made after our expiry would be taken with no receipt.
 export const PAYMENT_REQUEST_TTL_SECONDS = 360;
+
+/**
+ * Marks a request id as "the provider never confirmed it": a push create that timed out. The id is
+ * ours, so it is never sent to the provider and can only correlate through our own checkoutId
+ * (#294); `PeyCodiGateway` refuses to match it by `payableId` for the same reason.
+ */
+export const PROVISIONAL_REQUEST_PREFIX = 'unconfirmed-';
 
 const PROVIDER_ERRORS: Record<CreateRequestError, ErrorCode> = {
   'invalid-request': 'payment-rejected',
@@ -49,7 +58,10 @@ export interface CreateCheckoutDependencies {
 
 /**
  * Locks the cart and sends a CoDi Payment Request through the store's own payment account.
- * If the provider fails, the cart is unlocked so the shopper can retry.
+ * If the provider fails, the cart is unlocked so the shopper can retry. A push request that times
+ * out is the exception: the provider may have created it before the connection dropped, so the
+ * checkout stays `requested` with a provisional request and the cart stays locked until the
+ * webhook or reconciliation settles or expires it (#294).
  */
 export class CreateCheckout {
   constructor(private readonly deps: CreateCheckoutDependencies) {}
@@ -108,6 +120,26 @@ export class CreateCheckout {
     });
 
     if (!request.ok) {
+      // A timed-out push create may still have reached pey: the adapter does not retry, so the only
+      // safe reading is "possibly requested". Keep the checkout open with a provisional request id
+      // and the cart locked; the signed webhook correlates by our checkoutId and reconciliation
+      // settles or expires it. Failing here would let the shopper pay again while the first charge
+      // can still be accepted (#294).
+      if (request.error === 'timeout' && channel.kind === 'push') {
+        const timedOutAt = this.deps.clock.now();
+        this.deps.logger.warn('payment request timed out; kept open for webhook or reconciliation', {
+          storeId: store.id,
+          checkoutId: opened.value.id,
+          channel: 'push',
+        });
+        return this.markRequested(opened.value, {
+          id: paymentRequestId(`${PROVISIONAL_REQUEST_PREFIX}${opened.value.id}`),
+          expiresAt: new Date(timedOutAt.getTime() + PAYMENT_REQUEST_TTL_SECONDS * 1000),
+          channel: 'push',
+          link: null,
+          qrPayload: null,
+        });
+      }
       this.deps.logger.warn('payment request failed', {
         storeId: store.id,
         checkoutId: opened.value.id,
@@ -127,17 +159,29 @@ export class CreateCheckout {
       return err(PROVIDER_ERRORS[request.error]);
     }
 
-    const paymentRequest = {
+    return this.markRequested(opened.value, {
       id: request.value.id,
       expiresAt: request.value.expiresAt,
       channel: request.value.channel,
       link: request.value.link,
       qrPayload: request.value.qrPayload,
-    };
+    });
+  }
+
+  /**
+   * Persists `created → requested` with the request the shopper will wait on. A stale write version
+   * re-applies the transition once, so a concurrent metadata write is not lost. The event and the
+   * money-path `chargesRequested` counter are recorded exactly once per request we act on; a
+   * timed-out push counts because the charge may already exist at the provider (#294).
+   */
+  private async markRequested(
+    checkout: Checkout,
+    paymentRequest: PaymentRequest,
+  ): Promise<AppResult<Checkout>> {
     const requestedAt = this.deps.clock.now();
-    const requested = opened.value.markRequested(paymentRequest, requestedAt);
+    const requested = checkout.markRequested(paymentRequest, requestedAt);
     if (!requested.ok) return err('internal-error');
-    const requestedSave = await this.saveTransition(opened.value, requested.value.checkout, (fresh) =>
+    const requestedSave = await this.saveTransition(checkout, requested.value.checkout, (fresh) =>
       fresh.markRequested(paymentRequest, requestedAt),
     );
     if (!requestedSave.saved) return err('internal-error');

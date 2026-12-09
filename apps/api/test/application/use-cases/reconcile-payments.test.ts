@@ -3,6 +3,7 @@ import {
   EntryCode,
   Money,
   Store,
+  cartId,
   checkoutId,
   sessionId,
   err,
@@ -16,6 +17,7 @@ import {
   FixedClock,
   SequentialIds,
   StaticPaymentGatewayResolver,
+  aLockedCart,
   aRequestedCheckout,
 } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -407,6 +409,80 @@ describe('ReconcilePayments', () => {
     expect(result).toMatchObject({ checked: 1, applied: 0, needsReview: 0, failed: 0 });
     expect((await repos.checkouts.findById(checkout.id))?.status).toBe('requested');
     expect(await repos.receipts.findByCheckoutId(checkout.id)).toBeNull();
+  });
+
+  // #294: a push create that timed out keeps the checkout `requested` with a provisional request
+  // id. Reconciliation is the fallback when no webhook arrives: nothing at the provider past the
+  // deadline means `expired`, and the cart is unlocked so the shopper can try again.
+  it('expires a timed-out push request the provider never answered and unlocks the cart (#294)', async () => {
+    clock.advance(-1_000);
+    const base = aRequestedCheckout(new Date(NOW.getTime() - 60_000)).toSnapshot();
+    await repos.checkouts.save(
+      Checkout.restore({
+        ...base,
+        paymentRequest: base.paymentRequest && {
+          ...base.paymentRequest,
+          id: paymentRequestId('unconfirmed-co-1'),
+          expiresAt: new Date(NOW.getTime() - 60_000),
+        },
+      }),
+    );
+    await repos.carts.save(aLockedCart());
+
+    const result = await build().execute();
+
+    expect(result).toMatchObject({ checked: 1, applied: 1, needsReview: 0, failed: 0 });
+    expect(polled).toEqual([paymentRequestId('unconfirmed-co-1')]);
+    expect((await repos.checkouts.findById(checkoutId('co-1')))?.status).toBe('expired');
+    expect((await repos.carts.findById(cartId('cart-1')))?.status).toBe('open');
+  });
+
+  // #294: the provisional id was never sent to pey, so a transaction that echoes it as `payableId`
+  // cannot be this request. Only our checkoutId in the charge metadata can prove it.
+  it('never matches a provisional request by payableId alone (#294)', async () => {
+    clock.advance(-1_000);
+    const base = aRequestedCheckout(new Date(NOW.getTime() - 60_000)).toSnapshot();
+    await repos.checkouts.save(
+      Checkout.restore({
+        ...base,
+        paymentRequest: base.paymentRequest && {
+          ...base.paymentRequest,
+          id: paymentRequestId('unconfirmed-co-1'),
+        },
+      }),
+    );
+    const inProcess = new PeyCodiGateway({
+      baseUrl: 'https://pey.invalid',
+      apiKey: 'key_test',
+      webhookSecret: 'whsec_test',
+      clock,
+      ids: new SequentialIds('codi'),
+      maxRetries: 0,
+      fetch: (async (input: string) => {
+        expect(String(input)).toBe('https://pey.invalid/transaction/api-key');
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'tx-echo',
+                status: 'PAID',
+                payableId: 'unconfirmed-co-1',
+                amount: 53,
+                datePaid: Math.floor(NOW.getTime() / 1_000),
+                metadata: { externalMetadata: { checkoutId: 'co-other', storeId: 'store-demo' } },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }) as unknown as typeof fetch,
+    });
+
+    const result = await build({ gateway: inProcess }).execute();
+
+    expect(result).toMatchObject({ checked: 1, applied: 0, needsReview: 0, failed: 0 });
+    expect((await repos.checkouts.findById(checkoutId('co-1')))?.status).toBe('requested');
+    expect(await repos.receipts.findByCheckoutId(checkoutId('co-1'))).toBeNull();
   });
 
   describe('under the live-payments policy (#31)', () => {

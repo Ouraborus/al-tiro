@@ -286,7 +286,11 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
 1. `POST /v1/sessions/{sessionId}/checkout` → `CreateCheckout` locks the cart, snapshots it
    into a `Checkout` and asks the store's own gateway (`PaymentGatewayResolver`) for a CoDi
    Payment Request (push to the shopper's banking app, link or QR). If the provider fails, the
-   checkout is marked failed and the cart unlocked.
+   checkout is marked failed and the cart unlocked. A **push request that times out** is the
+   exception: pey may have created it before the connection dropped, so the checkout stays
+   `requested` with a provisional request id (`unconfirmed-<checkoutId>`), the cart stays locked
+   and the PWA shows the normal waiting screen until the webhook or reconciliation settles or
+   expires it (#294).
 2. The PWA subscribes to `GET /v1/sessions/{sessionId}/checkout/events` (Server-Sent Events).
 3. The provider calls `POST /v1/webhooks/payments` (raw body; the older
    `/v1/webhooks/payments/{storeId}` still works). The provider account the body claims
@@ -328,7 +332,11 @@ Fallback: `ReconcilePayments` runs every 15 s and asks the provider for the stat
 that have waited more than 20 s, applying the same `PaymentSettlement`. The status query
 (`PaymentStatusQuery`) is built from the **persisted checkout** — request id, checkout id, amount
 and channel — so polling keeps working after a restart or from another instance with an empty
-in-memory cache. Adapters may only report a payment they can tie to that query: pey's push channel
+in-memory cache. A provisional request id (`unconfirmed-<checkoutId>`, #294) marks a push charge
+whose create call timed out: it was never sent to the provider, so it can only correlate through
+our `checkoutId`, never as pey's `payableId`. With nothing paid at the provider past its
+`expiresAt`, reconciliation expires the checkout and unlocks the cart. Adapters may only report a
+payment they can tie to that query: pey's push channel
 searches the account-wide transaction listing by our request id or by the `checkoutId` in the
 charge metadata, never by a missing `payableId`, which is how a key's earlier sale could confirm an
 unpaid checkout (#290). A rejected settlement
