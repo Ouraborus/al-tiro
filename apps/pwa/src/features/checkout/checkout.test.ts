@@ -100,6 +100,58 @@ describe('checkout service', () => {
     expect(await service.load()).toMatchObject({ kind: 'paid' });
   });
 
+  it('waits for queued scans instead of showing a stale amount (#305)', async () => {
+    const setup = await withVisit();
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    // A scan kept while the phone had no signal: the cart the server knows is stale.
+    setup.connectivity.set(false);
+    await setup.services.scans.scan(session.sessionId, BARCODES.ean13);
+    setup.connectivity.set(true);
+
+    const service = new CheckoutService(setup.services);
+    expect(await service.load()).toMatchObject({ kind: 'pending-review', pending: 1 });
+  });
+
+  it('sends queued scans before charging, so the request includes them (#305)', async () => {
+    const setup = await withVisit();
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    setup.connectivity.set(false);
+    await setup.services.scans.scan(session.sessionId, BARCODES.ean13);
+    setup.connectivity.set(true);
+
+    const result = await new CheckoutService(setup.services).pay(PHONE, false);
+    if (!result.ok || result.state.kind !== 'waiting') throw new Error('expected a payment request');
+    // The cart had one milk; the queued scan adds a second before the charge is created.
+    expect(result.state.checkout.totalCentavos).toBe(5_300);
+    expect(setup.services.scans.pending(session.sessionId)).toBe(0);
+  });
+
+  it('refuses to charge while a queued scan could not be sent (#305)', async () => {
+    const setup = await withVisit();
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    setup.connectivity.set(false);
+    await setup.services.scans.scan(session.sessionId, BARCODES.ean13);
+    setup.connectivity.set(true);
+    // The connection looks up, but the flush cannot get through.
+    vi.spyOn(setup.services.scans, 'flush').mockResolvedValue({
+      synced: 0,
+      rejected: [],
+      cart: null,
+      remaining: 1,
+      ended: [],
+    });
+
+    expect(await new CheckoutService(setup.services).pay(PHONE, false)).toEqual({
+      ok: false,
+      failure: { kind: 'pending-scans', pending: 1 },
+    });
+    // No checkout was created, so there is nothing to pay twice.
+    expect((await setup.api.getCheckout(session.sessionId)).ok).toBe(false);
+  });
+
   it('does not probe the checkout of an open cart and resumes it once requested', async () => {
     const setup = await withVisit();
     const getCheckout = vi.spyOn(setup.api, 'getCheckout');
@@ -214,6 +266,41 @@ describe('checkout screen', () => {
     expect(document.activeElement).toBe(view.querySelector('h1'));
     expect(view.querySelector('h1')?.getAttribute('tabindex')).toBe('-1');
     expect(focused.filter((node) => node === view.querySelector('h1'))).toHaveLength(1);
+  });
+
+  it('shows the waiting-for-signal state instead of the pay button while scans are queued (#305)', async () => {
+    const setup = await withVisit();
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    setup.connectivity.set(false);
+    await setup.services.scans.scan(session.sessionId, BARCODES.ean13);
+    setup.connectivity.set(true);
+
+    const { view } = mount(setup.services);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.checkout__note')?.textContent).toBe(esMX.cart.payPending(1)),
+    );
+    expect(view.querySelector('.checkout__pay')).toBeNull();
+    expect(view.querySelector('.at-ticket at-price')?.getAttribute('centavos')).toBe('2650');
+  });
+
+  it('updates the amount when the cart changes while reviewing (#305)', async () => {
+    const setup = await withVisit();
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$26.50'));
+
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    const cart = await setup.api.scanItem(session.sessionId, BARCODES.ean13);
+    if (!cart.ok) throw new Error(cart.error);
+    setup.services.session.saveCart(cart.value);
+    // The shell flushes a queued scan (or another screen changes the cart): the charge on offer
+    // must be the current one, not the amount from mount time.
+    setup.services.bus.emit('cart-changed', { cart: cart.value });
+    await vi.waitFor(() =>
+      expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$53.00')),
+    );
   });
 
   it('pays: phone → guided wait → live confirmation → receipt, never earlier', async () => {
