@@ -199,7 +199,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     );
   }
 
-  /** No reviewer session: the way back to the one login (via `/staff`) is the only action. */
+  /** No reviewer session: the way back is the one login, never `/staff` (which would loop). */
   private sessionLost(copy: Copy): HTMLElement {
     return this.errorState(
       appError({ kind: 'auth', code: 'unauthorized' }),
@@ -208,7 +208,10 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
       [
         {
           label: copy.sessionLost.action,
-          recovery: { kind: 'navigate', path: PATHS.staff },
+          recovery: {
+            kind: 'navigate',
+            path: `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.staff)}`,
+          },
           primary: true,
         },
       ],

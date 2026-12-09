@@ -1,6 +1,7 @@
 import type { VerificationDto } from '@al-tiro/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewContext } from '../../../app/feature';
+import { PATHS } from '../../../app/paths';
 import { testServices, type TestServicesOptions } from '../../../app/test-support';
 import { esMX } from '../../../i18n/es-MX';
 import { InMemoryStaffApi } from '../../../services/api/in-memory-staff-api';
@@ -91,10 +92,28 @@ const camera = (fakeQr: unknown) => {
 describe('staff verify screen', () => {
   it('sends staff to sign in when there is no session', () => {
     const { view } = mount({}, false);
+    const login = `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.staff)}`;
 
     expect(errorTitle(view)).toBe(copy.sessionLost.title);
-    expect(view.querySelector('at-error-state a')?.getAttribute('href')).toBe('/staff');
+    // Never `/staff`: its sessionStorage hint would send the reviewer straight back here (#304).
+    expect(view.querySelector('at-error-state a')?.getAttribute('href')).toBe(login);
     expect(view.querySelector('video')).toBeNull();
+  });
+
+  it('clears the stale session and sends a revoked reviewer to the login', async () => {
+    const { view, fakeQr, services } = mount({
+      staffApi: new InMemoryStaffApi({ verifyFail: 'unauthorized' }),
+    });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+
+    await vi.waitFor(() => expect(errorTitle(view)).toBe(copy.sessionLost.title));
+    expect(services.staffSession.load()).toBeNull();
+    expect(services.merchantSession.load()).toBeNull();
+    expect(view.querySelector('at-error-state a')?.getAttribute('href')).toBe(
+      `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.staff)}`,
+    );
   });
 
   it('scans a genuine pass and asks for the quick check the policy chose', async () => {

@@ -1,5 +1,6 @@
 import { apiError } from '../../../app/errors';
 import type { AppServices } from '../../../app/composition-root';
+import { clearMerchantState } from '../../../services/merchant-state';
 import type { StaffSession } from '../../../services/staff-session';
 import { resultState, type VerifyState } from './verify-pass-state';
 
@@ -25,7 +26,12 @@ export class VerifyPassService {
 
     const result = await this.services.staffApi.verifyReceipt(qrToken);
     if (result.ok) return resultState(result.value);
-    if (result.error === 'unauthorized') return { kind: 'unauthorized' };
+    if (result.error === 'unauthorized') {
+      // The API rejected the credential: drop every shared-device trace before sending the
+      // reviewer to the login, so `/staff` cannot restore a stale hint and bounce them back (#304).
+      clearMerchantState(this.services);
+      return { kind: 'unauthorized' };
+    }
     // Every other refusal keeps its stable code so the screen can say what actually happened
     // (a server error is not the staff member's connection; #157).
     return { kind: 'failure', error: apiError(result.error, result.status, result) };

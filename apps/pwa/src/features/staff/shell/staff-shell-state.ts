@@ -1,4 +1,5 @@
 import type { RecentDifferenceDto, RecentDifferencesDto } from '@al-tiro/contracts';
+import type { AppError } from '../../../app/errors';
 import type { ApiResult } from '../../../services/api/shopper-api';
 
 /**
@@ -32,7 +33,16 @@ export interface SignedInState {
   readonly recent: RecentDifferencesState;
 }
 
-export type StaffShellState = LoadingState | SignedInState;
+/**
+ * The reviewer's store could not be read, and the failure was not a rejected credential: the
+ * screen says why and offers a retry, without signing the device out (#304).
+ */
+export interface FailedState {
+  readonly kind: 'failed';
+  readonly error: AppError;
+}
+
+export type StaffShellState = LoadingState | SignedInState | FailedState;
 
 export const LOADING: LoadingState = { kind: 'loading' };
 
