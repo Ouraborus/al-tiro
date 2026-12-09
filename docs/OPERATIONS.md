@@ -185,6 +185,17 @@ in this order:
    again. An `unhandledRejection` or an `uncaughtException` is logged with its stack and exits `1`
    so Render restarts the instance: a background failure is never swallowed.
 
+**A checkout in flight survives the restart, and stops blocking the shopper.** The SQLite row keeps
+saying `requested`; the provider is asked by its id, not from process memory (#290), but the
+simulated bank (demo stores) keeps its requests in memory and therefore answers `not-found` after a
+restart. Since #295 the reconciliation sweep expires such a checkout on the first run after its
+`paymentRequest.expiresAt`, through the same `PaymentSettlement` a webhook uses, which unlocks the
+cart so the shopper can retry instead of seeing `409 checkout-in-progress` for up to 7 days. If the
+shopper paid at pey just before the deploy and the webhook was lost, the late-payment grace window
+still settles the checkout as `paid` and issues its receipt (`expired → paid` is allowed). The same
+sweep is fair: it splits its 50 slots between before-deadline and past-deadline checkouts, so a
+backlog of orphaned rows from an outage cannot keep new checkouts from being polled.
+
 ### Security headers (#179)
 
 The Node service sends `Content-Security-Policy`, `Referrer-Policy`, `Permissions-Policy`,
@@ -657,11 +668,26 @@ properties keep it from becoming the outage (#176):
   previous sweep is still running is ignored, so a slow provider never doubles the number of
   provider calls. Each tick also takes the job's `JobLease` (#221), so a second API instance skips
   instead of polling the provider too. The same guard and lease protect the hourly maintenance run.
-- **Bounded sweeps.** One sweep polls at most 50 checkouts, oldest first. A backlog drains over
-  several runs; a permanently pending checkout is re-polled, but each run stays short.
+- **Bounded, fair sweeps.** One sweep polls at most 50 checkouts. Since #295 it splits those slots
+  between the candidates whose deadline has not passed and the ones past it, `Math.ceil(50 / 2)`
+  each, and hands the unused capacity to the other group. Both lists are oldest-first, and the
+  split reads only the persisted queue and the clock (no per-process state), so a deep backlog of
+  past-deadline rows cannot starve a new checkout of its poll. A backlog still drains over several
+  runs; a permanently pending checkout is re-polled, but each run stays short.
+- **Stranded requests expire.** A checkout left `requested` across a restart (or by a store whose
+  credentials changed or were suspended) used to stay `requested` forever, holding its cart locked
+  (a retry answers `409 checkout-in-progress`) until the 7-day retention purge. Once its
+  `paymentRequest.expiresAt` has passed and the provider answers `not-found` — or the store
+  resolves no gateway at all — the sweep applies the same `expired` settlement a pending snapshot
+  would, which unlocks the cart. Before the deadline the sweep keeps retrying and changes nothing.
+  `expired → paid` is still allowed, so a payment that did move at pey settles later inside the
+  late-payment grace window. A stranded checkout expires on the first sweep after its deadline; a
+  backlog of them drains at half a run per sweep.
 
 One `reconciliation run finished` info line per sweep carries `checked`, `applied`,
-`needsReview`, `failed` and `durationMs` (counts and timing only, never checkout contents). A
+`needsReview`, `failed` and `durationMs` (counts and timing only, never checkout contents). An
+applied stranded expiry also logs `requested checkout expired by reconciliation` with the
+`checkoutId`, `paymentRequestId` and `reason` (`not-found` or `provider-unavailable`). A
 sustained `failed` count means the provider is unreachable; a non-zero `needsReview` means the
 provider reported an outcome a checkout state cannot accept and a human must look.
 
