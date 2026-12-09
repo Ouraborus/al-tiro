@@ -466,4 +466,38 @@ describe('RotatePaymentAccount', () => {
       new Date(clock.now().getTime() + WEBHOOK_SECRET_OVERLAP_MS),
     );
   });
+
+  it('refuses a fixture store whose account is deployment-managed (#332)', async () => {
+    // `katia`'s pair is rebuilt from the deployment's PEY_* variables on every boot: rotating it
+    // from the seller login would silently be undone, so the money route stays deployment-managed.
+    const fixture = storeId('store-katia');
+    await repos.stores.save(
+      Store.restore({
+        id: fixture,
+        name: 'Tienda de Katia',
+        branch: null,
+        entryCode: 'katia',
+        paymentMode: 'demo',
+        createdAt: new Date('2026-12-01T10:00:00.000Z'),
+        merchantId: OWNER,
+      }),
+    );
+
+    const guarded = new RotatePaymentAccount({
+      stores: repos.stores,
+      secrets,
+      verifier,
+      simulatedVerifier,
+      livePayments,
+      clock,
+      logger,
+      fixtureStoreIds: [fixture],
+    });
+    expect(await guarded.execute({ ...input(), storeId: fixture })).toEqual({
+      ok: false,
+      error: 'fixture-store-managed',
+    });
+    // Nothing was written for the fixture.
+    expect(await secrets.get(`${SECRET_REF}/api-key`)).toEqual({ ok: false, error: 'not-found' });
+  });
 });

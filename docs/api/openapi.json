@@ -3045,6 +3045,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Error: fixture-store-managed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -3289,6 +3299,16 @@
           },
           "404": {
             "description": "Error: store-not-found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: fixture-store-managed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3704,7 +3724,7 @@
             }
           },
           "409": {
-            "description": "Error: store-not-connected",
+            "description": "Error: fixture-store-managed, store-not-connected",
             "content": {
               "application/json": {
                 "schema": {
@@ -3977,7 +3997,7 @@
             }
           },
           "409": {
-            "description": "Error: store-not-connected",
+            "description": "Error: fixture-store-managed, store-not-connected",
             "content": {
               "application/json": {
                 "schema": {
@@ -6881,6 +6901,7 @@
                   "checkout-not-found",
                   "checkout-in-progress",
                   "store-not-connected",
+                  "fixture-store-managed",
                   "payment-provider-unavailable",
                   "payment-rejected",
                   "receipt-not-found",

@@ -424,4 +424,57 @@ describe('merchant payment account', () => {
     // Nothing was stored for the other merchant's store.
     expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({ ok: false, error: 'not-found' });
   });
+
+  it('refuses to connect or refresh a fixture store whose account is deployment-managed (#332)', async () => {
+    // `katia`'s account is rebuilt from the deployment's PEY_* variables on every boot. Once an
+    // operator seller owns it, the seller may manage the catalog and metrics, not the money route;
+    // reading the account still works so the screen can explain it.
+    const fixture = storeId('store-katia');
+    const registered = Store.register({
+      id: fixture,
+      name: 'Tienda de Katia',
+      branch: null,
+      entryCode: unwrapCode('katia'),
+      paymentMode: 'demo',
+      merchantId: OWNER,
+      now: new Date('2026-12-01T10:00:00.000Z'),
+    });
+    if (!registered.ok) throw new Error(registered.error);
+    await repos.stores.save(registered.value);
+
+    const guardedConnect = new ConnectPaymentAccount({
+      stores: repos.stores,
+      secrets,
+      verifier,
+      simulatedVerifier,
+      clock,
+      livePayments,
+      fixtureStoreIds: [fixture],
+    });
+    const guardedRefresh = new RefreshPaymentAccount({
+      stores: repos.stores,
+      secrets,
+      verifier,
+      clock,
+      livePayments,
+      fixtureStoreIds: [fixture],
+    });
+
+    expect(await guardedConnect.execute({ ...connectInput(), storeId: fixture })).toEqual({
+      ok: false,
+      error: 'fixture-store-managed',
+    });
+    expect(await guardedRefresh.execute({ merchantId: OWNER, storeId: fixture })).toEqual({
+      ok: false,
+      error: 'fixture-store-managed',
+    });
+    // Reading the account is still allowed: it is how the screen knows it is deployment-managed.
+    expect(await read.execute({ merchantId: OWNER, storeId: fixture })).toMatchObject({ ok: true });
+    // No secret was stored for the fixture.
+    expect(await secrets.get('store/store-katia/pey/api-key')).toEqual({ ok: false, error: 'not-found' });
+
+    // A normal `/alta` store is unaffected even when the deployment lists its fixtures.
+    await seedStore();
+    expect(await guardedConnect.execute(connectInput())).toMatchObject({ ok: true });
+  });
 });

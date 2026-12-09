@@ -61,6 +61,15 @@ services:
         sync: false
       - key: OPERATOR_REVIEWER_PASSWORD
         sync: false
+      # Operator seller accounts (#332): `storeId=email` pairs that become the owner of that store
+      # on every boot, so the team can load `katia`'s real catalog from the seller login and read
+      # its sales at `/panel`. `sync: false`: the pair and its password are set by hand in the
+      # Render dashboard, never stored here. `katia`'s pey account stays deployment-managed (the
+      # seller cannot disconnect or rotate it, 409 `fixture-store-managed`).
+      - key: OPERATOR_SELLERS
+        sync: false
+      - key: OPERATOR_SELLER_PASSWORD
+        sync: false
       - key: PWA_DIST_PATH
         value: apps/pwa/dist
       # SQLite file on the persistent disk. Without it the API falls back to :memory:.

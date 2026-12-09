@@ -30,6 +30,7 @@ import { body, sellerIdentity, route, sendError, storeParam, webhookUrlFor } fro
 
 const CONNECT_ERRORS: Record<ConnectPaymentAccountError, ErrorCode> = {
   'store-not-found': 'store-not-found',
+  'fixture-store-managed': 'fixture-store-managed',
   'validation-failed': 'validation-failed',
   'payment-rejected': 'payment-rejected',
   'payment-provider-unavailable': 'payment-provider-unavailable',
@@ -38,6 +39,7 @@ const CONNECT_ERRORS: Record<ConnectPaymentAccountError, ErrorCode> = {
 
 const REFRESH_ERRORS: Record<RefreshPaymentAccountError, ErrorCode> = {
   'store-not-found': 'store-not-found',
+  'fixture-store-managed': 'fixture-store-managed',
   'store-not-connected': 'store-not-connected',
   'payment-provider-unavailable': 'payment-provider-unavailable',
   'internal-error': 'internal-error',
@@ -45,6 +47,7 @@ const REFRESH_ERRORS: Record<RefreshPaymentAccountError, ErrorCode> = {
 
 const ROTATE_ERRORS: Record<RotatePaymentAccountError, ErrorCode> = {
   'store-not-found': 'store-not-found',
+  'fixture-store-managed': 'fixture-store-managed',
   'store-not-connected': 'store-not-connected',
   'validation-failed': 'validation-failed',
   'payment-rejected': 'payment-rejected',
@@ -54,6 +57,7 @@ const ROTATE_ERRORS: Record<RotatePaymentAccountError, ErrorCode> = {
 
 const DISCONNECT_ERRORS: Record<DisconnectPaymentAccountError, ErrorCode> = {
   'store-not-found': 'store-not-found',
+  'fixture-store-managed': 'fixture-store-managed',
   'internal-error': 'internal-error',
 };
 

@@ -166,4 +166,28 @@ describe('DisconnectPaymentAccount', () => {
     expect(retried.ok).toBe(true);
     expect((await current()).paymentAccount).toBeNull();
   });
+
+  it('refuses a fixture store whose account is deployment-managed (#332)', async () => {
+    // `katia`'s account is rebuilt from the deployment's PEY_* variables on every boot. Once an
+    // operator seller owns it, the seller may manage the catalog and metrics, not the money route.
+    const fixture = storeId('store-katia');
+    const registered = Store.register({
+      id: fixture,
+      name: 'Tienda de Katia',
+      branch: null,
+      entryCode: unwrapCode('katia'),
+      paymentMode: 'demo',
+      merchantId: OWNER,
+      now: new Date('2026-12-01T10:00:00.000Z'),
+    });
+    if (!registered.ok) throw new Error(registered.error);
+    await stores.save(registered.value);
+
+    const guarded = new DisconnectPaymentAccount({ stores, secrets, logger, fixtureStoreIds: [fixture] });
+    expect(await guarded.execute({ merchantId: OWNER, storeId: fixture })).toEqual({
+      ok: false,
+      error: 'fixture-store-managed',
+    });
+    expect((await stores.findById(fixture))?.paymentMode).toBe('demo');
+  });
 });

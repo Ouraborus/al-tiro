@@ -40,6 +40,7 @@ export interface RotatePaymentAccountInput {
 
 export type RotatePaymentAccountError =
   | 'store-not-found'
+  | 'fixture-store-managed'
   | 'store-not-connected'
   | 'validation-failed'
   | 'payment-rejected'
@@ -48,6 +49,12 @@ export type RotatePaymentAccountError =
 
 export interface RotatePaymentAccountDependencies {
   readonly stores: StoreRepository;
+  /**
+   * The deployment's fixture stores (`demo`, `katia`): their payment account is rebuilt from the
+   * environment on every boot, so none of these use cases may change it (#332). Empty when the
+   * deployment seeds no fixtures (ADR-0021), e.g. a production tenant deployment.
+   */
+  readonly fixtureStoreIds?: readonly StoreId[];
   readonly secrets: SecretStore;
   readonly verifier: PaymentAccountVerifier;
   readonly clock: Clock;
@@ -97,6 +104,10 @@ export class RotatePaymentAccount {
     const owned = await findOwnedStore(this.deps.stores, input.merchantId, input.storeId);
     if (!owned.ok) return err(owned.error);
     const store = owned.value;
+
+    // A fixture store's pey account belongs to the deployment (rebuilt from PEY_* at boot): its
+    // operator owner may read it, manage the catalog and metrics, but never this money route.
+    if (this.deps.fixtureStoreIds?.includes(store.id) === true) return err('fixture-store-managed');
 
     const account = store.paymentAccount;
     if (account === null) return err('store-not-connected');

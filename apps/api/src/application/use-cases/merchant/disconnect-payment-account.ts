@@ -17,10 +17,16 @@ export interface DisconnectPaymentAccountInput {
   readonly storeId: StoreId;
 }
 
-export type DisconnectPaymentAccountError = 'store-not-found' | 'internal-error';
+export type DisconnectPaymentAccountError = 'store-not-found' | 'fixture-store-managed' | 'internal-error';
 
 export interface DisconnectPaymentAccountDependencies {
   readonly stores: StoreRepository;
+  /**
+   * The deployment's fixture stores (`demo`, `katia`): their payment account is rebuilt from the
+   * environment on every boot, so none of these use cases may change it (#332). Empty when the
+   * deployment seeds no fixtures (ADR-0021), e.g. a production tenant deployment.
+   */
+  readonly fixtureStoreIds?: readonly StoreId[];
   readonly secrets: SecretStore;
   readonly logger?: Logger;
 }
@@ -45,6 +51,10 @@ export class DisconnectPaymentAccount {
     const owned = await findOwnedStore(this.deps.stores, input.merchantId, input.storeId);
     if (!owned.ok) return err(owned.error);
     const store = owned.value;
+
+    // A fixture store's pey account belongs to the deployment (rebuilt from PEY_* at boot): its
+    // operator owner may read it, manage the catalog and metrics, but never this money route.
+    if (this.deps.fixtureStoreIds?.includes(store.id) === true) return err('fixture-store-managed');
 
     const account = store.paymentAccount;
     if (account === null) return ok(store);

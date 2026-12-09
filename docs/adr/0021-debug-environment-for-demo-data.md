@@ -41,6 +41,13 @@ flag: it is that "demo" had no single, explicit meaning for a deployment.
   the server with a message naming both variables. A misconfigured deployment fails loudly.
 - The published staff tokens and counter PINs are gone entirely (ADR-0022): demo data never
   implies a second credential, in any environment.
+- **A fixture store may have an operator owner (#332).** `OPERATOR_SELLERS` binds a configured
+  `seller` account to a fixture store on every boot, so the team can load `katia`'s real catalog
+  and read its sales at `/panel` from the seller login. The store stays a fixture: its pey account
+  keeps coming from the deployment's `PEY_*` variables, and the merchant payment-account use cases
+  refuse a fixture store with `fixture-store-managed` (409), so the owner can manage the catalog,
+  metrics and entry code but never the money route. A production tenant deployment seeds no
+  fixtures, and the operator run never steals a store another merchant owns.
 - `APP_ENV` is not a license to run unsafe code in production: it only gates demonstration data
   and credentials. Adapter choice (`ADAPTERS`), secret requirements and the live-payments policy
   keep their own rules.
@@ -65,8 +72,9 @@ flag: it is that "demo" had no single, explicit meaning for a deployment.
   deployment apart without reading the seed code.
 - **Demo accounts are not provisionable in production by this path.** An operator who needs a
   reviewer account on a real deployment provisions it from configuration (`OPERATOR_REVIEWERS`,
-  #291); the seed is not a substitute for it. An admin account still has no provisioning path
-  (ADR-0020 defers that surface on purpose).
+  #291); an operator who needs the owner of the fixture store provisions it with
+  `OPERATOR_SELLERS` (#332); the seed is not a substitute for either. An admin account still has no
+  provisioning path (ADR-0020 defers that surface on purpose).
 - **The public demo cannot go empty after week one.** Because the window is refreshed in place
   (#293), there is no "already seeded" state to freeze the dashboard: a judge opening `/panel` on
   any day sees a labelled week, and no seeded sale is ever dated in the future.

@@ -4,6 +4,7 @@ import type { AppConfig } from '../config.js';
 import { KATIA_STORE } from '../demo-store.js';
 import type { PasswordHasher } from '../../application/ports/password-hasher.js';
 import { ProvisionReviewers } from '../../application/use-cases/merchant/provision-reviewers.js';
+import { ProvisionSellers } from '../../application/use-cases/merchant/provision-sellers.js';
 import { seedDemoCatalog } from '../seed/demo-catalog.js';
 import { seedDemoSales } from '../seed/demo-sales.js';
 import type { Payments } from './payments.js';
@@ -48,6 +49,20 @@ export async function seedDeployment({
       clock,
       logger,
     }).execute({ reviewers: config.operatorReviewers, password: config.operatorReviewerPassword });
+  }
+  // Operator seller accounts (#332): the fixture stores exist now, so the configured team
+  // accounts can own them. This is what lets the team load `katia`'s real catalog from the
+  // seller login; without it the fixture store has no owner and no account can manage it.
+  // Idempotent, and it never steals a store another merchant already owns.
+  if (config.operatorSellers.length > 0) {
+    await new ProvisionSellers({
+      merchants: persistence.repositories.merchants,
+      stores: persistence.repositories.stores,
+      passwords,
+      ids: runtime.ids,
+      clock,
+      logger,
+    }).execute({ sellers: config.operatorSellers, password: config.operatorSellerPassword });
   }
   // Only the allowed stores may be recorded live (#31): fix any record from before the policy.
   // HACKATHON(#31): remove after Hackatón México 2026

@@ -386,6 +386,68 @@ describe('loadConfig', () => {
       loadConfig({ OPERATOR_REVIEWERS: 'store-katia=no-es-un-correo', OPERATOR_REVIEWER_PASSWORD: password }),
     ).toThrow(expect.objectContaining({ message: expect.not.stringContaining(password) as string }));
   });
+
+  it('reads operator seller accounts from configuration, in any APP_ENV (#332)', () => {
+    // Unset: the fixture stores keep no owner and no seller login exists.
+    expect(loadConfig({}).operatorSellers).toEqual([]);
+    expect(loadConfig({}).operatorSellerPassword).toBe('');
+
+    const config = loadConfig({
+      OPERATOR_SELLERS: ' store-katia=Katia@Al-Tiro.mx , store-demo = Vendedor.Extra@Al-Tiro.mx ',
+      OPERATOR_SELLER_PASSWORD: 'contrasena-de-la-duena',
+    });
+    // Emails are normalised like the sign-up form's, so the stored account and the configured
+    // value are the same key.
+    expect(config.operatorSellers).toEqual([
+      { storeId: 'store-katia', email: 'katia@al-tiro.mx' },
+      { storeId: 'store-demo', email: 'vendedor.extra@al-tiro.mx' },
+    ]);
+
+    // Operator accounts are not demonstration data: a production tenant deployment may use
+    // them too (ADR-0021 allows no demo seed there).
+    expect(
+      loadConfig({
+        ...productionEnv(),
+        OPERATOR_SELLERS: 'store-katia=katia@example.com',
+        OPERATOR_SELLER_PASSWORD: 'x'.repeat(10),
+      }).operatorSellers,
+    ).toEqual([{ storeId: 'store-katia', email: 'katia@example.com' }]);
+  });
+
+  it('fails the boot when OPERATOR_SELLERS lacks a password or a pair is invalid (#332)', () => {
+    // The password is required with the list; the sign-up minimum applies to it.
+    expect(() => loadConfig({ OPERATOR_SELLERS: 'store-katia=katia@example.com' })).toThrow(
+      /OPERATOR_SELLER_PASSWORD is required when OPERATOR_SELLERS is set/,
+    );
+    expect(() =>
+      loadConfig({ OPERATOR_SELLERS: 'store-katia=katia@example.com', OPERATOR_SELLER_PASSWORD: 'corta' }),
+    ).toThrow(/OPERATOR_SELLER_PASSWORD must be at least 10 characters/);
+
+    // Every pair is `storeId=email` with a valid store id and a valid email.
+    for (const invalid of [
+      'store-katia',
+      'store-katia=',
+      '=katia@example.com',
+      'store katia=katia@example.com',
+      'store-katia=no-es-un-correo',
+      'store-katia=katia@example.com;store-demo=otra@example.com',
+    ]) {
+      expect(() =>
+        loadConfig({ OPERATOR_SELLERS: invalid, OPERATOR_SELLER_PASSWORD: 'contrasena-de-la-duena' }),
+      ).toThrow(/OPERATOR_SELLERS/);
+    }
+    // A list of only separators would silently provision nobody.
+    expect(() =>
+      loadConfig({ OPERATOR_SELLERS: ' , ', OPERATOR_SELLER_PASSWORD: 'contrasena-de-la-duena' }),
+    ).toThrow(/OPERATOR_SELLERS lists no store/);
+  });
+
+  it('never echoes OPERATOR_SELLER_PASSWORD in a boot error (#332)', () => {
+    const password = 'contrasena-que-no-debe-salir';
+    expect(() =>
+      loadConfig({ OPERATOR_SELLERS: 'store-katia=no-es-un-correo', OPERATOR_SELLER_PASSWORD: password }),
+    ).toThrow(expect.objectContaining({ message: expect.not.stringContaining(password) as string }));
+  });
 });
 
 describe('configuration schema (#193)', () => {

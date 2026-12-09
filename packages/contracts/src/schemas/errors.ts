@@ -25,6 +25,12 @@ export const ERROR_CODES = [
   'checkout-not-found',
   'checkout-in-progress',
   'store-not-connected',
+  /**
+   * The store is a deployment fixture (`demo`, `katia`): its pey account is rebuilt from the
+   * deployment's environment on every boot, so the operator seller who may own it from #332 can
+   * read it but never connect, disconnect, rotate or refresh it (HTTP 409).
+   */
+  'fixture-store-managed',
   'payment-provider-unavailable',
   'payment-rejected',
   'receipt-not-found',

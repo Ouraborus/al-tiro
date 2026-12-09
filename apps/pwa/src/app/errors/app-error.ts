@@ -95,6 +95,9 @@ const KIND_BY_API_CODE: Record<ApiErrorCode, ErrorKind> = {
   'checkout-not-found': 'not-found',
   'checkout-in-progress': 'conflict',
   'store-not-connected': 'unavailable',
+  // A fixture store's pey account belongs to the deployment (#332): the seller cannot change it,
+  // and the screen explains it instead of offering the action.
+  'fixture-store-managed': 'conflict',
   'payment-provider-unavailable': 'unavailable',
   'payment-rejected': 'unavailable',
   'receipt-not-found': 'not-found',

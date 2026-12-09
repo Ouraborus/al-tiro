@@ -18,6 +18,7 @@ import {
   type RetentionWindows,
 } from '../application/services/retention-policy.js';
 import type { ReviewerProvision } from '../application/use-cases/merchant/provision-reviewers.js';
+import type { SellerProvision } from '../application/use-cases/merchant/provision-sellers.js';
 
 /** Which adapter family the composition root wires. See docs/ARCHITECTURE.md. */
 export const ADAPTER_MODES = ['fake', 'sandbox', 'production'] as const;
@@ -324,6 +325,8 @@ const RawConfigSchema = z.object({
   SEED_DEMO_SALES: yesNo('SEED_DEMO_SALES'),
   OPERATOR_REVIEWERS: text(),
   OPERATOR_REVIEWER_PASSWORD: text(),
+  OPERATOR_SELLERS: text(),
+  OPERATOR_SELLER_PASSWORD: text(),
   PWA_DIST_PATH: optionalText(),
   PEY_API_KEY: text(),
   PEY_API_BASE_URL: baseUrl(),
@@ -370,6 +373,8 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'SEED_DEMO_SALES',
   'OPERATOR_REVIEWERS',
   'OPERATOR_REVIEWER_PASSWORD',
+  'OPERATOR_SELLERS',
+  'OPERATOR_SELLER_PASSWORD',
   'PWA_DIST_PATH',
   'PEY_API_KEY',
   'PEY_API_BASE_URL',
@@ -414,6 +419,18 @@ interface Config {
    * minimum. Never logged, stored or returned.
    */
   readonly operatorReviewerPassword: string;
+  /**
+   * Seller (owner) accounts provisioned from configuration on every boot (#332), as
+   * `OPERATOR_SELLERS` pairs. Empty when unset: the fixture stores keep no owner then. Each pair
+   * makes the configured seller the owner of that store, so the team can load the real catalog
+   * of `katia` through the seller login. See `ProvisionSellers` and `docs/OPERATIONS.md`.
+   */
+  readonly operatorSellers: readonly SellerProvision[];
+  /**
+   * Password for every account in `operatorSellers`; required with them, at least the sign-up
+   * minimum. Never logged, stored or returned.
+   */
+  readonly operatorSellerPassword: string;
   readonly pey: PeyConfig | null;
   readonly webhookSecretOverlapMs: number;
   readonly suspendedAlertAfterMs: number;
@@ -470,7 +487,12 @@ function buildConfig(env: RawConfig): Config {
     limit,
   });
 
-  const operator = operatorReviewers(env.OPERATOR_REVIEWERS, env.OPERATOR_REVIEWER_PASSWORD);
+  const operator = operatorAccounts(
+    env.OPERATOR_REVIEWERS,
+    env.OPERATOR_REVIEWER_PASSWORD,
+    OPERATOR_REVIEWER_NAMES,
+  );
+  const sellers = operatorAccounts(env.OPERATOR_SELLERS, env.OPERATOR_SELLER_PASSWORD, OPERATOR_SELLER_NAMES);
 
   return {
     port: env.PORT,
@@ -526,8 +548,10 @@ function buildConfig(env: RawConfig): Config {
         : demoSeed('SEED_DEMO_CATALOG', env.SEED_DEMO_CATALOG),
     // Off by default in every adapter mode: demonstration sales are opt-in, even in debug mode.
     seedDemoSales: demoSeed('SEED_DEMO_SALES', env.SEED_DEMO_SALES === true),
-    operatorReviewers: operator.reviewers,
+    operatorReviewers: operator.accounts,
     operatorReviewerPassword: operator.password,
+    operatorSellers: sellers.accounts,
+    operatorSellerPassword: sellers.password,
     pwaDistPath: env.PWA_DIST_PATH,
     pey: dev
       ? null
@@ -791,6 +815,22 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     secret: true,
   },
   {
+    name: 'OPERATOR_SELLERS',
+    group: 'Operations',
+    description:
+      'Seller (owner) accounts provisioned from configuration at boot (#332), as comma-separated storeId=email pairs (for example store-katia=katia@al-tiro.mx). Each pair becomes a `seller` account and makes it the owner of that store, so the team can load the real catalog of the fixture store from the seller login; the run is idempotent, an unknown store, an account of another role or a store owned by another merchant is logged as a warning and skipped, and no store is ever stolen. Empty = none: the fixture stores keep no owner. Pairs are handled by ProvisionSellers and the password is required with them.',
+    example: '',
+  },
+  {
+    name: 'OPERATOR_SELLER_PASSWORD',
+    group: 'Operations',
+    description:
+      'Password for every account in OPERATOR_SELLERS; at least 10 characters (the sign-up minimum, shared with `MIN_MERCHANT_PASSWORD_LENGTH`). Required when OPERATOR_SELLERS is set. Rotating it rewrites the provisioned hashes on the next boot. The value is never logged, stored in the repository or returned by the API.',
+    example: '',
+    required: 'OPERATOR_SELLERS is set',
+    secret: true,
+  },
+  {
     name: 'SECRETS_MASTER_KEY',
     group: 'Operations',
     description:
@@ -898,48 +938,62 @@ function invoicingProvider(raw: InvoicingProvider, adapters: AdapterMode): Invoi
   return raw;
 }
 
+/** The two variables a provisioned account list is documented with (#291, #332). */
+interface OperatorAccountNames {
+  readonly list: 'OPERATOR_REVIEWERS' | 'OPERATOR_SELLERS';
+  readonly password: 'OPERATOR_REVIEWER_PASSWORD' | 'OPERATOR_SELLER_PASSWORD';
+}
+
+const OPERATOR_REVIEWER_NAMES: OperatorAccountNames = {
+  list: 'OPERATOR_REVIEWERS',
+  password: 'OPERATOR_REVIEWER_PASSWORD',
+};
+const OPERATOR_SELLER_NAMES: OperatorAccountNames = {
+  list: 'OPERATOR_SELLERS',
+  password: 'OPERATOR_SELLER_PASSWORD',
+};
+
 /**
- * `OPERATOR_REVIEWERS` (`storeId=email,…`) and `OPERATOR_REVIEWER_PASSWORD` (#291). An invalid
- * pair fails the boot instead of silently leaving a store without a reviewer; the password is
- * required with the list and held to the sign-up minimum, and never appears in an error.
+ * `OPERATOR_REVIEWERS` + `OPERATOR_REVIEWER_PASSWORD` (#291) and `OPERATOR_SELLERS` +
+ * `OPERATOR_SELLER_PASSWORD` (#332): operator-provisioned `storeId=email` pairs and the password
+ * their accounts sign in with. An invalid pair fails the boot instead of silently leaving a store
+ * without its account; the password is required with the list and held to the sign-up minimum,
+ * and never appears in an error.
  */
-function operatorReviewers(
-  rawReviewers: string,
+function operatorAccounts(
+  rawList: string,
   rawPassword: string,
-): { readonly reviewers: readonly ReviewerProvision[]; readonly password: string } {
-  const entries = rawReviewers
+  names: OperatorAccountNames,
+): { readonly accounts: readonly SellerProvision[]; readonly password: string } {
+  const entries = rawList
     .split(',')
     .map((entry) => entry.trim())
     .filter(Boolean);
   // `,` or ` , ` would otherwise mean "nobody": say so at boot instead.
-  if (rawReviewers.trim() !== '' && entries.length === 0) {
-    throw new Error(
-      'OPERATOR_REVIEWERS lists no store: use storeId=email pairs separated by commas, or unset it',
-    );
+  if (rawList.trim() !== '' && entries.length === 0) {
+    throw new Error(`${names.list} lists no store: use storeId=email pairs separated by commas, or unset it`);
   }
 
-  const reviewers = entries.map((entry): ReviewerProvision => {
+  const accounts = entries.map((entry): SellerProvision => {
     const separator = entry.indexOf('=');
     const id = separator > 0 ? entry.slice(0, separator).trim() : '';
     const email = separator > 0 ? entry.slice(separator + 1).trim() : '';
     if (!STORE_ID_SHAPE.test(id) || !isValidMerchantEmail(email)) {
-      throw new Error(
-        `Invalid OPERATOR_REVIEWERS: expected storeId=email pairs separated by commas: "${entry}"`,
-      );
+      throw new Error(`Invalid ${names.list}: expected storeId=email pairs separated by commas: "${entry}"`);
     }
     return { storeId: storeId(id), email: normalizeMerchantEmail(email) };
   });
 
-  if (reviewers.length === 0) return { reviewers, password: rawPassword };
+  if (accounts.length === 0) return { accounts, password: rawPassword };
   if (rawPassword.length === 0) {
-    throw new Error('OPERATOR_REVIEWER_PASSWORD is required when OPERATOR_REVIEWERS is set');
+    throw new Error(`${names.password} is required when ${names.list} is set`);
   }
   if (rawPassword.length < MIN_MERCHANT_PASSWORD_LENGTH) {
     throw new Error(
-      `OPERATOR_REVIEWER_PASSWORD must be at least ${MIN_MERCHANT_PASSWORD_LENGTH} characters (the sign-up minimum)`,
+      `${names.password} must be at least ${MIN_MERCHANT_PASSWORD_LENGTH} characters (the sign-up minimum)`,
     );
   }
-  return { reviewers, password: rawPassword };
+  return { accounts, password: rawPassword };
 }
 
 /** `SECRETS_MASTER_KEY` (base64, 32 bytes) + id + `SECRETS_PREVIOUS_MASTER_KEYS` (`kid=base64;…`). */

@@ -32,6 +32,8 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'cart-locked': 409,
   'empty-cart': 409,
   'store-not-connected': 409,
+  /** A fixture store's account belongs to the deployment, never to the account that owns it. */
+  'fixture-store-managed': 409,
   'payment-rejected': 402,
   'payment-provider-unavailable': 503,
   'invoicing-unavailable': 503,

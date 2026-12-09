@@ -80,6 +80,7 @@ export function wireHttp({
         auth,
         invoicing,
         catalogTemplateStoreIds,
+        fixtureStoreIds: fixtures.map((fixture) => fixture.id),
       }),
       adminRouter({ runtime, persistence, auth }),
       storeRouter({ runtime, persistence, payments, auth, catalogTemplateStoreIds }),

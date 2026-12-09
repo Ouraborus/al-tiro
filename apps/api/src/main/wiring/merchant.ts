@@ -40,6 +40,12 @@ export interface MerchantRouterDeps {
    * `APP_ENV=debug`, empty in production. Never a merchant's store.
    */
   readonly catalogTemplateStoreIds: readonly StoreId[];
+  /**
+   * The seeded fixture stores (`demo`, `katia`) in a debug deployment, empty in production
+   * (ADR-0021). Their pey account is deployment-managed, so the payment-account use cases refuse
+   * to change it even when an operator seller owns the store (#332).
+   */
+  readonly fixtureStoreIds: readonly StoreId[];
 }
 
 /**
@@ -56,6 +62,7 @@ export function merchantRouter({
   auth,
   invoicing,
   catalogTemplateStoreIds,
+  fixtureStoreIds,
 }: MerchantRouterDeps): Router {
   const { clock } = runtime;
   const repos = persistence.repositories;
@@ -104,6 +111,7 @@ export function merchantRouter({
       livePayments,
       simulatedVerifier: simulatedPaymentAccountVerifier,
       logger: runtime.logger,
+      fixtureStoreIds,
       // Production never boots without the encrypted store (config guard); this makes the
       // use case refuse too if a future composition ever miswires it (#177).
       requireDurableSecrets: config.adapters === 'production',
@@ -115,6 +123,7 @@ export function merchantRouter({
       clock,
       livePayments,
       logger: runtime.logger,
+      fixtureStoreIds,
     }),
     rotatePaymentAccount: new RotatePaymentAccount({
       stores: repos.stores,
@@ -125,11 +134,13 @@ export function merchantRouter({
       simulatedVerifier: simulatedPaymentAccountVerifier,
       logger: runtime.logger,
       overlapMs: config.webhookSecretOverlapMs,
+      fixtureStoreIds,
     }),
     disconnectPaymentAccount: new DisconnectPaymentAccount({
       stores: repos.stores,
       secrets,
       logger: runtime.logger,
+      fixtureStoreIds,
     }),
     getMerchantMetrics: new GetMerchantMetrics({
       stores: repos.stores,
