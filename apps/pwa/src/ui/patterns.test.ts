@@ -12,7 +12,7 @@ describe('createWordmark', () => {
   it('draws the mark and the app name', () => {
     const wordmark = createWordmark('Al Tiro');
     expect(wordmark.className).toBe('at-wordmark');
-    expect(wordmark.querySelector('svg.at-wordmark__mark')).not.toBeNull();
+    expect(wordmark.querySelector('.at-wordmark__mark')).not.toBeNull();
     expect(wordmark.textContent?.trim()).toBe('Al Tiro');
   });
 });

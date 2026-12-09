@@ -64,4 +64,4 @@ npm run build && npm run test:e2e   # Playwright, built PWA + API, 360×780
 
 ## Icons
 
-`npm run pwa:icons` regenerates `public/icons/` from the logo mark in `src/ui/brand/logo-mark.ts`.
+`npm run pwa:icons` regenerates `public/icons/` from the logo in `docs/brand/al-tiro-logo.png`.

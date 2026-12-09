@@ -120,9 +120,16 @@ at-toast-region {
 }
 
 .at-wordmark__mark {
-  inline-size: 1.15em;
-  block-size: 1.15em;
+  inline-size: 1.6em;
+  block-size: 1.6em;
   flex: none;
+  background: url('/brand/al-tiro-mark.webp') center / contain no-repeat;
+}
+
+@media (prefers-color-scheme: dark) {
+  .at-wordmark__mark {
+    background-image: url('/brand/al-tiro-mark-dark.webp');
+  }
 }
 
 /* ---------- Reduced motion: keep fades, drop movement ---------- */

@@ -1,5 +1,5 @@
 import type { Strings } from '../i18n/es-MX';
-import { logoMarkSvg } from '../ui';
+import { logoMarkHtml } from '../ui';
 import { createMenuTrigger } from './app-menu';
 import { appError, presentError, renderErrorState, type ErrorAction } from './errors';
 
@@ -58,7 +58,7 @@ export function createShellMessage(
 
   const band = document.createElement('header');
   band.className = 'at-band';
-  band.innerHTML = `<div class="at-band__top"><span class="at-wordmark">${logoMarkSvg}</span></div>`;
+  band.innerHTML = `<div class="at-band__top"><span class="at-wordmark">${logoMarkHtml}</span></div>`;
   band.querySelector('.at-wordmark')?.append(strings.app.name);
   band.querySelector('.at-band__top')?.append(createMenuTrigger(strings, options.openMenu));
 

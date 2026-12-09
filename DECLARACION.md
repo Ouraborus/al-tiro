@@ -44,7 +44,7 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | tsx | Running TypeScript in development | MIT |
 | concurrently | Running API and PWA together in development | MIT |
 | Playwright (`@playwright/test`) | End-to-end tests on a phone-sized Chromium | Apache-2.0 |
-| @resvg/resvg-js | Rendering the PWA icons from the logo SVG (`npm run pwa:icons`) | MPL-2.0 |
+| @resvg/resvg-js | Rendering the PWA icons from the logo (`npm run pwa:icons`) | MPL-2.0 |
 | @types/node, @types/express | Type definitions | MIT |
 
 ### Guidance and design resources

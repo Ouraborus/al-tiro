@@ -28,7 +28,7 @@ export { createBand, createEmptyState, createWordmark } from './patterns';
 export type { BandOptions, EmptyStateOptions } from './patterns';
 export { createField } from './field';
 export type { FieldOptions, FieldParts, FieldPartsWithError } from './field';
-export { logoMarkSvg } from './brand/logo-mark';
+export { logoMarkHtml } from './brand/logo-mark';
 export { renderQrSvg } from './qr';
 export { AtBottomSheet, AtDemoNotice, AtErrorState, AtPrice, AtQuantityStepper, AtToastRegion };
 export { DEMO_NOTICE_TOGGLE, type DemoNoticeToggleDetail } from './elements/demo-notice';

@@ -3,7 +3,7 @@
  * real shopper screens (store band, cart with dock, checkout ticket) so the design system can be
  * reviewed on a real phone, in light and dark. Not shipped in the app build.
  */
-import { defineElements, logoMarkSvg } from '../../src/ui';
+import { defineElements, logoMarkHtml } from '../../src/ui';
 import './gallery.css';
 
 defineElements();
@@ -17,7 +17,7 @@ if (!root) throw new Error('Missing #gallery');
 root.innerHTML = `
 <header class="at-band">
   <div class="at-band__top">
-    <span class="at-wordmark">${logoMarkSvg}Al Tiro</span>
+    <span class="at-wordmark">${logoMarkHtml}Al Tiro</span>
     <button class="at-icon-button" type="button" aria-label="Ayuda" data-sheet>${icon('info')}</button>
   </div>
   <div class="at-band__body">
