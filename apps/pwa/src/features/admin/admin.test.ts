@@ -147,9 +147,7 @@ describe('AdminView', () => {
     );
     // Only real money is the headline; demonstration money is a separate line (#300).
     expect(view.querySelector('.admin__amount')?.textContent).toBe(formatMoney(160_140));
-    expect(view.querySelector('.admin__demonstration-label')?.textContent).toBe(
-      copy.totals.demonstration,
-    );
+    expect(view.querySelector('.admin__demonstration-label')?.textContent).toBe(copy.totals.demonstration);
     expect(view.querySelector('.admin__demonstration-value')?.textContent).toBe(
       copy.totals.demonstrationLine(formatMoney(26_500), 1, 1),
     );

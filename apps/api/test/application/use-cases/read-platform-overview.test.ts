@@ -175,9 +175,7 @@ describe('ReadPlatformOverview', () => {
 
   it('adds one row per store with its own metrics and totals that equal the rows', async () => {
     await repos.merchants.save(anAccount(OWNER, 'seller'));
-    await repos.stores.save(
-      aStore(STORE_A, { name: 'Abarrotes Norte', owner: OWNER, paymentMode: 'live' }),
-    );
+    await repos.stores.save(aStore(STORE_A, { name: 'Abarrotes Norte', owner: OWNER, paymentMode: 'live' }));
     await repos.stores.save(aStore(STORE_B, { name: 'Papelería Centro' }));
     await seedSale(repos, 'sale-a', STORE_A, new Date('2026-12-02T18:00:00.000Z'), 5_300);
     await seedSale(repos, 'sale-b1', STORE_B, new Date('2026-12-02T17:00:00.000Z'), 1_000);
@@ -279,7 +277,6 @@ describe('ReadPlatformOverview', () => {
     expect(second.ok && second.value.generatedAt).not.toEqual(new Date(NOW));
   });
 });
-
 
 describe('contact masking (#300)', () => {
   it('keeps the first character and the domain of an email', () => {

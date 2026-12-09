@@ -239,12 +239,12 @@ describe('account roles across the API (ADR-0020)', () => {
       });
       expect(overview.totals.real.salesCentavos).toBe(split('real').salesCentavos);
       expect(overview.totals.demonstration.salesCentavos).toBe(split('demonstration').salesCentavos);
-      expect(
-        overview.totals.real.transactions + overview.totals.demonstration.transactions,
-      ).toBe(sum((store) => store.transactions));
-      expect(
-        overview.totals.real.checks.total + overview.totals.demonstration.checks.total,
-      ).toBe(sum((store) => store.checks.total));
+      expect(overview.totals.real.transactions + overview.totals.demonstration.transactions).toBe(
+        sum((store) => store.transactions),
+      );
+      expect(overview.totals.real.checks.total + overview.totals.demonstration.checks.total).toBe(
+        sum((store) => store.checks.total),
+      );
 
       // An empty or inverted window is a client error, not an internal one.
       for (const [from, to] of [
@@ -272,11 +272,7 @@ describe('account roles across the API (ADR-0020)', () => {
         role: 'seller',
       });
       const real = MerchantSessionDto.parse(signUp.body);
-      const created = await http.post(
-        '/v1/stores',
-        { name: 'Tienda Privada' },
-        authorization(real.token),
-      );
+      const created = await http.post('/v1/stores', { name: 'Tienda Privada' }, authorization(real.token));
       expect(created.status).toBe(200);
 
       const response = await http.get('/v1/admin/overview', authorization(adminAccount.token));
