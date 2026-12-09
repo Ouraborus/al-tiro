@@ -168,7 +168,8 @@ describe('exit pass service', () => {
     // The session id is the receipt's only credential: it must still open the exit pass.
     expect(await new ExitPassService(paid.services).load()).toMatchObject({ kind: 'ready' });
     expect(await new ExitPassService(paid.services).qr()).toMatchObject({
-      token: expect.stringMatching(/^AT1\./),
+      ok: true,
+      value: { token: expect.stringMatching(/^AT1\./) },
     });
   });
 

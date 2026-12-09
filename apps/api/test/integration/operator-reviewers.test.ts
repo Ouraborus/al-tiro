@@ -74,7 +74,12 @@ const aKatiaReceiptQr = async (server: TestServer, api: HttpClient, barcode: str
 };
 
 const verify = async (api: HttpClient, token: string, qrToken: string) => {
-  const response = await api.post('/v1/staff/receipts/verify', { qrToken }, authorization(token));
+  const response = await api.post(
+    '/v1/staff/receipts/verify',
+    // Every physical scan carries its own idempotency key (#298).
+    { qrToken, scanId: crypto.randomUUID() },
+    authorization(token),
+  );
   expect(response.status).toBe(200);
   return VerificationDto.parse(response.body);
 };
