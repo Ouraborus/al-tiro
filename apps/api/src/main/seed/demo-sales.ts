@@ -38,8 +38,11 @@ import { DEMO_STORE } from '../demo-store.js';
  * checkouts. The demo merchant owns only the demo store; a merchant's own store is never touched
  * (see the guard in `seedDemoSales`). The flag is off by default and the public demo opts in.
  *
- * Idempotency: every row has a fixed id derived from its position in the week. A second boot (or
- * a seeded run over a durable database) skips what already exists and never duplicates it.
+ * It is a **rolling window** (#293): every run plans the last seven local days ending today, drops
+ * the sales whose time has not come yet, and inserts only the ones the database does not hold.
+ * Ids are keyed by the sale's local calendar date and slot (`demo-sales-<YYYY-MM-DD>-<slot>`), so a
+ * database that outlives its first week gets an empty dashboard fixed at boot or on the next
+ * maintenance pass, and a rerun never duplicates a row or writes one dated in the future.
  */
 
 /** The fictional merchant that owns the demo store, so a judge can sign in and open `/panel`. */
@@ -102,6 +105,12 @@ const MINUTE_MS = 60 * 1000;
 const CHECKOUT_LEAD_MS = 6 * MINUTE_MS;
 /** How long the exit check happened after the sale. */
 const CHECK_AFTER_SALE_MS = 12 * MINUTE_MS;
+/**
+ * How many of the window's recorded checks the seed reads to recognise its own. A rolling week
+ * has at most seven; the rest of the limit only keeps a store with real checks from crowding the
+ * lookup out of the newest page.
+ */
+const SEEDED_CHECK_LOOKUP_LIMIT = 1_000;
 
 /**
  * The fictional mini-catalog the seeded baskets use. The prices are demo assumptions, not a
@@ -194,11 +203,25 @@ const CHECKS: readonly CheckSlot[] = [
   { day: 6, outcome: 'matched' },
 ];
 
+/** One demonstration sale, due at `paidAt`, with the slot that identifies it inside its day. */
 interface PlannedSale {
-  readonly index: number;
+  /** Local calendar date of the sale in the store's zone, `YYYY-MM-DD` (#293). */
+  readonly dateKey: string;
+  /** Position inside that day's four demonstration slots. */
+  readonly slot: number;
   readonly lines: readonly CartLine[];
   readonly totalCentavos: number;
   readonly paidAt: Date;
+}
+
+/** The exit check a day performs on its second sale; its id is keyed like the sale's (#293). */
+interface PlannedCheck {
+  readonly dateKey: string;
+  readonly slot: number;
+  readonly outcome: 'matched' | 'mismatch';
+  readonly receiptId: string;
+  readonly totalCentavos: number;
+  readonly checkedAt: Date;
 }
 
 /**
@@ -212,20 +235,36 @@ export function demoLocalInstant(now: Date, daysAgo: number, hour: number, minut
   return new Date(midnight.getTime() + (hour * 60 + minute) * MINUTE_MS);
 }
 
+/**
+ * The local calendar date `daysAgo` days before `now`, as `YYYY-MM-DD`. It is the key every
+ * seeded id is built from, so the row for 4 December 2026 always has the same id (#293).
+ */
+export function demoLocalDateKey(now: Date, daysAgo: number): string {
+  const local = localDate(DEFAULT_TIME_ZONE, demoLocalInstant(now, daysAgo, 0, 0));
+  return `${local.year}-${String(local.monthIndex + 1).padStart(2, '0')}-${String(local.day).padStart(2, '0')}`;
+}
+
 const productIdFor = (key: ProductKey) => productId(`${SEED_PREFIX}-${key}`);
 
-/** The deterministic week of sales, relative to the injected clock. Exported for the tests. */
+/**
+ * The deterministic rolling week of sales relative to the injected clock: the last seven local
+ * days ending today, oldest first, without any sale dated after `now` (#293). Exported for tests.
+ */
 export function plannedDemoSales(now: Date): readonly PlannedSale[] {
   const sales: PlannedSale[] = [];
   WEEK.forEach((day, dayIndex) => {
     const daysAgo = WEEK.length - 1 - dayIndex;
-    day.forEach((entry) => {
-      const index = sales.length;
+    const dateKey = demoLocalDateKey(now, daysAgo);
+    day.forEach((entry, slot) => {
+      const paidAt = demoLocalInstant(now, daysAgo, entry.hour, entry.minute);
+      // A sale that has not happened yet is not part of the demonstration week: `/panel` would
+      // otherwise show sales from the future (#293). The remaining slots appear later in the day.
+      if (paidAt.getTime() > now.getTime()) return;
       const lines: CartLine[] = BASKETS[entry.basket].map(([key, quantity], lineIndex) => {
         const product = PRODUCTS[key];
         return {
           kind: 'unit',
-          key: `${SEED_PREFIX}-${index}-${lineIndex}`,
+          key: `${demoSaleId(dateKey, slot)}-line-${lineIndex}`,
           productId: productIdFor(key),
           name: product.name,
           unitPrice: Money.of(product.priceCentavos),
@@ -234,41 +273,72 @@ export function plannedDemoSales(now: Date): readonly PlannedSale[] {
         };
       });
       const totalCentavos = lines.reduce((sum, line) => sum + line.total.centavos, 0);
-      sales.push({
-        index,
-        lines,
-        totalCentavos,
-        paidAt: demoLocalInstant(now, daysAgo, entry.hour, entry.minute),
-      });
+      sales.push({ dateKey, slot, lines, totalCentavos, paidAt });
     });
   });
   return sales;
 }
 
 /**
- * Fixed ids of the seeded rows, derived from the plan index. Exported so the seed's own tests can
- * prove that the receipts equal the paid checkouts, and so a rerun can find and skip what exists.
+ * One exit check per day of the rolling week, on that day's second sale, filtered exactly like the
+ * sales: an exit check dated after `now` is not seeded either (#293).
  */
-export const demoSaleCheckoutId = (index: number) => checkoutId(`${SEED_PREFIX}-co-${index}`);
-export const demoSaleReceiptId = (index: number) => receiptId(`${SEED_PREFIX}-receipt-${index}`);
-const seedSessionId = (index: number) => sessionId(`${SEED_PREFIX}-session-${index}`);
-const seedCartId = (index: number) => cartId(`${SEED_PREFIX}-cart-${index}`);
-const seedPaymentRequestId = (index: number) => paymentRequestId(`${SEED_PREFIX}-pay-${index}`);
-const seedCheckId = (index: number) => `${SEED_PREFIX}-check-${index}`;
+function plannedDemoChecks(now: Date): readonly PlannedCheck[] {
+  const sales = plannedDemoSales(now);
+  return CHECKS.flatMap((check) => {
+    const daysAgo = WEEK.length - 1 - check.day;
+    const dateKey = demoLocalDateKey(now, daysAgo);
+    const sale = sales.find(
+      (candidate) => candidate.dateKey === dateKey && candidate.slot === CHECK_SALE_SLOT,
+    );
+    if (sale === undefined) return [];
+    const checkedAt = new Date(sale.paidAt.getTime() + CHECK_AFTER_SALE_MS);
+    if (checkedAt.getTime() > now.getTime()) return [];
+    return [
+      {
+        dateKey,
+        slot: sale.slot,
+        outcome: check.outcome,
+        receiptId: demoSaleReceiptId(dateKey, sale.slot),
+        totalCentavos: sale.totalCentavos,
+        checkedAt,
+      },
+    ];
+  });
+}
+
+/** The day's second demonstration sale is the one the exit check certifies. */
+const CHECK_SALE_SLOT = 1;
+
+/**
+ * The id base of a seeded sale: its local calendar date plus its slot inside that day (#293).
+ * Every row the seed writes derives its id from this, so a rerun finds it and a new day never
+ * collides with a previous one.
+ */
+const demoSaleId = (dateKey: string, slot: number): string => `${SEED_PREFIX}-${dateKey}-${slot}`;
+const demoSaleCheckoutId = (dateKey: string, slot: number) =>
+  checkoutId(`${demoSaleId(dateKey, slot)}-checkout`);
+const demoSaleReceiptId = (dateKey: string, slot: number) =>
+  receiptId(`${demoSaleId(dateKey, slot)}-receipt`);
+const seedSessionId = (dateKey: string, slot: number) => sessionId(`${demoSaleId(dateKey, slot)}-session`);
+const seedCartId = (dateKey: string, slot: number) => cartId(`${demoSaleId(dateKey, slot)}-cart`);
+const seedPaymentRequestId = (dateKey: string, slot: number) =>
+  paymentRequestId(`${demoSaleId(dateKey, slot)}-pay`);
+const seedCheckId = (dateKey: string, slot: number) => `${demoSaleId(dateKey, slot)}-check`;
 
 function plannedCheckout(sale: PlannedSale, storeId: StoreId): Checkout {
   const request = {
-    id: seedPaymentRequestId(sale.index),
+    id: seedPaymentRequestId(sale.dateKey, sale.slot),
     expiresAt: new Date(sale.paidAt.getTime() + 5 * MINUTE_MS),
     channel: 'push' as const,
     link: null,
     qrPayload: null,
   };
   return Checkout.restore({
-    id: demoSaleCheckoutId(sale.index),
+    id: demoSaleCheckoutId(sale.dateKey, sale.slot),
     storeId,
-    sessionId: seedSessionId(sale.index),
-    cartId: seedCartId(sale.index),
+    sessionId: seedSessionId(sale.dateKey, sale.slot),
+    cartId: seedCartId(sale.dateKey, sale.slot),
     lines: sale.lines,
     amount: Money.of(sale.totalCentavos),
     createdAt: new Date(sale.paidAt.getTime() - CHECKOUT_LEAD_MS),
@@ -277,7 +347,7 @@ function plannedCheckout(sale: PlannedSale, storeId: StoreId): Checkout {
     payment: {
       paymentRequestId: request.id,
       amount: Money.of(sale.totalCentavos),
-      reference: `${SEED_PREFIX}-ref-${sale.index}`,
+      reference: `${demoSaleId(sale.dateKey, sale.slot)}-ref`,
       paidAt: sale.paidAt,
     },
     failureReason: null,
@@ -288,7 +358,7 @@ function plannedCheckout(sale: PlannedSale, storeId: StoreId): Checkout {
 
 function plannedReceipt(sale: PlannedSale, checkout: Checkout): Receipt {
   return Receipt.restore({
-    id: demoSaleReceiptId(sale.index),
+    id: demoSaleReceiptId(sale.dateKey, sale.slot),
     storeId: checkout.storeId,
     checkoutId: checkout.id,
     lines: sale.lines,
@@ -309,8 +379,8 @@ export interface DemoSalesSeedDependencies {
 }
 
 /**
- * Why a seed run did not create data. `already-seeded` is the normal second boot; the other two
- * leave everything as it was instead of overwriting a real account or store:
+ * Why a seed run touched no rows at all. Each guard leaves everything as it was instead of
+ * overwriting a real account or store:
  * - `store-missing`: the demo fixture was not seeded first (a programming error in boot order).
  * - `store-owned`: `store-demo` belongs to another merchant (never steal a real tenant).
  * - `email-taken`: a real account already uses the published demo email.
@@ -320,16 +390,19 @@ export type DemoSalesSeedSkip = 'store-missing' | 'store-owned' | 'email-taken';
 export interface DemoSalesSeedResult {
   readonly merchantId: MerchantId;
   readonly storeId: StoreId;
+  /** Rows written by this run: a rerun over an up-to-date database writes 0 and writes nothing. */
   readonly receipts: number;
   readonly checks: number;
-  /** `null` when the run wrote data; the reason when it did not (idempotency or a guard). */
-  readonly skipped: DemoSalesSeedSkip | 'already-seeded' | null;
+  /** `null` when the run passed its guards; the reason when it stopped before writing anything. */
+  readonly skipped: DemoSalesSeedSkip | null;
 }
 
 /**
- * Loads the demonstration week once per database: creates the published demo merchant if it is
- * missing, links `store-demo` to it and writes the sales, receipts and exit checks through the
- * repositories. Idempotent: a database that already holds the seeded receipts is left alone.
+ * Refreshes the demonstration week: creates the published demo merchant if it is missing, links
+ * `store-demo` to it and inserts the sales, receipts and exit checks the database does not hold
+ * yet. It is safe to run at boot and on every maintenance pass (#293): the rolling window only
+ * adds rows dated at or before the injected clock, so a durable database gains each new day's
+ * sales and each remaining slot of today instead of freezing the week of its first boot.
  */
 export async function seedDemoSales(deps: DemoSalesSeedDependencies): Promise<DemoSalesSeedResult> {
   const { repos } = deps;
@@ -366,41 +439,31 @@ export async function seedDemoSales(deps: DemoSalesSeedDependencies): Promise<De
   await markDemoStore(repos, store);
   await ensureDemoAccounts(deps);
 
-  const sales = plannedDemoSales(deps.clock.now());
-  const existing = await countSeededReceipts(repos, sales.length);
-  if (existing === sales.length) {
-    return {
-      merchantId: DEMO_MERCHANT_ID,
-      storeId: DEMO_SALES_STORE_ID,
-      receipts: 0,
-      checks: 0,
-      skipped: 'already-seeded',
-    };
-  }
-
+  const now = deps.clock.now();
+  const sales = plannedDemoSales(now);
+  let receipts = 0;
   for (const sale of sales) {
+    const existing = await repos.receipts.findById(demoSaleReceiptId(sale.dateKey, sale.slot));
+    // Insert missing, never overwrite: an id that is already stored belongs to an earlier run.
+    if (existing !== null) continue;
     const checkout = plannedCheckout(sale, DEMO_SALES_STORE_ID);
+    // A crash between the two writes can leave the checkout of a sale without its receipt.
     if ((await repos.checkouts.findById(checkout.id)) === null) {
       const saved = await repos.checkouts.save(checkout);
-      // A stored paid checkout is terminal; finding one here means a previous run wrote it.
       if (!saved.saved && saved.refusal !== 'paid-is-terminal') {
         throw new Error(`Demo sales: checkout ${checkout.id} not saved (${saved.refusal})`);
       }
     }
-    const receipt = plannedReceipt(sale, checkout);
-    if ((await repos.receipts.findById(receipt.id)) === null) {
-      const result = await repos.receipts.save(receipt);
-      if (result === 'stale') throw new Error(`Demo sales: receipt ${receipt.id} not saved (stale)`);
-    }
+    const result = await repos.receipts.save(plannedReceipt(sale, checkout));
+    if (result !== 'saved') throw new Error(`Demo sales: receipt for ${checkout.id} not saved (${result})`);
+    receipts += 1;
   }
 
-  // Exit checks are append-only (the port has no id) and are tied to seeded receipts, so they are
-  // only written on a fresh run. A resumed partial run leaves whatever was already recorded.
-  const checks = existing === 0 ? await seedAuditChecks(repos, sales) : 0;
+  const checks = await seedAuditChecks(repos, plannedDemoChecks(now), now);
   return {
     merchantId: DEMO_MERCHANT_ID,
     storeId: DEMO_SALES_STORE_ID,
-    receipts: sales.length - existing,
+    receipts,
     checks,
     skipped: null,
   };
@@ -477,33 +540,38 @@ async function markDemoStore(repos: Repositories, store: Store): Promise<void> {
   );
 }
 
-async function countSeededReceipts(repos: Repositories, total: number): Promise<number> {
-  let count = 0;
-  for (let index = 0; index < total; index += 1) {
-    if ((await repos.receipts.findById(demoSaleReceiptId(index))) !== null) count += 1;
-  }
-  return count;
-}
-
 /**
- * One check per seeded day, on that day's second sale (or the first), linked to its receipt.
- * Seven checks: five matched and two mismatches, so `/panel` shows both outcomes.
+ * Records the exit checks of the rolling week that are missing. Checks are append-only and the
+ * audit-check port has no id lookup, so the seed reads this window's already-recorded evidence by
+ * receipt id (one check per day at most: seven rows) and skips the ones it finds. The high limit
+ * only guards the lookup; the seeded checks are the only ones keyed like the week.
  */
-async function seedAuditChecks(repos: Repositories, sales: readonly PlannedSale[]): Promise<number> {
-  const perDay = WEEK[0]?.length ?? 0;
+async function seedAuditChecks(
+  repos: Repositories,
+  checks: readonly PlannedCheck[],
+  now: Date,
+): Promise<number> {
+  if (checks.length === 0) return 0;
+  const windowStart = demoLocalInstant(now, WEEK.length - 1, 0, 0);
+  const recorded = new Set(
+    (
+      await repos.auditChecks.recent(DEMO_SALES_STORE_ID, {
+        since: windowStart,
+        limit: SEEDED_CHECK_LOOKUP_LIMIT,
+      })
+    ).map((check) => check.receiptId),
+  );
   let written = 0;
-  for (const check of CHECKS) {
-    const dayStart = (WEEK.length - 1 - check.day) * perDay;
-    const sale = sales[dayStart + 1] ?? sales[dayStart];
-    if (!sale) continue;
+  for (const check of checks) {
+    if (recorded.has(check.receiptId)) continue;
     await repos.auditChecks.record({
-      id: seedCheckId(written),
+      id: seedCheckId(check.dateKey, check.slot),
       storeId: DEMO_SALES_STORE_ID,
-      receiptId: demoSaleReceiptId(sale.index),
+      receiptId: check.receiptId,
       outcome: check.outcome,
       // The evidence list shows the amount (#85); the seed keeps it consistent with the receipt.
-      totalCentavos: sale.totalCentavos,
-      checkedAt: new Date(sale.paidAt.getTime() + CHECK_AFTER_SALE_MS),
+      totalCentavos: check.totalCentavos,
+      checkedAt: check.checkedAt,
       staffTokenId: null,
     });
     written += 1;

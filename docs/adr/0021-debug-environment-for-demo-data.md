@@ -44,6 +44,13 @@ flag: it is that "demo" had no single, explicit meaning for a deployment.
 - `APP_ENV` is not a license to run unsafe code in production: it only gates demonstration data
   and credentials. Adapter choice (`ADAPTERS`), secret requirements and the live-payments policy
   keep their own rules.
+- **The demonstration sales roll with the calendar (#293).** The labelled week is not written once
+  relative to the first boot: boot and the hourly maintenance job plan the last seven local days
+  ending today, drop every sale and exit check dated after the injected clock, and insert only the
+  rows the database does not hold. Ids are keyed by the sale's local calendar date plus its slot
+  (`demo-sales-<YYYY-MM-DD>-<slot>`), so a long-lived demo database gains each new day and the
+  remaining slots of today without a redeploy. Old rows are left to retrieval retention; the seed
+  never deletes.
 
 ## Consequences
 
@@ -59,6 +66,9 @@ flag: it is that "demo" had no single, explicit meaning for a deployment.
 - **Demo accounts are not provisionable in production by this path.** An operator who needs a
   reviewer or admin account on a real deployment must provision it through a future operator
   tool; the seed is not a substitute for it (ADR-0020 defers that surface on purpose).
+- **The public demo cannot go empty after week one.** Because the window is refreshed in place
+  (#293), there is no "already seeded" state to freeze the dashboard: a judge opening `/panel` on
+  any day sees a labelled week, and no seeded sale is ever dated in the future.
 - **Tests keep their fixtures.** The fake adapters are debug by default, so the existing suite
   and the E2E `webServer` keep the demo stores and the demonstration week; the environment test
   pins both sides, including the empty production start.

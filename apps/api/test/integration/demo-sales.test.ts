@@ -324,9 +324,11 @@ describe('demonstration sales seed (#108)', () => {
       server.clock.advance(new Date(EVENING).getTime() - morning.getTime());
       await server.composed.maintenance.execute();
 
+      // Twelve hours later the demonstration session expired too, so sign in again.
+      const eveningSession = await signInDemoMerchant(http);
       const evening = server.clock.now();
       const after = StoreMetricsDto.parse(
-        (await http.get(metricsPath(DEMO_SALES_STORE_ID, evening), auth)).body,
+        (await http.get(metricsPath(DEMO_SALES_STORE_ID, evening), authorization(eveningSession.token))).body,
       );
       expect(after.transactions).toBe(28);
       expect(after.checks).toEqual({ total: 7, matched: 5, mismatch: 2 });

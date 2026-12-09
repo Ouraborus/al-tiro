@@ -200,7 +200,11 @@ describe('demo sales seed (#108)', () => {
     const repos = inMemoryRepositories();
     await repos.stores.save(fixtureStore());
     await seedDemoSales(seedDeps(repos));
-    const first = await repos.metrics.read(DEMO_SALES_STORE_ID, metricsWindow(clockNow), 'America/Mexico_City');
+    const first = await repos.metrics.read(
+      DEMO_SALES_STORE_ID,
+      metricsWindow(clockNow),
+      'America/Mexico_City',
+    );
     const receiptsBefore = await seededReceipts(repos);
     const checksBefore = seededChecks(repos).length;
 
@@ -211,9 +215,9 @@ describe('demo sales seed (#108)', () => {
     expect(second.checks).toBe(0);
     expect(await seededReceipts(repos)).toHaveLength(receiptsBefore.length);
     expect(seededChecks(repos)).toHaveLength(checksBefore);
-    expect(await repos.metrics.read(DEMO_SALES_STORE_ID, metricsWindow(clockNow), 'America/Mexico_City')).toEqual(
-      first,
-    );
+    expect(
+      await repos.metrics.read(DEMO_SALES_STORE_ID, metricsWindow(clockNow), 'America/Mexico_City'),
+    ).toEqual(first);
   });
 
   it('is deterministic: the same clock produces the same week', () => {

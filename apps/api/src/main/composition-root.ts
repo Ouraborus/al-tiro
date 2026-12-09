@@ -32,8 +32,16 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   const persistence = wirePersistence(config, overrides);
   const payments = wirePayments({ config, overrides, runtime, persistence });
   const invoicing = wireInvoicing({ config, runtime, persistence });
-  const maintenance = wireMaintenance({ config, runtime, persistence, payments, invoicing });
+  // Auth first: the maintenance wiring reuses its password hasher for the rolling demo seed (#293).
   const auth = wireAuth({ config, runtime, persistence });
+  const maintenance = wireMaintenance({
+    config,
+    runtime,
+    persistence,
+    payments,
+    invoicing,
+    passwords: auth.passwords,
+  });
   /**
    * The two demonstration stores, offered on the landing page and seeded at boot. They are demo
    * data, so they only exist in the debug environment (ADR-0021): a production tenant deployment
