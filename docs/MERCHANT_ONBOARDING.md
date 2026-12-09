@@ -231,6 +231,7 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 | `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`), with `merchantId` and a `PaymentAccount` (#96, #98, #99) | — |
 | Store registration from `/alta` | Done, requires a merchant session, starts `demo` (#99); a catalog is copied only from the merchant's own store or the deployment template (#296) | — |
 | Store discovery | `GET /v1/merchant/stores` lists the signed-in merchant's stores with their payment summary (#107); `/alta` and `/panel` read it instead of the device record | — |
+| Product catalog by barcode | `GET`/`PUT /v1/merchant/stores/{storeId}/products/by-barcode/{barcode}` loads a product the store did not have or reprices the one it has, idempotently and keeping its tax data (#333); the seller scans the shelf and types the name and real price | A bulk import or a write tool in the MCP server |
 | Resolver by store | `StoreAwarePaymentGatewayResolver` + `PeyGatewayFactory`: one gateway per store from its own credentials (#98) | — |
 | Secret storage | `SecretStore` encrypted at rest (#97); the connect endpoint writes the merchant's key and secret (#100) | — |
 | Webhook per store | Routed by `apiKeyId`, verified with the store's own secret (#96, #98) | — |
@@ -367,3 +368,20 @@ merchant's RFC.
 Errors: `validation-failed` (shape or key), `store-not-found` (not the merchant's store),
 `product-not-found` (unknown, or a product of another store). Whether a `productKey` exists in SAT's
 catalog is checked by the PAC at stamp time; full catalog validation is still open in #135.
+
+### Loading products by barcode (#333)
+
+The seller loads the store's real catalog from the phone: scan each product's barcode and type its
+name and real price. `PUT /v1/merchant/stores/{storeId}/products/by-barcode/{barcode}` with
+`{ name, priceCentavos }` answers `201` when it creates the product and `200` when it reprices one
+that already exists; `GET` on the same path returns the product, or `404 product-not-found` when
+nobody loaded that code yet (the seller screen then opens the create form).
+
+The PUT is idempotent by barcode: the product id is `<storeId>-bc-<barcode>`, and a second load
+with a new price updates the same product, keeping its confirmed tax data (and who/when confirmed
+it) and its `requiresCheck` flag. Names are 1–80 characters after trimming; prices are integer
+centavos above zero and at most MXN 99,999.99. No tax data is invented, so a new product appears in
+the `missingTax` list until the merchant confirms it. An invalid code answers `invalid-barcode`
+(422). Carts that already hold the product keep their line prices — cart lines are snapshots —
+only new scans use the new price. Only the store's owner can read or write: a reviewer gets 403, an
+unauthenticated call 401, and another merchant's store answers exactly like an unknown one.

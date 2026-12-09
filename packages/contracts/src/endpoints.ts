@@ -36,6 +36,7 @@ import {
   ListMerchantProductsQuery,
   MerchantProductDto,
   MerchantProductListDto,
+  SaveProductByBarcodeRequest,
 } from './schemas/catalog.js';
 import {
   ConfigureInvoicingRequest,
@@ -349,6 +350,32 @@ export const ENDPOINTS = {
     query: ListMerchantProductsQuery,
     response: MerchantProductListDto,
     errors: ['validation-failed', 'unauthorized', 'forbidden', 'store-not-found'],
+  },
+  getMerchantProductByBarcode: {
+    method: 'GET',
+    path: '/v1/merchant/stores/{storeId}/products/by-barcode/{barcode}',
+    summary:
+      "The store's product for one scanned barcode, or 404 when the seller has not loaded it yet (#333)",
+    audience: 'merchant',
+    response: MerchantProductDto,
+    errors: ['invalid-barcode', 'unauthorized', 'forbidden', 'store-not-found', 'product-not-found'],
+  },
+  saveMerchantProductByBarcode: {
+    method: 'PUT',
+    path: '/v1/merchant/stores/{storeId}/products/by-barcode/{barcode}',
+    summary:
+      'Load a product by barcode or reprice the one already loaded (idempotent by barcode, keeps its tax data) (#333)',
+    audience: 'merchant',
+    request: SaveProductByBarcodeRequest,
+    response: MerchantProductDto,
+    errors: [
+      'validation-failed',
+      'invalid-barcode',
+      'unauthorized',
+      'forbidden',
+      'store-not-found',
+      'internal-error',
+    ],
   },
   confirmProductTax: {
     method: 'PUT',

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CartDto, ScanItemRequest, UpdateQuantityRequest } from './cart.js';
+import { SaveProductByBarcodeRequest } from './catalog.js';
 import { CheckoutDto, CreateCheckoutRequest } from './checkout.js';
 import { ErrorDto } from './errors.js';
 import { GoogleSignInRequest } from './merchant.js';
@@ -261,6 +262,30 @@ describe('recent differences contract (#85)', () => {
     );
     for (const limit of ['0', '51', 'abc', '2.5']) {
       expect(RecentDifferencesQuery.safeParse({ limit }).success).toBe(false);
+    }
+  });
+});
+
+describe('product by barcode contract (#333)', () => {
+  it('accepts a name of 1 to 80 characters and a positive price up to MXN 99,999.99', () => {
+    expect(SaveProductByBarcodeRequest.safeParse({ name: 'Leche', priceCentavos: 1 }).success).toBe(true);
+    expect(
+      SaveProductByBarcodeRequest.safeParse({ name: 'x'.repeat(80), priceCentavos: 9_999_999 }).success,
+    ).toBe(true);
+    // A name of only blanks is the use case's `empty-name`, but the field still needs content.
+    expect(SaveProductByBarcodeRequest.safeParse({ name: '', priceCentavos: 2_650 }).success).toBe(false);
+  });
+
+  it('rejects an 81-character name and a zero, negative, fractional or too-large price', () => {
+    for (const body of [
+      { name: 'x'.repeat(81), priceCentavos: 2_650 },
+      { name: 'Leche', priceCentavos: 0 },
+      { name: 'Leche', priceCentavos: 10_000_000 },
+      { name: 'Leche', priceCentavos: -1 },
+      { name: 'Leche', priceCentavos: 26.5 },
+      { name: 'Leche', priceCentavos: '2650' },
+    ]) {
+      expect(SaveProductByBarcodeRequest.safeParse(body).success).toBe(false);
     }
   });
 });

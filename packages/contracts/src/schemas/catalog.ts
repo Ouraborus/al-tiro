@@ -44,3 +44,22 @@ export type ListMerchantProductsQuery = z.infer<typeof ListMerchantProductsQuery
 
 export const ConfirmProductTaxRequest = ProductTaxDto;
 export type ConfirmProductTaxRequest = z.infer<typeof ConfirmProductTaxRequest>;
+
+/**
+ * The highest price a seller may type for one product: MXN 99,999.99 (integer centavos). Above
+ * it is almost certainly a typo (a missing decimal point), so the contract refuses it instead of
+ * letting the catalog hold a price no shelf has (#333).
+ */
+export const MAX_PRODUCT_PRICE_CENTAVOS = 9_999_999;
+
+/**
+ * `PUT /v1/merchant/stores/{storeId}/products/by-barcode/{barcode}` (#333): load a product the
+ * store did not have, or reprice one it already has. The name is trimmed by the API and must be
+ * 1–80 characters; the price is integer centavos, above zero and at most MXN 99,999.99. No tax
+ * data: a new product shows up in the "missing tax" list the merchant still has to complete.
+ */
+export const SaveProductByBarcodeRequest = z.object({
+  name: z.string().check(z.minLength(1), z.maxLength(80)),
+  priceCentavos: Centavos.check(z.gte(1), z.lte(MAX_PRODUCT_PRICE_CENTAVOS)),
+});
+export type SaveProductByBarcodeRequest = z.infer<typeof SaveProductByBarcodeRequest>;
