@@ -24,7 +24,7 @@ export interface AppMenu {
 }
 
 /** Where a destination can be reached from: the address and how to tell it is current. */
-type Destination = 'home' | 'impact' | 'merchant' | 'panel' | 'staff' | 'admin' | 'access';
+type Destination = 'home' | 'impact' | 'merchant' | 'panel' | 'staff' | 'admin' | 'access' | 'receipt';
 
 interface MenuEntry {
   readonly destination: Destination;
@@ -45,6 +45,7 @@ function destinationOf(pathname: string): Destination | null {
   if (pathname === PATHS.staff || pathname.startsWith(`${PATHS.staff}/`)) return 'staff';
   if (pathname === PATHS.admin) return 'admin';
   if (pathname === PATHS.access) return 'access';
+  if (pathname === PATHS.receipt) return 'receipt';
   return null;
 }
 
@@ -100,6 +101,13 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
       label: copy.enter,
       hint: copy.enterHint,
     },
+    receipt: {
+      destination: 'receipt',
+      href: PATHS.receipt,
+      icon: 'receipt',
+      label: copy.receipt,
+      hint: copy.receiptHint,
+    },
   };
 }
 
@@ -143,8 +151,12 @@ export function createAppMenu({ strings, services, navigate, win = window }: App
 
   /** Every destination the app knows, before the role decides which ones this account gets. */
   const all = allMenuEntries(copy);
-  const entries = (): readonly MenuEntry[] =>
-    entriesFor(all, services.merchantSession.load()?.merchant.role ?? null);
+  const entries = (): readonly MenuEntry[] => {
+    const destinations = entriesFor(all, services.merchantSession.load()?.merchant.role ?? null);
+    // A paid receipt stays reachable from here until it expires (#292), whoever the account is:
+    // the purchase belongs to the phone, and the receipt is the shopper's proof to leave.
+    return services.session.lastReceipt() === null ? destinations : [...destinations, all.receipt];
+  };
 
   const leadIcon = (name: string): HTMLElement => {
     const lead = el('span', 'at-row__lead');

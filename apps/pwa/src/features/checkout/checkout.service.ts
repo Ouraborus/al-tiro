@@ -66,6 +66,7 @@ export class CheckoutService {
               checkout.value.status === 'paid')
           ) {
             this.services.session.markPaymentRequested();
+            this.markPaid(checkout.value);
             return stateFor(checkout.value);
           }
         }
@@ -130,7 +131,11 @@ export class CheckoutService {
   /** Live updates of the visit's checkout. Returns the stop function. */
   watch(onUpdate: (checkout: CheckoutDto) => void): () => void {
     const session = this.session();
-    return session ? this.services.api.watchCheckout(session.sessionId, onUpdate) : () => undefined;
+    if (!session) return () => undefined;
+    return this.services.api.watchCheckout(session.sessionId, (checkout) => {
+      this.markPaid(checkout);
+      onUpdate(checkout);
+    });
   }
 
   /** One read of the checkout, e.g. when the shopper comes back from the bank app. */
@@ -138,7 +143,15 @@ export class CheckoutService {
     const session = this.session();
     if (!session) return null;
     const result = await this.services.api.getCheckout(session.sessionId);
+    if (result.ok) this.markPaid(result.value);
     return result.ok ? result.value : null;
+  }
+
+  /** Records the paid visit, so nothing after payment forgets the session that opens the receipt. */
+  private markPaid(checkout: CheckoutDto): void {
+    if (checkout.status === 'paid' && checkout.receiptId !== null) {
+      this.services.session.markCheckoutPaid();
+    }
   }
 
   /**

@@ -68,3 +68,33 @@ test('the receipt never appears before the payment is confirmed', async ({ page 
   ).toBeVisible();
   await expect(page.locator('.exit-pass__qr')).toHaveCount(0);
 });
+
+/**
+ * #292: paying completes the visit, and the old PWA treated every completed visit as gone: a
+ * scan wiped the stored session id, the receipt's only credential. The receipt must survive.
+ */
+test('a paid visit keeps its receipt when the shopper scans again (#292)', async ({ page }) => {
+  await payAndReachReceipt(page);
+
+  // Back from the receipt lands on the cart, which now says the purchase is paid.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/carrito$/);
+  await expect(page.getByText('Esta compra ya está pagada')).toBeVisible();
+  await expect(page.getByText('Tienes un pago en curso')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Ver comprobante' })).toBeVisible();
+
+  // Scanning again is refused, not fatal: the sheet links back to the receipt.
+  await page
+    .getByRole('navigation', { name: 'Tu carrito' })
+    .getByRole('link', { name: 'Seguir escaneando' })
+    .click();
+  await page.getByRole('button', { name: 'Escribir código' }).first().click();
+  await page.getByLabel('Número del código de barras').fill('7501055901425');
+  await page.getByRole('button', { name: 'Agregar producto' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Esta compra ya está pagada' });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('link', { name: 'Ver comprobante' }).click();
+  await expect(page).toHaveURL(/\/comprobante$/);
+  await expect(page.getByRole('heading', { level: 1, name: '¡Listo, al tiro!' })).toBeFocused();
+  await expect(page.getByRole('img', { name: /Código QR de tu comprobante de compra/ })).toBeVisible();
+});

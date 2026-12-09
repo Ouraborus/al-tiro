@@ -358,10 +358,10 @@ export class ScannerView extends HTMLElement implements FeatureView {
       heading.id = 'scanner-problem-title';
       dialog.setAttribute('aria-labelledby', heading.id);
     }
-    const action = this.problemAction(copy, error);
-    if (action) {
+    const problemActions = this.problemActions(copy, error);
+    if (problemActions.length > 0) {
       const actions = el('div', 'at-error__actions');
-      actions.append(action);
+      actions.append(...problemActions);
       panel.extra.prepend(actions);
     }
     this.problemSheet.show();
@@ -380,6 +380,8 @@ export class ScannerView extends HTMLElement implements FeatureView {
         return { copy: copy.problems.invalid, icon: 'qr-code', tone: 'warning', support: false };
       case 'expired-visit':
         return { copy: copy.problems.expired, icon: 'clock', tone: 'warning', support: false };
+      case 'visit-paid':
+        return { copy: copy.problems.paid, icon: 'receipt', tone: 'info', support: false };
       case 'conflict':
         return { copy: copy.problems.locked, icon: 'info', tone: 'warning', support: false };
       default:
@@ -389,17 +391,30 @@ export class ScannerView extends HTMLElement implements FeatureView {
   }
 
   /** The way out of a refused scan: the store door, the payment, manual entry or keep scanning. */
-  private problemAction(copy: Copy, error: AppError): HTMLElement | null {
+  private problemActions(copy: Copy, error: AppError): readonly HTMLElement[] {
+    // A paid visit is not a dead end: the receipt leaves the store, a new purchase continues (#292).
+    if (error.kind === 'visit-paid') {
+      const receipt = el('a', 'at-button at-button--primary at-button--block', copy.problems.paid.action);
+      receipt.href = PATHS.receipt;
+      const startOver = el(
+        'a',
+        'at-button at-button--secondary at-button--block',
+        copy.problems.paid.startOver,
+      );
+      const code = this.service?.entryCode();
+      startOver.href = code ? PATHS.storeEntry(code) : PATHS.home;
+      return [receipt, startOver];
+    }
     if (error.kind === 'expired-visit') {
       const link = el('a', 'at-button at-button--primary at-button--block', copy.problems.expired.action);
       const code = this.service?.entryCode();
       link.href = code ? PATHS.storeEntry(code) : PATHS.home;
-      return link;
+      return [link];
     }
     if (error.kind === 'conflict') {
       const link = el('a', 'at-button at-button--primary at-button--block', copy.problems.locked.action);
       link.href = PATHS.checkout;
-      return link;
+      return [link];
     }
     if (error.kind === 'invalid-input') {
       const button = el(
@@ -412,7 +427,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
         this.problemSheet.close();
         this.openManual();
       });
-      return button;
+      return [button];
     }
     if (error.kind === 'not-found' || error.kind === 'unavailable' || error.kind === 'bug') {
       const form = el('form');
@@ -425,9 +440,9 @@ export class ScannerView extends HTMLElement implements FeatureView {
       button.textContent =
         error.kind === 'not-found' ? copy.problems.notFound.action : copy.problems.unavailable.action;
       form.append(button);
-      return form;
+      return [form];
     }
-    return null;
+    return [];
   }
 
   /** One error through the shared primitive: tone, icon, reference and copy-details (ADR-0015). */

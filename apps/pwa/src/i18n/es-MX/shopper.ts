@@ -116,6 +116,13 @@ export const scanner = {
       body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
       action: 'Volver a la entrada',
     },
+    /** The visit is paid, not gone: the receipt is the way out and a new purchase the way on. */
+    paid: {
+      title: 'Esta compra ya está pagada',
+      body: 'Tu comprobante sigue aquí. Para comprar algo más, empieza una nueva compra.',
+      action: 'Ver comprobante',
+      startOver: 'Empezar otra compra',
+    },
     locked: {
       title: 'Tienes un pago en curso',
       body: 'Termina el pago o espera a que venza para seguir escaneando.',
@@ -197,6 +204,13 @@ export const cart = {
     title: 'Tienes un pago en curso',
     body: 'Para cambiar tu carrito, termina el pago o espera a que venza.',
     action: 'Ir al pago',
+  },
+  /** The checkout was paid: the cart is history, but its receipt and a new purchase are not. */
+  paid: {
+    title: 'Esta compra ya está pagada',
+    body: 'Tu comprobante sigue aquí. Para comprar algo más, empieza una nueva compra.',
+    action: 'Ver comprobante',
+    startOver: 'Empezar otra compra',
   },
   empty: {
     title: 'Tu carrito está vacío',

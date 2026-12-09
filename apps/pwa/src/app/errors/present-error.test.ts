@@ -72,6 +72,24 @@ describe('presentError', () => {
     ]);
   });
 
+  it('puts the receipt first for a paid visit, with a new purchase next (#292)', () => {
+    const presentation = presentError(apiError('visit-completed', 409), options);
+    expect(presentation.tone).toBe('info');
+    expect(presentation.copy.title).toBe('Esta compra ya está pagada');
+    expect(presentation.actions).toEqual([
+      {
+        label: esMX.errorSystem.fallback['visit-paid'].action,
+        recovery: { kind: 'navigate', path: PATHS.receipt },
+        primary: true,
+      },
+      {
+        label: esMX.errorSystem.fallback['visit-paid'].startOver,
+        recovery: { kind: 'navigate', path: PATHS.home },
+        primary: false,
+      },
+    ]);
+  });
+
   it('lets the screen decide the way out and its label', () => {
     const presentation = presentError(apiError('cart-locked'), {
       ...options,

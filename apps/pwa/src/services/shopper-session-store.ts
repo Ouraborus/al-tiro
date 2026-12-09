@@ -4,11 +4,23 @@ import type { KeyValueStore } from './storage/key-value-store';
 const KEY = 'session';
 const ENTRY_KEY = 'session-entry';
 const PAYMENT_KEY = 'session-payment';
+const PAID_KEY = 'session-paid';
+const RECEIPT_KEY = 'last-receipt';
+
+/** The paid visit whose receipt stays reachable after a new one starts (#292). */
+export interface RememberedReceipt {
+  readonly sessionId: string;
+  /** The receipt's own expiry; `null` when only the API can decide (e.g. read failed). */
+  readonly expiresAt: string | null;
+}
 
 /**
  * The shopper's current visit, kept on the device so a reload, a lost connection or a closed
  * tab does not lose the cart. The last known cart is what the shopper sees while offline.
  * The session id is a bearer credential: it lives only here and in API calls, never in URLs.
+ *
+ * A paid visit outlives its role as "current visit": its session id is the receipt's only
+ * credential, so it is remembered until the receipt expires (#292).
  */
 export class ShopperSessionStore {
   constructor(
@@ -18,13 +30,17 @@ export class ShopperSessionStore {
 
   /** The stored session, or `null` if there is none, it is unreadable, or it has expired. */
   load(): SessionDto | null {
-    const parsed = SessionDto.safeParse(this.store.read(KEY));
-    if (!parsed.success) return null;
-    if (new Date(parsed.data.expiresAt) <= this.now()) {
-      this.clear();
+    const current = this.stored();
+    if (!current) return null;
+    if (new Date(current.expiresAt) <= this.now()) {
+      // The visit is over, but a paid one keeps its receipt: the API still serves it.
+      if (this.store.read(PAID_KEY) === current.sessionId) {
+        this.rememberReceipt(current.sessionId, null);
+      }
+      this.forgetVisit();
       return null;
     }
-    return parsed.data;
+    return current;
   }
 
   /**
@@ -65,9 +81,67 @@ export class ShopperSessionStore {
     return current !== null && this.store.read(PAYMENT_KEY) === current.sessionId;
   }
 
+  /** The bank confirmed the payment: the visit's receipt is now the thing to protect (#292). */
+  markCheckoutPaid(): void {
+    const current = this.load();
+    if (current) this.store.write(PAID_KEY, current.sessionId);
+  }
+
+  /** Whether the stored visit is paid and complete. Scoped to the session id, like the hints. */
+  isPaid(): boolean {
+    const current = this.stored();
+    return current !== null && this.store.read(PAID_KEY) === current.sessionId;
+  }
+
+  /**
+   * Forgets the visit the API declared gone, unless it is paid: a paid visit is completed, and
+   * its session id is what opens the receipt. Only an explicit action (sign out, a new purchase)
+   * clears a paid visit (#292). The remembered receipt of an earlier, paid visit is never touched
+   * here: this visit ending says nothing about that one.
+   */
+  clearIfUnpaid(sessionId: string): void {
+    const current = this.load();
+    if (!current || current.sessionId !== sessionId) return;
+    if (this.isPaid()) return;
+    this.forgetVisit();
+  }
+
+  /** Remembers the receipt of a paid visit until it expires, across a new purchase. */
+  rememberReceipt(sessionId: string, expiresAt: string | null): void {
+    const receipt: RememberedReceipt = { sessionId, expiresAt };
+    this.store.write(RECEIPT_KEY, receipt);
+  }
+
+  /** The last paid receipt still valid, or `null` when there is none or it expired. */
+  lastReceipt(): RememberedReceipt | null {
+    const raw = this.store.read(RECEIPT_KEY);
+    if (typeof raw !== 'object' || raw === null) return null;
+    const receipt = raw as Partial<RememberedReceipt>;
+    if (typeof receipt.sessionId !== 'string') return null;
+    if (receipt.expiresAt !== null && typeof receipt.expiresAt !== 'string') return null;
+    if (receipt.expiresAt !== null && new Date(receipt.expiresAt) <= this.now()) {
+      this.store.remove(RECEIPT_KEY);
+      return null;
+    }
+    return { sessionId: receipt.sessionId, expiresAt: receipt.expiresAt };
+  }
+
   clear(): void {
+    this.forgetVisit();
+    this.store.remove(RECEIPT_KEY);
+  }
+
+  /** The parsed snapshot, without the expiry rule (that is `load`'s job). */
+  private stored(): SessionDto | null {
+    const parsed = SessionDto.safeParse(this.store.read(KEY));
+    return parsed.success ? parsed.data : null;
+  }
+
+  /** Removes everything about the current visit but keeps the last receipt. */
+  private forgetVisit(): void {
     this.store.remove(KEY);
     this.store.remove(ENTRY_KEY);
     this.store.remove(PAYMENT_KEY);
+    this.store.remove(PAID_KEY);
   }
 }
