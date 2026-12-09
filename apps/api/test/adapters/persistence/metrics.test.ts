@@ -187,7 +187,7 @@ describe('metrics queries over SQLite', () => {
     const checkout = paidCheckoutWith('co-deploy', at);
     await repos.checkouts.save(checkout);
     await repos.receipts.save(receiptFor(checkout, 're-deploy', at));
-    await repos.auditChecks.record({
+    await repos.auditChecks.upsert({
       id: 'check-deploy',
       storeId: STORE,
       receiptId: 're-deploy',
@@ -292,7 +292,7 @@ describe('metrics queries over SQLite', () => {
     const sqlite = sqliteRepositories(db);
     for (const repos of [inMemory, sqlite]) {
       for (const sale of sales) await seedSale(repos, sale.id, sale.at);
-      await repos.auditChecks.record({
+      await repos.auditChecks.upsert({
         id: 'check-parity',
         storeId: STORE,
         receiptId: 're-co-parity-3',

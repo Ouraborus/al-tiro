@@ -97,6 +97,9 @@ export class GetMerchantMetrics {
           sample.transactions === 0 ? 0 : Math.round(sample.salesCentavos / sample.transactions),
         byHour: sample.byHour,
         checks: sample.checks,
+        // One row per receipt (#307), so `checks.total` counts distinct receipts and cannot
+        // exceed the window's transactions for its own store. The clamp is only a guard against a
+        // defensive-adapter bug; it should never trigger.
         checkRate:
           sample.transactions === 0
             ? 0

@@ -3,14 +3,31 @@ import type {
   AuditCheckEvidence,
   AuditCheckRecord,
   AuditCheckRepository,
+  AuditCheckUpsertResult,
   RecentChecksQuery,
 } from '../../../application/ports/repositories/audit-check-repository.js';
 
 export class InMemoryAuditCheckRepository implements AuditCheckRepository {
   private readonly checks: AuditCheckRecord[] = [];
 
-  async record(check: AuditCheckRecord): Promise<void> {
-    this.checks.push(check);
+  /** One row per `(storeId, receiptId)`; a mismatch is sticky (#307). */
+  async upsert(check: AuditCheckRecord): Promise<AuditCheckUpsertResult> {
+    const index = this.checks.findIndex(
+      (stored) => stored.storeId === check.storeId && stored.receiptId === check.receiptId,
+    );
+    const existing = index === -1 ? undefined : this.checks[index];
+    if (existing === undefined) {
+      this.checks.push(check);
+      return 'created';
+    }
+    if (existing.outcome === 'mismatch' || check.outcome === 'matched') return 'unchanged';
+    this.checks[index] = {
+      ...existing,
+      outcome: 'mismatch',
+      checkedAt: check.checkedAt,
+      reviewerAccountId: check.reviewerAccountId ?? null,
+    };
+    return 'escalated';
   }
 
   async summary(storeId: StoreId, since: Date): Promise<AuditSample> {

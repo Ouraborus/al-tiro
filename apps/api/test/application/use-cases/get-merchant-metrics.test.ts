@@ -132,7 +132,7 @@ describe('GetMerchantMetrics', () => {
     await seedSale('a', new Date('2026-12-02T18:00:00.000Z'), 1_001);
     await seedSale('b', new Date('2026-12-02T18:05:00.000Z'), 1_000);
     await seedSale('c', new Date('2026-12-02T18:10:00.000Z'), 1_000);
-    await repos.auditChecks.record({
+    await repos.auditChecks.upsert({
       id: 'check-1',
       storeId: OWNED_STORE,
       receiptId: 're-a',
@@ -151,11 +151,13 @@ describe('GetMerchantMetrics', () => {
     expect(result.value.checkRate).toBe(33); // 1 ÷ 3, integer percent
   });
 
-  it('clamps a check rate above one check per receipt to 100%', async () => {
+  it('counts one check per receipt, so repeated taps cannot push the rate past 100 (#307)', async () => {
     await seedSale('a', new Date('2026-12-02T18:00:00.000Z'), 5_300);
-    for (const id of ['check-1', 'check-2']) {
-      await repos.auditChecks.record({
-        id,
+    await seedSale('b', new Date('2026-12-02T18:05:00.000Z'), 5_300);
+    // Five taps on the same receipt: one row, so the rate is 1 ÷ 2 and never needs the clamp.
+    for (let tap = 0; tap < 5; tap += 1) {
+      await repos.auditChecks.upsert({
+        id: `check-${tap}`,
         storeId: OWNED_STORE,
         receiptId: 're-a',
         outcome: 'matched',
@@ -164,7 +166,8 @@ describe('GetMerchantMetrics', () => {
       });
     }
     const result = await read();
-    expect(result.ok && result.value.checkRate).toBe(100);
+    expect(result.ok && result.value.checks).toEqual({ total: 1, matched: 1, mismatch: 0 });
+    expect(result.ok && result.value.checkRate).toBe(50);
   });
 
   it("answers store-not-found for another merchant's store and for an unknown one", async () => {

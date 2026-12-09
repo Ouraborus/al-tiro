@@ -404,7 +404,31 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: `
       ALTER TABLE audit_checks ADD COLUMN reviewer_account_id TEXT;
       CREATE INDEX audit_checks_store_reviewer
-        ON audit_checks (store_id, reviewer_account_id, checked_at);
+         ON audit_checks (store_id, reviewer_account_id, checked_at);
+    `,
+  },
+  {
+    version: 21,
+    name: 'one audit check per receipt',
+    // #307: exit checks were inserted once per tap, so a double tap, a retry or a reused pass
+    // inflated `checks` (and could show the same receipt as both matched and mismatch). Dedupe
+    // first — a mismatch is the evidence worth keeping, so it wins; otherwise the earliest check.
+    // Then the unique index makes the rule structural, and `upsert` can escalate atomically.
+    sql: `
+      DELETE FROM audit_checks
+      WHERE rowid NOT IN (
+        SELECT rowid FROM (
+          SELECT rowid,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY store_id, receipt_id
+                   ORDER BY CASE outcome WHEN 'mismatch' THEN 0 ELSE 1 END, checked_at ASC, id ASC
+                 ) AS position
+          FROM audit_checks
+        )
+        WHERE position = 1
+      );
+      CREATE UNIQUE INDEX audit_checks_store_receipt
+        ON audit_checks (store_id, receipt_id);
     `,
   },
 ];

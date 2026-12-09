@@ -496,7 +496,8 @@ async function seedAuditChecks(repos: Repositories, sales: readonly PlannedSale[
     const dayStart = (WEEK.length - 1 - check.day) * perDay;
     const sale = sales[dayStart + 1] ?? sales[dayStart];
     if (!sale) continue;
-    await repos.auditChecks.record({
+    // Upsert keeps the seed safe to re-run: a real check on the same receipt is never overwritten.
+    await repos.auditChecks.upsert({
       id: seedCheckId(written),
       storeId: DEMO_SALES_STORE_ID,
       receiptId: demoSaleReceiptId(sale.index),

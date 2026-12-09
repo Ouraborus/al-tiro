@@ -35,12 +35,23 @@ describe('RecordAuditCheck', () => {
       checks: 1,
       mismatches: 1,
     });
+    // The same receipt checked again with matched: a found difference is sticky (#307).
     expect(
       await record.execute({ receiptId: receipt, staffStoreId: DEMO_STORE, outcome: 'matched' }),
     ).toEqual({
-      checks: 2,
+      checks: 1,
       mismatches: 1,
     });
+  });
+
+  it('counts a receipt once however many times the exit is tapped (#307)', async () => {
+    for (let tap = 0; tap < 5; tap += 1) {
+      expect(
+        await record.execute({ receiptId: receipt, staffStoreId: DEMO_STORE, outcome: 'matched' }),
+      ).toEqual({ checks: 1, mismatches: 0 });
+    }
+    // The first tap recorded the row; the repeats were no-ops, not new rows.
+    expect(checks.all()).toHaveLength(1);
   });
 
   it('refuses a receipt from another store, so a store cannot feed its own rate with it', async () => {
