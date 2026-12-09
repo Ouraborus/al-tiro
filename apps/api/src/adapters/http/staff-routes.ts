@@ -79,7 +79,11 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
     if (!staff) return;
     const input = body(VerifyReceiptRequest, req, res);
     if (!input) return;
-    const result = await deps.verifyReceipt.execute({ qrToken: input.qrToken, staffStoreId: staff.storeId });
+    const result = await deps.verifyReceipt.execute({
+      qrToken: input.qrToken,
+      staffStoreId: staff.storeId,
+      scanId: input.scanId,
+    });
     res.set('cache-control', 'no-store').json(verificationToDto(result));
   });
 

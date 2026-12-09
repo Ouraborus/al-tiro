@@ -26,8 +26,9 @@ export type ListStoresResult =
  * Registers a store under the signed-in merchant and reads the merchant's existing stores.
  *
  * The store list comes from the API, never from the device: `/alta` and `/panel` have to work on
- * a phone that never created the store (a merchant signing in on a new phone). The demo catalog
- * is copied so a new store is scannable the moment it is created.
+ * a phone that never created the store (a merchant signing in on a new phone). When the same
+ * response offers a catalog template (`demo` in the debug environment, none in production), the
+ * new store copies it so it is scannable the moment it is created (#296).
  */
 export class OnboardingService {
   constructor(private readonly services: AppServices) {}
@@ -63,10 +64,19 @@ export class OnboardingService {
 
     if (!this.services.merchantSession.load()) return { ok: false, error: 'session' };
 
+    // The catalog template comes from the API, never from a guessed code (#296): production has
+    // none, so the store is created with an empty catalog. A transient failure to read it only
+    // costs the copy, never the registration.
+    const copiedFrom = await this.catalogTemplate();
+    if (copiedFrom === 'session') {
+      clearMerchantState(this.services);
+      return { ok: false, error: 'session' };
+    }
+
     const result = await this.services.merchantApi.createStore({
       name: name.trim(),
       ...(branch.trim() ? { branch: branch.trim() } : {}),
-      copyCatalogFrom: 'demo',
+      ...(copiedFrom !== null ? { copyCatalogFrom: copiedFrom } : {}),
     });
     if (!result.ok) {
       if (isSessionInvalid(result.error)) {
@@ -87,6 +97,18 @@ export class OnboardingService {
 
     this.services.merchantStoreRecord.save(result.value);
     return { ok: true, store: result.value };
+  }
+
+  /**
+   * The entry code of the catalog template the deployment offers, `null` when it offers none,
+   * or `'session'` when the API no longer accepts the session. `/alta` already loads the
+   * merchant's stores response, so this is the one place that knows whether `copyCatalogFrom`
+   * is safe to send (#296).
+   */
+  private async catalogTemplate(): Promise<string | null | 'session'> {
+    const listed = await this.services.merchantApi.listStores();
+    if (!listed.ok) return isSessionInvalid(listed.error) ? 'session' : null;
+    return listed.value.catalogTemplate?.entryCode ?? null;
   }
 
   /**

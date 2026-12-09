@@ -14,7 +14,13 @@ import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { PaymentOutcome } from '../../services/api/shopper-api';
 import { createField, formatMoney, type AtBottomSheet, el, icon } from '../../ui';
-import { formatCountdown, isValidPhone, stateFor, type CheckoutState } from './checkout-state';
+import {
+  formatCountdown,
+  isValidPhone,
+  normalizePhone,
+  stateFor,
+  type CheckoutState,
+} from './checkout-state';
 import { CheckoutService } from './checkout.service';
 
 type Copy = ViewContext['strings']['checkout'];
@@ -58,7 +64,15 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
       () => document.removeEventListener('visibilitychange', onVisibility),
       context.services.bus.on('connectivity-changed', ({ online }) => {
         if (online && this.state.kind === 'waiting') void this.catchUp();
+        // Back online while reviewing: the queued scans can flush and the amount may change.
+        if (online && (this.state.kind === 'review' || this.state.kind === 'pending-review')) {
+          void this.reload();
+        }
         this.renderConnectivity();
+      }),
+      context.services.bus.on('cart-changed', () => {
+        // A flushed scan or another screen's change moves the total on offer (#305).
+        if (this.state.kind === 'review' || this.state.kind === 'pending-review') void this.reload();
       }),
     );
     void this.service.load().then((state) => this.setState(state));
@@ -132,6 +146,9 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
         return;
       case 'review':
         this.renderReview(copy, state.cart.totalCentavos, state.cart.itemCount);
+        return;
+      case 'pending-review':
+        this.renderPendingReview(copy, state.cart.totalCentavos, state.cart.itemCount, state.pending);
         return;
       case 'waiting':
         this.renderWaiting(copy, state.checkout);
@@ -234,12 +251,16 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
       inputMode: 'numeric',
       autocomplete: 'tel-national',
       enterKeyHint: 'go',
-      maxLength: 10,
+      // Bounded, not truncated: cleaning happens in `normalizePhone` (#302).
+      maxLength: 20,
       className: 'checkout__field',
     });
     error.setAttribute('aria-live', 'polite');
     input.addEventListener('input', () => {
-      input.value = input.value.replace(/\D/g, '').slice(0, 10);
+      const normalized = normalizePhone(input.value);
+      // Only rewrite text that fits a national number. An unrecognised longer string stays as
+      // pasted, so the inline error can explain it instead of silently becoming a wrong number.
+      if (normalized.length <= 10) input.value = normalized;
       input.removeAttribute('aria-invalid');
       error.textContent = '';
     });
@@ -290,6 +311,30 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     this.renderConnectivity();
   }
 
+  /**
+   * The ticket without a way to charge while scans are queued (#305): the total is stale until
+   * the phone can reach the API, so the screen explains the wait and points to the cart.
+   */
+  private renderPendingReview(copy: Copy, totalCentavos: number, items: number, pending: number): void {
+    const strings = this.context?.strings;
+    if (!strings) return;
+    const content = el('div', 'checkout__content');
+    const ticket = el('article', 'at-ticket');
+    ticket.setAttribute('aria-label', copy.totalLabel);
+    ticket.append(this.ticketTop(copy, totalCentavos, copy.items(items)));
+    content.append(ticket);
+
+    const actions = el('div', 'checkout__actions');
+    // The cart screen already owns this sentence: waiting for the signal is the same wait.
+    const note = el('p', 'checkout__note', strings.cart.payPending(pending));
+    note.setAttribute('role', 'status');
+    const back = el('a', 'at-button at-button--ghost at-button--block', copy.backToCart);
+    back.href = PATHS.cart;
+    actions.append(note, back);
+    this.replaceChildren(this.band(copy.heading, copy.lede), content, actions);
+    this.renderConnectivity();
+  }
+
   private async submit(
     copy: Copy,
     input: HTMLInputElement,
@@ -298,21 +343,23 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     totalCentavos: number,
   ): Promise<void> {
     if (this.paying) return;
-    if (!isValidPhone(input.value)) {
+    const phone = normalizePhone(input.value);
+    if (!isValidPhone(phone)) {
       input.setAttribute('aria-invalid', 'true');
       error.textContent = copy.phone.invalid;
       input.focus();
       return;
     }
+    input.value = phone;
     input.removeAttribute('aria-invalid');
     error.textContent = '';
-    this.draftPhone = input.value;
+    this.draftPhone = phone;
     this.draftRemember = remember.checked;
     const pay = this.querySelector<HTMLButtonElement>('.checkout__pay');
     const payLabel = pay?.querySelector<HTMLElement>('span');
     pay?.setAttribute('aria-busy', 'true');
     if (payLabel) payLabel.textContent = copy.sending;
-    await this.attemptPay(input.value, remember.checked);
+    await this.attemptPay(phone, remember.checked);
     // A failed charge replaced the actions with the error state; touching the detached nodes is
     // harmless.
     pay?.removeAttribute('aria-busy');
@@ -348,6 +395,10 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
         case 'empty':
           this.setState({ kind: 'empty' });
           return;
+        case 'pending-scans':
+          // The queued scans did not reach the server: no charge was created, show the wait.
+          await this.reload();
+          return;
         case 'api':
           this.payError = apiError(result.failure.code, result.failure.status, result.failure);
           this.render();
@@ -363,13 +414,14 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const input = this.querySelector<HTMLInputElement>('#checkout-phone');
     const remember = this.querySelector<HTMLInputElement>('input[name="remember"]');
     const fieldError = this.querySelector<HTMLElement>('#checkout-phone-error');
-    const phone = input?.value ?? this.draftPhone;
+    const phone = normalizePhone(input?.value ?? this.draftPhone);
     if (!isValidPhone(phone)) {
       input?.setAttribute('aria-invalid', 'true');
       if (fieldError) fieldError.textContent = this.context?.strings.checkout.phone.invalid ?? '';
       input?.focus();
       return;
     }
+    if (input) input.value = phone;
     input?.removeAttribute('aria-invalid');
     if (fieldError) fieldError.textContent = '';
     this.draftPhone = phone;

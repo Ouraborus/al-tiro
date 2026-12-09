@@ -59,14 +59,18 @@ fictional `demo` store), buyer **`comprador@al-tiro.mx`**, reviewer **`revisor@a
 (linked to `demo`) and admin **`admin@al-tiro.mx`** (read-only `/admin`). Every role signs in at
 `/entrar`; the stored role decides the home and the menu. That admin reads every store’s owner
 email and numbers at `/admin` (`GET /v1/admin/overview`), so never enable this flag on a deployment
-with real tenants. When the demo store has no seeded receipts yet, the seed also writes a
-deterministic week of paid checkouts with their receipts and a sample of exit checks (matched and
-mismatch). Identifiers are prefixed `demo-sales-`, so the seed recognises its own rows. A judge
-signs in with that credential and opens `/panel`: the week is labelled **"Datos de demostración"**.
+with real tenants. The seed also writes a labelled week of paid checkouts with their receipts and
+exit checks (matched and mismatch). Identifiers are prefixed `demo-sales-` and keyed by the sale's
+local date plus its slot, so the seed recognises its own rows. A judge signs in with that
+credential and opens `/panel`: the week is labelled **"Datos de demostración"**.
 
-- **Idempotent**: a restart or a redeploy writes nothing twice; a database that already holds the
-  seeded receipts is left alone. The four accounts are created by id, so a durable database keeps
-  the ones it has and an email that belongs to a real account is never overwritten.
+- **Rolling**: the week is the last seven local days ending today and is refreshed at boot and on
+  every hourly maintenance pass, so `/panel` is never empty eight days after the first boot and
+  never shows a sale from the future. Each run inserts only the rows the database does not hold:
+  a new day gets its four sales, and later slots of "today" appear as their time passes.
+- **Idempotent**: a restart or a redeploy writes nothing twice; a run over an up-to-date database
+  inserts zero rows. The four accounts are created by id, so a durable database keeps the ones it
+  has and an email that belongs to a real account is never overwritten.
 - **Isolated**: it never touches a store registered by a real merchant. The demo store keeps
   `paymentMode: demo`, has no pey credentials and is outside `LIVE_PAYMENT_STORES`, so it cannot
   charge real money.
@@ -75,7 +79,8 @@ signs in with that credential and opens `/panel`: the week is labelled **"Datos 
 - **Turning it off**: set `SEED_DEMO_SALES=false` in the Render dashboard (the blueprint marks it
   `sync: false`, so a sync does not overwrite the dashboard value). No new data is seeded; the
   seeded rows are receipts and paid checkouts, so the retention sweep keeps them for the receipt
-  window (`RETENTION_RECEIPT_DAYS`, 366 days) and then deletes each receipt with its checkout.
+  window (`RETENTION_RECEIPT_DAYS`, 366 days) and then deletes each receipt with its checkout. The
+  seed itself never deletes an old week: rows outside the seven-day window are ignored by `/panel`.
 
 Same origin means no CORS and a single URL to submit. `PWA_DIST_PATH=apps/pwa/dist` turns
 the static serving on; without it the API only answers `/v1` and `/health`.
@@ -113,6 +118,8 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `RETENTION_SESSION_CART_HOURS` | No | — | Hours a shopping session and its cart are kept after the session expiry (#105): the hourly maintenance deletes older rows in store-scoped batches. Default 24; between 1 and 8760. A cart cannot outlive its session, so both windows are the same. |
 | `RETENTION_UNPAID_CHECKOUT_DAYS` | No | — | Days a checkout that never produced a receipt is kept (#105). Default 7; between 1 and 3650. A paid checkout referenced by a receipt is never deleted by this sweep: it leaves with its receipt after `RETENTION_RECEIPT_DAYS`. |
 | `RETENTION_RECEIPT_DAYS` | No | — | Days a receipt is kept (#105). Default 366; between 366 and 3650. The floor is the dashboard’s largest window (366 days); a shorter value would delete receipts it can still request and silently truncate the numbers. The receipt and its paid checkout are deleted together, never one without the other. |
+| `OPERATOR_REVIEWERS` | No | — | Reviewer accounts provisioned from configuration at boot (#291), as comma-separated storeId=email pairs (for example store-katia=caja.katia@al-tiro.mx). Each pair becomes a reviewer account bound to that store; the run is idempotent, an unknown store or an email that already belongs to another account is logged as a warning and skipped, and never converted. Empty = none: only the seeded demo reviewer (debug environments) can verify receipts. Pairs are handled by ProvisionReviewers and the password is required with them. |
+| `OPERATOR_REVIEWER_PASSWORD` | Yes (OPERATOR_REVIEWERS is set) | — | Password for every account in OPERATOR_REVIEWERS; at least 10 characters (the sign-up minimum, shared with `MIN_MERCHANT_PASSWORD_LENGTH`). Required when OPERATOR_REVIEWERS is set. Rotating it rewrites the provisioned hashes on the next boot. The value is never logged, stored in the repository or returned by the API. Secret: never commit or log it. |
 | `SECRETS_MASTER_KEY` | Yes (ADAPTERS=production) | — | Master key (32 bytes base64, `openssl rand -base64 32`) that encrypts per-store secrets at rest (ADR-0006). Required with ADAPTERS=production (#177); losing it makes every stored secret unreadable. Secret: never commit or log it. |
 | `SECRETS_MASTER_KEY_ID` | No | `k1` | Id stored with every encrypted value; change it when rotating the master key. |
 | `SECRETS_PREVIOUS_MASTER_KEYS` | No | — | Retired master keys still accepted for decryption after a rotation, as kid=base64;kid=base64. Secret: never commit or log it. |
@@ -136,7 +143,9 @@ single-origin setup the browser does not need CORS headers.
 2. Fill the `sync: false` secrets (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `SECRETS_MASTER_KEY`).
    Generate the master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep
    a copy outside Render: without it every stored merchant secret is unreadable. Staff do not need
-   a secret: a reviewer signs in at `/entrar` with its account (ADR-0020, ADR-0022).
+   a secret: a reviewer signs in at `/entrar` with its account (ADR-0020, ADR-0022). A deployment
+   that must verify receipts of a real store also sets `OPERATOR_REVIEWERS` and
+   `OPERATOR_REVIEWER_PASSWORD` (see [Provisioning a reviewer for the real store](#provisioning-a-reviewer-for-the-real-store-291)).
 3. Plan and disk (ADR-0007): the service must be on **`0.5c-512mb`** (the $7/month Starter
    instance type; Free cannot attach disks) with a **1 GB disk mounted at `/var/data`** and
    `DATABASE_PATH=/var/data/al-tiro.db`. Apply it from the dashboard or a blueprint sync after
@@ -184,6 +193,17 @@ in this order:
 5. A second `SIGINT`/`SIGTERM` closes everything immediately and exits `1` instead of waiting
    again. An `unhandledRejection` or an `uncaughtException` is logged with its stack and exits `1`
    so Render restarts the instance: a background failure is never swallowed.
+
+**A checkout in flight survives the restart, and stops blocking the shopper.** The SQLite row keeps
+saying `requested`; the provider is asked by its id, not from process memory (#290), but the
+simulated bank (demo stores) keeps its requests in memory and therefore answers `not-found` after a
+restart. Since #295 the reconciliation sweep expires such a checkout on the first run after its
+`paymentRequest.expiresAt`, through the same `PaymentSettlement` a webhook uses, which unlocks the
+cart so the shopper can retry instead of seeing `409 checkout-in-progress` for up to 7 days. If the
+shopper paid at pey just before the deploy and the webhook was lost, the late-payment grace window
+still settles the checkout as `paid` and issues its receipt (`expired → paid` is allowed). The same
+sweep is fair: it splits its 50 slots between before-deadline and past-deadline checkouts, so a
+backlog of orphaned rows from an outage cannot keep new checkouts from being polled.
 
 ### Security headers (#179)
 
@@ -657,11 +677,26 @@ properties keep it from becoming the outage (#176):
   previous sweep is still running is ignored, so a slow provider never doubles the number of
   provider calls. Each tick also takes the job's `JobLease` (#221), so a second API instance skips
   instead of polling the provider too. The same guard and lease protect the hourly maintenance run.
-- **Bounded sweeps.** One sweep polls at most 50 checkouts, oldest first. A backlog drains over
-  several runs; a permanently pending checkout is re-polled, but each run stays short.
+- **Bounded, fair sweeps.** One sweep polls at most 50 checkouts. Since #295 it splits those slots
+  between the candidates whose deadline has not passed and the ones past it, `Math.ceil(50 / 2)`
+  each, and hands the unused capacity to the other group. Both lists are oldest-first, and the
+  split reads only the persisted queue and the clock (no per-process state), so a deep backlog of
+  past-deadline rows cannot starve a new checkout of its poll. A backlog still drains over several
+  runs; a permanently pending checkout is re-polled, but each run stays short.
+- **Stranded requests expire.** A checkout left `requested` across a restart (or by a store whose
+  credentials changed or were suspended) used to stay `requested` forever, holding its cart locked
+  (a retry answers `409 checkout-in-progress`) until the 7-day retention purge. Once its
+  `paymentRequest.expiresAt` has passed and the provider answers `not-found` — or the store
+  resolves no gateway at all — the sweep applies the same `expired` settlement a pending snapshot
+  would, which unlocks the cart. Before the deadline the sweep keeps retrying and changes nothing.
+  `expired → paid` is still allowed, so a payment that did move at pey settles later inside the
+  late-payment grace window. A stranded checkout expires on the first sweep after its deadline; a
+  backlog of them drains at half a run per sweep.
 
 One `reconciliation run finished` info line per sweep carries `checked`, `applied`,
-`needsReview`, `failed` and `durationMs` (counts and timing only, never checkout contents). A
+`needsReview`, `failed` and `durationMs` (counts and timing only, never checkout contents). An
+applied stranded expiry also logs `requested checkout expired by reconciliation` with the
+`checkoutId`, `paymentRequestId` and `reason` (`not-found` or `provider-unavailable`). A
 sustained `failed` count means the provider is unreachable; a non-zero `needsReview` means the
 provider reported an outcome a checkout state cannot accept and a human must look.
 
@@ -822,6 +857,36 @@ and write.
   receipt without a second credential. The historical `staff_token_id` stays `NULL` for every new
   check; the retired token tables remain in the migration history only and nothing reads or
   writes them.
+
+### Provisioning a reviewer for the real store (#291)
+
+The demo seed publishes one reviewer bound to `demo`, and `VerifyReceipt` refuses a receipt from
+another store. Without an account bound to `store-katia`, nothing can verify a real charge, which
+is why the submission instructions leave `katia` receipts to the team. The team provisions that
+account from configuration, so no shell access to the Render service is needed:
+
+1. Render → the service → **Environment** → add `OPERATOR_REVIEWERS` as
+   `store-katia=<email>` (comma-separate several `storeId=email` pairs) and
+   `OPERATOR_REVIEWER_PASSWORD` (at least 10 characters, the sign-up minimum). Both are
+   `sync: false` in `render.yaml`, so a blueprint sync never overwrites the dashboard values.
+2. Deploy. At boot, after the fixture stores exist and whatever `SEED_DEMO_SALES` says,
+   `ProvisionReviewers` (`apps/api/src/application/use-cases/merchant/provision-reviewers.ts`)
+   creates one `reviewer` account per pair, bound to that store. The log line
+   `operator reviewers provisioned` reports `{ created, updated, skipped }`.
+3. Sign in at `/entrar` with that email and password: `/staff` verifies that store's receipts and
+   `GET /v1/staff/session` reports the store. The demo reviewer still only verifies `demo`
+   receipts, on purpose.
+
+The run is idempotent and conservative: a second boot changes nothing; rotating
+`OPERATOR_REVIEWER_PASSWORD` re-hashes the provisioned accounts on the next boot; an unknown store
+(a tenant registers it after the first boot) or an email already used by another account is
+skipped with a `warn` line and never converted. The plaintext password never appears in a log
+line, the repository or the client bundle; emails may appear in the warnings so an operator can
+fix the setup.
+
+**Do not publish the `katia` reviewer password.** It can consume real customers' passes, so the
+submission instructions state that a `katia` receipt is verified by the team during the
+evaluation.
 
 ## Sign in with Google (optional, #117)
 

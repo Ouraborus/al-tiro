@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CartDto, ScanItemRequest, UpdateQuantityRequest } from './cart.js';
 import { CheckoutDto, CreateCheckoutRequest } from './checkout.js';
 import { ErrorDto } from './errors.js';
+import { GoogleSignInRequest } from './merchant.js';
 import { MerchantMetricsQuery, StoreMetricsDto } from './metrics.js';
 import {
   RECENT_DIFFERENCES_MAX_LIMIT,
@@ -10,7 +11,9 @@ import {
   ReceiptQrDto,
   StaffReceiptDto,
   VerificationDto,
+  VerifyReceiptRequest,
 } from './receipt.js';
+import { MobilePhone } from './primitives.js';
 import { SessionDto, StartSessionRequest } from './session.js';
 
 const cart = {
@@ -55,6 +58,12 @@ describe('request schemas', () => {
       true,
     );
     expect(CreateCheckoutRequest.safeParse({ channel: { kind: 'link' } }).success).toBe(true);
+    // A scan retried after a lost response reuses its idempotency key (#298).
+    expect(VerifyReceiptRequest.safeParse({ qrToken: 'AT1.a.b', scanId: 'scan-1' }).success).toBe(true);
+    expect(
+      VerifyReceiptRequest.safeParse({ qrToken: 'AT1.a.b', scanId: 'f47ac10b-58cc-4372-a567-0e02b2c3d479' })
+        .success,
+    ).toBe(true);
   });
 
   it('accepts a request without the idempotency key during rollout (#183)', () => {
@@ -73,8 +82,35 @@ describe('request schemas', () => {
     [UpdateQuantityRequest, { quantity: 100 }],
     [CreateCheckoutRequest, { channel: { kind: 'push', phone: '55 1234 5678' } }],
     [CreateCheckoutRequest, { channel: { kind: 'card' } }],
+    // The retry key is required and bounded (#298).
+    [VerifyReceiptRequest, { qrToken: 'AT1.a.b' }],
+    [VerifyReceiptRequest, { qrToken: 'AT1.a.b', scanId: '' }],
+    [VerifyReceiptRequest, { qrToken: 'AT1.a.b', scanId: 'x'.repeat(65) }],
+    [VerifyReceiptRequest, { scanId: 'scan-1' }],
   ])('rejects invalid request %#', (schema, input) => {
     expect(schema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('Google sign-in request (#301)', () => {
+  it('lets a first-time shopper ask for a buyer account, and never for a privileged role', () => {
+    const idToken = 'x'.repeat(20);
+    expect(GoogleSignInRequest.safeParse({ idToken, role: 'buyer' }).success).toBe(true);
+    expect(GoogleSignInRequest.safeParse({ idToken, role: 'seller' }).success).toBe(true);
+    expect(GoogleSignInRequest.safeParse({ idToken }).success).toBe(true);
+    // Reviewer and admin are provisioned, never self-assigned through the login.
+    expect(GoogleSignInRequest.safeParse({ idToken, role: 'admin' }).success).toBe(false);
+    expect(GoogleSignInRequest.safeParse({ idToken, role: 'reviewer' }).success).toBe(false);
+  });
+});
+
+describe('mobile phone primitive (#302)', () => {
+  it('accepts a real Mexican mobile and rejects numbers that cannot exist', () => {
+    expect(MobilePhone.safeParse('5512345678').success).toBe(true);
+    // Mexican numbers never start with 0 or 1; the old /^\d{10}$/ rule let a charge go to them.
+    expect(MobilePhone.safeParse('0000000000').success).toBe(false);
+    expect(MobilePhone.safeParse('1234567890').success).toBe(false);
+    expect(MobilePhone.safeParse('551234567').success).toBe(false);
   });
 });
 

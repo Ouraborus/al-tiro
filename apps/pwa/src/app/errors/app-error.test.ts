@@ -31,6 +31,8 @@ describe('AppError', () => {
     expect(apiError('network-unavailable').kind).toBe('offline');
     expect(apiError('session-expired').kind).toBe('expired-visit');
     expect(apiError('session-not-found').kind).toBe('expired-visit');
+    // A paid visit is not a dead one: it has a receipt and a way to start over (#292).
+    expect(apiError('visit-completed').kind).toBe('visit-paid');
     expect(apiError('store-not-found').kind).toBe('not-found');
     expect(apiError('cart-locked').kind).toBe('conflict');
     expect(apiError('checkout-in-progress').kind).toBe('conflict');
@@ -63,6 +65,8 @@ describe('AppError', () => {
     expect(apiError('cart-locked').retryable).toBe(false);
     expect(apiError('store-not-connected').retryable).toBe(false);
     expect(apiError('session-expired').retryable).toBe(false);
+    // Scanning again into a paid visit will always answer the same: the way out is the receipt.
+    expect(apiError('visit-completed').retryable).toBe(false);
   });
 
   it('classifies camera refusals without blaming the shopper', () => {

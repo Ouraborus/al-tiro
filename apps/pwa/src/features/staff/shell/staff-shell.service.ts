@@ -1,5 +1,7 @@
 import type { StaffReceiptDto } from '@al-tiro/contracts';
+import { apiError, type AppError } from '../../../app/errors';
 import type { AppServices } from '../../../app/composition-root';
+import { isSessionInvalid } from '../../../services/merchant-session';
 import type { StaffSession } from '../../../services/staff-session';
 import { recentDifferencesState, type RecentDifferencesState } from './staff-shell-state';
 
@@ -17,16 +19,21 @@ export class StaffShellService {
 
   /**
    * The reviewer's store, from the one login (ADR-0020). The account cookie proves the role and
-   * names the store; no PIN is typed and no second token is kept. Returns `false` when the account
-   * session is gone or the account is not a reviewer, so the screen sends them to `/entrar`
-   * instead of showing a store they cannot verify at.
+   * names the store; no PIN is typed and no second token is kept.
+   *
+   * `'session'` means the API rejected the credential (or the account is not a reviewer), so the
+   * screen sends the device to `/entrar`. Any other failure is returned as an `AppError`: offline
+   * or a 5xx must not sign the reviewer out, it offers a retry in place (#304).
    */
-  async provisionFromAccount(): Promise<boolean> {
-    if (this.session()) return true;
+  async provisionFromAccount(): Promise<'ok' | 'session' | AppError> {
+    if (this.session()) return 'ok';
     const result = await this.services.staffApi.me();
-    if (!result.ok) return false;
-    this.services.staffSession.save({ store: result.value.store });
-    return true;
+    if (result.ok) {
+      this.services.staffSession.save({ store: result.value.store });
+      return 'ok';
+    }
+    if (isSessionInvalid(result.error) || result.error === 'forbidden') return 'session';
+    return apiError(result.error, result.status, result);
   }
 
   signOut(): void {

@@ -14,7 +14,12 @@ import { createMenuTrigger } from '../../../app/app-menu';
 import { PATHS } from '../../../app/paths';
 import type { ScannerSession } from '../../../services/scanner/barcode-scanner';
 import { VerifyPassService } from './verify-pass.service';
-import type { VerifyState } from './verify-pass-state';
+import {
+  formatVerifiedAt,
+  type CheckDecision,
+  type VerifiedReceipt,
+  type VerifyState,
+} from './verify-pass-state';
 import { el, formatMoney, icon } from '../../../ui';
 import { renderReceiptLines } from '../receipt-lines';
 
@@ -189,6 +194,9 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     };
     const view = byCode[error.code] ?? { copy: copy.errors.unavailable, icon: 'warning' as ErrorIcon };
     const actions = view.copy.action ? [this.retryAction(view.copy.action)] : [];
+    // A lost response is the same physical scan: retry it with its own scanId instead of asking
+    // the staff member to scan again, which the server would count as a second scan (#298).
+    const retrySameScan = error.code === 'network-unavailable' && this.service?.hasPendingScan() === true;
     return this.errorState(
       error,
       view.copy,
@@ -196,10 +204,20 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
       actions,
       error.kind === 'offline' ? 'info' : 'warning',
       true,
+      retrySameScan ? () => void this.retryPending() : undefined,
     );
   }
 
-  /** No reviewer session: the way back to the one login (via `/staff`) is the only action. */
+  /** Re-sends the failed scan under its original id; never restarts the camera. */
+  private async retryPending(): Promise<void> {
+    if (!this.service || this.state.kind !== 'failure') return;
+    this.setState({ kind: 'verifying' });
+    const state = await this.service.retryPending();
+    if (state === null) this.retry();
+    else this.setState(state);
+  }
+
+  /** No reviewer session: the way back is the one login, never `/staff` (which would loop). */
   private sessionLost(copy: Copy): HTMLElement {
     return this.errorState(
       appError({ kind: 'auth', code: 'unauthorized' }),
@@ -208,7 +226,10 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
       [
         {
           label: copy.sessionLost.action,
-          recovery: { kind: 'navigate', path: PATHS.staff },
+          recovery: {
+            kind: 'navigate',
+            path: `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.staff)}`,
+          },
           primary: true,
         },
       ],
@@ -232,6 +253,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     actions: readonly ErrorAction[],
     tone: ErrorTone,
     support: boolean,
+    onRetry?: () => void,
   ): HTMLElement {
     const strings = this.context?.strings;
     if (!strings) return el('div');
@@ -249,7 +271,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     return renderErrorState(
       presentation,
       {
-        onRetry: () => this.retry(),
+        onRetry: onRetry ?? (() => this.retry()),
         onNavigate: (path) => void this.context?.navigate(path),
       },
       { headingLevel: 2, retryOnOnline: error.kind === 'offline', showSupport: support },
@@ -282,9 +304,40 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     if (verdict === 'valid' && receipt !== null && decision !== null && decision.required) {
       return this.check(copy, receipt, decision.reason);
     }
+    // A reused pass is a genuine, paid purchase someone scanned before (the screenshot case):
+    // the API still returns its receipt, so staff compare the bag and record the outcome (#297).
+    if (verdict === 'already-verified' && receipt !== null) return this.reused(copy, receipt);
     if (verdict === 'valid') return this.pass(copy, receipt);
     const detail = copy.verdicts[verdict];
     return this.message(detail.title, detail.body, copy.scanAgain, () => this.retry());
+  }
+
+  /**
+   * A reused pass: first the warning that it was scanned before, then the same quick check a
+   * required valid receipt gets, so the outcome can still reach the store's differences (#85).
+   */
+  private reused(copy: Copy, receipt: VerifiedReceipt): HTMLElement {
+    const result = el('div', 'staff-verify__result');
+    result.append(this.reusedWarning(copy, receipt), this.check(copy, receipt, null));
+    return result;
+  }
+
+  /** The reused warning carries the first-scan time; its heading is what the state focus announces. */
+  private reusedWarning(copy: Copy, receipt: VerifiedReceipt): HTMLElement {
+    const detail = copy.verdicts['already-verified'];
+    const panel = el('section', 'staff-verify__panel staff-verify__panel--reused');
+    const mark = el('span', 'staff-verify__mark staff-verify__mark--warning');
+    mark.append(icon('warning'));
+    mark.setAttribute('aria-hidden', 'true');
+    const h2 = el('h2', 'staff-verify__panel-title', detail.title);
+    h2.tabIndex = -1;
+    // A reused pass always has a first scan; an older record without it keeps the plain body.
+    const body =
+      receipt.firstVerifiedAt === null
+        ? detail.body
+        : detail.reusedBody(formatVerifiedAt(receipt.firstVerifiedAt));
+    panel.append(mark, h2, el('p', 'staff-verify__panel-body', body));
+    return panel;
   }
 
   private pass(copy: Copy, receipt: Extract<VerifyState, { kind: 'result' }>['receipt']): HTMLElement {
@@ -304,15 +357,13 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     return panel;
   }
 
-  private check(
-    copy: Copy,
-    receipt: NonNullable<Extract<VerifyState, { kind: 'result' }>['receipt']>,
-    reason: NonNullable<Extract<VerifyState, { kind: 'result' }>['decision']>['reason'],
-  ): HTMLElement {
+  private check(copy: Copy, receipt: VerifiedReceipt, reason: CheckDecision['reason'] | null): HTMLElement {
     const panel = el('section', 'staff-verify__panel staff-verify__panel--check');
     const h2 = el('h2', 'staff-verify__panel-title', copy.check.title);
     h2.tabIndex = -1;
-    panel.append(h2, el('p', 'staff-verify__panel-body', copy.check.reasons[reason]));
+    panel.append(h2);
+    // Only a required valid receipt carries a reason; a reused pass has no exit decision of its own.
+    if (reason !== null) panel.append(el('p', 'staff-verify__panel-body', copy.check.reasons[reason]));
     panel.append(el('p', 'staff-verify__hint', copy.check.body));
 
     // The same renderer the staff panel uses to open the receipt behind a difference (#85).
@@ -325,12 +376,8 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     // Clearing the check is a state change of its own: the panel becomes the "go" pass.
     good.addEventListener('click', () => {
       void this.service?.record(receipt.receiptId, 'matched');
-      this.setState({
-        kind: 'result',
-        verdict: 'valid',
-        receipt,
-        decision: { required: false, reason },
-      });
+      // The check is cleared, so the result a first scan would get applies: the pass.
+      this.setState({ kind: 'result', verdict: 'valid', receipt, decision: null });
     });
 
     const mismatch = el('button', 'at-button at-button--secondary at-button--block', copy.check.mismatch);

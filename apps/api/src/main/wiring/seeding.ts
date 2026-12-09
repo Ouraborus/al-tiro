@@ -3,6 +3,7 @@ import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { AppConfig } from '../config.js';
 import { KATIA_STORE } from '../demo-store.js';
 import type { PasswordHasher } from '../../application/ports/password-hasher.js';
+import { ProvisionReviewers } from '../../application/use-cases/merchant/provision-reviewers.js';
 import { seedDemoCatalog } from '../seed/demo-catalog.js';
 import { seedDemoSales } from '../seed/demo-sales.js';
 import type { Payments } from './payments.js';
@@ -35,6 +36,19 @@ export async function seedDeployment({
 }: SeedingDeps): Promise<void> {
   const { clock, logger } = runtime;
   await seedFixtureStores(persistence.repositories, fixtures, fixtureAccount(config, clock.now()));
+  // Operator reviewer accounts (#291): they only need their store to exist, so this runs whatever
+  // SEED_DEMO_SALES says and in any APP_ENV. Without it, no credential could verify receipts of a
+  // real-money store outside the demo seed; the demo reviewer stays bound to `demo`.
+  if (config.operatorReviewers.length > 0) {
+    await new ProvisionReviewers({
+      merchants: persistence.repositories.merchants,
+      stores: persistence.directory,
+      passwords,
+      ids: runtime.ids,
+      clock,
+      logger,
+    }).execute({ reviewers: config.operatorReviewers, password: config.operatorReviewerPassword });
+  }
   // Only the allowed stores may be recorded live (#31): fix any record from before the policy.
   // HACKATHON(#31): remove after Hackatón México 2026
   await payments.enforceLivePayments.execute();
@@ -44,22 +58,25 @@ export async function seedDeployment({
       if (count > 0) logger.info('demo catalog loaded (test data)', { storeId: store.id, products: count });
     }
   }
-  // Demonstration sales (#108): a deterministic week of data for the fictional store, so
-  // `/panel` has something to show. Off by default; the public demo opts in. The seed writes
-  // only to `store-demo` and is idempotent, so a restart never duplicates it.
+  // Demonstration sales (#108): a rolling week of data for the fictional store, so `/panel` has
+  // something to show on any day. Off by default; the public demo opts in. The seed writes only
+  // to `store-demo` and inserts only what is missing, so a restart never duplicates a row; the
+  // maintenance job keeps the window rolling during the day (#293).
   if (!config.seedDemoSales) return;
   const demo = await seedDemoSales({ repos: persistence.repositories, passwords, clock });
-  if (demo.skipped === null) {
+  if (demo.skipped !== null) {
+    logger.warn('demo sales seed skipped (test data)', {
+      storeId: demo.storeId,
+      reason: demo.skipped,
+    });
+    return;
+  }
+  if (demo.receipts > 0 || demo.checks > 0) {
     logger.info('demo sales loaded (test data)', {
       storeId: demo.storeId,
       merchantId: demo.merchantId,
       receipts: demo.receipts,
       checks: demo.checks,
-    });
-  } else if (demo.skipped !== 'already-seeded') {
-    logger.warn('demo sales seed skipped (test data)', {
-      storeId: demo.storeId,
-      reason: demo.skipped,
     });
   }
 }

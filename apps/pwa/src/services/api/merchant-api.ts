@@ -62,7 +62,7 @@ export interface MerchantApi {
    * merchant on first use or links an existing account with the same verified email. The token is
    * passed straight through: the PWA never reads or trusts its claims.
    */
-  signInWithGoogle(idToken: string): Promise<ApiResult<MerchantSessionDto>>;
+  signInWithGoogle(idToken: string, role?: 'buyer' | 'seller'): Promise<ApiResult<MerchantSessionDto>>;
   /** Revokes the server session and clears the cookie. Idempotent: succeeds without one. */
   signOut(): Promise<ApiResult<MerchantSignedOutResponse>>;
   /** The signed-in merchant (catches a session the server revoked before its local expiry). */
@@ -123,9 +123,9 @@ export class HttpMerchantApi implements MerchantApi {
     return this.send(ENDPOINTS.merchantSignIn, MerchantSessionDto, { body: input });
   }
 
-  signInWithGoogle(idToken: string) {
+  signInWithGoogle(idToken: string, role: 'buyer' | 'seller' = 'seller') {
     // Same endpoint contract as every merchant call: POST JSON, cookie + CSRF header in `send`.
-    const body: GoogleSignInRequest = { idToken };
+    const body: GoogleSignInRequest = { idToken, role };
     return this.send(ENDPOINTS.merchantGoogleSignIn, MerchantSessionDto, { body });
   }
 

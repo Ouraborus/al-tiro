@@ -13,6 +13,12 @@ export type ErrorKind =
   | 'rate-limited'
   /** The shopping visit ended or was not found: the shopper starts again from the entry. */
   | 'expired-visit'
+  /**
+   * The visit was paid and is complete. Not a failure: the receipt is still here and the shopper
+   * starts a new purchase. Kept apart from `expired-visit` so nothing wipes the session id, which
+   * is the receipt's only credential (#292).
+   */
+  | 'visit-paid'
   /** The thing is gone (store, product, receipt, checkout): look somewhere else. */
   | 'not-found'
   /** The state changed under the shopper (locked cart, checkout in progress). */
@@ -31,6 +37,7 @@ export const ERROR_KINDS: readonly ErrorKind[] = [
   'unavailable',
   'rate-limited',
   'expired-visit',
+  'visit-paid',
   'not-found',
   'conflict',
   'invalid-input',
@@ -78,6 +85,7 @@ const KIND_BY_API_CODE: Record<ApiErrorCode, ErrorKind> = {
   'store-not-found': 'not-found',
   'session-not-found': 'expired-visit',
   'session-expired': 'expired-visit',
+  'visit-completed': 'visit-paid',
   'product-not-found': 'not-found',
   'invalid-barcode': 'invalid-input',
   'product-from-another-store': 'not-found',
@@ -91,6 +99,9 @@ const KIND_BY_API_CODE: Record<ApiErrorCode, ErrorKind> = {
   'payment-rejected': 'unavailable',
   'receipt-not-found': 'not-found',
   'receipt-not-ready': 'conflict',
+  // The exit window ended while the receipt screen was open. The screen has its own `expired`
+  // state with the receipt summary, so this kind is only the fallback if one ever shows it.
+  'receipt-expired': 'conflict',
   'invalid-webhook': 'bug',
   'invalid-credentials': 'auth',
   'entry-code-taken': 'invalid-input',

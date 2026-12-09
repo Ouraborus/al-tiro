@@ -73,3 +73,72 @@ describe('ShopperSessionStore payment hint', () => {
     expect(store.read('session-payment')).toBeNull();
   });
 });
+
+describe('ShopperSessionStore paid visit (#292)', () => {
+  const at = () => new Date('2026-12-01T12:00:00Z');
+
+  it('refuses to forget a paid visit, so the receipt stays reachable', () => {
+    const store = new MemoryStore();
+    const sessions = new ShopperSessionStore(store, at);
+    sessions.save(session, 'demo');
+    sessions.markPaymentRequested();
+    sessions.markCheckoutPaid();
+    expect(sessions.isPaid()).toBe(true);
+
+    sessions.clearIfUnpaid(session.sessionId);
+
+    expect(sessions.load()?.sessionId).toBe(session.sessionId);
+    expect(store.read('session')).not.toBeNull();
+  });
+
+  it('still forgets an unpaid visit the API declares gone, without touching an earlier receipt', () => {
+    const store = new MemoryStore();
+    const sessions = new ShopperSessionStore(store, at);
+    sessions.rememberReceipt('paid-visit', '2026-12-01T14:00:00.000Z');
+    sessions.save(session, 'demo');
+
+    sessions.clearIfUnpaid(session.sessionId);
+
+    expect(sessions.load()).toBeNull();
+    expect(store.read('session')).toBeNull();
+    // The receipt of the earlier paid visit belongs to the shopper, not to this dead visit.
+    expect(sessions.lastReceipt()).toEqual({
+      sessionId: 'paid-visit',
+      expiresAt: '2026-12-01T14:00:00.000Z',
+    });
+  });
+
+  it('keeps a paid visit only while it is the stored one', () => {
+    const store = new MemoryStore();
+    const sessions = new ShopperSessionStore(store, at);
+    sessions.save(session, 'demo');
+    sessions.markCheckoutPaid();
+    sessions.clearIfUnpaid('another-session');
+    expect(sessions.load()?.sessionId).toBe(session.sessionId);
+  });
+
+  it('remembers the last receipt until it expires, across a new visit and an expired session', () => {
+    const store = new MemoryStore();
+    const sessions = new ShopperSessionStore(store, at);
+    sessions.save(session, 'demo');
+    sessions.markPaymentRequested();
+    sessions.markCheckoutPaid();
+    sessions.rememberReceipt(session.sessionId, '2026-12-01T14:00:00.000Z');
+    // A new purchase starts: the old visit is gone, its receipt is not.
+    sessions.save({ ...session, sessionId: 'zyxwvutsrqponmlkjihgfe' }, 'demo');
+    expect(sessions.lastReceipt()).toEqual({
+      sessionId: session.sessionId,
+      expiresAt: '2026-12-01T14:00:00.000Z',
+    });
+    // Signing out leaves nothing behind for the next person on the phone.
+    sessions.clear();
+    expect(sessions.lastReceipt()).toBeNull();
+
+    sessions.save(session, 'demo');
+    sessions.markCheckoutPaid();
+    sessions.rememberReceipt(session.sessionId, '2026-12-01T14:00:00.000Z');
+    const later = new ShopperSessionStore(store, () => new Date('2026-12-01T14:00:01Z'));
+    expect(later.lastReceipt()).toBeNull();
+    expect(store.read('last-receipt')).toBeNull();
+  });
+});

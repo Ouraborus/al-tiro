@@ -23,9 +23,12 @@ export function merchantStoresRouter(deps: MerchantStoresRouterDependencies): Ro
   router.get(route(ENDPOINTS.merchantStores), async (req, res) => {
     const merchant = await sellerIdentity(req, res, deps.auth);
     if (!merchant) return;
-    const stores = await deps.listMerchantStores.execute({ merchantId: merchant.id });
+    const listed = await deps.listMerchantStores.execute({ merchantId: merchant.id });
     res.set('cache-control', 'no-store').json({
-      stores: stores.map((store) => merchantStoreToDto(store, deps.livePayments.allowsLive(store.id))),
+      stores: listed.stores.map((store) => merchantStoreToDto(store, deps.livePayments.allowsLive(store.id))),
+      // `null` in production: `/alta` creates the store with no catalog copy instead of guessing
+      // an entry code (#296).
+      catalogTemplate: listed.catalogTemplate === null ? null : { entryCode: listed.catalogTemplate },
     });
   });
 

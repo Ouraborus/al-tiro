@@ -49,6 +49,16 @@ export const errorSystem = {
       body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
       action: 'Volver a la entrada',
     },
+    /**
+     * A paid visit is not a lost visit (#292): the receipt is the proof of the purchase and the
+     * only thing the shopper needs to leave. `action` opens the receipt, `startOver` begins again.
+     */
+    'visit-paid': {
+      title: 'Esta compra ya está pagada',
+      body: 'Tu comprobante sigue aquí. Para comprar algo más, empieza una nueva compra.',
+      action: 'Ver comprobante',
+      startOver: 'Empezar otra compra',
+    },
     'not-found': {
       title: 'No encontramos esto',
       body: 'Puede que ya no exista. Escanea el QR de la entrada para empezar de nuevo.',
@@ -148,6 +158,9 @@ export const shell = {
     staffHint: 'Verifica los comprobantes en la salida',
     admin: 'Administración',
     adminHint: 'Todas las tiendas y sus números',
+    /** The paid receipt kept on the device after a new purchase starts (#292). */
+    receipt: 'Mi comprobante de compra',
+    receiptHint: 'Ver el comprobante de tu última compra',
     enter: 'Entrar',
     enterHint: 'Entra a tu cuenta o crea una',
     signOut: 'Cerrar sesión',

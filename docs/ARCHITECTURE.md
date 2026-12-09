@@ -93,7 +93,7 @@ Nothing inside `domain` or `application` imports an adapter.
 | `ShoppingSession` | aggregate | started from a store entry QR |
 | `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed`; an `expired` checkout still becomes `paid` on a late confirmation |
 | `Merchant`, `Store` | aggregates | tenant root; each store links its own pey payment account |
-| `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count |
+| `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count and the first scan's idempotency key |
 | `AuditPolicy` | strategy | decides random audits (risk-weighted by history) |
 
 Domain events are in-process only: the SSE stream consumes the checkout events
@@ -234,10 +234,10 @@ reported as `duplicate` / `needs-review` / `checkout-in-progress`, never overwri
 `Merchant`, `MerchantIdentity`, `Store` and `GlobalInvoice` keep their existing upserts (adding
 the version there is mechanical and tracked as a follow-up), and the needs-review mark is a
 targeted column update inside `BEGIN IMMEDIATE`, so it is already atomic without a version
-argument. `verify-receipt` passes its version but does not retry: a concurrent second scan can
-lose one verification count, which is a loss-prevention signal, not money. New aggregates should
-use the versioned contract and the concurrency helpers in
-`apps/api/test/support/concurrency.ts`.
+argument. `verify-receipt` passes its version and, when the save loses a race, reloads the receipt
+and verifies once more, so two simultaneous scans answer exactly one `valid` and one
+`already-verified` (#298). New aggregates should use the versioned contract and the concurrency
+helpers in `apps/api/test/support/concurrency.ts`.
 
 ## Webhook idempotency across instances (#222)
 
@@ -286,7 +286,11 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
 1. `POST /v1/sessions/{sessionId}/checkout` → `CreateCheckout` locks the cart, snapshots it
    into a `Checkout` and asks the store's own gateway (`PaymentGatewayResolver`) for a CoDi
    Payment Request (push to the shopper's banking app, link or QR). If the provider fails, the
-   checkout is marked failed and the cart unlocked.
+   checkout is marked failed and the cart unlocked. A **push request that times out** is the
+   exception: pey may have created it before the connection dropped, so the checkout stays
+   `requested` with a provisional request id (`unconfirmed-<checkoutId>`), the cart stays locked
+   and the PWA shows the normal waiting screen until the webhook or reconciliation settles or
+   expires it (#294).
 2. The PWA subscribes to `GET /v1/sessions/{sessionId}/checkout/events` (Server-Sent Events).
 3. The provider calls `POST /v1/webhooks/payments` (raw body; the older
    `/v1/webhooks/payments/{storeId}` still works). The provider account the body claims
@@ -301,7 +305,10 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    any effect, so a duplicate — from a provider retry or handled by another instance — is a
    database-backed no-op (see [Webhook idempotency across instances](#webhook-idempotency-across-instances-222)).
    Then `PaymentSettlement` applies the outcome idempotently: `paid` →
-   signed `Receipt` issued once and session completed; `expired` / `failed` → cart unlocked
+   signed `Receipt` issued once and session completed, while the completed session keeps
+   answering its receipt and refuses shopper mutations with `visit-completed` (409) instead of
+   `session-expired` — a paid visit is not a lost one, so the PWA keeps the session id that is the
+   receipt's only credential (#292); `expired` / `failed` → cart unlocked
    for a retry; anything inconsistent (e.g. a different amount) → a persisted `needsReview` mark
    on the checkout plus one `error` line with the stable code `payment-needs-review`, never
    applied (#180). Operations see the mark from `/health` (`payments.needsReview`, a counter) and
@@ -322,11 +329,28 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    identifier is stored or returned.
 
 Fallback: `ReconcilePayments` runs every 15 s and asks the provider for the status of checkouts
-that have waited more than 20 s, applying the same `PaymentSettlement`. A rejected settlement
+that have waited more than 20 s, applying the same `PaymentSettlement`. The status query
+(`PaymentStatusQuery`) is built from the **persisted checkout** — request id, checkout id, amount
+and channel — so polling keeps working after a restart or from another instance with an empty
+in-memory cache. A provisional request id (`unconfirmed-<checkoutId>`, #294) marks a push charge
+whose create call timed out: it was never sent to the provider, so it can only correlate through
+our `checkoutId`, never as pey's `payableId`. With nothing paid at the provider past its
+`expiresAt`, reconciliation expires the checkout and unlocks the cart. Adapters may only report a
+payment they can tie to that query: pey's push channel
+searches the account-wide transaction listing by our request id or by the `checkoutId` in the
+charge metadata, never by a missing `payableId`, which is how a key's earlier sale could confirm an
+unpaid checkout (#290). A rejected settlement
 leaves a queryable mark (`CheckoutRepository.findNeedsReview(storeId)` +
-`countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`. One sweep is bounded
-(#176): it polls at most 50 checkouts, oldest first, so a backlog drains over several runs
-instead of one unbounded sweep. `server.ts` schedules both this job and `RunMaintenance` through
+`countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`. A `requested` checkout past its
+`paymentRequest.expiresAt` that the provider answers `not-found` for — the simulated bank forgets
+its requests on restart — or one whose store resolves no gateway is settled as `expired` by the
+same `PaymentSettlement`, which unlocks the cart; before the deadline the sweep only retries.
+`expired → paid` stays allowed, so a payment that moved at pey still settles later (#295). One
+sweep is bounded (#176): it polls at most 50 checkouts, split `Math.ceil(50 / 2)` between
+before-deadline and past-deadline candidates and filled from the other group when one is short, so
+a backlog of past-deadline rows drains over several runs without starving the new checkouts. The
+split uses only the persisted queue and the clock (no per-process state). `server.ts` schedules
+both this job and `RunMaintenance` through
 `startRecurring`, so a run that outlasts its interval never starts a second one on top of itself.
 Each tick also acquires the job's `JobLease` first (#221): with more than one instance only the
 owner runs, and the others report a skip. Each sweep writes one structured
@@ -338,8 +362,10 @@ Development: `POST /v1/dev/payments/{paymentRequestId}/settle`
 fake webhook, and `POST /v1/dev/sessions/{sessionId}/checkout/settle` does the same for a session's
 latest checkout. Both routes exist in every adapter mode, but they only act on a store that
 resolves to the simulated gateway (any other store is `not-found`), and they are absent from the
-public contract. The PWA offers the demo panel when the store's own `paymentMode` is `demo`, never
-from deployment state.
+public contract. Settling a request the bank no longer knows (created before a restart) or one
+already settled with a different outcome answers `409 checkout-in-progress` — the closest existing
+contract code, with a message naming the cause — instead of a 500 (#295). The PWA offers the demo
+panel when the store's own `paymentMode` is `demo`, never from deployment state.
 
 ## Idempotent scans (#183)
 
@@ -516,8 +542,11 @@ password reset (#112) are the remaining gaps of the account model.
 
 `GET /v1/merchant/stores` (`ListMerchantStores`, issue #107) is the list every merchant screen
 uses: scoped in the repository by `merchantId`, oldest first, with the payment-account summary
-(`connected`, `codiStatus`, `suspendedAt`, `suspensionReason`) and never a credential. The PWA
-does not depend on the device's `localStorage` record: `/alta` shows the account's stores and
+(`connected`, `codiStatus`, `suspendedAt`, `suspensionReason`) and never a credential. It also
+reports the deployment's catalog template (`catalogTemplate: { entryCode } | null`, #296): `/alta`
+copies it into a new store only while it is non-null (the debug environment's `demo` fixture; none
+in production), and the API resolves and authorizes the copy source before saving the store. The
+PWA does not depend on the device's `localStorage` record: `/alta` shows the account's stores and
 resumes onboarding, and `/panel` resolves the store from that list. The remembered store is a
 view preference validated against the API list, never a source of truth. There is no pagination
 yet: a chain is a later problem, and listing is the only endpoint that returns more than one
@@ -618,7 +647,8 @@ issued by Al Tiro, the payment was confirmed by pey, and it belongs to this stor
    seconds, so screenshots go stale.
 2. **Verify** (`VerifyReceipt` use case): check signature and `kid` → expiry →
    checkout state is `paid` in our records (set by the webhook, never by the client)
-   → `storeId` matches the staff member's store → verification count.
+   → `storeId` matches the staff member's store → verification count. The request carries a
+   `scanId` per physical scan, so a retried scan answers the same verdict (see below).
 3. **Respond** with a verdict (valid, already verified, expired, other store, not
    paid, forged) and, when valid, the items, total, time and payment reference.
 4. **Optional:** when pey provides the SPEI tracking key, the receipt links to
@@ -626,13 +656,26 @@ issued by Al Tiro, the payment was confirmed by pey, and it belongs to this stor
 
 Implementation (#32): token `AT1.<base64url payload>.<base64url signature>` with payload
 `{k: keyId, r: receiptId, s: storeId, w: window, e: expiresAt}`. A new QR every 15 s,
-accepted for its window plus 15 s of grace and never beyond the receipt's own expiry.
+accepted for its window plus 15 s of grace. Token freshness and receipt expiry are separate
+checks (#299): a current code is never clipped by the receipt's 30-minute window, so a live QR
+on an ended receipt reaches `Receipt.verify` and answers `expired`, never `stale-qr`; the
+shopper QR endpoint stops issuing codes on an ended receipt with `receipt-expired` (HTTP 410).
 `Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is configured (several public keys at
 once, so keys rotate without breaking live receipts); `HmacReceiptSigner` otherwise and for
 development. The public Render blueprint currently signs with HMAC (`render.yaml`). Use case:
 `apps/api/src/application/use-cases/verify-receipt/`. Verdicts: `valid`, `already-verified`,
 `expired`, `other-store`, `not-paid`, `forged`, `stale-qr`, `not-found`; purchase details are
 returned only to staff of the receipt's own store and only when the payment is confirmed.
+
+Verification is idempotent per physical scan (#298): the PWA sends one `scanId` per camera scan
+(`VerifyReceiptRequest.scanId`, 1–64 chars) and reuses it when "Intentar de nuevo" retries a
+request whose response was lost. `Receipt.verify` treats the same `scanId` within 120 s as a
+replay: verdict `valid`, no extra `verificationCount` and the exit decision the audit policy
+already stored for that scan, so a retry never looks like a shared screenshot. The decision is
+persisted with the first scan in the same versioned write. If the versioned `save` reports
+`stale`, the use case reloads the receipt and verifies once more on it, so a concurrent second
+scan answers `already-verified` instead of a second `valid`. Snapshots written before #298 have
+no `firstScan` field and are restored as never replayed.
 
 ## Merchant metrics (analytics read path)
 

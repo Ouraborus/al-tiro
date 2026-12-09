@@ -135,7 +135,11 @@ describe('InMemoryMerchantApi session', () => {
     // Another merchant on the same device: signing in replaces the active session.
     await api.signOut();
     await signUp(api, { name: 'Bruno', email: 'bruno@ejemplo.mx' });
-    expect(await api.listStores()).toEqual({ ok: true, value: { stores: [] }, status: 200 });
+    expect(await api.listStores()).toEqual({
+      ok: true,
+      value: { stores: [], catalogTemplate: { entryCode: 'demo' } },
+      status: 200,
+    });
     // The earlier merchant's store is not even a hint: it answers 404, like the API.
     expect(await api.getPaymentAccount(firstStore.value.id)).toMatchObject({
       ok: false,
@@ -197,7 +201,7 @@ describe('InMemoryMerchantApi Google sign-in', () => {
       ok: true,
       value: { merchant: { name: 'Katia López', email: 'katia@ejemplo.mx' } },
     });
-    expect(api.googleSignInRequests).toEqual([{ idToken: googleToken }]);
+    expect(api.googleSignInRequests).toEqual([{ idToken: googleToken, role: 'seller' }]);
     // The fake opened its "cookie": merchant calls now work without another credential.
     expect(await api.me()).toMatchObject({ ok: true, value: { email: 'katia@ejemplo.mx' } });
   });

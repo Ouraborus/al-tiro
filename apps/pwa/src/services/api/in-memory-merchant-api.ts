@@ -1,4 +1,5 @@
 import type {
+  CatalogTemplateDto,
   CodiStatusDto,
   GoogleSignInRequest,
   HourlySalesDto,
@@ -63,6 +64,12 @@ export interface InMemoryMerchantApiOptions {
   /** When set, connecting an account returns it suspended with this reason (as pey could). */
   readonly suspension?: SuspensionReasonDto | null;
   readonly copiedProducts?: number;
+  /**
+   * The catalog template the fake deployment offers to `/alta` (#296). Defaults to the `demo`
+   * fixture, like `APP_ENV=debug`; `null` scripts a production deployment, where a new store
+   * starts with an empty catalog and the screen sends no `copyCatalogFrom`.
+   */
+  readonly catalogTemplate?: CatalogTemplateDto | null;
   /**
    * Whether the deployment lets this merchant's stores use their own pey account (`true` by
    * default). With `false` the stores run in hackathon demo mode, like the API (#31): connecting
@@ -200,8 +207,11 @@ export class InMemoryMerchantApi implements MerchantApi {
    * and the merchant signs in with the password. An unscripted token is rejected as forged (`401`),
    * and `googleUnavailable` scripts the unreachable-JWKS answer.
    */
-  signInWithGoogle(idToken: string): Promise<ApiResult<MerchantSessionDto>> {
-    const request: GoogleSignInRequest = { idToken };
+  signInWithGoogle(
+    idToken: string,
+    role: 'buyer' | 'seller' = 'seller',
+  ): Promise<ApiResult<MerchantSessionDto>> {
+    const request: GoogleSignInRequest = { idToken, role };
     this.googleSignInRequests.push(request);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
     if (this.googleUnavailable) return Promise.resolve(failure('identity-provider-unavailable', 503));
@@ -225,9 +235,9 @@ export class InMemoryMerchantApi implements MerchantApi {
       id: `merchant-${++this.merchantCount}`,
       name: googleAccount.name.trim() || email,
       email,
-      // Google never creates a reviewer or an admin: a first Google sign-in is a seller, the role
-      // the merchant console has always used.
-      role: 'seller',
+      // Google never creates a reviewer or an admin: the request may only ask for buyer/seller,
+      // and the default stays the seller the merchant console has always used (#301).
+      role: role === 'buyer' ? 'buyer' : 'seller',
       storeId: null,
     };
     // No password: this account only signs in through Google, like the API's passwordless merchant.
@@ -272,7 +282,8 @@ export class InMemoryMerchantApi implements MerchantApi {
       entryCode,
       paymentMode: 'demo',
       entryPath: `/s/${entryCode}`,
-      copiedProducts: this.options.copiedProducts ?? 3,
+      // Same rule as the API: products copied only when the store asked for a catalog (#296).
+      copiedProducts: input.copyCatalogFrom ? (this.options.copiedProducts ?? 3) : 0,
       livePaymentsAllowed: this.livePaymentsAllowed,
     };
     this.stores.set(store.id, store);
@@ -290,7 +301,10 @@ export class InMemoryMerchantApi implements MerchantApi {
     const stores = [...this.stores.entries()]
       .filter(([storeId]) => this.storeOwners.get(storeId) === session.merchant.id)
       .map(([storeId, store]) => this.merchantStoreOf(storeId, store));
-    return Promise.resolve(success({ stores }, 200));
+    // `null` in production (the API's APP_ENV): `/alta` then creates the store without a copy.
+    const catalogTemplate =
+      this.options.catalogTemplate === undefined ? { entryCode: 'demo' } : this.options.catalogTemplate;
+    return Promise.resolve(success({ stores, catalogTemplate }, 200));
   }
 
   getPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>> {

@@ -223,6 +223,50 @@ describe('HandleBankAccountWebhook', () => {
     expect((await current()).paymentAccount?.codiStatus).toBe('ACTIVE');
   });
 
+  it('reports a repeated ERROR as duplicate and keeps the first suspension instant', async () => {
+    await saveStore(STORE, { code: 'katia-tienda', mode: 'live', codiStatus: 'ACTIVE' });
+
+    expect(await handler.execute(null, delivery(body({ codiStatus: 'ERROR' })))).toEqual({
+      status: 'applied',
+    });
+    const suspendedAt = (await current()).paymentAccount?.suspendedAt;
+    expect(suspendedAt).toEqual(clock.now());
+
+    clock.advance(60 * 60 * 1_000);
+    expect(await handler.execute(null, delivery(body({ codiStatus: 'ERROR' })))).toEqual({
+      status: 'duplicate',
+    });
+
+    const store = await current();
+    expect(store.paymentAccount?.suspendedAt).toEqual(suspendedAt);
+    expect(store.suspensionReason).toBe('account-error');
+    expect(store.paymentAccount?.codiStatus).toBe('ERROR');
+  });
+
+  it('does not let an ERROR replace a key-rejected suspension, and ACTIVE cannot clear it', async () => {
+    await saveStore(STORE, { code: 'katia-tienda', suspension: 'key-rejected', codiStatus: 'PENDING' });
+    const suspendedAt = new Date('2026-12-01T11:00:00.000Z');
+
+    // The delivery is a no-op: the account already cannot charge, and a bank-account status must
+    // not downgrade the reason to account-error (an ACTIVE would later clear it, ADR-0009).
+    expect(await handler.execute(null, delivery(body({ codiStatus: 'ERROR' })))).toEqual({
+      status: 'duplicate',
+    });
+    let store = await current();
+    expect(store.suspensionReason).toBe('key-rejected');
+    expect(store.paymentAccount?.suspendedAt).toEqual(suspendedAt);
+    expect(store.paymentAccount?.codiStatus).toBe('PENDING');
+
+    // ACTIVE after the ignored ERROR still records the status but never clears the suspension.
+    expect(await handler.execute(null, delivery(body({ codiStatus: 'ACTIVE' })))).toEqual({
+      status: 'applied',
+    });
+    store = await current();
+    expect(store.suspensionReason).toBe('key-rejected');
+    expect(store.paymentAccount?.suspendedAt).toEqual(suspendedAt);
+    expect(store.paymentAccount?.codiStatus).toBe('ACTIVE');
+  });
+
   it('acknowledges a delivery for an unknown store and logs the claimed ids only', async () => {
     await saveStore(STORE, { code: 'katia-tienda' });
 

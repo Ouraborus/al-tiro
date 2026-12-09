@@ -1,4 +1,13 @@
-import { Checkout, Receipt, RiskBasedAuditPolicy, checkoutId, receiptId, sessionId } from '@al-tiro/domain';
+import {
+  Checkout,
+  Receipt,
+  RiskBasedAuditPolicy,
+  checkoutId,
+  receiptId,
+  sessionId,
+  type AuditDecision,
+  type AuditPolicy,
+} from '@al-tiro/domain';
 import { ScriptedRandom } from '@al-tiro/testing';
 import {
   DEMO_STORE,
@@ -8,7 +17,7 @@ import {
   aPaidCheckout,
   aRequestedCheckout,
 } from '@al-tiro/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HmacReceiptSigner } from '../../../src/adapters/crypto/hmac-receipt-signer.js';
 import { InMemoryCatalogRepository } from '../../../src/adapters/persistence/in-memory/in-memory-catalog-repository.js';
 import { InMemoryAuditCheckRepository } from '../../../src/adapters/persistence/in-memory/in-memory-audit-check-repository.js';
@@ -28,6 +37,21 @@ describe('VerifyReceipt', () => {
   let events: RecordingEventPublisher;
   let verify: VerifyReceipt;
   let receipt: Receipt;
+  let scanCounter: number;
+
+  /** Builds the use case with the given policy, so a test can count its decisions. */
+  const build = (audit: AuditPolicy = new RiskBasedAuditPolicy(new ScriptedRandom([0.99]))): VerifyReceipt =>
+    new VerifyReceipt({
+      qr,
+      receipts,
+      checkouts,
+      catalog,
+      auditChecks: new InMemoryAuditCheckRepository(),
+      // 0.99: never a spot check, so these tests assert the verdict, not the draw.
+      audit,
+      clock,
+      events,
+    });
 
   const issueFor = async (checkout: Checkout, store = DEMO_STORE): Promise<Receipt> => {
     await checkouts.save(checkout);
@@ -45,22 +69,17 @@ describe('VerifyReceipt', () => {
     checkouts = new InMemoryCheckoutRepository();
     catalog = new InMemoryCatalogRepository();
     events = new RecordingEventPublisher();
-    verify = new VerifyReceipt({
-      qr,
-      receipts,
-      checkouts,
-      catalog,
-      auditChecks: new InMemoryAuditCheckRepository(),
-      // 0.99: never a spot check, so these tests assert the verdict, not the draw.
-      audit: new RiskBasedAuditPolicy(new ScriptedRandom([0.99])),
-      clock,
-      events,
-    });
+    verify = build();
+    // Every call to the helper is a different physical scan; a retry passes its own id.
+    scanCounter = 0;
     receipt = await issueFor(aPaidCheckout());
   });
 
-  const scan = (token = qr.issue(receipt, clock.now()).token, staffStoreId = DEMO_STORE) =>
-    verify.execute({ qrToken: token, staffStoreId });
+  const scan = (
+    token = qr.issue(receipt, clock.now()).token,
+    staffStoreId = DEMO_STORE,
+    scanId = `scan-${(scanCounter += 1)}`,
+  ) => verify.execute({ qrToken: token, staffStoreId, scanId });
 
   it('valid: genuine, paid, same store, first scan → shows the purchase', async () => {
     clock.advance(5_000);
@@ -84,6 +103,42 @@ describe('VerifyReceipt', () => {
     expect(second.receipt?.verificationCount).toBe(2);
   });
 
+  it('answers a retried scan with the same verdict and check without deciding again (#298)', async () => {
+    clock.advance(5_000);
+    const decide = vi.fn((): AuditDecision => ({ check: true, reason: 'high-value' }));
+    const retrying = build({ decide });
+    const token = qr.issue(receipt, clock.now()).token;
+    const input = { qrToken: token, staffStoreId: DEMO_STORE, scanId: 'scan-retried' };
+
+    const first = await retrying.execute(input);
+    // The response was lost and staff tapped "Reintentar": same scanId, same body.
+    const replay = await retrying.execute(input);
+
+    expect(first.verdict).toBe('valid');
+    expect(replay.verdict).toBe('valid');
+    expect(replay.check).toEqual(first.check);
+    expect(first.check).toEqual({ check: true, reason: 'high-value' });
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect((await receipts.findById(receipt.id))?.verificationCount).toBe(1);
+    expect((await receipts.findById(receipt.id))?.firstScan?.decision).toEqual(first.check);
+  });
+
+  it('returns exactly one valid when two scans of one pass race (#298)', async () => {
+    clock.advance(5_000);
+    const token = qr.issue(receipt, clock.now()).token;
+
+    const [left, right] = await Promise.all([
+      verify.execute({ qrToken: token, staffStoreId: DEMO_STORE, scanId: 'scan-left' }),
+      verify.execute({ qrToken: token, staffStoreId: DEMO_STORE, scanId: 'scan-right' }),
+    ]);
+
+    expect([left.verdict, right.verdict].sort()).toEqual(['already-verified', 'valid']);
+    const stored = await receipts.findById(receipt.id);
+    expect(stored?.verificationCount).toBe(2);
+    // The loser never overwrites the first scan the winner recorded.
+    expect(['scan-left', 'scan-right']).toContain(stored?.firstScan?.scanId);
+  });
+
   it('forged: token not signed by Al Tiro', async () => {
     const outsider = new ReceiptQrService(new HmacReceiptSigner(new Map([['k1', 'attacker']]), 'k1'));
     expect(await scan(outsider.issue(receipt, clock.now()).token)).toEqual({
@@ -94,7 +149,7 @@ describe('VerifyReceipt', () => {
     expect(await scan('AT1.random.junk')).toEqual({ verdict: 'forged', receipt: null, check: null });
   });
 
-  it('stale-qr: an old rotating QR is refused', async () => {
+  it('stale-qr: an old rotating QR on a valid receipt is refused', async () => {
     const token = qr.issue(receipt, clock.now()).token;
     clock.advance(31_000);
     expect(await scan(token)).toEqual({ verdict: 'stale-qr', receipt: null, check: null });
@@ -149,5 +204,13 @@ describe('VerifyReceipt', () => {
     const result = await scan(token);
     expect(result.verdict).toBe('expired');
     expect(result.receipt?.verificationCount).toBe(0);
+  });
+
+  it('expired: a fresh QR on an expired receipt is not reported as a screenshot (#299)', async () => {
+    clock.advance(31 * 60 * 1000);
+    const result = await scan();
+    expect(result.verdict).toBe('expired');
+    expect(result.receipt?.verificationCount).toBe(0);
+    expect(events.events.map((e) => e.type)).toEqual(['ReceiptVerified']);
   });
 });

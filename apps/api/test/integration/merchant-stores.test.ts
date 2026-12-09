@@ -80,7 +80,11 @@ describe('merchant stores over HTTP', () => {
       const response = await http.get('/v1/merchant/stores', authorization(merchant.token));
       expect(response.status).toBe(200);
       // The seeded demo stores are nobody's: they never show up in a merchant's list.
-      expect(MerchantStoresResponse.parse(response.body)).toEqual({ stores: [] });
+      expect(MerchantStoresResponse.parse(response.body)).toEqual({
+        stores: [],
+        // The debug environment offers the seeded demo catalog as a template (#296).
+        catalogTemplate: { entryCode: 'demo' },
+      });
     }));
 
   it('lists only the merchant stores, oldest first, with the payment-account summary', () =>

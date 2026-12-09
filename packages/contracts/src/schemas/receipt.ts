@@ -22,7 +22,15 @@ export const ReceiptQrDto = z.object({
 });
 export type ReceiptQrDto = z.infer<typeof ReceiptQrDto>;
 
-export const VerifyReceiptRequest = z.object({ qrToken: z.string().check(z.minLength(1), z.maxLength(512)) });
+/**
+ * One staff scan of a receipt QR. `scanId` is the client-generated id of the physical scan
+ * (#298): a retried call after a lost response reuses it and the server answers the same verdict,
+ * while a new camera scan gets a new id. Required so every client can be idempotent.
+ */
+export const VerifyReceiptRequest = z.object({
+  qrToken: z.string().check(z.minLength(1), z.maxLength(512)),
+  scanId: z.string().check(z.minLength(1), z.maxLength(64)),
+});
 export type VerifyReceiptRequest = z.infer<typeof VerifyReceiptRequest>;
 
 /** Why the exit asks for a quick count. Copy is written per reason, so it never feels random. */

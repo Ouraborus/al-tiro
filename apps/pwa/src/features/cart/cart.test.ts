@@ -110,6 +110,17 @@ describe('cart service', () => {
     expect(await new CartService(setup.services).refresh()).toMatchObject({ cart: { itemCount: 1 } });
   });
 
+  it('reports a paid checkout instead of a payment still in progress (#292)', async () => {
+    const setup = await withVisit(1);
+    await setup.api.createCheckout(setup.sessionId, { kind: 'push', phone: '5512345678' });
+    setup.api.settle(setup.sessionId, 'paid');
+
+    expect(await new CartService(setup.services).refresh()).toMatchObject({
+      kind: 'paid',
+      cart: { status: 'locked', itemCount: 1 },
+    });
+  });
+
   it('changes quantities and removes lines, with clear problems', async () => {
     const setup = await withVisit(2);
     const service = new CartService(setup.services);
@@ -147,6 +158,26 @@ describe('cart screen', () => {
   };
   const text = (view: HTMLElement, selector: string) => view.querySelector(selector)?.textContent;
   const pay = (view: HTMLElement) => view.querySelector<HTMLButtonElement>('.cart__pay');
+
+  it('shows the paid state with the receipt instead of "Tienes un pago en curso" (#292)', async () => {
+    const setup = await withVisit(2);
+    await setup.api.createCheckout(setup.sessionId, { kind: 'push', phone: '5512345678' });
+    setup.api.settle(setup.sessionId, 'paid');
+    const { view } = mount(setup.services);
+
+    await vi.waitFor(() => expect(view.querySelector('.cart__paid')?.textContent).toContain(copy.paid.title));
+    expect(view.querySelector('.cart__paid')?.textContent).toContain(copy.paid.body);
+    expect(view.textContent).not.toContain(copy.locked.title);
+    // The receipt is one tap away, and scanning again still works from the dock.
+    expect(view.querySelector<HTMLAnchorElement>(`a[href="${PATHS.receipt}"]`)?.textContent).toBe(
+      copy.paid.action,
+    );
+    expect(view.querySelector<HTMLAnchorElement>(`a[href="${PATHS.storeEntry('demo')}"]`)?.textContent).toBe(
+      copy.paid.startOver,
+    );
+    expect(view.querySelector<HTMLButtonElement>('.cart__pay')?.hidden).toBe(true);
+    expect(view.querySelector<HTMLAnchorElement>('.cart__scan')?.getAttribute('href')).toBe(PATHS.scanner);
+  });
 
   it('lists lines with their prices, the count and the total, and pays', async () => {
     const setup = await withVisit(2);

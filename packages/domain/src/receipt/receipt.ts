@@ -2,11 +2,19 @@ import type { CartLine } from '../cart/cart.js';
 import type { Checkout } from '../checkout/checkout.js';
 import type { Money } from '../money/money.js';
 import type { DomainEvent } from '../events/events.js';
+import type { AuditDecision } from '../audit/audit-policy.js';
 import type { CheckoutId, ReceiptId, StoreId } from '../shared/ids.js';
 import { err, ok, type Result } from '../shared/result.js';
 
 /** How long a receipt can be used to leave the store. */
 export const DEFAULT_RECEIPT_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * How long a scan may be retried with the same `scanId` and still count as the same physical
+ * scan (#298). A lost response is common on a weak connection; the retry must answer the same
+ * verdict instead of looking like a second scan of the pass.
+ */
+export const RECEIPT_SCAN_REPLAY_WINDOW_MS = 120 * 1000;
 
 export type ReceiptError = 'checkout-not-paid';
 
@@ -15,6 +23,17 @@ export type ReceiptError = 'checkout-not-paid';
  * Signature and payment-state checks happen in the application layer (issue #32) before this.
  */
 export type ReceiptVerdict = 'valid' | 'already-verified' | 'expired' | 'other-store';
+
+/**
+ * The first scan that made this receipt `valid`, kept so a retried scan (#298) can answer the
+ * same verdict and the same exit decision without counting the retry as a second scan.
+ * `decision` is recorded by the application layer right after the audit policy decides.
+ */
+export interface ReceiptFirstScan {
+  readonly scanId: string;
+  readonly at: Date;
+  readonly decision: AuditDecision | null;
+}
 
 export interface ReceiptSnapshot {
   readonly id: ReceiptId;
@@ -27,6 +46,8 @@ export interface ReceiptSnapshot {
   readonly expiresAt: Date;
   readonly verificationCount: number;
   readonly firstVerifiedAt: Date | null;
+  /** Absent on receipts written before #298; restored as `null` (never scanned twice). */
+  readonly firstScan?: ReceiptFirstScan | null;
   /** Monotonic write version (#175): a save must state the version it loaded. */
   readonly version?: number;
 }
@@ -47,6 +68,7 @@ export class Receipt {
     readonly expiresAt: Date,
     readonly verificationCount: number,
     readonly firstVerifiedAt: Date | null,
+    readonly firstScan: ReceiptFirstScan | null,
     private readonly versionState = 0,
   ) {}
 
@@ -63,6 +85,8 @@ export class Receipt {
       s.expiresAt,
       s.verificationCount,
       s.firstVerifiedAt,
+      // Snapshots written before #298 have no `firstScan`: they were never replayed.
+      s.firstScan ?? null,
       s.version ?? 0,
     );
   }
@@ -79,6 +103,7 @@ export class Receipt {
       expiresAt: this.expiresAt,
       verificationCount: this.verificationCount,
       firstVerifiedAt: this.firstVerifiedAt,
+      firstScan: this.firstScan,
       version: this.versionState,
     };
   }
@@ -108,6 +133,7 @@ export class Receipt {
       new Date(now.getTime() + (props.ttlMs ?? DEFAULT_RECEIPT_TTL_MS)),
       0,
       null,
+      null,
       0,
     );
     return ok({
@@ -123,31 +149,38 @@ export class Receipt {
   }
 
   /**
-   * Records a scan by staff of `storeId`. Only the first valid scan counts as `valid`;
-   * any later scan reports `already-verified` (e.g. a screenshot shared with someone else).
+   * Records a scan by staff of `storeId`. Only the first valid scan counts as `valid`; any later
+   * scan reports `already-verified` (e.g. a screenshot shared with someone else).
+   *
+   * `scanId` is the client-generated id of one physical scan (#298). Sending the same id again
+   * within `RECEIPT_SCAN_REPLAY_WINDOW_MS` is a retry of that same scan: it answers `valid`,
+   * leaves the receipt unchanged (no extra count, no new version) and keeps the stored decision.
    */
-  verify(props: { storeId: StoreId; now: Date }): {
+  verify(props: { storeId: StoreId; now: Date; scanId: string }): {
     receipt: Receipt;
     verdict: ReceiptVerdict;
     event: DomainEvent;
   } {
-    const verdict = this.verdictFor(props.storeId, props.now);
-    const receipt =
-      verdict === 'valid' || verdict === 'already-verified'
-        ? new Receipt(
-            this.id,
-            this.storeId,
-            this.checkoutId,
-            this.lines,
-            this.total,
-            this.paymentReference,
-            this.issuedAt,
-            this.expiresAt,
-            this.verificationCount + 1,
-            this.firstVerifiedAt ?? props.now,
-            this.versionState + 1,
-          )
-        : this;
+    const replay = props.storeId === this.storeId && this.isReplay(props.scanId, props.now);
+    const verdict = replay ? 'valid' : this.verdictFor(props.storeId, props.now);
+    const countsScan = !replay && (verdict === 'valid' || verdict === 'already-verified');
+    const receipt = countsScan
+      ? new Receipt(
+          this.id,
+          this.storeId,
+          this.checkoutId,
+          this.lines,
+          this.total,
+          this.paymentReference,
+          this.issuedAt,
+          this.expiresAt,
+          this.verificationCount + 1,
+          this.firstVerifiedAt ?? props.now,
+          this.firstScan ??
+            (verdict === 'valid' ? { scanId: props.scanId, at: props.now, decision: null } : null),
+          this.versionState + 1,
+        )
+      : this;
     return {
       receipt,
       verdict,
@@ -159,6 +192,33 @@ export class Receipt {
         occurredAt: props.now,
       },
     };
+  }
+
+  /**
+   * Records the exit decision the audit policy chose for the first scan, so a retried scan
+   * returns the same decision instead of drawing a new one (#298).
+   */
+  recordFirstDecision(decision: AuditDecision): Receipt {
+    if (this.firstScan === null) return this;
+    return new Receipt(
+      this.id,
+      this.storeId,
+      this.checkoutId,
+      this.lines,
+      this.total,
+      this.paymentReference,
+      this.issuedAt,
+      this.expiresAt,
+      this.verificationCount,
+      this.firstVerifiedAt,
+      { ...this.firstScan, decision },
+      this.versionState + 1,
+    );
+  }
+
+  private isReplay(scanId: string, now: Date): boolean {
+    if (this.firstScan === null || this.firstScan.scanId !== scanId) return false;
+    return now.getTime() - this.firstScan.at.getTime() <= RECEIPT_SCAN_REPLAY_WINDOW_MS;
   }
 
   private verdictFor(storeId: StoreId, now: Date): ReceiptVerdict {

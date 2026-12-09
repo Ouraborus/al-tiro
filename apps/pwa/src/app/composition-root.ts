@@ -123,10 +123,10 @@ export function createAppServices(
     store,
     connectivity,
     now,
-    // The API said the visit is over: forget it, so the next entry starts a fresh session.
-    onSessionEnded: (sessionId) => {
-      if (shopperSession.load()?.sessionId === sessionId) shopperSession.clear();
-    },
+    // The API said the visit is over: forget it, so the next entry starts a fresh session. A paid
+    // visit is only completed: it keeps its session id, which is the receipt's only credential
+    // (#292). Only an explicit action (sign out, a new purchase) clears a paid visit.
+    onSessionEnded: (sessionId) => shopperSession.clearIfUnpaid(sessionId),
   });
 
   return {

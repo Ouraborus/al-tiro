@@ -109,7 +109,9 @@ describe('operational visibility (#187)', () => {
     expect(stored.storeId).toBe('store-demo');
 
     // A signed delivery that claims a different amount: never applied, escalated to a human.
-    const webhook = server.fakeGateway.settle(requestId, { type: 'paid' });
+    const settled = server.fakeGateway.settle(requestId, { type: 'paid' });
+    if (!settled.ok) throw new Error('setup');
+    const webhook = settled.value;
     const payload = JSON.parse(webhook.body) as { data: Record<string, unknown> };
     payload.data['amount_centavos'] = 1;
     const body = JSON.stringify(payload);

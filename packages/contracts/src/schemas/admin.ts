@@ -6,7 +6,8 @@ import { PaymentModeDto } from './store.js';
 /**
  * The admin's read-only picture of the platform (ADR-0020). The role exists so an operator can
  * see every tenant without impersonating one: nothing here mutates a store, an account or a
- * payment. Account emails are the same data a seller sees about itself; no shopper data appears.
+ * payment. A store's owner contact is masked unless it is a seeded demonstration account, and the
+ * platform totals split real money from demonstration money (#300). No shopper data appears.
  */
 export const AdminStoreDto = z.object({
   id: Id,
@@ -16,7 +17,12 @@ export const AdminStoreDto = z.object({
   paymentMode: PaymentModeDto,
   /** True only for the fictional store whose sales were loaded by the demonstration seed (#108). */
   demoData: z.boolean(),
-  /** The seller that owns the store; `null` for the seeded demonstration fixtures. */
+  /**
+   * The seller that owns the store; `null` for the seeded demonstration fixtures. The contact is
+   * **masked** for every account that is not one of the seeded demonstration accounts (#300):
+   * the name keeps the first name and the surname initial, the email keeps its first character
+   * and its domain. The published admin credentials therefore never reveal a real seller's data.
+   */
   owner: z.nullable(
     z.object({
       id: Id,
@@ -41,12 +47,24 @@ export const AdminAccountCountsDto = z.object({
 });
 export type AdminAccountCountsDto = z.infer<typeof AdminAccountCountsDto>;
 
-export const AdminTotalsDto = z.object({
-  stores: z.int().check(z.nonnegative()),
-  accounts: AdminAccountCountsDto,
+/**
+ * Money and activity over the window, for one kind of store (#300). Demonstration data and real
+ * CoDi money are never added together: mixing them would be an unverifiable metric (AGENTS.md §8).
+ */
+export const AdminTotalsBreakdownDto = z.object({
   salesCentavos: Centavos,
   transactions: z.int().check(z.nonnegative()),
   checks: MetricsChecksDto,
+});
+export type AdminTotalsBreakdownDto = z.infer<typeof AdminTotalsBreakdownDto>;
+
+export const AdminTotalsDto = z.object({
+  stores: z.int().check(z.nonnegative()),
+  accounts: AdminAccountCountsDto,
+  /** Real money only: stores with a live payment account and no seeded demonstration data. */
+  real: AdminTotalsBreakdownDto,
+  /** The seeded demonstration week and stores in simulated (`demo`) payment mode. */
+  demonstration: AdminTotalsBreakdownDto,
 });
 export type AdminTotalsDto = z.infer<typeof AdminTotalsDto>;
 

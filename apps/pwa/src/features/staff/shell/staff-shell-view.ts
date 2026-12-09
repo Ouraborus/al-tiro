@@ -1,5 +1,6 @@
 import type { RecentDifferenceDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../../app/app-menu';
+import { presentError, renderErrorState, type AppError, type ErrorAction } from '../../../app/errors';
 import type { FeatureView, ViewContext } from '../../../app/feature';
 import { PATHS } from '../../../app/paths';
 import type { StaffShellState } from './staff-shell-state';
@@ -61,7 +62,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     if (!service || !context) return;
     const ready = await service.provisionFromAccount();
     if (!this.isConnected) return;
-    if (!ready) {
+    if (ready === 'session') {
       // The session expired or the account is no longer a reviewer: the login is the only way in.
       // The local hint goes with it — an unverified hint would auto-forward the next visit back
       // here and bounce the reviewer in a `/staff ↔ /entrar` loop.
@@ -69,6 +70,12 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       void context.navigate(`${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.staff)}`, {
         replace: true,
       });
+      return;
+    }
+    if (ready !== 'ok') {
+      // Offline or a server failure: the credential was not rejected, so the device stays signed
+      // in and the screen offers a retry instead of looping through the login (#304).
+      this.setState({ kind: 'failed', error: ready });
       return;
     }
     const session = service.session();
@@ -96,7 +103,11 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     this.receiptSheetElement = null;
     this.replaceChildren(
       this.band(copy),
-      this.state.kind === 'loading' ? this.loadingContent(copy) : this.home(copy),
+      this.state.kind === 'loading'
+        ? this.loadingContent(copy)
+        : this.state.kind === 'failed'
+          ? this.failedContent(copy, this.state.error)
+          : this.home(copy),
     );
     this.updateDocumentTitle(copy);
   }
@@ -127,7 +138,12 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       appName: context?.strings.app.name ?? '',
       className: 'staff-shell__band',
       actions,
-      title: state.kind === 'signed-in' ? copy.home.heading(state.storeName) : copy.loading,
+      title:
+        state.kind === 'signed-in'
+          ? copy.home.heading(state.storeName)
+          : state.kind === 'failed'
+            ? copy.home.title
+            : copy.loading,
       lede: copy.home.lede,
     });
   }
@@ -141,6 +157,45 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     status.textContent = copy.loading;
     content.append(status);
     return content;
+  }
+
+  /**
+   * A failed store read that is not a rejected credential: the shared error state says what
+   * happened and offers the retry, while the account session stays untouched (#304).
+   */
+  private failedContent(copy: Copy, error: AppError): HTMLElement {
+    const strings = this.context?.strings;
+    if (!strings) return el('div');
+    const offline = error.kind === 'offline';
+    const actions: ErrorAction[] = [
+      { label: copy.home.loadingError.retry, recovery: { kind: 'retry' }, primary: true },
+    ];
+    const presentation = presentError(error, {
+      strings,
+      route: typeof location === 'undefined' ? PATHS.staff : location.pathname,
+      at: new Date(),
+      online: this.context?.services.connectivity.online ?? true,
+      userAgent: navigator.userAgent,
+      copy: copy.home.loadingError,
+      icon: offline ? 'offline' : 'warning',
+      tone: offline ? 'info' : 'warning',
+      actions,
+    });
+    return renderErrorState(
+      presentation,
+      {
+        onRetry: () => this.retryFromAccount(),
+        onNavigate: (path) => void this.context?.navigate(path),
+      },
+      { headingLevel: 2, retryOnOnline: offline, showSupport: true },
+    );
+  }
+
+  /** A new attempt at reading the reviewer's store, without reloading the screen. */
+  private retryFromAccount(): void {
+    if (this.state.kind !== 'failed') return;
+    this.setState(LOADING);
+    void this.connectFromAccount();
   }
 
   /**

@@ -341,14 +341,28 @@ export class ScannerView extends HTMLElement implements FeatureView {
 
   private async undo(token: UndoToken): Promise<void> {
     const copy = this.context?.strings.scanner;
-    const cart = await this.service?.undo(token);
-    if (!copy || !cart || !this.isConnected) return;
-    this.updateDock(cart);
+    if (!copy) return;
+    const result = await this.service?.undo(token);
+    if (!result) return;
+    if (!result.ok) {
+      // The item could not be removed: say why instead of leaving the tap silent (#306).
+      this.showProblem(copy, result.error, 'undo');
+      return;
+    }
+    if (!this.isConnected) return;
+    this.updateDock(result.value);
     this.showCard('undo', copy.added.undone(token.name), '', copy.added.undone(token.name));
   }
 
-  private showProblem(copy: Copy, error: AppError): void {
-    const view = this.problemView(copy, error);
+  /**
+   * The sheet that explains a refused action and offers the way out. `'undo'` swaps the copy and
+   * the action: an item that could not be removed is still in the cart, so the way out is the cart.
+   */
+  private showProblem(copy: Copy, error: AppError, cause: 'scan' | 'undo' = 'scan'): void {
+    const view =
+      cause === 'undo'
+        ? { copy: copy.problems.undo, icon: 'info' as const, tone: 'warning' as const, support: false }
+        : this.problemView(copy, error);
     const panel = this.errorPanel(error, view.copy, view.icon, view.tone, [], view.support);
     const dialog = this.problemSheet.querySelector('dialog') as HTMLDialogElement;
     dialog.replaceChildren(panel);
@@ -358,14 +372,29 @@ export class ScannerView extends HTMLElement implements FeatureView {
       heading.id = 'scanner-problem-title';
       dialog.setAttribute('aria-labelledby', heading.id);
     }
-    const action = this.problemAction(copy, error);
-    if (action) {
+    // A failed undo points to the cart, where the line can be removed (#306); a paid visit still
+    // gets its receipt and new-purchase actions (#292).
+    const problemActions =
+      cause === 'undo' && error.kind !== 'visit-paid'
+        ? [this.cartAction(copy)]
+        : this.problemActions(copy, error);
+    if (problemActions.length > 0) {
       const actions = el('div', 'at-error__actions');
-      actions.append(action);
+      actions.append(...problemActions);
       panel.extra.prepend(actions);
     }
     this.problemSheet.show();
+    // The refused tap gets an explicit announcement: the shopper initiated it and must hear that
+    // it did not happen. Scan refusals are announced by the dialog's role="alert" state.
+    if (cause === 'undo') announce(this.announcer, `${view.copy.title}. ${view.copy.body}`);
     this.syncDecoding();
+  }
+
+  /** The way out of a failed undo: the line is still in the cart. */
+  private cartAction(copy: Copy): HTMLElement {
+    const link = el('a', 'at-button at-button--primary at-button--block', copy.problems.undo.action);
+    link.href = PATHS.cart;
+    return link;
   }
 
   /** Which copy, icon and support the refusal deserves: the code decides, never the screen. */
@@ -380,6 +409,8 @@ export class ScannerView extends HTMLElement implements FeatureView {
         return { copy: copy.problems.invalid, icon: 'qr-code', tone: 'warning', support: false };
       case 'expired-visit':
         return { copy: copy.problems.expired, icon: 'clock', tone: 'warning', support: false };
+      case 'visit-paid':
+        return { copy: copy.problems.paid, icon: 'receipt', tone: 'info', support: false };
       case 'conflict':
         return { copy: copy.problems.locked, icon: 'info', tone: 'warning', support: false };
       default:
@@ -389,17 +420,30 @@ export class ScannerView extends HTMLElement implements FeatureView {
   }
 
   /** The way out of a refused scan: the store door, the payment, manual entry or keep scanning. */
-  private problemAction(copy: Copy, error: AppError): HTMLElement | null {
+  private problemActions(copy: Copy, error: AppError): readonly HTMLElement[] {
+    // A paid visit is not a dead end: the receipt leaves the store, a new purchase continues (#292).
+    if (error.kind === 'visit-paid') {
+      const receipt = el('a', 'at-button at-button--primary at-button--block', copy.problems.paid.action);
+      receipt.href = PATHS.receipt;
+      const startOver = el(
+        'a',
+        'at-button at-button--secondary at-button--block',
+        copy.problems.paid.startOver,
+      );
+      const code = this.service?.entryCode();
+      startOver.href = code ? PATHS.storeEntry(code) : PATHS.home;
+      return [receipt, startOver];
+    }
     if (error.kind === 'expired-visit') {
       const link = el('a', 'at-button at-button--primary at-button--block', copy.problems.expired.action);
       const code = this.service?.entryCode();
       link.href = code ? PATHS.storeEntry(code) : PATHS.home;
-      return link;
+      return [link];
     }
     if (error.kind === 'conflict') {
       const link = el('a', 'at-button at-button--primary at-button--block', copy.problems.locked.action);
       link.href = PATHS.checkout;
-      return link;
+      return [link];
     }
     if (error.kind === 'invalid-input') {
       const button = el(
@@ -412,7 +456,7 @@ export class ScannerView extends HTMLElement implements FeatureView {
         this.problemSheet.close();
         this.openManual();
       });
-      return button;
+      return [button];
     }
     if (error.kind === 'not-found' || error.kind === 'unavailable' || error.kind === 'bug') {
       const form = el('form');
@@ -425,9 +469,9 @@ export class ScannerView extends HTMLElement implements FeatureView {
       button.textContent =
         error.kind === 'not-found' ? copy.problems.notFound.action : copy.problems.unavailable.action;
       form.append(button);
-      return form;
+      return [form];
     }
-    return null;
+    return [];
   }
 
   /** One error through the shared primitive: tone, icon, reference and copy-details (ADR-0015). */

@@ -645,7 +645,7 @@
             }
           },
           "409": {
-            "description": "Error: cart-locked",
+            "description": "Error: visit-completed, cart-locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -877,7 +877,7 @@
             }
           },
           "409": {
-            "description": "Error: cart-locked",
+            "description": "Error: visit-completed, cart-locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -1067,7 +1067,7 @@
             }
           },
           "409": {
-            "description": "Error: cart-locked",
+            "description": "Error: visit-completed, cart-locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -1124,7 +1124,7 @@
                           },
                           "phone": {
                             "type": "string",
-                            "pattern": "^\\d{10}$"
+                            "pattern": "^[2-9]\\d{9}$"
                           }
                         },
                         "required": [
@@ -1297,7 +1297,7 @@
             }
           },
           "409": {
-            "description": "Error: empty-cart, checkout-in-progress, store-not-connected",
+            "description": "Error: visit-completed, empty-cart, checkout-in-progress, store-not-connected",
             "content": {
               "application/json": {
                 "schema": {
@@ -1852,6 +1852,16 @@
                 }
               }
             }
+          },
+          "410": {
+            "description": "Error: receipt-expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2209,6 +2219,13 @@
                     "type": "string",
                     "minLength": 20,
                     "maxLength": 8192
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "buyer",
+                      "seller"
+                    ]
                   }
                 },
                 "required": [
@@ -2607,10 +2624,29 @@
                           "livePaymentsAllowed"
                         ]
                       }
+                    },
+                    "catalogTemplate": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entryCode": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "entryCode"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "stores"
+                    "stores",
+                    "catalogTemplate"
                   ]
                 }
               }
@@ -5503,10 +5539,16 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 512
+                  },
+                  "scanId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
                   }
                 },
                 "required": [
-                  "qrToken"
+                  "qrToken",
+                  "scanId"
                 ]
               }
             }
@@ -6465,48 +6507,102 @@
                             "admins"
                           ]
                         },
-                        "salesCentavos": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        "transactions": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        "checks": {
+                        "real": {
                           "type": "object",
                           "properties": {
-                            "total": {
+                            "salesCentavos": {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
-                            "matched": {
+                            "transactions": {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
-                            "mismatch": {
-                              "type": "integer",
-                              "minimum": 0,
-                              "maximum": 9007199254740991
+                            "checks": {
+                              "type": "object",
+                              "properties": {
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "matched": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "mismatch": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "total",
+                                "matched",
+                                "mismatch"
+                              ]
                             }
                           },
                           "required": [
-                            "total",
-                            "matched",
-                            "mismatch"
+                            "salesCentavos",
+                            "transactions",
+                            "checks"
+                          ]
+                        },
+                        "demonstration": {
+                          "type": "object",
+                          "properties": {
+                            "salesCentavos": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "transactions": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "checks": {
+                              "type": "object",
+                              "properties": {
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "matched": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "mismatch": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "total",
+                                "matched",
+                                "mismatch"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "salesCentavos",
+                            "transactions",
+                            "checks"
                           ]
                         }
                       },
                       "required": [
                         "stores",
                         "accounts",
-                        "salesCentavos",
-                        "transactions",
-                        "checks"
+                        "real",
+                        "demonstration"
                       ]
                     },
                     "stores": {
@@ -6775,6 +6871,7 @@
                   "store-not-found",
                   "session-not-found",
                   "session-expired",
+                  "visit-completed",
                   "product-not-found",
                   "invalid-barcode",
                   "product-from-another-store",
@@ -6788,6 +6885,7 @@
                   "payment-rejected",
                   "receipt-not-found",
                   "receipt-not-ready",
+                  "receipt-expired",
                   "invalid-webhook",
                   "invalid-credentials",
                   "entry-code-taken",

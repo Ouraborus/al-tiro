@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import { MexicanTimeZoneDto } from './invoicing.js';
 import { Id, Instant } from './primitives.js';
-import { PaymentModeDto } from './store.js';
+import { CatalogTemplateDto, PaymentModeDto } from './store.js';
 
 /**
  * What a signed-in account is (ADR-0020). One account has exactly one role, and the API is the
@@ -26,11 +26,18 @@ export const MerchantDto = z.object({
 });
 export type MerchantDto = z.infer<typeof MerchantDto>;
 
+/**
+ * The password minimum of the sign-up form. Operator-provisioned reviewer accounts (#291) read the
+ * same constant, so a configured `OPERATOR_REVIEWER_PASSWORD` can never be weaker than the
+ * password a person can choose at `/alta`.
+ */
+export const MIN_MERCHANT_PASSWORD_LENGTH = 10;
+
 /** A password is long, not decorated: length is what actually helps. */
 export const MerchantSignUpRequest = z.object({
   name: z.string().check(z.minLength(2), z.maxLength(80)),
   email: z.string().check(z.minLength(5), z.maxLength(254)),
-  password: z.string().check(z.minLength(10), z.maxLength(200)),
+  password: z.string().check(z.minLength(MIN_MERCHANT_PASSWORD_LENGTH), z.maxLength(200)),
   /**
    * The role the person chooses for their own account (`buyer` or `seller`). Omitted keeps the
    * historical `seller`, so an older client still creates a store owner. `reviewer` and `admin`
@@ -54,6 +61,12 @@ export type MerchantSignInRequest = z.infer<typeof MerchantSignInRequest>;
  */
 export const GoogleSignInRequest = z.object({
   idToken: z.string().check(z.minLength(20), z.maxLength(8_192)),
+  /**
+   * The role a **first-time** Google sign-in may create (#301): a shopper who tapped Google on the
+   * way from a store is a buyer, not a seller. Only the roles a person may self-assign are
+   * accepted; reviewer and admin are provisioned. An existing or linked account keeps its role.
+   */
+  role: z.optional(z.enum(['buyer', 'seller'])),
 });
 export type GoogleSignInRequest = z.infer<typeof GoogleSignInRequest>;
 
@@ -161,10 +174,16 @@ export const MerchantStoreDto = z.object({
 export type MerchantStoreDto = z.infer<typeof MerchantStoreDto>;
 
 /**
- * `GET /v1/merchant/stores`: every store the caller owns, oldest first. Another merchant's
- * stores are never included, and there is no pagination yet (a chain is a later problem).
+ * `GET /v1/merchant/stores`: every store the caller owns, oldest first, plus the catalog
+ * template `/alta` may copy into a new store. `catalogTemplate` is `null` when the deployment
+ * offers none (production, ADR-0021): the screen then creates the store with no copy instead of
+ * guessing an entry code (#296). Another merchant's stores are never included, and there is no
+ * pagination yet (a chain is a later problem).
  */
-export const MerchantStoresResponse = z.object({ stores: z.array(MerchantStoreDto) });
+export const MerchantStoresResponse = z.object({
+  stores: z.array(MerchantStoreDto),
+  catalogTemplate: z.nullable(CatalogTemplateDto),
+});
 export type MerchantStoresResponse = z.infer<typeof MerchantStoresResponse>;
 
 /** The connection state, never the credentials. */

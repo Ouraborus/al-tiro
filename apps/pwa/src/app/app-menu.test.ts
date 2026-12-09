@@ -76,6 +76,28 @@ describe('the app menu', () => {
     expect((menu.element as AtBottomSheet).open).toBe(false);
   });
 
+  it('offers the last paid receipt until it expires (#292)', () => {
+    const { menu, services } = setup();
+    services.session.save({
+      sessionId: 'abcdefghijklmnopqrstuv',
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      store: { id: 'store-demo', name: 'Demo', paymentMode: 'demo' },
+      cart: { id: 'cart-1', status: 'open', lines: [], itemCount: 0, totalCentavos: 0 },
+    });
+    services.session.rememberReceipt('paid-session-id', new Date(Date.now() + 7_200_000).toISOString());
+
+    open(menu);
+
+    expect(labels(menu)).toEqual([copy.home, copy.impact, copy.enter, copy.receipt]);
+    expect(rows(menu)[3]?.getAttribute('href')).toBe('/comprobante');
+
+    // Once the receipt expired there is nothing left to open: the entry disappears.
+    services.session.rememberReceipt('paid-session-id', new Date(Date.now() - 1_000).toISOString());
+    menu.close();
+    open(menu);
+    expect(labels(menu)).not.toContain(copy.receipt);
+  });
+
   it('signing out navigates to the account screen replacing the current entry', async () => {
     const merchantApi = new InMemoryMerchantApi();
     const services = testServices(true, 'granted', null, { merchantApi }).services;

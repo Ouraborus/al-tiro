@@ -154,6 +154,20 @@
   background: var(--color-accent-soft);
 }
 
+/* A reused pass warns first, then asks for the same quick check: two stacked panels. */
+.staff-verify__result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-content: start;
+}
+
+/* Attention, not an error: the pass is genuine but it was already used at another exit. */
+.staff-verify__panel--reused {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
 .staff-verify__mark {
   display: grid;
   place-items: center;
@@ -163,6 +177,12 @@
   background: var(--color-brand);
   color: var(--color-on-brand);
   --icon-size: 2rem;
+}
+
+/* The reused pass is a warning, not a pass: the mark swaps the brand check for attention. */
+.staff-verify__mark--warning {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 /* ---------- Quick check ---------- */

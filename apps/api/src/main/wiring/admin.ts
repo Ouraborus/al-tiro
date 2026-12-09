@@ -1,6 +1,7 @@
 import type { Router } from 'express';
 import { adminRoutes } from '../../adapters/http/admin-routes.js';
 import { ReadPlatformOverview } from '../../application/use-cases/admin/read-platform-overview.js';
+import { DEMO_ACCOUNTS } from '../seed/demo-sales.js';
 import type { Auth } from './auth.js';
 import type { Persistence } from './persistence.js';
 import type { Runtime } from './runtime.js';
@@ -21,6 +22,8 @@ export function adminRouter({ runtime, persistence, auth }: AdminRouterDeps): Ro
       merchants: repos.merchants,
       metrics: repos.metrics,
       clock: runtime.clock,
+      // The fictional demo accounts are the only contacts shown unmasked (#300, ADR-0021).
+      demoAccountIds: DEMO_ACCOUNTS.map((account) => account.id),
     }),
     clock: runtime.clock,
   });

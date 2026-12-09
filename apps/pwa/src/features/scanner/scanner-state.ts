@@ -11,6 +11,13 @@ export interface UndoToken {
   readonly name: string;
 }
 
+/**
+ * The outcome of taking a scan back (#306). The shared `Result` restricts failures to string
+ * codes; this screen hands the failure to the error system as an `AppError` (ADR-0015).
+ */
+export type UndoResult =
+  { readonly ok: true; readonly value: CartDto } | { readonly ok: false; readonly error: AppError };
+
 export type ScanResult =
   | { readonly kind: 'added'; readonly cart: CartDto; readonly line: CartLineDto; readonly undo: UndoToken }
   | { readonly kind: 'queued'; readonly pending: number }

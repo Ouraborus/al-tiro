@@ -9,7 +9,7 @@ import { esMX } from '../../i18n/es-MX';
 import { failure, type ShopperApi } from '../../services/api/shopper-api';
 import { defineElements } from '../../ui';
 import { checkoutFeature } from './index';
-import { formatCountdown, isEndedVisit, isValidPhone, stateFor } from './checkout-state';
+import { formatCountdown, isEndedVisit, isValidPhone, normalizePhone, stateFor } from './checkout-state';
 import { CheckoutScreen } from './checkout-view';
 import { CheckoutService } from './checkout.service';
 
@@ -59,9 +59,26 @@ describe('checkout state', () => {
     expect(isEndedVisit('payment-provider-unavailable')).toBe(false);
     expect(isValidPhone(PHONE)).toBe(true);
     expect(isValidPhone('55 1234 5678')).toBe(false);
+    // Mexican mobiles never start with 0 or 1 (#302): the API rejects those too.
+    expect(isValidPhone('0000000000')).toBe(false);
+    expect(isValidPhone('1234567890')).toBe(false);
     expect(formatCountdown(299_100)).toBe('5:00');
     expect(formatCountdown(65_000)).toBe('1:05');
     expect(formatCountdown(-1)).toBe('0:00');
+  });
+});
+
+describe('normalizePhone (#302)', () => {
+  it('strips the common Mexican formats without ever turning input into a different number', () => {
+    expect(normalizePhone('55 1234 5678')).toBe(PHONE);
+    expect(normalizePhone('+52 1 55 1234 5678')).toBe(PHONE);
+    expect(normalizePhone('+52 55 1234 5678')).toBe(PHONE);
+    expect(normalizePhone('525512345678')).toBe(PHONE);
+    expect(normalizePhone('044 55 1234 5678')).toBe(PHONE);
+    expect(normalizePhone('045 55 1234 5678')).toBe(PHONE);
+    // 13 digits that are neither +52 1 nor a legacy prefix stay untouched (never "last 10").
+    expect(normalizePhone('123')).toBe('123');
+    expect(normalizePhone('99 5512345678')).toBe('995512345678');
   });
 });
 
@@ -81,6 +98,58 @@ describe('checkout service', () => {
 
     setup.api.settle(setup.sessionId, 'paid');
     expect(await service.load()).toMatchObject({ kind: 'paid' });
+  });
+
+  it('waits for queued scans instead of showing a stale amount (#305)', async () => {
+    const setup = await withVisit();
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    // A scan kept while the phone had no signal: the cart the server knows is stale.
+    setup.connectivity.set(false);
+    await setup.services.scans.scan(session.sessionId, BARCODES.ean13);
+    setup.connectivity.set(true);
+
+    const service = new CheckoutService(setup.services);
+    expect(await service.load()).toMatchObject({ kind: 'pending-review', pending: 1 });
+  });
+
+  it('sends queued scans before charging, so the request includes them (#305)', async () => {
+    const setup = await withVisit();
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    setup.connectivity.set(false);
+    await setup.services.scans.scan(session.sessionId, BARCODES.ean13);
+    setup.connectivity.set(true);
+
+    const result = await new CheckoutService(setup.services).pay(PHONE, false);
+    if (!result.ok || result.state.kind !== 'waiting') throw new Error('expected a payment request');
+    // The cart had one milk; the queued scan adds a second before the charge is created.
+    expect(result.state.checkout.totalCentavos).toBe(5_300);
+    expect(setup.services.scans.pending(session.sessionId)).toBe(0);
+  });
+
+  it('refuses to charge while a queued scan could not be sent (#305)', async () => {
+    const setup = await withVisit();
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    setup.connectivity.set(false);
+    await setup.services.scans.scan(session.sessionId, BARCODES.ean13);
+    setup.connectivity.set(true);
+    // The connection looks up, but the flush cannot get through.
+    vi.spyOn(setup.services.scans, 'flush').mockResolvedValue({
+      synced: 0,
+      rejected: [],
+      cart: null,
+      remaining: 1,
+      ended: [],
+    });
+
+    expect(await new CheckoutService(setup.services).pay(PHONE, false)).toEqual({
+      ok: false,
+      failure: { kind: 'pending-scans', pending: 1 },
+    });
+    // No checkout was created, so there is nothing to pay twice.
+    expect((await setup.api.getCheckout(session.sessionId)).ok).toBe(false);
   });
 
   it('does not probe the checkout of an open cart and resumes it once requested', async () => {
@@ -199,6 +268,41 @@ describe('checkout screen', () => {
     expect(focused.filter((node) => node === view.querySelector('h1'))).toHaveLength(1);
   });
 
+  it('shows the waiting-for-signal state instead of the pay button while scans are queued (#305)', async () => {
+    const setup = await withVisit();
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    setup.connectivity.set(false);
+    await setup.services.scans.scan(session.sessionId, BARCODES.ean13);
+    setup.connectivity.set(true);
+
+    const { view } = mount(setup.services);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.checkout__note')?.textContent).toBe(esMX.cart.payPending(1)),
+    );
+    expect(view.querySelector('.checkout__pay')).toBeNull();
+    expect(view.querySelector('.at-ticket at-price')?.getAttribute('centavos')).toBe('2650');
+  });
+
+  it('updates the amount when the cart changes while reviewing (#305)', async () => {
+    const setup = await withVisit();
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$26.50'));
+
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    const cart = await setup.api.scanItem(session.sessionId, BARCODES.ean13);
+    if (!cart.ok) throw new Error(cart.error);
+    setup.services.session.saveCart(cart.value);
+    // The shell flushes a queued scan (or another screen changes the cart): the charge on offer
+    // must be the current one, not the amount from mount time.
+    setup.services.bus.emit('cart-changed', { cart: cart.value });
+    await vi.waitFor(() =>
+      expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$53.00')),
+    );
+  });
+
   it('pays: phone → guided wait → live confirmation → receipt, never earlier', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const setup = await withVisit();
@@ -230,6 +334,28 @@ describe('checkout screen', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(navigate).toHaveBeenCalledWith(PATHS.receipt, { replace: true });
     vi.useRealTimers();
+  });
+
+  it('pastes a formatted Mexican number and sends only the national digits', async () => {
+    const setup = await withVisit();
+    const createCheckout = vi.spyOn(setup.api, 'createCheckout');
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+
+    const input = view.querySelector<HTMLInputElement>('#checkout-phone');
+    if (!input) throw new Error('no phone field');
+    // The browser used to cut the raw text at 10 characters before cleaning, so this paste became
+    // a valid but wrong number (55123456).
+    input.value = '+52 55 1234 5678';
+    input.dispatchEvent(new Event('input'));
+    expect(input.value).toBe(PHONE);
+
+    submit(view, input.value);
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
+    expect(createCheckout).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: 'push', phone: PHONE }),
+    );
   });
 
   it('explains an expired or refused payment and starts again', async () => {

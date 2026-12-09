@@ -1,13 +1,23 @@
-import { Barcode, Money, Store, createProduct, merchantId, productId, storeId } from '@al-tiro/domain';
+import {
+  Barcode,
+  Money,
+  Store,
+  createProduct,
+  merchantId,
+  productId,
+  storeId,
+  type MerchantId,
+  type StoreId,
+} from '@al-tiro/domain';
 import { BARCODES, FixedClock, SequentialIds } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
-import { RepositoryStoreDirectory } from '../../../src/adapters/stores/repository-store-directory.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import { RegisterStore } from '../../../src/application/use-cases/merchant/register-store.js';
 
 const DEMO = storeId('store-demo');
 const MERCHANT = merchantId('merchant-1');
+const OTHER_MERCHANT = merchantId('merchant-2');
 
 const unwrap = <T>(result: { ok: true; value: T } | { ok: false; error: string }): T => {
   if (!result.ok) throw new Error(result.error);
@@ -18,23 +28,28 @@ describe('RegisterStore', () => {
   let repos: Repositories;
   let register: RegisterStore;
 
-  /** The demo store the directory resolves by entry code, with one product in its catalog. */
-  const seedDemoStore = async (): Promise<void> => {
+  /** A registered store with one product in its catalog, owned by `ownerMerchantId` (or nobody). */
+  const seedStoreWithCatalog = async (props: {
+    readonly id: StoreId;
+    readonly entryCode: string;
+    readonly ownerMerchantId?: MerchantId | null;
+  }): Promise<void> => {
     await repos.stores.save(
       Store.restore({
-        id: DEMO,
-        name: 'Súper Al Tiro Demo',
+        id: props.id,
+        name: `Tienda ${props.entryCode}`,
         branch: null,
-        entryCode: 'demo',
+        entryCode: props.entryCode,
         paymentMode: 'demo',
         createdAt: new Date('2026-12-01T00:00:00.000Z'),
+        merchantId: props.ownerMerchantId ?? null,
       }),
     );
     await repos.catalog.save(
       unwrap(
         createProduct({
-          id: productId('p-leche'),
-          storeId: DEMO,
+          id: productId(`p-${props.entryCode}`),
+          storeId: props.id,
           name: 'Leche entera 1 L',
           barcode: unwrap(Barcode.parse(BARCODES.ean13)),
           pricing: { kind: 'unit', price: Money.of(2_650) },
@@ -43,14 +58,24 @@ describe('RegisterStore', () => {
     );
   };
 
+  /** The same use case with the catalog templates a deployment would pass (#296). */
+  const withCatalogTemplates = (ids: readonly StoreId[]): RegisterStore =>
+    new RegisterStore({
+      stores: repos.stores,
+      catalog: repos.catalog,
+      clock: new FixedClock('2026-12-01T12:00:00.000Z'),
+      ids: new SequentialIds('id'),
+      catalogTemplateStoreIds: ids,
+    });
+
   beforeEach(() => {
     repos = inMemoryRepositories();
     register = new RegisterStore({
       stores: repos.stores,
       catalog: repos.catalog,
-      directory: new RepositoryStoreDirectory(repos.stores),
       clock: new FixedClock('2026-12-01T12:00:00.000Z'),
       ids: new SequentialIds('id'),
+      catalogTemplateStoreIds: [],
     });
   });
 
@@ -118,14 +143,18 @@ describe('RegisterStore', () => {
     });
   });
 
-  it('copies another store catalog so the new store is scannable immediately', async () => {
-    await seedDemoStore();
+  it('copies the catalog of another store the same merchant owns', async () => {
+    await seedStoreWithCatalog({
+      id: storeId('store-mio'),
+      entryCode: 'mi-centro',
+      ownerMerchantId: MERCHANT,
+    });
 
     const result = await register.execute({
       merchantId: MERCHANT,
       name: 'Sucursal Nueva',
       branch: 'Centro',
-      copyCatalogFrom: 'demo',
+      copyCatalogFrom: 'mi-centro',
     });
 
     if (!result.ok) throw new Error(result.error);
@@ -134,7 +163,33 @@ describe('RegisterStore', () => {
     expect(products.map((p) => p.name)).toEqual(['Leche entera 1 L']);
     expect(products[0]?.storeId).toBe(result.value.store.id);
     // The copy has its own id: editing one store's catalog never touches the other's.
-    expect(products[0]?.id).not.toBe(productId('p-leche'));
+    expect(products[0]?.id).not.toBe(productId('p-mi-centro'));
+  });
+
+  it('copies a catalog template the deployment offers, and only that', async () => {
+    // The seeded demo store belongs to nobody (ADR-0021): only an injected template authorizes it.
+    await seedStoreWithCatalog({ id: DEMO, entryCode: 'demo' });
+
+    const withTemplate = await withCatalogTemplates([DEMO]).execute({
+      merchantId: MERCHANT,
+      name: 'Sucursal Nueva',
+      branch: null,
+      copyCatalogFrom: 'demo',
+    });
+    if (!withTemplate.ok) throw new Error(withTemplate.error);
+    expect(withTemplate.value.copiedProducts).toBe(1);
+    const products = await repos.catalog.listByStore(withTemplate.value.store.id);
+    expect(products.map((p) => p.name)).toEqual(['Leche entera 1 L']);
+
+    const withoutTemplate = await register.execute({
+      merchantId: MERCHANT,
+      name: 'Otra Sucursal',
+      branch: null,
+      copyCatalogFrom: 'demo',
+    });
+    expect(withoutTemplate).toEqual({ ok: false, error: 'store-not-found' });
+    // The refused registration left nothing behind (#296): only the template copy exists.
+    expect(await repos.stores.findByEntryCode('otra-sucursal')).toBeNull();
   });
 
   it('reports an unknown catalog source instead of creating a half-store', async () => {
@@ -146,5 +201,31 @@ describe('RegisterStore', () => {
         copyCatalogFrom: 'nadie',
       }),
     ).toEqual({ ok: false, error: 'store-not-found' });
+
+    // Nothing was saved: the source is resolved before the store is registered (#296).
+    expect(await repos.stores.findByMerchantId(MERCHANT)).toEqual([]);
+    expect(await repos.stores.findByEntryCode('sucursal-nueva')).toBeNull();
+  });
+
+  it("never copies another merchant's catalog from its entry code", async () => {
+    await seedStoreWithCatalog({
+      id: storeId('store-a'),
+      entryCode: 'tienda-a',
+      ownerMerchantId: OTHER_MERCHANT,
+    });
+
+    expect(
+      await register.execute({
+        merchantId: MERCHANT,
+        name: 'Sucursal Copiada',
+        branch: null,
+        copyCatalogFrom: 'tienda-a',
+      }),
+    ).toEqual({ ok: false, error: 'store-not-found' });
+
+    // Neither merchant gained or lost a store or a product.
+    expect(await repos.stores.findByMerchantId(MERCHANT)).toEqual([]);
+    expect(await repos.stores.findByMerchantId(OTHER_MERCHANT)).toHaveLength(1);
+    expect(await repos.catalog.listByStore(storeId('store-a'))).toHaveLength(1);
   });
 });

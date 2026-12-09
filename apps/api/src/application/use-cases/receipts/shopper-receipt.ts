@@ -29,6 +29,11 @@ export class ShopperReceipt {
 
   async qr(sessionId: SessionId): Promise<AppResult<ReceiptQr>> {
     const current = await this.receipt(sessionId);
-    return current.ok ? ok(this.deps.qr.issue(current.value.receipt, this.deps.clock.now())) : current;
+    if (!current.ok) return current;
+    const now = this.deps.clock.now();
+    // Past its exit window, a receipt has no live pass: the PWA shows "venció" instead of
+    // rotating a QR that staff can only read as a screenshot (#299).
+    if (current.value.receipt.expiresAt <= now) return err('receipt-expired');
+    return ok(this.deps.qr.issue(current.value.receipt, now));
   }
 }

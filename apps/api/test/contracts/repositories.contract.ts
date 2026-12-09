@@ -965,29 +965,32 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
       const at = (iso: string) => new Date(iso);
 
       it('counts checks and mismatches inside the window, per store', async () => {
-        const current = { storeId: storeId('store-a'), receiptId: 'r-1' };
-        await repos.auditChecks.record({
+        const current = { storeId: storeId('store-a') };
+        await repos.auditChecks.upsert({
           ...current,
+          receiptId: 'r-1',
           id: 'c-1',
           outcome: 'matched',
           totalCentavos: 1_000,
           checkedAt: at('2026-12-01T10:00:00.000Z'),
         });
-        await repos.auditChecks.record({
+        await repos.auditChecks.upsert({
           ...current,
+          receiptId: 'r-2',
           id: 'c-2',
           outcome: 'mismatch',
           totalCentavos: 2_650,
           checkedAt: at('2026-12-01T11:00:00.000Z'),
         });
-        await repos.auditChecks.record({
+        await repos.auditChecks.upsert({
           ...current,
+          receiptId: 'r-old',
           id: 'c-3',
           outcome: 'mismatch',
           totalCentavos: 4_200,
           checkedAt: at('2026-11-01T11:00:00.000Z'),
         });
-        await repos.auditChecks.record({
+        await repos.auditChecks.upsert({
           storeId: storeId('store-b'),
           receiptId: 'r-2',
           id: 'c-4',
@@ -1010,25 +1013,145 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         });
       });
 
+      it('keeps one row per receipt: a repeat is a no-op and a mismatch is sticky (#307)', async () => {
+        const base = { storeId: storeId('store-a'), receiptId: 'r-one', totalCentavos: 2_650 };
+        const since = at('2026-11-15T00:00:00.000Z');
+
+        expect(
+          await repos.auditChecks.upsert({
+            ...base,
+            id: 'c-1',
+            outcome: 'matched',
+            checkedAt: at('2026-12-01T10:00:00.000Z'),
+          }),
+        ).toBe('created');
+        // A double tap or a retry: same outcome, nothing written.
+        expect(
+          await repos.auditChecks.upsert({
+            ...base,
+            id: 'c-2',
+            outcome: 'matched',
+            checkedAt: at('2026-12-01T10:05:00.000Z'),
+          }),
+        ).toBe('unchanged');
+        expect(await repos.auditChecks.summary(storeId('store-a'), since)).toEqual({
+          checks: 1,
+          mismatches: 0,
+        });
+
+        // The reused-pass flow checks the same receipt again and finds a difference: escalate.
+        expect(
+          await repos.auditChecks.upsert({
+            ...base,
+            id: 'c-3',
+            outcome: 'mismatch',
+            checkedAt: at('2026-12-01T11:00:00.000Z'),
+          }),
+        ).toBe('escalated');
+        expect(await repos.auditChecks.summary(storeId('store-a'), since)).toEqual({
+          checks: 1,
+          mismatches: 1,
+        });
+        expect(
+          (await repos.auditChecks.recent(storeId('store-a'), { since, limit: 10 })).map((check) => ({
+            receiptId: check.receiptId,
+            outcome: check.outcome,
+            checkedAt: check.checkedAt.toISOString(),
+          })),
+        ).toEqual([{ receiptId: 'r-one', outcome: 'mismatch', checkedAt: '2026-12-01T11:00:00.000Z' }]);
+
+        // A later matched never erases the found difference.
+        expect(
+          await repos.auditChecks.upsert({
+            ...base,
+            id: 'c-4',
+            outcome: 'matched',
+            checkedAt: at('2026-12-01T12:00:00.000Z'),
+          }),
+        ).toBe('unchanged');
+        expect(await repos.auditChecks.summary(storeId('store-a'), since)).toEqual({
+          checks: 1,
+          mismatches: 1,
+        });
+
+        // The key is (store, receipt): another store checks its own receipt with the same id, and
+        // a different receipt in this store is its own row.
+        expect(
+          await repos.auditChecks.upsert({
+            storeId: storeId('store-b'),
+            receiptId: 'r-one',
+            id: 'c-5',
+            outcome: 'matched',
+            totalCentavos: 1_000,
+            checkedAt: at('2026-12-01T12:00:00.000Z'),
+          }),
+        ).toBe('created');
+        expect(
+          await repos.auditChecks.upsert({
+            storeId: storeId('store-a'),
+            receiptId: 'r-two',
+            id: 'c-6',
+            outcome: 'matched',
+            totalCentavos: 1_000,
+            checkedAt: at('2026-12-01T12:00:00.000Z'),
+          }),
+        ).toBe('created');
+        expect(await repos.auditChecks.summary(storeId('store-a'), since)).toEqual({
+          checks: 2,
+          mismatches: 1,
+        });
+      });
+
       it('lists the store’s evidence newest first with its amount, inside the window (#85)', async () => {
-        const current = { storeId: storeId('store-a'), receiptId: 'r-1' };
-        // Two checks at the same instant: the id breaks the tie, descending.
+        const current = { storeId: storeId('store-a') };
+        // Distinct receipts (#307). Two checks share an instant: the id breaks the tie, descending.
         for (const check of [
-          { id: 'c-old', outcome: 'mismatch' as const, total: 100, iso: '2026-10-01T10:00:00.000Z' },
-          { id: 'c-matched', outcome: 'matched' as const, total: 300, iso: '2026-12-01T09:00:00.000Z' },
-          { id: 'c-a', outcome: 'mismatch' as const, total: 2_650, iso: '2026-12-01T11:00:00.000Z' },
-          { id: 'c-b', outcome: 'mismatch' as const, total: 4_200, iso: '2026-12-01T12:00:00.000Z' },
-          { id: 'c-c', outcome: 'mismatch' as const, total: 5_300, iso: '2026-12-01T12:00:00.000Z' },
+          {
+            id: 'c-old',
+            receiptId: 'r-old',
+            outcome: 'mismatch' as const,
+            total: 100,
+            iso: '2026-10-01T10:00:00.000Z',
+          },
+          {
+            id: 'c-matched',
+            receiptId: 'r-matched',
+            outcome: 'matched' as const,
+            total: 300,
+            iso: '2026-12-01T09:00:00.000Z',
+          },
+          {
+            id: 'c-a',
+            receiptId: 'r-a',
+            outcome: 'mismatch' as const,
+            total: 2_650,
+            iso: '2026-12-01T11:00:00.000Z',
+          },
+          {
+            id: 'c-b',
+            receiptId: 'r-b',
+            outcome: 'mismatch' as const,
+            total: 4_200,
+            iso: '2026-12-01T12:00:00.000Z',
+          },
+          {
+            id: 'c-c',
+            receiptId: 'r-c',
+            outcome: 'mismatch' as const,
+            total: 5_300,
+            iso: '2026-12-01T12:00:00.000Z',
+          },
         ]) {
-          await repos.auditChecks.record({
+          await repos.auditChecks.upsert({
             ...current,
+            receiptId: check.receiptId,
             id: check.id,
             outcome: check.outcome,
             totalCentavos: check.total,
             checkedAt: at(check.iso),
           });
         }
-        await repos.auditChecks.record({
+        await repos.auditChecks.upsert({
           storeId: storeId('store-b'),
           receiptId: 'r-2',
           id: 'c-other',
@@ -1052,19 +1175,19 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         // `id` is not part of the read model; assert the public shape through the mapping.
         expect(mapped).toEqual([
           {
-            receiptId: 'r-1',
+            receiptId: 'r-c',
             totalCentavos: 5_300,
             outcome: 'mismatch',
             checkedAt: '2026-12-01T12:00:00.000Z',
           },
           {
-            receiptId: 'r-1',
+            receiptId: 'r-b',
             totalCentavos: 4_200,
             outcome: 'mismatch',
             checkedAt: '2026-12-01T12:00:00.000Z',
           },
           {
-            receiptId: 'r-1',
+            receiptId: 'r-a',
             totalCentavos: 2_650,
             outcome: 'mismatch',
             checkedAt: '2026-12-01T11:00:00.000Z',
@@ -1097,7 +1220,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
 
       it('deletes checks outside the retention window for every store (#85)', async () => {
         const record = (id: string, store: ReturnType<typeof storeId>, iso: string) =>
-          repos.auditChecks.record({
+          repos.auditChecks.upsert({
             id,
             storeId: store,
             receiptId: `r-${id}`,
@@ -1134,11 +1257,47 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           receipt.toSnapshot(),
         );
 
-        const scanned = receipt.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+        const scanned = receipt.verify({ storeId: DEMO_STORE, now: new Date(), scanId: 'scan-1' }).receipt;
         await repos.receipts.save(scanned);
         expect((await repos.receipts.findById(receipt.id))?.verificationCount).toBe(1);
         expect(await repos.receipts.findById(receiptId('nope'))).toBeNull();
         expect(await repos.receipts.findByCheckoutId(checkoutId('nope'))).toBeNull();
+      });
+
+      it('persists the first scan so a retried scan is recognised (#298)', async () => {
+        const issued = Receipt.issue({
+          id: receiptId('r-scan'),
+          checkout: aPaidCheckout(),
+          now: new Date('2026-12-01T12:02:00.000Z'),
+        });
+        if (!issued.ok) throw new Error('setup');
+        await repos.receipts.save(issued.value.receipt);
+
+        const firstScanAt = new Date('2026-12-01T12:03:00.000Z');
+        const decision = { check: true, reason: 'spot-check' } as const;
+        const scanned = issued.value.receipt.verify({
+          storeId: DEMO_STORE,
+          now: firstScanAt,
+          scanId: 'scan-1',
+        });
+        const decided = scanned.receipt.recordFirstDecision(decision);
+        expect(await repos.receipts.save(decided, issued.value.receipt.version)).toBe('saved');
+
+        const stored = await repos.receipts.findById(issued.value.receipt.id);
+        expect(stored?.firstScan).toEqual({ scanId: 'scan-1', at: firstScanAt, decision });
+        // The reloaded aggregate still treats the same scan as a replay: no second count.
+        const replay = stored?.verify({
+          storeId: DEMO_STORE,
+          now: new Date('2026-12-01T12:04:00.000Z'),
+          scanId: 'scan-1',
+        });
+        expect(replay?.verdict).toBe('valid');
+        expect(replay?.receipt.verificationCount).toBe(1);
+        expect((await repos.receipts.findById(issued.value.receipt.id))?.firstScan).toEqual({
+          scanId: 'scan-1',
+          at: firstScanAt,
+          decision,
+        });
       });
 
       it('keeps one receipt per checkout when a delivery repeats it (#174)', async () => {
@@ -1152,7 +1311,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.receipts.findById(receiptId('r-second'))).toBeNull();
 
         // Re-saving the owner is an update (e.g. the verification count), not a duplicate.
-        const scanned = first.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+        const scanned = first.verify({ storeId: DEMO_STORE, now: new Date(), scanId: 'scan-1' }).receipt;
         expect(await repos.receipts.save(scanned)).toBe('saved');
         expect((await repos.receipts.findById(first.id))?.verificationCount).toBe(1);
       });
@@ -1160,9 +1319,10 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
       it('rejects a stale verification count instead of losing a scan (#175)', async () => {
         const first = unwrapReceipt('r-versioned');
         await repos.receipts.save(first);
-        const scan = (now: Date) => first.verify({ storeId: DEMO_STORE, now }).receipt;
-        const left = scan(new Date('2026-12-01T12:03:00.000Z'));
-        const right = scan(new Date('2026-12-01T12:04:00.000Z'));
+        const scan = (now: Date, scanId: string) =>
+          first.verify({ storeId: DEMO_STORE, now, scanId }).receipt;
+        const left = scan(new Date('2026-12-01T12:03:00.000Z'), 'scan-left');
+        const right = scan(new Date('2026-12-01T12:04:00.000Z'), 'scan-right');
 
         expect(await repos.receipts.save(left, first.version)).toBe('saved');
         expect(await repos.receipts.save(right, first.version)).toBe('stale');
@@ -1171,7 +1331,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         // Reload and retry on the fresh snapshot.
         const fresh = await repos.receipts.findById(first.id);
         if (!fresh) throw new Error('setup');
-        const retried = fresh.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+        const retried = fresh.verify({ storeId: DEMO_STORE, now: new Date(), scanId: 'scan-retry' }).receipt;
         expect(await repos.receipts.save(retried, fresh.version)).toBe('saved');
         expect((await repos.receipts.findById(first.id))?.verificationCount).toBe(2);
       });
@@ -1873,7 +2033,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         for (const receipt of [evening, noon, midnight, nextMidnight, otherStore]) {
           await repos.receipts.save(receipt);
         }
-        await repos.auditChecks.record({
+        await repos.auditChecks.upsert({
           id: 'check-1',
           storeId: DEMO_STORE,
           receiptId: midnight.id,
@@ -1881,7 +2041,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           totalCentavos: 5_300,
           checkedAt: new Date('2026-12-02T20:00:00.000Z'),
         });
-        await repos.auditChecks.record({
+        await repos.auditChecks.upsert({
           id: 'check-2',
           storeId: DEMO_STORE,
           receiptId: noon.id,
@@ -1889,7 +2049,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           totalCentavos: 5_300,
           checkedAt: new Date('2026-12-02T21:00:00.000Z'),
         });
-        await repos.auditChecks.record({
+        await repos.auditChecks.upsert({
           id: 'check-3',
           storeId: DEMO_STORE,
           receiptId: noon.id,

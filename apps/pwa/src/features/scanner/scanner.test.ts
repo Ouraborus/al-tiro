@@ -55,9 +55,29 @@ describe('scanner service', () => {
     expect(services.session.load()?.cart.itemCount).toBe(3);
 
     if (third.kind !== 'added') throw new Error(third.kind);
-    expect(await service.undo(third.undo)).toMatchObject({ itemCount: 2 });
+    expect(await service.undo(third.undo)).toMatchObject({ ok: true, value: { itemCount: 2 } });
     if (added.kind !== 'added') throw new Error(added.kind);
-    expect(await service.undo({ ...added.undo, previousQuantity: 0 })).toMatchObject({ itemCount: 0 });
+    expect(await service.undo({ ...added.undo, previousQuantity: 0 })).toMatchObject({
+      ok: true,
+      value: { itemCount: 0 },
+    });
+  });
+
+  it('answers a failed undo instead of silently keeping the item', async () => {
+    const setup = await withVisit();
+    const service = new ScannerService(setup.services);
+    service.observe(MILK);
+    const added = await service.add(MILK, 'camera');
+    if (added.kind !== 'added') throw new Error(added.kind);
+
+    // Offline the request never leaves the phone, but the shopper must learn why the tap did
+    // nothing (AGENTS.md §4.7); the item stays in the cart until it can be removed.
+    setup.connectivity.set(false);
+    expect(await service.undo(added.undo)).toEqual({
+      ok: false,
+      error: expect.objectContaining({ kind: 'offline', code: 'network-unavailable' }),
+    });
+    expect(setup.services.session.load()?.cart.itemCount).toBe(1);
   });
 
   it('answers problems, and keeps scans for later without signal', async () => {
@@ -88,6 +108,22 @@ describe('scanner service', () => {
       error: expect.objectContaining({ kind: 'expired-visit', code: 'session-expired' }),
     });
     expect(new ScannerService(none.services).pending()).toBe(0);
+  });
+
+  it('reports a paid visit as visit-paid and never forgets it (#292)', async () => {
+    const { services, api, sessionId } = await withVisit();
+    await api.scanItem(sessionId, MILK);
+    await api.createCheckout(sessionId, { kind: 'push', phone: '5512345678' });
+    api.settle(sessionId, 'paid');
+
+    const result = await new ScannerService(services).add(MILK, 'manual');
+
+    expect(result).toMatchObject({
+      kind: 'problem',
+      error: { kind: 'visit-paid', code: 'visit-completed' },
+    });
+    // The session id is the receipt's credential: a completed visit is not a gone visit.
+    expect(services.session.load()?.sessionId).toBe(sessionId);
   });
 
   it('ends the visit on the device when the server says it expired', async () => {
@@ -172,6 +208,50 @@ describe('scanner screen', () => {
     expect(view.querySelector('.scanner__card .at-row__title')?.textContent).toBe(
       copy.added.undone('Leche entera 1 L'),
     );
+  });
+
+  it('explains why it could not undo, announces it and points to the cart', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+    setup.scanner.read(MILK);
+    await vi.waitFor(() => expect(view.querySelector('.scanner__undo')).not.toBeNull());
+
+    // The tap no longer fails silently: offline, the sheet explains the item stays in the cart.
+    setup.connectivity.set(false);
+    view.querySelector<HTMLButtonElement>('.scanner__undo')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('dialog[open] .at-error__heading')?.textContent).toBe(
+        copy.problems.undo.title,
+      ),
+    );
+    expect(view.querySelector('dialog[open] a')?.getAttribute('href')).toBe(PATHS.cart);
+    await vi.waitFor(() =>
+      expect(view.querySelector('[role="status"]')?.textContent).toContain(copy.problems.undo.title),
+    );
+    // Nothing was removed from the cart behind the shopper's back.
+    expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(1));
+  });
+
+  it('routes a rejected undo through the same problem sheet', async () => {
+    const setup = await withVisit();
+    vi.spyOn(setup.api, 'removeItem').mockResolvedValue({
+      ok: false,
+      error: 'cart-locked',
+      status: 409,
+    });
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+    setup.scanner.read(MILK);
+    await vi.waitFor(() => expect(view.querySelector('.scanner__undo')).not.toBeNull());
+
+    view.querySelector<HTMLButtonElement>('.scanner__undo')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('dialog[open] .at-error__heading')?.textContent).toBe(
+        copy.problems.undo.title,
+      ),
+    );
+    expect(view.querySelector('dialog[open] a')?.getAttribute('href')).toBe(PATHS.cart);
   });
 
   it('counts a product once while the camera keeps seeing it, and again after it leaves', async () => {
@@ -291,6 +371,30 @@ describe('scanner screen', () => {
       ),
     );
     expect(screen.querySelector('dialog[open] a')?.getAttribute('href')).toBe(PATHS.home);
+  });
+
+  it('answers a paid visit with the receipt and a new purchase (#292)', async () => {
+    const setup = await withVisit();
+    await setup.api.scanItem(setup.sessionId, MILK);
+    await setup.api.createCheckout(setup.sessionId, { kind: 'push', phone: '5512345678' });
+    setup.api.settle(setup.sessionId, 'paid');
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+
+    setup.scanner.read(MILK);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('dialog[open] .at-error__heading')?.textContent).toBe(
+        copy.problems.paid.title,
+      ),
+    );
+    const dialog = view.querySelector('dialog[open]');
+    expect(dialog?.textContent).toContain(copy.problems.paid.body);
+    expect(dialog?.querySelector(`a[href="${PATHS.receipt}"]`)?.textContent).toBe(copy.problems.paid.action);
+    expect(dialog?.querySelector(`a[href="${PATHS.storeEntry('demo')}"]`)?.textContent).toBe(
+      copy.problems.paid.startOver,
+    );
+    expect(setup.services.session.load()?.sessionId).toBe(setup.sessionId);
   });
 
   it('pauses reading while a sheet covers the camera and resumes when it closes', async () => {

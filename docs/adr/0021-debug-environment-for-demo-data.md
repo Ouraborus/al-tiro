@@ -44,6 +44,13 @@ flag: it is that "demo" had no single, explicit meaning for a deployment.
 - `APP_ENV` is not a license to run unsafe code in production: it only gates demonstration data
   and credentials. Adapter choice (`ADAPTERS`), secret requirements and the live-payments policy
   keep their own rules.
+- **The demonstration sales roll with the calendar (#293).** The labelled week is not written once
+  relative to the first boot: boot and the hourly maintenance job plan the last seven local days
+  ending today, drop every sale and exit check dated after the injected clock, and insert only the
+  rows the database does not hold. Ids are keyed by the sale's local calendar date plus its slot
+  (`demo-sales-<YYYY-MM-DD>-<slot>`), so a long-lived demo database gains each new day and the
+  remaining slots of today without a redeploy. Old rows are left to retrieval retention; the seed
+  never deletes.
 
 ## Consequences
 
@@ -57,8 +64,16 @@ flag: it is that "demo" had no single, explicit meaning for a deployment.
   and the health/operations docs describe it; a judge or an operator can tell the two kinds of
   deployment apart without reading the seed code.
 - **Demo accounts are not provisionable in production by this path.** An operator who needs a
-  reviewer or admin account on a real deployment must provision it through a future operator
-  tool; the seed is not a substitute for it (ADR-0020 defers that surface on purpose).
+  reviewer account on a real deployment provisions it from configuration (`OPERATOR_REVIEWERS`,
+  #291); the seed is not a substitute for it. An admin account still has no provisioning path
+  (ADR-0020 defers that surface on purpose).
+- **The public demo cannot go empty after week one.** Because the window is refreshed in place
+  (#293), there is no "already seeded" state to freeze the dashboard: a judge opening `/panel` on
+  any day sees a labelled week, and no seeded sale is ever dated in the future.
+- **The admin overview masks what it shows.** Even on a debug deployment that publishes the
+  admin login, the overview lists a real account's first name, surname initial and masked email,
+  and keeps real money apart from demonstration money instead of adding them (#300). The
+  published demo accounts stay readable because they are fictional.
 - **Tests keep their fixtures.** The fake adapters are debug by default, so the existing suite
   and the E2E `webServer` keep the demo stores and the demonstration week; the environment test
   pins both sides, including the empty production start.

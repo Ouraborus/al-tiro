@@ -231,3 +231,31 @@
   padding-block: var(--space-4) var(--space-2);
   padding-inline: 0;
 }
+
+/* ---------- Paid visit (#292) ----------
+ * A stacked state: the copy and the two ways out (receipt, new purchase) never share one row,
+ * so nothing overflows a 360 px screen after the visit is paid.
+ */
+.cart__paid {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-row);
+}
+
+.cart__paid-text {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.cart__paid-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* The pay action is gone once paid; `hidden` must win over the button's own display. */
+.cart__pay[hidden] {
+  display: none;
+}

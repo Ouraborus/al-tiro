@@ -13,7 +13,7 @@ import {
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { createBand, createEmptyState, formatMoney, renderQrSvg, el, icon } from '../../ui';
-import { formatClock, formatTime, nextQrDelay, type ExitPassState } from './exit-pass-state';
+import { formatClock, formatTime, formatWeight, nextQrDelay, type ExitPassState } from './exit-pass-state';
 import { ScreenWakeLock } from './exit-pass-wake-lock';
 import { ExitPassService } from './exit-pass.service';
 
@@ -34,6 +34,10 @@ export class ExitPassView extends HTMLElement implements FeatureView {
   private readonly wakeLock = new ScreenWakeLock();
   private qrTimer: ReturnType<typeof setTimeout> | undefined;
   private clockTimer: ReturnType<typeof setInterval> | undefined;
+  /** Fires at the receipt's exit window so a phone left on the pass never shows a live QR. */
+  private expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The receipt on screen, ready to render the expired state without another round trip. */
+  private receipt: ReceiptDto | null = null;
   private cleanups: (() => void)[] = [];
   private qrSlot: HTMLElement | null = null;
   private progress: HTMLElement | null = null;
@@ -49,10 +53,9 @@ export class ExitPassView extends HTMLElement implements FeatureView {
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         this.wakeLock.forget();
-        if (this.qrSlot) {
-          void this.wakeLock.acquire();
-          void this.refreshQr();
-        }
+        // Re-read the receipt, not just the QR: the phone may have slept through the whole exit
+        // window, and the window — not the code — decides whether the pass is over (#299).
+        void this.load();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -68,12 +71,15 @@ export class ExitPassView extends HTMLElement implements FeatureView {
 
   disconnectedCallback(): void {
     clearTimeout(this.qrTimer);
+    clearTimeout(this.expiryTimer);
     clearInterval(this.clockTimer);
     this.wakeLock.release();
     for (const cleanup of this.cleanups.splice(0)) cleanup();
   }
 
   private async load(): Promise<void> {
+    // A code fetched while the screen was hidden must not land on the reloaded receipt.
+    clearTimeout(this.qrTimer);
     const state = (await this.service?.load()) ?? {
       kind: 'failure' as const,
       error: unexpectedError(),
@@ -98,9 +104,19 @@ export class ExitPassView extends HTMLElement implements FeatureView {
       this.qrTimer = setTimeout(() => void this.refreshQr(), QR_RETRY_MS);
       return;
     }
-    this.qrSlot.replaceChildren(renderQrSvg(qr.token, copy.qrLabel(total ?? ''), 'at-qr exit-pass__qr'));
-    this.qrSlot.dataset['token'] = qr.token;
-    const delay = nextQrDelay(qr.refreshAt, Date.now());
+    if (!qr.ok) {
+      // The exit window closed on a pass that was still live: show `expired` at once. The server's
+      // clock decides (the device clock can lag), so no local time check here. Any other failure
+      // is worth retrying, with the code already on screen (#299).
+      if (qr.error === 'receipt-expired') {
+        if (this.receipt) this.markExpired(this.receipt);
+      } else this.qrTimer = setTimeout(() => void this.refreshQr(), QR_RETRY_MS);
+      return;
+    }
+    const { token, refreshAt } = qr.value;
+    this.qrSlot.replaceChildren(renderQrSvg(token, copy.qrLabel(total ?? ''), 'at-qr exit-pass__qr'));
+    this.qrSlot.dataset['token'] = token;
+    const delay = nextQrDelay(refreshAt, Date.now());
     if (this.progress) {
       // Restart the refresh bar so it empties exactly when the next code arrives.
       this.progress.style.setProperty('--refresh-ms', `${delay}ms`);
@@ -111,11 +127,41 @@ export class ExitPassView extends HTMLElement implements FeatureView {
     this.qrTimer = setTimeout(() => void this.refreshQr(), delay);
   }
 
+  /** Renders the expired state when the exit window closes, even if the shopper never leaves. */
+  private scheduleExpiry(receipt: ReceiptDto): void {
+    clearTimeout(this.expiryTimer);
+    const remaining = Date.parse(receipt.expiresAt) - Date.now();
+    if (!Number.isFinite(remaining)) return;
+    this.expiryTimer = setTimeout(() => this.expire(), Math.max(0, remaining));
+  }
+
+  /** The pass is over: drop the live code and screen timer, and say so with the receipt summary. */
+  private markExpired(receipt: ReceiptDto): void {
+    clearTimeout(this.qrTimer);
+    this.wakeLock.release();
+    this.render({ kind: 'expired', receipt });
+    this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+  }
+
+  /** The window timer fired: render expired, or re-arm when a platform-clamped delay fired early. */
+  private expire(): void {
+    const receipt = this.receipt;
+    if (!receipt || !this.isConnected) return;
+    if (Date.parse(receipt.expiresAt) > Date.now()) {
+      this.scheduleExpiry(receipt);
+      return;
+    }
+    this.markExpired(receipt);
+  }
+
   // ---------------------------------------------------------------- rendering
 
   private render(state: ExitPassState): void {
     const copy = this.context?.strings.exitPass;
     if (!copy) return;
+    clearTimeout(this.expiryTimer);
+    this.expiryTimer = undefined;
+    this.receipt = null;
     this.qrSlot = null;
     this.progress = null;
     this.offlineNote = null;
@@ -137,6 +183,8 @@ export class ExitPassView extends HTMLElement implements FeatureView {
       }
       case 'ready':
         this.renderReady(copy, state.receipt);
+        this.receipt = state.receipt;
+        this.scheduleExpiry(state.receipt);
         return;
       case 'expired': {
         const body = this.message({
@@ -254,7 +302,7 @@ export class ExitPassView extends HTMLElement implements FeatureView {
         'exit-pass__line-meta',
         line.kind === 'unit'
           ? copy.unitLine(line.quantity, formatMoney(line.unitPriceCentavos))
-          : `${line.grams} g`,
+          : formatWeight(line.grams),
       );
       const amount = el('at-price');
       amount.setAttribute('centavos', String(line.totalCentavos));

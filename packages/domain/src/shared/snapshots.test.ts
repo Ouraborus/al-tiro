@@ -33,6 +33,7 @@ describe('snapshots (persistence round trip)', () => {
     const scanned = issued.value.receipt.verify({
       storeId: issued.value.receipt.storeId,
       now: new Date(),
+      scanId: 'scan-1',
     }).receipt;
     expect(Receipt.restore(scanned.toSnapshot()).toSnapshot()).toEqual(scanned.toSnapshot());
   });

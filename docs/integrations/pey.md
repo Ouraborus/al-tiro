@@ -143,7 +143,10 @@ pey's **push** webhook (the channel the PWA uses) carries **no request id at all
 `transactionId` (the payment), `metadata`, `numRef` and `apiKeyId`, plus `bankAccountId` when the
 charge named one. The QR webhook additionally carries `codiQrId`. So Al Tiro sends its own
 `checkoutId` in the charge metadata and correlates on it; the provider's request id is a bonus,
-not the key. `apiKeyId` is what lets a store verify that a delivery belongs to its own key.
+not the key. That is what saves a push charge whose create call timed out (#294): the checkout
+stores a provisional request id, the webhook names no request at all, and the `checkoutId` is
+still enough to confirm the sale and issue the receipt. `apiKeyId` is what lets a store verify
+that a delivery belongs to its own key.
 
 `apiKeyId` is also how a delivery finds its store (#96). It is read from the body **before** the
 signature is checked, so it is only a routing claim: it selects the store, that store's
@@ -190,10 +193,22 @@ and its contract suite stay unchanged.
 - Amounts: `Money` centavos → MXN pesos with two decimals.
 - 400 → `provider-rejected`, logging pey's `type` and `requestId` but never the key. 429 and
   5xx are retried with exponential backoff. A **timeout is not retried**: pey has no
-  idempotency header, so a retry could duplicate the charge.
-- `getStatus` polls QR requests at `/transaction/codi/qr/{id}` and finds push requests in
-  `/transaction/api-key` by `payableId`. A request this process did not create cannot be
-  polled — pey has no "get request by id" for push — but its webhook still settles it.
+  idempotency header, so a retry could duplicate the charge. `CreateCheckout` therefore treats a
+  push timeout as "possibly requested" (#294): the checkout stays `requested` with the
+  provisional request id `unconfirmed-<checkoutId>` and the cart stays locked, so the signed
+  webhook (which correlates through `metadata.externalMetadata.checkoutId`) or reconciliation
+  still settles the sale. Only `qr` and `link` keep failing on a timeout.
+- `getStatus` polls QR requests at `/transaction/codi/qr/{id}` (the endpoint is already scoped by
+  the request id) and finds push requests in the account-wide `/transaction/api-key` listing
+  **only** by our request id (`payableId`, when pey sends one) or by the `checkoutId` pey echoes
+  inside `metadata.externalMetadata`. Real transactions carry no `payableId`
+  (`docs/evidence/production-test.md`), so a missing id is never a match: treating it as one
+  confirmed another sale's payment as this checkout (#290). A **provisional** id
+  (`unconfirmed-<checkoutId>`, #294) was never sent to pey, so it is never matched by `payableId`
+  either; only the `checkoutId` in the metadata can prove that charge is ours. The query is built
+  from the persisted checkout (request id, checkout id, amount, channel), so a restart or another
+  instance with an empty in-memory cache can still poll every pending request; `link` is not
+  pollable and answers `not-found`.
 - pey only sends `paid` webhooks; expiry and failure are detected by reconciliation. The
   contract suite declares that capability explicitly instead of pretending otherwise.
 

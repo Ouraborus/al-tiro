@@ -17,9 +17,23 @@ export interface ReadPlatformOverviewInput {
   readonly to: Date;
 }
 
+/** One store's money and activity over the window. */
+export interface PlatformTotals {
+  readonly salesCentavos: number;
+  readonly transactions: number;
+  readonly checks: { readonly total: number; readonly matched: number; readonly mismatch: number };
+}
+
+/** The owner contact as the admin sees it: masked unless it is a seeded demonstration account. */
+export interface PlatformOwnerOverview {
+  readonly id: MerchantId;
+  readonly name: string;
+  readonly email: string;
+}
+
 export interface PlatformStoreOverview {
   readonly store: Store;
-  readonly owner: Merchant | null;
+  readonly owner: PlatformOwnerOverview | null;
   readonly salesCentavos: number;
   readonly transactions: number;
   readonly checks: { readonly total: number; readonly matched: number; readonly mismatch: number };
@@ -31,9 +45,33 @@ export interface PlatformOverview {
   readonly to: Date;
   readonly stores: readonly PlatformStoreOverview[];
   readonly accounts: Readonly<Record<AccountRole, number>>;
-  readonly salesCentavos: number;
-  readonly transactions: number;
-  readonly checks: { readonly total: number; readonly matched: number; readonly mismatch: number };
+  /** Real money and demonstration money, never added together (#300). */
+  readonly totals: {
+    readonly real: PlatformTotals;
+    readonly demonstration: PlatformTotals;
+  };
+}
+
+/**
+ * Hides the local part of an email except its first character, keeping the domain visible so the
+ * admin still knows which provider it is: `real@example.com` → `r•••@example.com` (#300).
+ */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at <= 0) return '•••';
+  return `${email[0] ?? ''}•••@${email.slice(at + 1)}`;
+}
+
+/**
+ * The first name plus the surname initial, so a real seller is recognisable to the operator but
+ * not published: `Katia Ramírez` → `Katia R.` (#300). A single-word name stays as it is.
+ */
+export function maskName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0] ?? '';
+  if (parts.length < 2) return first;
+  const initial = parts[1]?.[0]?.toUpperCase() ?? '';
+  return initial === '' ? first : `${first} ${initial}.`;
 }
 
 export type ReadPlatformOverviewError = 'validation-failed';
@@ -43,6 +81,12 @@ export interface ReadPlatformOverviewDependencies {
   readonly merchants: MerchantRepository;
   readonly metrics: MetricsRepository;
   readonly clock: Clock;
+  /**
+   * The seeded demonstration accounts (ADR-0021). Their contact is the only one shown unmasked:
+   * they are fictional, and the operator already publishes them. Injected so the application
+   * layer never imports the boot seed.
+   */
+  readonly demoAccountIds: readonly MerchantId[];
 }
 
 /** A window the overview accepts: at least one second, at most 366 days. */
@@ -75,30 +119,28 @@ export class ReadPlatformOverview {
     const stores = await this.deps.stores.list();
     const merchants = await this.deps.merchants.list();
     const byId = new Map<MerchantId, Merchant>(merchants.map((merchant) => [merchant.id, merchant]));
+    const demoAccounts = new Set(this.deps.demoAccountIds);
 
+    const real = emptyTotals();
+    const demonstration = emptyTotals();
     const rows: PlatformStoreOverview[] = [];
     for (const store of stores) {
       const sample = await this.deps.metrics.read(store.id, window, invoicingTimeZone(store.invoicing));
+      const owner = store.merchantId === null ? null : (byId.get(store.merchantId) ?? null);
       rows.push({
         store,
-        owner: store.merchantId === null ? null : (byId.get(store.merchantId) ?? null),
+        owner: owner === null ? null : ownerOverview(owner, demoAccounts.has(owner.id)),
         salesCentavos: sample.salesCentavos,
         transactions: sample.transactions,
         checks: sample.checks,
       });
+      // A store is demonstration when it carries the seeded week or still charges simulated
+      // money (#300): mixing those with real CoDi sales would be an unverifiable number.
+      addTo(store.hasDemoData || store.paymentMode === 'demo' ? demonstration : real, sample);
     }
 
     const accounts: Record<AccountRole, number> = { buyer: 0, seller: 0, reviewer: 0, admin: 0 };
     for (const merchant of merchants) accounts[merchant.role] += 1;
-
-    const checks = rows.reduce(
-      (sum, row) => ({
-        total: sum.total + row.checks.total,
-        matched: sum.matched + row.checks.matched,
-        mismatch: sum.mismatch + row.checks.mismatch,
-      }),
-      { total: 0, matched: 0, mismatch: 0 },
-    );
 
     return {
       ok: true,
@@ -108,10 +150,43 @@ export class ReadPlatformOverview {
         to: window.to,
         stores: rows,
         accounts,
-        salesCentavos: rows.reduce((sum, row) => sum + row.salesCentavos, 0),
-        transactions: rows.reduce((sum, row) => sum + row.transactions, 0),
-        checks,
+        totals: { real, demonstration },
       },
     };
   }
+}
+
+/** The contact as the admin may see it: unmasked only for a seeded demonstration account. */
+function ownerOverview(merchant: Merchant, demonstration: boolean): PlatformOwnerOverview {
+  if (demonstration) return { id: merchant.id, name: merchant.name, email: merchant.email };
+  return { id: merchant.id, name: maskName(merchant.name), email: maskEmail(merchant.email) };
+}
+
+function emptyTotals(): {
+  salesCentavos: number;
+  transactions: number;
+  checks: { total: number; matched: number; mismatch: number };
+} {
+  return { salesCentavos: 0, transactions: 0, checks: { total: 0, matched: 0, mismatch: 0 } };
+}
+
+function addTo(
+  totals: {
+    salesCentavos: number;
+    transactions: number;
+    checks: { total: number; matched: number; mismatch: number };
+  },
+  sample: {
+    readonly salesCentavos: number;
+    readonly transactions: number;
+    readonly checks: { readonly total: number; readonly matched: number; readonly mismatch: number };
+  },
+): void {
+  totals.salesCentavos += sample.salesCentavos;
+  totals.transactions += sample.transactions;
+  totals.checks = {
+    total: totals.checks.total + sample.checks.total,
+    matched: totals.checks.matched + sample.checks.matched,
+    mismatch: totals.checks.mismatch + sample.checks.mismatch,
+  };
 }

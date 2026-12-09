@@ -7,6 +7,16 @@ export type VerifiedReceipt = NonNullable<VerificationDto['receipt']>;
 /** The exit decision the server computed for a valid receipt. */
 export type CheckDecision = NonNullable<VerificationDto['check']>;
 
+/** The reviewer's local clock (the store's time zone on the phone), like the staff panel times. */
+const VERIFIED_AT = new Intl.DateTimeFormat('es-MX', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+/** `2026-12-01T12:01:00.000Z` → `06:01`: when a reused pass was first scanned. */
+export const formatVerifiedAt = (iso: string): string => VERIFIED_AT.format(new Date(iso));
+
 export type VerifyState =
   | { readonly kind: 'scanning' }
   | { readonly kind: 'camera-error'; readonly error: ScannerFailure }

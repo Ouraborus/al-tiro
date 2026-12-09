@@ -41,7 +41,8 @@ export class RecordAuditCheck {
     const receipt = await this.deps.receipts.findById(receiptId);
     if (!receipt || receipt.storeId !== staffStoreId) return null;
 
-    await this.deps.checks.record({
+    // One row per receipt (#307): a retry or a second tap never inflates the store's numbers.
+    await this.deps.checks.upsert({
       id: this.deps.ids.next(),
       storeId: staffStoreId,
       receiptId,

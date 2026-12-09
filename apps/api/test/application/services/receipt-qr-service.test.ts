@@ -34,10 +34,19 @@ describe('ReceiptQrService', () => {
     expect(qr.read(token, at(31))).toEqual({ ok: false, error: 'stale-qr' });
   });
 
-  it('never outlives the receipt itself', () => {
+  it('judges a QR by its own window, not by the receipt expiry (#299)', () => {
+    // Two seconds before the receipt ends; the token is still fresh three seconds later, so
+    // `read` accepts it. The receipt's own `Receipt.verify` answers `expired`; a fresh QR must
+    // never be mistaken for a screenshot.
     const lastSeconds = (receipt.expiresAt.getTime() - issuedAt.getTime()) / 1000 - 2;
     const { token } = qr.issue(receipt, at(lastSeconds));
-    expect(qr.read(token, at(lastSeconds + 3))).toEqual({ ok: false, error: 'stale-qr' });
+    expect(qr.read(token, at(lastSeconds + 3)).ok).toBe(true);
+  });
+
+  it('keeps issuing fresh tokens past the receipt expiry (#299)', () => {
+    const afterExpiry = at(31 * 60);
+    const { token } = qr.issue(receipt, afterExpiry);
+    expect(qr.read(token, afterExpiry).ok).toBe(true);
   });
 
   it('reports any signature problem as forged', () => {

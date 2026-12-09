@@ -26,7 +26,7 @@ export type ScanOutcome =
 
 export interface EndedSession {
   readonly sessionId: string;
-  /** What the API answered: `session-expired` or `session-not-found`. */
+  /** What the API answered: `session-expired` or `session-not-found` (never `visit-completed`). */
   readonly code: ApiErrorCode;
   /** Queued scans dropped, including the one the flush was sending. */
   readonly discarded: number;
@@ -93,7 +93,9 @@ export class ScanQueue {
     if (isTransient(result.error)) return { status: 'queued', pending: this.pending(sessionId) };
     this.remove(scanId);
     // A dead session never revives: drop what waited behind it and let the app forget the visit.
+    // A paid visit is not dead (#292): its scans are dropped, but the visit keeps its receipt.
     if (isSessionGone(result.error)) this.endSession(sessionId);
+    else if (result.error === 'visit-completed') this.discard(sessionId);
     return {
       status: 'rejected',
       rejection: {
@@ -170,6 +172,22 @@ export class ScanQueue {
       if (result.ok) {
         synced += 1;
         cart = result.value;
+      } else if (isSessionGone(result.error)) {
+        const waiting = this.pending(next.sessionId);
+        rejected.push({
+          barcode: next.barcode,
+          code: result.error,
+          requestId: result.requestId ?? null,
+          retryAfterSeconds: result.retryAfterSeconds ?? null,
+        });
+        // The visit died while scans waited: drop the rest of its queue, not one item per run.
+        this.endSession(next.sessionId);
+        ended.push({ sessionId: next.sessionId, code: result.error, discarded: waiting + 1 });
+      } else if (result.error === 'visit-completed') {
+        // The visit was paid while scans waited: they can never apply to its frozen cart, but the
+        // visit is not gone and its receipt must stay reachable, so it is not reported as ended
+        // nor as a rejected product (#292).
+        this.discard(next.sessionId);
       } else {
         rejected.push({
           barcode: next.barcode,
@@ -177,12 +195,6 @@ export class ScanQueue {
           requestId: result.requestId ?? null,
           retryAfterSeconds: result.retryAfterSeconds ?? null,
         });
-        if (isSessionGone(result.error)) {
-          // The visit died while scans waited: drop the rest of its queue, not one item per run.
-          const waiting = this.pending(next.sessionId);
-          this.endSession(next.sessionId);
-          ended.push({ sessionId: next.sessionId, code: result.error, discarded: waiting + 1 });
-        }
       }
     }
     return { synced, rejected, cart, remaining: this.pending(), ended };

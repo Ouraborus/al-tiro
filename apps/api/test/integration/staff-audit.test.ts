@@ -46,7 +46,7 @@ describe('staff audit checks over HTTP', () => {
 
     const qr = ReceiptQrDto.parse((await api.get(`${base}/receipt/qr`)).body);
     const verification = VerificationDto.parse(
-      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token }, STAFF)).body,
+      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token, scanId: 'scan-audit' }, STAFF)).body,
     );
     if (!verification.receipt) throw new Error('verification returned no receipt');
     return verification.receipt.receiptId;
@@ -59,18 +59,37 @@ describe('staff audit checks over HTTP', () => {
     expect(first.status).toBe(200);
     expect(first.body).toEqual({ checks: 1, mismatches: 0 });
 
+    // The same receipt found with a difference later: one row, escalated to mismatch (#307).
     const second = await api.post('/v1/staff/checks', { receiptId, outcome: 'mismatch' }, STAFF);
-    expect(second.body).toEqual({ checks: 2, mismatches: 1 });
+    expect(second.body).toEqual({ checks: 1, mismatches: 1 });
 
-    expect((await api.get('/v1/staff/checks', STAFF)).body).toEqual({ checks: 2, mismatches: 1 });
+    expect((await api.get('/v1/staff/checks', STAFF)).body).toEqual({ checks: 1, mismatches: 1 });
 
-    // The account session is the identity: both checks keep the reviewer account, never a token.
+    // The account session is the identity: the row keeps the reviewer account, never a token.
     const stored = (server.repositories.auditChecks as InMemoryAuditCheckRepository).all();
-    expect(stored.map((check) => check.reviewerAccountId)).toEqual([
-      merchantId(reviewer.merchantId),
-      merchantId(reviewer.merchantId),
-    ]);
-    expect(stored.every((check) => (check.staffTokenId ?? null) === null)).toBe(true);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.reviewerAccountId).toBe(merchantId(reviewer.merchantId));
+    expect(stored[0]?.staffTokenId ?? null).toBeNull();
+  });
+
+  it('records one check per receipt however many times the exit is tapped (#307)', async () => {
+    const receiptId = await aVerifiedReceipt();
+
+    // A double tap, a retry or a reused pass: every tap answers 200 with the same window.
+    for (let tap = 0; tap < 5; tap += 1) {
+      expect((await api.post('/v1/staff/checks', { receiptId, outcome: 'matched' }, STAFF)).body).toEqual({
+        checks: 1,
+        mismatches: 0,
+      });
+    }
+    const escalated = await api.post('/v1/staff/checks', { receiptId, outcome: 'mismatch' }, STAFF);
+    expect(escalated.body).toEqual({ checks: 1, mismatches: 1 });
+    // A difference is never erased by a later matched tap.
+    expect((await api.post('/v1/staff/checks', { receiptId, outcome: 'matched' }, STAFF)).body).toEqual({
+      checks: 1,
+      mismatches: 1,
+    });
+    expect((server.repositories.auditChecks as InMemoryAuditCheckRepository).all()).toHaveLength(1);
   });
 
   it('refuses a receipt that is not the staff store’s own', async () => {
@@ -84,12 +103,15 @@ describe('staff audit checks over HTTP', () => {
   });
 
   it('lists the last differences with their amount and time, newest first (#85)', async () => {
-    const receiptId = await aVerifiedReceipt();
-    await api.post('/v1/staff/checks', { receiptId, outcome: 'matched' }, STAFF);
+    // A difference is one row per receipt (#307), so the evidence list uses three receipts.
+    const matchedReceipt = await aVerifiedReceipt();
+    const olderMismatch = await aVerifiedReceipt();
+    const newerMismatch = await aVerifiedReceipt();
+    await api.post('/v1/staff/checks', { receiptId: matchedReceipt, outcome: 'matched' }, STAFF);
     server.clock.advance(60_000);
-    await api.post('/v1/staff/checks', { receiptId, outcome: 'mismatch' }, STAFF);
+    await api.post('/v1/staff/checks', { receiptId: olderMismatch, outcome: 'mismatch' }, STAFF);
     server.clock.advance(60_000);
-    await api.post('/v1/staff/checks', { receiptId, outcome: 'mismatch' }, STAFF);
+    await api.post('/v1/staff/checks', { receiptId: newerMismatch, outcome: 'mismatch' }, STAFF);
 
     const response = await api.get('/v1/staff/checks/recent', STAFF);
     expect(response.status).toBe(200);
@@ -97,8 +119,11 @@ describe('staff audit checks over HTTP', () => {
     expect(body.storeId).toBe('store-demo');
     expect(body.differences.map((difference) => difference.outcome)).toEqual(['mismatch', 'mismatch']);
     expect(body.differences.map((difference) => difference.totalCentavos)).toEqual([2_650, 2_650]);
-    expect(body.differences.every((difference) => difference.receiptId === receiptId)).toBe(true);
-    // Newest first: the instant the second mismatch was recorded is the latest one.
+    expect(body.differences.map((difference) => difference.receiptId)).toEqual([
+      newerMismatch,
+      olderMismatch,
+    ]);
+    // Newest first: the instant each mismatch was recorded.
     expect(body.differences[0]?.checkedAt).toBe('2026-12-01T12:02:00.000Z');
     expect(body.differences[1]?.checkedAt).toBe('2026-12-01T12:01:00.000Z');
     // Evidence without identity: no phone, session, or other shopper data on the wire.

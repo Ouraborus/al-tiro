@@ -58,6 +58,7 @@ import type {
   AuditCheckEvidence,
   AuditCheckRecord,
   AuditCheckRepository,
+  AuditCheckUpsertResult,
   RecentChecksQuery,
 } from '../../../application/ports/repositories/audit-check-repository.js';
 import type {
@@ -841,24 +842,47 @@ export class SqliteStoreRepository implements StoreRepository {
 export class SqliteAuditCheckRepository implements AuditCheckRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  async record(check: AuditCheckRecord): Promise<void> {
-    this.db
-      .prepare(
-        `INSERT INTO audit_checks
-           (id, store_id, receipt_id, outcome, total_centavos, checked_at, reviewer_account_id,
-            staff_token_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        check.id,
-        check.storeId,
-        check.receiptId,
-        check.outcome,
-        check.totalCentavos,
-        check.checkedAt.toISOString(),
-        check.reviewerAccountId ?? null,
-        check.staffTokenId ?? null,
-      );
+  /**
+   * One row per `(store_id, receipt_id)` (#307). The statement is atomic and the escalation is
+   * encoded in the SQL: only a `matched` row may become `mismatch`, so a later `matched` (or a
+   * repeated tap) never erases a found difference. `BEGIN IMMEDIATE` makes the "what did it do"
+   * read consistent with the write across processes.
+   */
+  async upsert(check: AuditCheckRecord): Promise<AuditCheckUpsertResult> {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = this.db
+        .prepare('SELECT outcome FROM audit_checks WHERE store_id = ? AND receipt_id = ?')
+        .get(check.storeId, check.receiptId) as { outcome: 'matched' | 'mismatch' } | undefined;
+      const result = this.db
+        .prepare(
+          `INSERT INTO audit_checks
+             (id, store_id, receipt_id, outcome, total_centavos, checked_at, reviewer_account_id,
+              staff_token_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(store_id, receipt_id) DO UPDATE SET
+             outcome = excluded.outcome,
+             checked_at = excluded.checked_at,
+             reviewer_account_id = excluded.reviewer_account_id
+           WHERE audit_checks.outcome = 'matched' AND excluded.outcome = 'mismatch'`,
+        )
+        .run(
+          check.id,
+          check.storeId,
+          check.receiptId,
+          check.outcome,
+          check.totalCentavos,
+          check.checkedAt.toISOString(),
+          check.reviewerAccountId ?? null,
+          check.staffTokenId ?? null,
+        );
+      this.db.exec('COMMIT');
+      if (existing === undefined) return 'created';
+      return Number(result.changes) > 0 ? 'escalated' : 'unchanged';
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   async summary(storeId: StoreId, since: Date): Promise<{ checks: number; mismatches: number }> {

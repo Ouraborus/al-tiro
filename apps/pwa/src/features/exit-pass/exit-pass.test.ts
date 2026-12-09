@@ -44,6 +44,19 @@ const receipt: ReceiptDto = {
   expiresAt: '2026-12-01T20:00:00.000Z',
 };
 
+/** A receipt whose exit window the test controls, relative to the (possibly faked) clock. */
+const receiptExpiringIn = (ms: number, overrides: Partial<ReceiptDto> = {}): ReceiptDto => ({
+  id: 'r-pass',
+  storeId: 'store-demo',
+  lines: [],
+  totalCentavos: 2_650,
+  paidAt: new Date().toISOString(),
+  paymentReference: null,
+  issuedAt: new Date().toISOString(),
+  expiresAt: new Date(Date.now() + ms).toISOString(),
+  ...overrides,
+});
+
 describe('exit pass state', () => {
   it('shows the receipt while valid, and says when it is past its exit window', () => {
     expect(stateForReceipt(receipt, new Date('2026-12-01T19:00:00Z')).kind).toBe('ready');
@@ -106,11 +119,17 @@ describe('exit pass service', () => {
     const paid = await paidVisit();
     const service = new ExitPassService(paid.services);
     expect(await service.load()).toMatchObject({ kind: 'ready', receipt: { totalCentavos: 2_650 } });
-    expect(await service.qr()).toMatchObject({ token: expect.stringMatching(/^AT1\./) });
+    expect(await service.qr()).toMatchObject({
+      ok: true,
+      value: { token: expect.stringMatching(/^AT1\./) },
+    });
 
     const waiting = await paidVisit({ pay: false });
     expect(await new ExitPassService(waiting.services).load()).toEqual({ kind: 'not-ready' });
-    expect(await new ExitPassService(waiting.services).qr()).toBeNull();
+    expect(await new ExitPassService(waiting.services).qr()).toMatchObject({
+      ok: false,
+      error: 'receipt-not-ready',
+    });
     expect(await new ExitPassService(testServices().services).load()).toEqual({ kind: 'no-session' });
 
     const later = new ExitPassService(paid.services, () => new Date(Date.now() + 3 * 3_600_000));
@@ -137,6 +156,36 @@ describe('exit pass service', () => {
     expect(await new ExitPassService(paid.services).load()).toMatchObject({ kind: 'ready' });
 
     expect(paid.services.scans.pending(paid.sessionId)).toBe(0);
+  });
+
+  it('keeps the receipt when a scan answers that the visit is paid (#292)', async () => {
+    const paid = await paidVisit();
+    const outcome = await paid.services.scans.scan(paid.sessionId, BARCODES.ean13);
+
+    // A paid visit is completed, not gone: the scan is refused for good but nothing is wiped.
+    expect(outcome).toMatchObject({ status: 'rejected', rejection: { code: 'visit-completed' } });
+    expect(paid.services.session.load()?.sessionId).toBe(paid.sessionId);
+    // The session id is the receipt's only credential: it must still open the exit pass.
+    expect(await new ExitPassService(paid.services).load()).toMatchObject({ kind: 'ready' });
+    expect(await new ExitPassService(paid.services).qr()).toMatchObject({
+      ok: true,
+      value: { token: expect.stringMatching(/^AT1\./) },
+    });
+  });
+
+  it('keeps the last receipt reachable after a new visit starts (#292)', async () => {
+    const paid = await paidVisit();
+    expect(await new ExitPassService(paid.services).load()).toMatchObject({ kind: 'ready' });
+
+    // A new visit replaces the stored one; the paid visit's receipt survives it.
+    const next = await paid.api.startSession('demo');
+    if (!next.ok) throw new Error(next.error);
+    paid.services.session.save(next.value, 'demo');
+
+    expect(await new ExitPassService(paid.services).load()).toMatchObject({
+      kind: 'ready',
+      receipt: { totalCentavos: 2_650 },
+    });
   });
 });
 
@@ -230,6 +279,81 @@ describe('exit pass screen', () => {
     const none = mount(testServices().services);
     await vi.waitFor(() => expect(h1(none)).toBe(copy.noSession.title));
     expect(none.querySelector('at-error-state a')?.getAttribute('href')).toBe(PATHS.home);
+  });
+
+  it('switches a pass left open to expired when its exit window ends (#299)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const paid = await paidVisit();
+    vi.spyOn(paid.api, 'getReceipt').mockResolvedValue({
+      ok: true,
+      value: receiptExpiringIn(3_000),
+      status: 200,
+    });
+    const view = mount(paid.services);
+    await vi.waitFor(() => expect(view.dataset['state']).toBe('ready'));
+    expect(view.querySelector('.exit-pass__qr')).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(3_500);
+    await vi.waitFor(() => expect(view.dataset['state']).toBe('expired'));
+    expect(h1(view)).toBe(copy.expired.title);
+    expect(view.querySelector('.exit-pass__qr')).toBeNull();
+    expect(view.querySelector('.exit-pass__summary')).not.toBeNull();
+  });
+
+  it('re-reads the receipt when the shopper comes back after the window (#299)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const paid = await paidVisit();
+    const getReceipt = vi.spyOn(paid.api, 'getReceipt').mockResolvedValue({
+      ok: true,
+      value: receiptExpiringIn(30 * 60_000),
+      status: 200,
+    });
+    const view = mount(paid.services);
+    await vi.waitFor(() => expect(view.dataset['state']).toBe('ready'));
+
+    // The phone slept through the whole exit window: no timer ran, the wall clock moved on.
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(view.dataset['state']).toBe('expired'));
+    expect(h1(view)).toBe(copy.expired.title);
+    expect(getReceipt.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('turns to expired when the code refresh answers receipt-expired (#299)', async () => {
+    const paid = await paidVisit();
+    vi.spyOn(paid.api, 'getReceiptQr').mockResolvedValue({
+      ok: false,
+      error: 'receipt-expired',
+      status: 410,
+    });
+    const view = mount(paid.services);
+    await vi.waitFor(() => expect(view.dataset['state']).toBe('expired'));
+    expect(h1(view)).toBe(copy.expired.title);
+  });
+
+  it('prints weighed lines in kilograms, like the cart (#299)', async () => {
+    const paid = await paidVisit();
+    vi.spyOn(paid.api, 'getReceipt').mockResolvedValue({
+      ok: true,
+      value: receiptExpiringIn(30 * 60_000, {
+        lines: [
+          {
+            kind: 'weighed',
+            key: 'p-jitomate',
+            productId: 'p-jitomate',
+            name: 'Jitomate saladet',
+            pricePerKgCentavos: 3_290,
+            grams: 1_250,
+            totalCentavos: 4_113,
+          },
+        ],
+        totalCentavos: 4_113,
+      }),
+      status: 200,
+    });
+    const view = mount(paid.services);
+    await vi.waitFor(() => expect(view.querySelector('.exit-pass__line-meta')?.textContent).toBe('1.25 kg'));
+    expect(view.querySelector('.exit-pass__qr')?.getAttribute('aria-label')).toBe(copy.qrLabel('$41.13'));
   });
 
   it('is registered at the address the payment screen opens', async () => {

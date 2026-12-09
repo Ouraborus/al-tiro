@@ -20,7 +20,13 @@ export async function loadShopperContext(
 ): Promise<AppResult<ShopperContext>> {
   const session = await deps.repos.sessions.findById(sessionId);
   if (!session) return err('session-not-found');
-  if (options.requireActive && !session.isActiveAt(deps.clock.now())) return err('session-expired');
+  if (options.requireActive) {
+    // A completed visit is paid, not dead: its receipt is still readable with this same session
+    // id, so it answers its own code instead of `session-expired` (#292). The client keeps the
+    // visit and shows the receipt instead of wiping it.
+    if (session.status === 'completed') return err('visit-completed');
+    if (!session.isActiveAt(deps.clock.now())) return err('session-expired');
+  }
 
   const [store, cart] = await Promise.all([
     deps.stores.findById(session.storeId),

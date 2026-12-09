@@ -1,6 +1,8 @@
 import { CleanupRetiredWebhookSecrets } from '../../application/use-cases/merchant/cleanup-retired-webhook-secrets.js';
 import { RunMaintenance } from '../../application/use-cases/maintenance/run-maintenance.js';
+import type { PasswordHasher } from '../../application/ports/password-hasher.js';
 import type { AppConfig } from '../config.js';
+import { seedDemoSales } from '../seed/demo-sales.js';
 import type { Invoicing } from './invoicing.js';
 import type { Payments } from './payments.js';
 import type { Persistence } from './persistence.js';
@@ -12,6 +14,8 @@ export interface MaintenanceDeps {
   readonly persistence: Persistence;
   readonly payments: Payments;
   readonly invoicing: Invoicing;
+  /** Hashes the published demo accounts when the sales seed runs (#108, #293). */
+  readonly passwords: PasswordHasher;
 }
 
 /**
@@ -25,6 +29,7 @@ export function wireMaintenance({
   persistence,
   payments,
   invoicing,
+  passwords,
 }: MaintenanceDeps): RunMaintenance {
   const { clock, logger } = runtime;
   const cleanupRetiredWebhookSecrets = new CleanupRetiredWebhookSecrets({
@@ -57,5 +62,27 @@ export function wireMaintenance({
     issueGlobalInvoices: invoicing.issueGlobalInvoices,
     // HACKATHON(#31): remove after Hackatón México 2026
     enforceLivePayments: payments.enforceLivePayments,
+    // The demonstration week rolls with the calendar (#293): refresh it hourly, not only at boot.
+    // Off (null) on a deployment without demonstration data; the seed keeps its own store guard.
+    refreshDemoSales: config.seedDemoSales
+      ? async () => {
+          const demo = await seedDemoSales({ repos: persistence.repositories, passwords, clock });
+          if (demo.skipped !== null) {
+            logger.warn('demo sales refresh skipped (test data)', {
+              storeId: demo.storeId,
+              reason: demo.skipped,
+            });
+            return;
+          }
+          if (demo.receipts > 0 || demo.checks > 0) {
+            logger.info('demo sales refreshed (test data)', {
+              storeId: demo.storeId,
+              merchantId: demo.merchantId,
+              receipts: demo.receipts,
+              checks: demo.checks,
+            });
+          }
+        }
+      : null,
   });
 }
