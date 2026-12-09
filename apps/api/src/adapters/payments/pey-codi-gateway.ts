@@ -19,6 +19,7 @@ import {
   type CreateRequestError,
   type PaymentGateway,
   type PaymentRequestCreated,
+  type PaymentStatusQuery,
   type PaymentStatusSnapshot,
   type PaymentWebhookEvent,
   type RawWebhook,
@@ -79,12 +80,6 @@ const DEFAULTS = {
   webhookToleranceSeconds: DEFAULT_WEBHOOK_TOLERANCE_SECONDS,
 } as const;
 
-interface CreatedRequest {
-  readonly created: PaymentRequestCreated;
-  readonly channel: 'push' | 'qr';
-  readonly amount: Money;
-}
-
 type Attempt =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly error: CreateRequestError; readonly retryable: boolean };
@@ -102,13 +97,14 @@ type Attempt =
  *   id, so an orphan request expires on its own.
  * - pey's push webhook carries no request id: events are correlated through the charge
  *   metadata (`checkoutId`), never through the provider's id.
- * - `getStatus` can only be answered for requests created by this process (see
- *   `docs/integrations/pey.md`): pey has no "get request by id" for push.
+ * - `getStatus` answers from the `PaymentStatusQuery` alone (see `docs/integrations/pey.md`): push
+ *   requests are found in the account's transaction listing only by our request id (`payableId`)
+ *   or by the `checkoutId` pey echoes in the metadata, never by the absence of an identifier
+ *   (#290). The in-memory map is used for idempotent creates only, so a restart can still poll.
  */
 export class PeyCodiGateway implements PaymentGateway {
   private readonly fetchImpl: typeof fetch;
-  private readonly byIdempotencyKey = new Map<string, CreatedRequest>();
-  private readonly byRequestId = new Map<PaymentRequestId, CreatedRequest>();
+  private readonly byIdempotencyKey = new Map<string, PaymentRequestCreated>();
 
   constructor(private readonly options: PeyCodiGatewayOptions) {
     this.fetchImpl = options.fetch ?? fetch;
@@ -121,7 +117,7 @@ export class PeyCodiGateway implements PaymentGateway {
     if (input.channel.kind === 'link') return err('invalid-request');
 
     const cached = this.byIdempotencyKey.get(input.idempotencyKey);
-    if (cached) return ok(cached.created);
+    if (cached) return ok(cached);
 
     const path = input.channel.kind === 'push' ? '/codi/pn' : '/codi/qr';
     const expiration = this.expirationSeconds(input);
@@ -223,14 +219,12 @@ export class PeyCodiGateway implements PaymentGateway {
     });
   }
 
-  async getStatus(id: PaymentRequestId): Promise<Result<PaymentStatusSnapshot, StatusError>> {
-    const known = this.byRequestId.get(id);
-    // pey has no "get request by id" for push, so a request this process did not create
-    // cannot be polled. Its webhook still settles it.
-    if (!known) return err('not-found');
-
-    if (known.channel === 'qr') return this.qrStatus(id, known);
-    return this.pushStatus(id, known);
+  async getStatus(query: PaymentStatusQuery): Promise<Result<PaymentStatusSnapshot, StatusError>> {
+    // Only the query is used: it was built from the persisted checkout, so a restart or another
+    // instance with an empty cache must answer exactly like the process that created the request.
+    if (query.channel === 'qr') return this.qrStatus(query);
+    if (query.channel === 'link') return err('not-found');
+    return this.pushStatus(query);
   }
 
   // ---- HTTP ----
@@ -278,13 +272,7 @@ export class PeyCodiGateway implements PaymentGateway {
   }
 
   private remember(input: CreatePaymentRequest, created: PaymentRequestCreated): void {
-    const entry: CreatedRequest = {
-      created,
-      channel: input.channel.kind === 'push' ? 'push' : 'qr',
-      amount: input.amount,
-    };
-    this.byIdempotencyKey.set(input.idempotencyKey, entry);
-    this.byRequestId.set(created.id, entry);
+    this.byIdempotencyKey.set(input.idempotencyKey, created);
   }
 
   private async post(path: string, body: unknown): Promise<Attempt> {
@@ -382,60 +370,72 @@ export class PeyCodiGateway implements PaymentGateway {
     }
   }
 
-  private async qrStatus(
-    id: PaymentRequestId,
-    known: CreatedRequest,
-  ): Promise<Result<PaymentStatusSnapshot, StatusError>> {
-    const response = await this.getJson(`/transaction/codi/qr/${encodeURIComponent(id)}`);
+  /**
+   * QR requests are addressable: the endpoint is already scoped by our request id, so any paid
+   * transaction it returns is ours.
+   */
+  private async qrStatus(query: PaymentStatusQuery): Promise<Result<PaymentStatusSnapshot, StatusError>> {
+    const response = await this.getJson(`/transaction/codi/qr/${encodeURIComponent(query.paymentRequestId)}`);
     if (!response.ok) return response;
-    return ok(this.snapshotFromItems(id, known, response.value));
+    return ok(
+      this.snapshotFrom(
+        query,
+        this.paidItemIn(response.value, () => true),
+      ),
+    );
   }
 
-  /** Push requests are not addressable: list the key's transactions and match `payableId`. */
-  private async pushStatus(
-    id: PaymentRequestId,
-    known: CreatedRequest,
-  ): Promise<Result<PaymentStatusSnapshot, StatusError>> {
+  /**
+   * Push requests are not addressable: the provider lists every transaction of the account
+   * (`GET /transaction/api-key`), so an item only counts when we can prove it is this request.
+   */
+  private async pushStatus(query: PaymentStatusQuery): Promise<Result<PaymentStatusSnapshot, StatusError>> {
     const response = await this.getJson('/transaction/api-key');
     if (!response.ok) return response;
-    return ok(this.snapshotFromItems(id, known, response.value));
+    return ok(
+      this.snapshotFrom(
+        query,
+        this.paidItemIn(response.value, (item) => matchesRequest(item, query)),
+      ),
+    );
   }
 
-  private snapshotFromItems(
-    id: PaymentRequestId,
-    known: CreatedRequest,
+  /** The first paid transaction in `payload` that `matches` accepts, if any. */
+  private paidItemIn(
     payload: unknown,
-  ): PaymentStatusSnapshot {
+    matches: (item: Record<string, unknown>) => boolean,
+  ): Record<string, unknown> | undefined {
     const items = isRecord(payload) && Array.isArray(payload['items']) ? payload['items'] : [];
-    const paid = items.find(
-      (item) =>
-        isRecord(item) &&
-        item['status'] === 'PAID' &&
-        (item['payableId'] === undefined || item['payableId'] === id),
-    );
+    return items.find((item) => isRecord(item) && item['status'] === 'PAID' && matches(item));
+  }
+
+  private snapshotFrom(
+    query: PaymentStatusQuery,
+    paid: Record<string, unknown> | undefined,
+  ): PaymentStatusSnapshot {
     const pending: PaymentStatusSnapshot = {
-      paymentRequestId: id,
+      paymentRequestId: query.paymentRequestId,
       status: 'pending',
-      amount: known.amount,
+      amount: query.amount,
       reference: null,
       paidAt: null,
     };
-    if (!isRecord(paid)) return pending;
+    if (paid === undefined) return pending;
 
     // Absent: pey did not say, so the requested amount stands. Present but malformed (`86.505`,
     // `"86,50"`, `0`): never confirm a sale on it, and never substitute the expected amount, which
     // would hide a mismatch (#151). Stay pending; the webhook or a later check settles it.
     const reported = paid['amount'];
-    const amount = reported === undefined || reported === null ? known.amount : pesosFrom(reported);
+    const amount = reported === undefined || reported === null ? query.amount : pesosFrom(reported);
     if (amount === null) {
       this.options.logger?.warn('pey reported a paid transaction with a malformed amount', {
-        paymentRequestId: id,
+        paymentRequestId: query.paymentRequestId,
       });
       return pending;
     }
     const paidAt = Number(paid['datePaid']);
     return {
-      paymentRequestId: id,
+      paymentRequestId: query.paymentRequestId,
       status: 'paid',
       amount,
       reference: typeof paid['id'] === 'string' ? paid['id'] : null,
@@ -482,6 +482,21 @@ export class PeyCodiGateway implements PaymentGateway {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Whether a transaction listed for the account belongs to `query` (#290). Either id pey may send
+ * proves it: our request id (`payableId`) or our `checkoutId`, which pey echoes inside
+ * `metadata.externalMetadata`. A transaction that names neither is another sale's — production
+ * transactions do not carry `payableId` at all (`docs/evidence/production-test.md`), so a missing
+ * id can never be treated as a match.
+ */
+function matchesRequest(item: Record<string, unknown>, query: PaymentStatusQuery): boolean {
+  if (item['payableId'] === query.paymentRequestId) return true;
+  const metadata = isRecord(item['metadata']) ? item['metadata'] : null;
+  const external =
+    metadata !== null && isRecord(metadata['externalMetadata']) ? metadata['externalMetadata'] : null;
+  return external !== null && external['checkoutId'] === query.checkoutId;
+}
 
 /**
  * A peso amount from pey (a JSON number such as `86.5`, or a string): exact, positive, at most two

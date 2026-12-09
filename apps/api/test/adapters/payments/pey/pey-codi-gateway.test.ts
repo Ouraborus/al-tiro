@@ -1,4 +1,4 @@
-import { Money, WEBHOOK_SECRET_OVERLAP_MS } from '@al-tiro/domain';
+import { Money, WEBHOOK_SECRET_OVERLAP_MS, checkoutId, paymentRequestId } from '@al-tiro/domain';
 import { FixedClock, SequentialIds } from '@al-tiro/testing';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../../../../src/adapters/payments/pey-codi-gateway.js';
 import { PeyWebhookAccountHint } from '../../../../src/adapters/payments/webhook-account-hints.js';
 import type { Logger } from '../../../../src/application/ports/logger.js';
+import type { PaymentStatusQuery } from '../../../../src/application/ports/payment-gateway.js';
 import {
   CONTRACT_CHECKOUT,
   describePaymentGatewayContract,
@@ -67,6 +68,9 @@ describePaymentGatewayContract(
     webhookOutcomes: [],
     // The push webhook carries no request id: correlation is our checkout id.
     echoesRequestId: false,
+    // Push requests are only addressable through the account-wide listing: an unmatched request
+    // reads as pending, never as not-found (that is exactly what polling after a restart needs).
+    unknownRequestStatus: 'pending',
   },
 );
 
@@ -281,14 +285,25 @@ describe('PeyCodiGateway', () => {
   });
 
   describe('status: the paid amount pey reports is read exactly too (#151)', () => {
+    // One checkout per case: the fake server keeps every charge, and status must only match the
+    // transaction of the checkout being polled (#290).
+    let statusCase = 0;
     const paidStatus = async (reported: unknown) => {
       const { logger, warnings } = recordingLogger();
       const gateway = makeGateway({ logger });
-      const created = await gateway.createRequest(validRequest({ amount: Money.of(8_650) }));
+      const caseCheckout = checkoutId(`co-amount-${++statusCase}`);
+      const created = await gateway.createRequest(
+        validRequest({ amount: Money.of(8_650), checkoutId: caseCheckout }),
+      );
       if (!created.ok) throw new Error('setup');
       server.settle(created.value.id);
       server.reportPaidAmount(created.value.id, reported);
-      const status = await gateway.getStatus(created.value.id);
+      const status = await gateway.getStatus({
+        paymentRequestId: created.value.id,
+        checkoutId: caseCheckout,
+        amount: Money.of(8_650),
+        channel: 'push',
+      });
       if (!status.ok) throw new Error(status.error);
       return { snapshot: status.value, warnings };
     };
@@ -330,6 +345,98 @@ describe('PeyCodiGateway', () => {
     expect(gateway.parseWebhook(server.signedWebhook(body))).toEqual({
       ok: false,
       error: 'malformed-payload',
+    });
+  });
+});
+
+describe('PeyCodiGateway status matching (#290)', () => {
+  /**
+   * A pey that answers `GET` requests through `respond(url)`, never touching the network. The
+   * listing below has the production shape (`docs/evidence/production-test.md`): paid transactions
+   * carry no `payableId`, and our ids come back nested under `metadata.externalMetadata`.
+   */
+  const gatewayFetching = (respond: (url: string) => Record<string, unknown>): PeyCodiGateway =>
+    makeGateway({
+      fetch: (async (input: string) =>
+        new Response(JSON.stringify(respond(input)), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })) as unknown as typeof fetch,
+    });
+
+  const query = (overrides: Partial<PaymentStatusQuery> = {}): PaymentStatusQuery => ({
+    paymentRequestId: paymentRequestId('pr-mine'),
+    checkoutId: checkoutId('co-mine'),
+    amount: Money.of(5_300),
+    channel: 'push',
+    ...overrides,
+  });
+
+  const paidItem = (externalMetadata: Record<string, unknown>): Record<string, unknown> => ({
+    id: 'tx-paid',
+    status: 'PAID',
+    amount: 53,
+    datePaid: 1_796_175_103,
+    metadata: { externalMetadata },
+  });
+
+  it("never matches another sale's PAID transaction that carries no payableId (the wildcard bug)", async () => {
+    const gateway = gatewayFetching(() => ({ items: [paidItem({ checkoutId: 'other-checkout' })] }));
+
+    const status = await gateway.getStatus(query());
+
+    expect(status.ok && status.value).toMatchObject({ status: 'pending', reference: null, paidAt: null });
+    expect(status.ok && status.value.amount.centavos).toBe(5_300);
+  });
+
+  it('matches a paid transaction through the checkout id pey echoes in the metadata', async () => {
+    const gateway = gatewayFetching(() => ({ items: [paidItem({ checkoutId: 'co-mine' })] }));
+
+    const status = await gateway.getStatus(query());
+
+    expect(status.ok && status.value).toMatchObject({ status: 'paid', reference: 'tx-paid' });
+    expect(status.ok && status.value.amount.centavos).toBe(5_300);
+    expect(status.ok && status.value.paidAt?.toISOString()).toBe(new Date(1_796_175_103_000).toISOString());
+  });
+
+  it('matches a paid transaction by payableId when the provider sends one', async () => {
+    const gateway = gatewayFetching(() => ({
+      items: [{ ...paidItem({ checkoutId: 'other-checkout' }), payableId: 'pr-mine' }],
+    }));
+
+    const status = await gateway.getStatus(query());
+
+    expect(status.ok && status.value).toMatchObject({ status: 'paid', reference: 'tx-paid' });
+  });
+
+  it('answers after a restart: a fresh instance with nothing in process memory still polls', async () => {
+    // No createRequest ever ran on this instance: the old code answered `not-found` forever.
+    const restarted = gatewayFetching(() => ({ items: [paidItem({ checkoutId: 'co-mine' })] }));
+
+    const status = await restarted.getStatus(query());
+
+    expect(status.ok && status.value.status).toBe('paid');
+  });
+
+  it('keeps polling QR requests at their own request-scoped endpoint', async () => {
+    const gateway = gatewayFetching((url) => {
+      expect(url).toBe(`${server.url}/transaction/codi/qr/pr-mine`);
+      return { items: [{ id: 'tx-qr', status: 'PAID', amount: 53, datePaid: 1_796_175_103 }] };
+    });
+
+    const status = await gateway.getStatus(query({ channel: 'qr' }));
+
+    expect(status.ok && status.value).toMatchObject({ status: 'paid', reference: 'tx-qr' });
+  });
+
+  it('still reports the unsupported link channel as not-found', async () => {
+    const gateway = gatewayFetching(() => {
+      throw new Error('link must not reach the network');
+    });
+
+    expect(await gateway.getStatus(query({ channel: 'link' }))).toEqual({
+      ok: false,
+      error: 'not-found',
     });
   });
 });

@@ -16,6 +16,7 @@ import {
   type CreateRequestError,
   type PaymentGateway,
   type PaymentRequestCreated,
+  type PaymentStatusQuery,
   type PaymentStatusSnapshot,
   type PaymentWebhookEvent,
   type RawWebhook,
@@ -131,8 +132,8 @@ export class FakePaymentGateway implements PaymentGateway {
     return toEvent(payload);
   }
 
-  async getStatus(id: PaymentRequestId): Promise<Result<PaymentStatusSnapshot, StatusError>> {
-    const request = this.requests.get(id);
+  async getStatus(query: PaymentStatusQuery): Promise<Result<PaymentStatusSnapshot, StatusError>> {
+    const request = this.requests.get(query.paymentRequestId);
     if (!request) return err('not-found');
     return ok({
       paymentRequestId: request.id,

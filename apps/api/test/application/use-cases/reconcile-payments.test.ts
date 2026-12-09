@@ -24,12 +24,14 @@ import {
   AllowAllLivePayments,
   AllowlistLivePayments,
 } from '../../../src/adapters/payments/live-payments-policies.js';
+import { PeyCodiGateway } from '../../../src/adapters/payments/pey-codi-gateway.js';
 import { StoreAwarePaymentGatewayResolver } from '../../../src/adapters/payments/store-aware-payment-gateway-resolver.js';
 import type { LivePaymentsPolicy } from '../../../src/application/ports/live-payments-policy.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import type { Logger } from '../../../src/application/ports/logger.js';
 import type {
   PaymentGateway,
+  PaymentStatusQuery,
   PaymentStatusSnapshot,
 } from '../../../src/application/ports/payment-gateway.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
@@ -78,18 +80,21 @@ describe('ReconcilePayments', () => {
   /** Scripted provider answers; `'unavailable'` makes the poll fail instead of answering. */
   let statuses: Map<PaymentRequestId, PaymentStatusSnapshot | 'unavailable'>;
   let polled: PaymentRequestId[];
+  /** The full query each poll received, so tests can assert it comes from the checkout. */
+  let queries: PaymentStatusQuery[];
 
   const gateway: PaymentGateway = {
     createRequest: () => {
       throw new Error('reconciliation never creates requests');
     },
-    getStatus: async (id: PaymentRequestId) => {
-      polled.push(id);
-      const snapshot = statuses.get(id);
+    getStatus: async (query: PaymentStatusQuery) => {
+      queries.push(query);
+      polled.push(query.paymentRequestId);
+      const snapshot = statuses.get(query.paymentRequestId);
       if (snapshot === 'unavailable') return err('provider-unavailable');
       return ok(
         snapshot ?? {
-          paymentRequestId: id,
+          paymentRequestId: query.paymentRequestId,
           status: 'pending',
           amount: Money.of(5_300),
           reference: null,
@@ -103,12 +108,17 @@ describe('ReconcilePayments', () => {
   };
 
   const build = (
-    overrides: { logger?: Logger; maxCheckoutsPerRun?: number; counters?: InMemoryOperationCounters } = {},
+    overrides: {
+      logger?: Logger;
+      maxCheckoutsPerRun?: number;
+      counters?: InMemoryOperationCounters;
+      gateway?: PaymentGateway;
+    } = {},
   ): ReconcilePayments => {
     const counters = overrides.counters ?? new InMemoryOperationCounters();
     return new ReconcilePayments({
       repos,
-      gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]]),
+      gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, overrides.gateway ?? gateway]]),
       settlement: new PaymentSettlement({
         repos,
         clock,
@@ -129,6 +139,7 @@ describe('ReconcilePayments', () => {
     clock = new FixedClock(NOW);
     statuses = new Map();
     polled = [];
+    queries = [];
   });
 
   it('settles a payment that arrived after the request expired (lost webhook)', async () => {
@@ -316,15 +327,97 @@ describe('ReconcilePayments', () => {
     });
   });
 
+  it('builds the status query from the persisted checkout, not from process memory (#290)', async () => {
+    clock.advance(-1_000);
+    const checkout = aRequestedCheckout(new Date(NOW.getTime() - 60_000));
+    await repos.checkouts.save(checkout);
+
+    await build().execute();
+
+    expect(queries).toEqual([
+      {
+        paymentRequestId: checkout.paymentRequest?.id,
+        checkoutId: checkout.id,
+        amount: checkout.amount,
+        channel: 'push',
+      },
+    ]);
+  });
+
+  it("leaves a requested checkout unpaid when the key holds another sale's PAID transaction (#290)", async () => {
+    clock.advance(-1_000);
+    const base = aRequestedCheckout(new Date(NOW.getTime() - 60_000)).toSnapshot();
+    const inProcess = new PeyCodiGateway({
+      baseUrl: 'https://pey.invalid',
+      apiKey: 'key_test',
+      webhookSecret: 'whsec_test',
+      clock,
+      ids: new SequentialIds('codi'),
+      maxRetries: 0,
+      fetch: (async (input: string) => {
+        const url = String(input);
+        if (url.endsWith('/codi/pn')) {
+          return new Response(JSON.stringify({ transactionId: 'tx-other-sale', codiId: 'codi-other' }), {
+            status: 200,
+          });
+        }
+        expect(url).toBe('https://pey.invalid/transaction/api-key');
+        // Another sale's paid transaction, in production's shape: no `payableId`, our ids under
+        // `metadata.externalMetadata`. The amounts are equal, so only the matching rule protects us.
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'tx-other-sale',
+                status: 'PAID',
+                amount: 53,
+                datePaid: Math.floor(NOW.getTime() / 1_000),
+                metadata: { externalMetadata: { checkoutId: 'co-other', storeId: 'store-demo' } },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }) as unknown as typeof fetch,
+    });
+    // The request is created by the same process: before #290 the in-memory request plus the
+    // `payableId` wildcard confirmed this checkout as paid.
+    const created = await inProcess.createRequest({
+      storeId: base.storeId,
+      checkoutId: base.id,
+      amount: base.amount,
+      concept: 'Compra Al Tiro',
+      channel: { kind: 'push', phone: '5512345678' },
+      expiresInSeconds: 300,
+      idempotencyKey: 'checkout-key',
+    });
+    if (!created.ok) throw new Error('setup');
+    const checkout = Checkout.restore({
+      ...base,
+      paymentRequest: base.paymentRequest && {
+        ...base.paymentRequest,
+        id: created.value.id,
+        expiresAt: created.value.expiresAt,
+      },
+    });
+    await repos.checkouts.save(checkout);
+
+    const result = await build({ gateway: inProcess }).execute();
+
+    expect(result).toMatchObject({ checked: 1, applied: 0, needsReview: 0, failed: 0 });
+    expect((await repos.checkouts.findById(checkout.id))?.status).toBe('requested');
+    expect(await repos.receipts.findByCheckoutId(checkout.id)).toBeNull();
+  });
+
   describe('under the live-payments policy (#31)', () => {
     let liveForStore: number;
     let livePolled: PaymentRequestId[];
     const live: PaymentGateway = {
       ...gateway,
-      getStatus: async (id: PaymentRequestId) => {
-        livePolled.push(id);
+      getStatus: async (query: PaymentStatusQuery) => {
+        livePolled.push(query.paymentRequestId);
         return ok({
-          paymentRequestId: id,
+          paymentRequestId: query.paymentRequestId,
           status: 'pending',
           amount: Money.of(5_300),
           reference: null,
