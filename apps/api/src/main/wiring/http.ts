@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import type { StoreId } from '@al-tiro/domain';
 import type { Express } from 'express';
 import { createHttpApp } from '../../adapters/http/create-http-app.js';
 import {
@@ -29,6 +30,8 @@ export interface HttpDeps {
   readonly auth: Auth;
   readonly invoicing: Invoicing;
   readonly fixtures: readonly StoreProfile[];
+  /** Catalog templates `/alta` may copy into a new store (#296); empty in production. */
+  readonly catalogTemplateStoreIds: readonly StoreId[];
 }
 
 /**
@@ -44,6 +47,7 @@ export function wireHttp({
   auth,
   invoicing,
   fixtures,
+  catalogTemplateStoreIds,
 }: HttpDeps): Express {
   const { clock, logger, counters } = runtime;
   const simulation = paymentSimulation(persistence, payments);
@@ -68,9 +72,17 @@ export function wireHttp({
       shopperRouter({ config, overrides, runtime, persistence, payments, auth, fixtures }),
       staffRouter({ config, runtime, persistence, payments, auth }),
       devRoutes(simulation.simulatePayment, simulation.simulateSessionPayment),
-      merchantRouter({ config, runtime, persistence, payments, auth, invoicing }),
+      merchantRouter({
+        config,
+        runtime,
+        persistence,
+        payments,
+        auth,
+        invoicing,
+        catalogTemplateStoreIds,
+      }),
       adminRouter({ runtime, persistence, auth }),
-      storeRouter({ runtime, persistence, payments, auth }),
+      storeRouter({ runtime, persistence, payments, auth, catalogTemplateStoreIds }),
     ],
   });
   return app;

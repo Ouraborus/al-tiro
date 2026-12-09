@@ -134,6 +134,14 @@ Design decisions behind the table:
   onboarded through this flow, and it is what makes the public demo charge real CoDi.
 - `account_pending` is a UI state derived from pey's `codiStatus`; we do not invent our own
   banking status.
+- **The catalog copy is authorized, never guessed (#296).** A new store may start from a copy
+  of an existing catalog, but only from a store the same merchant already owns or from a
+  *catalog template* the deployment injects: the fictional `demo` store in `APP_ENV=debug`, none
+  in a production tenant deployment (ADR-0021). The source is resolved and authorized **before**
+  the store is saved, so a refused copy leaves no orphan store behind and a public entry code
+  never lets one tenant read another merchant's catalog. `GET /v1/merchant/stores` reports the
+  template as `catalogTemplate: { entryCode } | null`; the PWA sends `copyCatalogFrom` only
+  while it is non-null. In production a new store starts with an empty catalog and `/alta` works.
 - Going `live` is an explicit, audited action, not a side effect of storing a secret.
 - **Suspension** is a flag on the `PaymentAccount` (`suspendedAt` + `suspensionReason` =
   `key-rejected | account-error | merchant`), not a fourth `paymentMode`: the store is degraded
@@ -221,7 +229,7 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 | Piece | Today | Missing |
 |---|---|---|
 | `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`), with `merchantId` and a `PaymentAccount` (#96, #98, #99) | — |
-| Store registration from `/alta` | Done, requires a merchant session, starts `demo` (#99) | — |
+| Store registration from `/alta` | Done, requires a merchant session, starts `demo` (#99); a catalog is copied only from the merchant's own store or the deployment template (#296) | — |
 | Store discovery | `GET /v1/merchant/stores` lists the signed-in merchant's stores with their payment summary (#107); `/alta` and `/panel` read it instead of the device record | — |
 | Resolver by store | `StoreAwarePaymentGatewayResolver` + `PeyGatewayFactory`: one gateway per store from its own credentials (#98) | — |
 | Secret storage | `SecretStore` encrypted at rest (#97); the connect endpoint writes the merchant's key and secret (#100) | — |

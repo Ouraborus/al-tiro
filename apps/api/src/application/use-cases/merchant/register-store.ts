@@ -11,10 +11,10 @@ import {
   type IdGenerator,
   type MerchantId,
   type Result,
+  type StoreId,
 } from '@al-tiro/domain';
 import type { CatalogRepository } from '../../ports/repositories/catalog-repository.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
-import type { StoreDirectory } from '../../ports/store-directory.js';
 
 export interface RegisterStoreInput {
   /** The signed-in merchant that will own the store (POST /v1/stores requires a session). */
@@ -23,7 +23,10 @@ export interface RegisterStoreInput {
   readonly branch: string | null;
   /** Requested code. When omitted, one is derived from the name and made unique. */
   readonly entryCode?: string;
-  /** Entry code of a store whose catalog is copied, so the new store is scannable at once. */
+  /**
+   * Entry code of a store whose catalog is copied, so the new store is scannable at once. Only
+   * the merchant's own store or a deployment catalog template is accepted (#296).
+   */
   readonly copyCatalogFrom?: string;
 }
 
@@ -39,9 +42,14 @@ export interface RegisterStoreOutput {
 export interface RegisterStoreDependencies {
   readonly stores: StoreRepository;
   readonly catalog: CatalogRepository;
-  readonly directory: StoreDirectory;
   readonly clock: Clock;
   readonly ids: IdGenerator;
+  /**
+   * Stores whose catalog any merchant may copy into a new store, on top of its own. The
+   * composition root injects the seeded `demo` fixture in `APP_ENV=debug` and nothing in
+   * production (ADR-0021), so a real tenant cannot copy another merchant's catalog (#296).
+   */
+  readonly catalogTemplateStoreIds: readonly StoreId[];
 }
 
 const MAX_CODE_ATTEMPTS = 5;
@@ -51,7 +59,8 @@ const MAX_CODE_ATTEMPTS = 5;
  *
  * Real charges need the merchant's own pey account and, during the hackathon, only the demo store
  * may move real money (rules §7.3(c)), so every store created here starts in `demo` mode. The
- * catalog can be copied from another store so the new one is usable immediately.
+ * catalog can be copied from another store of the same merchant, or from a catalog template the
+ * deployment offers, so the new one is usable immediately (#296).
  */
 export class RegisterStore {
   constructor(private readonly deps: RegisterStoreDependencies) {}
@@ -59,6 +68,15 @@ export class RegisterStore {
   async execute(input: RegisterStoreInput): Promise<Result<RegisterStoreOutput, RegisterStoreError>> {
     const entryCode = await this.resolveEntryCode(input);
     if (!entryCode.ok) return err(entryCode.error);
+
+    // Resolve and authorize the catalog source before registering anything (#296): when the
+    // source is unknown or foreign nothing is saved, so a failed registration cannot leave an
+    // orphan store behind (and a retry does not create more of them).
+    let source: Store | null = null;
+    if (input.copyCatalogFrom !== undefined) {
+      source = await this.resolveCatalogSource(input.copyCatalogFrom, input.merchantId);
+      if (source === null) return err('store-not-found');
+    }
 
     const store = Store.register({
       id: storeId(this.deps.ids.next()),
@@ -73,10 +91,7 @@ export class RegisterStore {
 
     await this.deps.stores.save(store.value);
 
-    const copiedProducts = input.copyCatalogFrom
-      ? await this.copyCatalog(input.copyCatalogFrom, store.value)
-      : 0;
-    if (copiedProducts < 0) return err('store-not-found');
+    const copiedProducts = source === null ? 0 : await this.copyCatalog(source, store.value);
     return ok({ store: store.value, copiedProducts });
   }
 
@@ -109,11 +124,19 @@ export class RegisterStore {
     return (raw + 'tienda').slice(0, 4);
   }
 
-  /** Copies every product of the source store. Returns the count, or -1 when the store is unknown. */
-  private async copyCatalog(sourceEntryCode: string, store: Store): Promise<number> {
-    const source = await this.deps.directory.findByEntryCode(sourceEntryCode);
-    if (!source) return -1;
+  /**
+   * The store whose catalog may be copied: one the merchant already owns, or a deployment
+   * catalog template. A public entry code alone never authorizes a cross-tenant copy (#296).
+   */
+  private async resolveCatalogSource(entryCode: string, merchantId: MerchantId): Promise<Store | null> {
+    const source = await this.deps.stores.findByEntryCode(entryCode);
+    if (source === null) return null;
+    if (source.merchantId === merchantId) return source;
+    return this.deps.catalogTemplateStoreIds.includes(source.id) ? source : null;
+  }
 
+  /** Copies every product of the source store. */
+  private async copyCatalog(source: Store, store: Store): Promise<number> {
     const products = await this.deps.catalog.listByStore(source.id);
     let copied = 0;
     for (const product of products) {

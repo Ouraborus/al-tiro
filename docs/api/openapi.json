@@ -2607,10 +2607,29 @@
                           "livePaymentsAllowed"
                         ]
                       }
+                    },
+                    "catalogTemplate": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entryCode": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "entryCode"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "stores"
+                    "stores",
+                    "catalogTemplate"
                   ]
                 }
               }

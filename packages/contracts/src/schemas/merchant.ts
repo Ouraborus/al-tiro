@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import { MexicanTimeZoneDto } from './invoicing.js';
 import { Id, Instant } from './primitives.js';
-import { PaymentModeDto } from './store.js';
+import { CatalogTemplateDto, PaymentModeDto } from './store.js';
 
 /**
  * What a signed-in account is (ADR-0020). One account has exactly one role, and the API is the
@@ -168,10 +168,16 @@ export const MerchantStoreDto = z.object({
 export type MerchantStoreDto = z.infer<typeof MerchantStoreDto>;
 
 /**
- * `GET /v1/merchant/stores`: every store the caller owns, oldest first. Another merchant's
- * stores are never included, and there is no pagination yet (a chain is a later problem).
+ * `GET /v1/merchant/stores`: every store the caller owns, oldest first, plus the catalog
+ * template `/alta` may copy into a new store. `catalogTemplate` is `null` when the deployment
+ * offers none (production, ADR-0021): the screen then creates the store with no copy instead of
+ * guessing an entry code (#296). Another merchant's stores are never included, and there is no
+ * pagination yet (a chain is a later problem).
  */
-export const MerchantStoresResponse = z.object({ stores: z.array(MerchantStoreDto) });
+export const MerchantStoresResponse = z.object({
+  stores: z.array(MerchantStoreDto),
+  catalogTemplate: z.nullable(CatalogTemplateDto),
+});
 export type MerchantStoresResponse = z.infer<typeof MerchantStoresResponse>;
 
 /** The connection state, never the credentials. */
