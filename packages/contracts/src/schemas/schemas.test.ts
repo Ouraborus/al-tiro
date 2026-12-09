@@ -11,6 +11,7 @@ import {
   StaffReceiptDto,
   VerificationDto,
 } from './receipt.js';
+import { MobilePhone } from './primitives.js';
 import { SessionDto, StartSessionRequest } from './session.js';
 
 const cart = {
@@ -75,6 +76,16 @@ describe('request schemas', () => {
     [CreateCheckoutRequest, { channel: { kind: 'card' } }],
   ])('rejects invalid request %#', (schema, input) => {
     expect(schema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('mobile phone primitive (#302)', () => {
+  it('accepts a real Mexican mobile and rejects numbers that cannot exist', () => {
+    expect(MobilePhone.safeParse('5512345678').success).toBe(true);
+    // Mexican numbers never start with 0 or 1; the old /^\d{10}$/ rule let a charge go to them.
+    expect(MobilePhone.safeParse('0000000000').success).toBe(false);
+    expect(MobilePhone.safeParse('1234567890').success).toBe(false);
+    expect(MobilePhone.safeParse('551234567').success).toBe(false);
   });
 });
 

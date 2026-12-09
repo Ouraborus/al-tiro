@@ -9,7 +9,7 @@ import { esMX } from '../../i18n/es-MX';
 import { failure, type ShopperApi } from '../../services/api/shopper-api';
 import { defineElements } from '../../ui';
 import { checkoutFeature } from './index';
-import { formatCountdown, isEndedVisit, isValidPhone, stateFor } from './checkout-state';
+import { formatCountdown, isEndedVisit, isValidPhone, normalizePhone, stateFor } from './checkout-state';
 import { CheckoutScreen } from './checkout-view';
 import { CheckoutService } from './checkout.service';
 
@@ -59,9 +59,26 @@ describe('checkout state', () => {
     expect(isEndedVisit('payment-provider-unavailable')).toBe(false);
     expect(isValidPhone(PHONE)).toBe(true);
     expect(isValidPhone('55 1234 5678')).toBe(false);
+    // Mexican mobiles never start with 0 or 1 (#302): the API rejects those too.
+    expect(isValidPhone('0000000000')).toBe(false);
+    expect(isValidPhone('1234567890')).toBe(false);
     expect(formatCountdown(299_100)).toBe('5:00');
     expect(formatCountdown(65_000)).toBe('1:05');
     expect(formatCountdown(-1)).toBe('0:00');
+  });
+});
+
+describe('normalizePhone (#302)', () => {
+  it('strips the common Mexican formats without ever turning input into a different number', () => {
+    expect(normalizePhone('55 1234 5678')).toBe(PHONE);
+    expect(normalizePhone('+52 1 55 1234 5678')).toBe(PHONE);
+    expect(normalizePhone('+52 55 1234 5678')).toBe(PHONE);
+    expect(normalizePhone('525512345678')).toBe(PHONE);
+    expect(normalizePhone('044 55 1234 5678')).toBe(PHONE);
+    expect(normalizePhone('045 55 1234 5678')).toBe(PHONE);
+    // 13 digits that are neither +52 1 nor a legacy prefix stay untouched (never "last 10").
+    expect(normalizePhone('123')).toBe('123');
+    expect(normalizePhone('99 5512345678')).toBe('995512345678');
   });
 });
 
@@ -230,6 +247,28 @@ describe('checkout screen', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(navigate).toHaveBeenCalledWith(PATHS.receipt, { replace: true });
     vi.useRealTimers();
+  });
+
+  it('pastes a formatted Mexican number and sends only the national digits', async () => {
+    const setup = await withVisit();
+    const createCheckout = vi.spyOn(setup.api, 'createCheckout');
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+
+    const input = view.querySelector<HTMLInputElement>('#checkout-phone');
+    if (!input) throw new Error('no phone field');
+    // The browser used to cut the raw text at 10 characters before cleaning, so this paste became
+    // a valid but wrong number (55123456).
+    input.value = '+52 55 1234 5678';
+    input.dispatchEvent(new Event('input'));
+    expect(input.value).toBe(PHONE);
+
+    submit(view, input.value);
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
+    expect(createCheckout).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: 'push', phone: PHONE }),
+    );
   });
 
   it('explains an expired or refused payment and starts again', async () => {
