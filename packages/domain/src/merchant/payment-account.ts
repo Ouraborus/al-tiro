@@ -198,6 +198,29 @@ export function resumePaymentAccount(account: PaymentAccount): PaymentAccount {
   return { ...account, suspendedAt: null, suspensionReason: null };
 }
 
+/**
+ * The account after a `bank.account.updated` status (#303). `ERROR` suspends an unsuspended account
+ * with `account-error`, but it never rewrites a suspension another cause set: a `key-rejected`
+ * suspension is sticky (ADR-0009) and an `ACTIVE` afterwards would otherwise clear it. A repeated
+ * `ERROR` is a no-op, not a new suspension instant. Other statuses record the reported state and
+ * clear only an `account-error` suspension.
+ *
+ * Returns the same object when the delivery changes nothing, so the webhook can report it as a
+ * duplicate instead of saving an identical account.
+ */
+export function withReportedCodiStatus(
+  account: PaymentAccount,
+  codiStatus: CodiStatus,
+  now: Date,
+): PaymentAccount {
+  if (codiStatus === 'ERROR') {
+    if (account.suspendedAt !== null) return account;
+    return suspendPaymentAccount(withCodiStatus(account, codiStatus), 'account-error', now);
+  }
+  const updated = withCodiStatus(account, codiStatus);
+  return updated.suspensionReason === 'account-error' ? resumePaymentAccount(updated) : updated;
+}
+
 /** The end of the overlap window, or `null` when there is no retired webhook secret. */
 export function previousWebhookSecretExpiresAt(
   account: PaymentAccount,

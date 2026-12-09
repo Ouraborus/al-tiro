@@ -1,6 +1,6 @@
 import {
   withBankAccountId,
-  withCodiStatus,
+  withReportedCodiStatus,
   type Clock,
   type CodiStatus,
   type PaymentAccount,
@@ -150,15 +150,17 @@ export class HandleBankAccountWebhook {
   private updatedStore(store: Store, bankAccountId: string, codiStatus: CodiStatus): Store {
     const current = store.paymentAccount;
     if (current === null) return store;
-    let account = current.bankAccountId === null ? withBankAccountId(current, bankAccountId) : current;
-    account = withCodiStatus(account, codiStatus);
-    const updated = store.connectPaymentAccount(account);
-    if (codiStatus === 'ERROR') {
-      return updated.withPaymentMode('demo').suspend('account-error', this.deps.clock.now());
-    }
-    // ACTIVE only clears a state of the account itself; a rejected key needs a new key (connect)
-    // or a verified refresh before the store charges again.
-    return updated.suspensionReason === 'account-error' ? updated.resume() : updated;
+    // A bank-account status never rewrites a suspension it did not cause: the account keeps its
+    // reason and instant (ADR-0009 makes a key-rejected suspension sticky), and the caller reports
+    // the delivery as a duplicate. Only the first ERROR on an unsuspended account suspends here.
+    if (codiStatus === 'ERROR' && current.suspendedAt !== null) return store;
+    const account = current.bankAccountId === null ? withBankAccountId(current, bankAccountId) : current;
+    const updated = store.connectPaymentAccount(
+      withReportedCodiStatus(account, codiStatus, this.deps.clock.now()),
+    );
+    // ERROR degrades the store to the simulated provider; ACTIVE only clears a state of the
+    // account itself (a rejected key needs a new key or a verified refresh).
+    return codiStatus === 'ERROR' ? updated.withPaymentMode('demo') : updated;
   }
 
   /**
