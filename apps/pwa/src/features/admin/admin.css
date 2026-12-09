@@ -141,6 +141,20 @@
   overflow-wrap: anywhere;
 }
 
+.admin__demonstration {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.admin__demonstration-label {
+  color: var(--color-ink-subtle);
+  font-weight: var(--weight-semibold);
+}
+
 .admin__stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -47,7 +47,11 @@ export const merchantToDto = (merchant: Merchant): MerchantDto => ({
   storeId: merchant.storeId,
 });
 
-/** The admin's read-only overview (ADR-0020): stores, owners and platform totals. */
+/**
+ * The admin's read-only overview (ADR-0020): stores, owners and platform totals. The owner contact
+ * arrives already masked from the use case (#300), and real money is kept apart from demonstration
+ * money so no published number mixes both.
+ */
 export const adminOverviewToDto = (overview: PlatformOverview): AdminOverviewDto => ({
   generatedAt: overview.generatedAt.toISOString(),
   from: overview.from.toISOString(),
@@ -60,9 +64,8 @@ export const adminOverviewToDto = (overview: PlatformOverview): AdminOverviewDto
       reviewers: overview.accounts.reviewer,
       admins: overview.accounts.admin,
     },
-    salesCentavos: overview.salesCentavos,
-    transactions: overview.transactions,
-    checks: overview.checks,
+    real: overview.totals.real,
+    demonstration: overview.totals.demonstration,
   },
   stores: overview.stores.map(({ store, owner, salesCentavos, transactions, checks }): AdminStoreDto => ({
     id: store.id,
