@@ -117,10 +117,17 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     );
     expect(again.verdict).toBe('already-verified');
 
-    // The visit is over once paid.
-    expect(errorCode((await api.post(`${base}/cart/items`, { barcode: BARCODES.ean8 })).body)).toBe(
-      'session-expired',
-    );
+    // The visit is paid, not gone: a scan answers `visit-completed` (409) instead of the
+    // `session-expired` that used to wipe the visit and lock the shopper out of the receipt (#292).
+    const afterPaid = await api.post(`${base}/cart/items`, { barcode: BARCODES.ean8 });
+    expect(afterPaid.status).toBe(409);
+    expect(errorCode(afterPaid.body)).toBe('visit-completed');
+    // The receipt is still readable with the same session id: nothing after payment may lose it.
+    const stillThere = await api.get(`${base}/receipt`);
+    expect(stillThere.status).toBe(200);
+    expect(ReceiptDto.parse(stillThere.body).id).toBe(receipt.id);
+    // The old visit's cart is still readable (the cart screen shows the paid state from it).
+    expect((await api.get(`${base}/cart`)).status).toBe(200);
   });
 
   it('ends an open checkout stream when shutdown drains the SSE registry (#178)', async () => {
