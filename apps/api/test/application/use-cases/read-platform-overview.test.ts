@@ -86,7 +86,7 @@ const seedCheck = async (
   outcome: 'matched' | 'mismatch',
   checkedAt: Date,
 ) =>
-  repos.auditChecks.record({
+  repos.auditChecks.upsert({
     id,
     storeId: store,
     receiptId: `receipt-${id}`,

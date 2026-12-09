@@ -165,7 +165,7 @@ describe('merchant metrics over HTTP', () => {
       const issued = Receipt.issue({ id: receiptId('re-late'), checkout, now: late });
       if (!issued.ok) throw new Error(issued.error);
       await server.composed.repositories.receipts.save(issued.value.receipt);
-      await server.composed.repositories.auditChecks.record({
+      await server.composed.repositories.auditChecks.upsert({
         id: 'check-late',
         storeId: storeIdValue,
         receiptId: 're-late',

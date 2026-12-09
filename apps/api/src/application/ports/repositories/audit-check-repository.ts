@@ -42,12 +42,24 @@ export interface RecentChecksQuery {
 }
 
 /**
+ * What an `upsert` did (#307):
+ * - `created`: the receipt had no check yet;
+ * - `unchanged`: the row already said this outcome (a repeated tap/retry is a no-op);
+ * - `escalated`: a `matched` row became `mismatch` (a difference found later is never lost).
+ */
+export type AuditCheckUpsertResult = 'created' | 'unchanged' | 'escalated';
+
+/**
  * Port: the checks the exit actually performed. It exists so the audit policy can learn from the
  * store's own evidence (how often a count finds a difference) instead of a rate someone guessed,
  * and so the staff panel can show the differences with the amount behind them (#85).
+ *
+ * There is **one row per `(storeId, receiptId)`** (#307): a double tap, a retry or a reused pass
+ * cannot inflate the merchant metrics, and a `mismatch` is sticky — a later `matched` never
+ * erases it (the escalation rule lives here so every adapter behaves the same).
  */
 export interface AuditCheckRepository {
-  record(check: AuditCheckRecord): Promise<void>;
+  upsert(check: AuditCheckRecord): Promise<AuditCheckUpsertResult>;
   /** Checks and mismatches at this store since `since`. */
   summary(storeId: StoreId, since: Date): Promise<AuditSample>;
   /** The store's checks in the window, newest first, optionally filtered to one outcome (#85). */

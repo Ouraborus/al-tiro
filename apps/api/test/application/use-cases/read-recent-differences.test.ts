@@ -21,7 +21,7 @@ describe('ReadRecentDifferences', () => {
       readonly agoMs?: number;
     } = {},
   ) =>
-    checks.record({
+    checks.upsert({
       id,
       storeId: options.store ?? DEMO_STORE,
       receiptId: `r-${id}`,

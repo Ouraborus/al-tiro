@@ -529,7 +529,7 @@ describe('RunMaintenance', () => {
 
   it('deletes exit-check evidence older than the retention window (#85)', async () => {
     const check = (id: string, checkedAt: Date) =>
-      repos.auditChecks.record({
+      repos.auditChecks.upsert({
         id,
         storeId: storeId('store-a'),
         receiptId: `r-${id}`,
@@ -556,7 +556,7 @@ describe('RunMaintenance', () => {
     await repos.merchantSessions.save(session('a', BASE));
     clock.advance(2 * HOUR);
     const failingChecks: AuditCheckRepository = {
-      record: (check) => repos.auditChecks.record(check),
+      upsert: (check) => repos.auditChecks.upsert(check),
       summary: (id, since) => repos.auditChecks.summary(id, since),
       recent: (id, query) => repos.auditChecks.recent(id, query),
       deleteOlderThan: () => Promise.reject(new Error('database is locked')),

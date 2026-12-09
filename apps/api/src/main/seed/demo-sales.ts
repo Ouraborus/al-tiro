@@ -564,7 +564,8 @@ async function seedAuditChecks(
   let written = 0;
   for (const check of checks) {
     if (recorded.has(check.receiptId)) continue;
-    await repos.auditChecks.record({
+    // Upsert (#307): a real check already recorded on the same receipt is never overwritten.
+    await repos.auditChecks.upsert({
       id: seedCheckId(check.dateKey, check.slot),
       storeId: DEMO_SALES_STORE_ID,
       receiptId: check.receiptId,

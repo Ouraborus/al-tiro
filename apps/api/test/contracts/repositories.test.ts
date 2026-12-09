@@ -287,7 +287,7 @@ describe('audit check attribution column', () => {
 
     // The column stayed in the append-only schema; with the account session as the only staff
     // credential there is no token id to write, so every check records null.
-    await repos.auditChecks.record({
+    await repos.auditChecks.upsert({
       id: 'check-1',
       storeId: DEMO_STORE,
       receiptId: 'r-1',
@@ -355,6 +355,56 @@ describe('audit evidence amounts (#85)', () => {
         checkedAt: new Date('2026-12-01T12:05:00.000Z'),
       },
     ]);
+    upgraded.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('one audit check per receipt (#307)', () => {
+  it('migration 21 deduplicates keeping a mismatch, then the unique index enforces the rule', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-tiro-audit-upsert-'));
+    const file = join(dir, 'audit.db');
+    const before = openSqliteDatabase(
+      file,
+      MIGRATIONS.filter((migration) => migration.version < 21),
+    );
+    const insert = before.prepare(
+      `INSERT INTO audit_checks (id, store_id, receipt_id, outcome, total_centavos, checked_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    // A double tap plus a mismatch on the same receipt: the mismatch is the evidence to keep.
+    insert.run('check-1', DEMO_STORE, 'r-dup', 'matched', 2_650, '2026-12-01T10:00:00.000Z');
+    insert.run('check-2', DEMO_STORE, 'r-dup', 'matched', 2_650, '2026-12-01T10:01:00.000Z');
+    insert.run('check-3', DEMO_STORE, 'r-dup', 'mismatch', 2_650, '2026-12-01T10:02:00.000Z');
+    // Duplicates without a mismatch keep the earliest check.
+    insert.run('check-4', DEMO_STORE, 'r-matched', 'matched', 1_000, '2026-12-01T11:00:00.000Z');
+    insert.run('check-5', DEMO_STORE, 'r-matched', 'matched', 1_000, '2026-12-01T11:05:00.000Z');
+    before.close();
+
+    const upgraded = openSqliteDatabase(file);
+    expect(
+      upgraded.prepare('SELECT id, receipt_id, outcome FROM audit_checks ORDER BY receipt_id').all(),
+    ).toEqual([
+      { id: 'check-3', receipt_id: 'r-dup', outcome: 'mismatch' },
+      { id: 'check-4', receipt_id: 'r-matched', outcome: 'matched' },
+    ]);
+    expect(
+      upgraded
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'audit_checks_store_receipt'",
+        )
+        .get(),
+    ).toEqual({ name: 'audit_checks_store_receipt' });
+    // A raw insert of a second check for the same receipt is now impossible.
+    expect(() =>
+      upgraded
+        .prepare(
+          `INSERT INTO audit_checks (id, store_id, receipt_id, outcome, total_centavos, checked_at)
+           VALUES ('check-6', ?, 'r-dup', 'matched', 2_650, '2026-12-01T12:00:00.000Z')`,
+        )
+        .run(DEMO_STORE),
+    ).toThrow(/UNIQUE/);
+
     upgraded.close();
     rmSync(dir, { recursive: true, force: true });
   });
