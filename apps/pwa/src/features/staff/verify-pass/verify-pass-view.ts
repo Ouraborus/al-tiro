@@ -189,6 +189,9 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     };
     const view = byCode[error.code] ?? { copy: copy.errors.unavailable, icon: 'warning' as ErrorIcon };
     const actions = view.copy.action ? [this.retryAction(view.copy.action)] : [];
+    // A lost response is the same physical scan: retry it with its own scanId instead of asking
+    // the staff member to scan again, which the server would count as a second scan (#298).
+    const retrySameScan = error.code === 'network-unavailable' && this.service?.hasPendingScan() === true;
     return this.errorState(
       error,
       view.copy,
@@ -196,7 +199,17 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
       actions,
       error.kind === 'offline' ? 'info' : 'warning',
       true,
+      retrySameScan ? () => void this.retryPending() : undefined,
     );
+  }
+
+  /** Re-sends the failed scan under its original id; never restarts the camera. */
+  private async retryPending(): Promise<void> {
+    if (!this.service || this.state.kind !== 'failure') return;
+    this.setState({ kind: 'verifying' });
+    const state = await this.service.retryPending();
+    if (state === null) this.retry();
+    else this.setState(state);
   }
 
   /** No reviewer session: the way back to the one login (via `/staff`) is the only action. */
@@ -232,6 +245,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     actions: readonly ErrorAction[],
     tone: ErrorTone,
     support: boolean,
+    onRetry?: () => void,
   ): HTMLElement {
     const strings = this.context?.strings;
     if (!strings) return el('div');
@@ -249,7 +263,7 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     return renderErrorState(
       presentation,
       {
-        onRetry: () => this.retry(),
+        onRetry: onRetry ?? (() => this.retry()),
         onNavigate: (path) => void this.context?.navigate(path),
       },
       { headingLevel: 2, retryOnOnline: error.kind === 'offline', showSupport: support },

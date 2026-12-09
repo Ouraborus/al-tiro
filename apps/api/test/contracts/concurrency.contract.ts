@@ -141,7 +141,7 @@ export function describeConcurrencyContract(name: string, setup: () => Repositor
       });
       if (!issued.ok) throw new Error(`fixture: ${issued.error}`);
       const receipt = issued.value.receipt;
-      const scanned = receipt.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+      const scanned = receipt.verify({ storeId: DEMO_STORE, now: new Date(), scanId: 'scan-race' }).receipt;
 
       const results = await together(
         () => settle(repos.receipts.save(receipt)),

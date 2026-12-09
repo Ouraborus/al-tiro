@@ -1134,11 +1134,47 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           receipt.toSnapshot(),
         );
 
-        const scanned = receipt.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+        const scanned = receipt.verify({ storeId: DEMO_STORE, now: new Date(), scanId: 'scan-1' }).receipt;
         await repos.receipts.save(scanned);
         expect((await repos.receipts.findById(receipt.id))?.verificationCount).toBe(1);
         expect(await repos.receipts.findById(receiptId('nope'))).toBeNull();
         expect(await repos.receipts.findByCheckoutId(checkoutId('nope'))).toBeNull();
+      });
+
+      it('persists the first scan so a retried scan is recognised (#298)', async () => {
+        const issued = Receipt.issue({
+          id: receiptId('r-scan'),
+          checkout: aPaidCheckout(),
+          now: new Date('2026-12-01T12:02:00.000Z'),
+        });
+        if (!issued.ok) throw new Error('setup');
+        await repos.receipts.save(issued.value.receipt);
+
+        const firstScanAt = new Date('2026-12-01T12:03:00.000Z');
+        const decision = { check: true, reason: 'spot-check' } as const;
+        const scanned = issued.value.receipt.verify({
+          storeId: DEMO_STORE,
+          now: firstScanAt,
+          scanId: 'scan-1',
+        });
+        const decided = scanned.receipt.recordFirstDecision(decision);
+        expect(await repos.receipts.save(decided, issued.value.receipt.version)).toBe('saved');
+
+        const stored = await repos.receipts.findById(issued.value.receipt.id);
+        expect(stored?.firstScan).toEqual({ scanId: 'scan-1', at: firstScanAt, decision });
+        // The reloaded aggregate still treats the same scan as a replay: no second count.
+        const replay = stored?.verify({
+          storeId: DEMO_STORE,
+          now: new Date('2026-12-01T12:04:00.000Z'),
+          scanId: 'scan-1',
+        });
+        expect(replay?.verdict).toBe('valid');
+        expect(replay?.receipt.verificationCount).toBe(1);
+        expect((await repos.receipts.findById(issued.value.receipt.id))?.firstScan).toEqual({
+          scanId: 'scan-1',
+          at: firstScanAt,
+          decision,
+        });
       });
 
       it('keeps one receipt per checkout when a delivery repeats it (#174)', async () => {
@@ -1152,7 +1188,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.receipts.findById(receiptId('r-second'))).toBeNull();
 
         // Re-saving the owner is an update (e.g. the verification count), not a duplicate.
-        const scanned = first.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+        const scanned = first.verify({ storeId: DEMO_STORE, now: new Date(), scanId: 'scan-1' }).receipt;
         expect(await repos.receipts.save(scanned)).toBe('saved');
         expect((await repos.receipts.findById(first.id))?.verificationCount).toBe(1);
       });
@@ -1160,9 +1196,10 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
       it('rejects a stale verification count instead of losing a scan (#175)', async () => {
         const first = unwrapReceipt('r-versioned');
         await repos.receipts.save(first);
-        const scan = (now: Date) => first.verify({ storeId: DEMO_STORE, now }).receipt;
-        const left = scan(new Date('2026-12-01T12:03:00.000Z'));
-        const right = scan(new Date('2026-12-01T12:04:00.000Z'));
+        const scan = (now: Date, scanId: string) =>
+          first.verify({ storeId: DEMO_STORE, now, scanId }).receipt;
+        const left = scan(new Date('2026-12-01T12:03:00.000Z'), 'scan-left');
+        const right = scan(new Date('2026-12-01T12:04:00.000Z'), 'scan-right');
 
         expect(await repos.receipts.save(left, first.version)).toBe('saved');
         expect(await repos.receipts.save(right, first.version)).toBe('stale');
@@ -1171,7 +1208,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         // Reload and retry on the fresh snapshot.
         const fresh = await repos.receipts.findById(first.id);
         if (!fresh) throw new Error('setup');
-        const retried = fresh.verify({ storeId: DEMO_STORE, now: new Date() }).receipt;
+        const retried = fresh.verify({ storeId: DEMO_STORE, now: new Date(), scanId: 'scan-retry' }).receipt;
         expect(await repos.receipts.save(retried, fresh.version)).toBe('saved');
         expect((await repos.receipts.findById(first.id))?.verificationCount).toBe(2);
       });

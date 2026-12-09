@@ -43,13 +43,17 @@ test('the receipt shows a live, signed QR that staff verify once', async ({ page
   const token = await shownToken(page);
   expect(token).toMatch(/^AT1\./);
   const staff = { authorization: `Bearer ${await signInReviewerApi(request)}` };
-  const verify = () =>
-    request.post(`${API}/v1/staff/receipts/verify`, { headers: staff, data: { qrToken: token } });
-  expect(await (await verify()).json()).toMatchObject({
+  // Each call is a distinct physical scan, so each carries its own idempotency key (#298).
+  const verify = (scanId: string) =>
+    request.post(`${API}/v1/staff/receipts/verify`, {
+      headers: staff,
+      data: { qrToken: token, scanId },
+    });
+  expect(await (await verify('e2e-scan-1')).json()).toMatchObject({
     verdict: 'valid',
     receipt: { totalCentavos: 2_850 },
   });
-  expect(await (await verify()).json()).toMatchObject({ verdict: 'already-verified' });
+  expect(await (await verify('e2e-scan-2')).json()).toMatchObject({ verdict: 'already-verified' });
 });
 
 test('the QR is replaced by a new signed code every 15 seconds', async ({ page }) => {

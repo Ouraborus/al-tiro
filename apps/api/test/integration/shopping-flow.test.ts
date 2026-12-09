@@ -106,14 +106,15 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     const qr = ReceiptQrDto.parse((await api.get(`${base}/receipt/qr`)).body);
     const reviewer = await signUpReviewer(server);
     const auth = reviewerHeaders(reviewer);
+    // One `scanId` per physical scan: this one lets the retry test below stay a second scan (#298).
     const first = VerificationDto.parse(
-      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token }, auth)).body,
+      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token, scanId: 'scan-1' }, auth)).body,
     );
     expect(first.verdict).toBe('valid');
     expect(first.receipt?.lines.map((l) => l.name)).toEqual(['Leche entera 1 L', 'Jitomate saladet']);
 
     const again = VerificationDto.parse(
-      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token }, auth)).body,
+      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token, scanId: 'scan-2' }, auth)).body,
     );
     expect(again.verdict).toBe('already-verified');
 
@@ -160,7 +161,7 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
       [api.post(`${base}/checkout`, { channel: { kind: 'push', phone: '5512345678' } }), 409, 'empty-cart'],
       [api.get(`${base}/checkout`), 404, 'checkout-not-found'],
       [api.get(`${base}/receipt`), 409, 'receipt-not-ready'],
-      [api.post('/v1/staff/receipts/verify', { qrToken: 'x' }), 401, 'unauthorized'],
+      [api.post('/v1/staff/receipts/verify', { qrToken: 'x', scanId: 'scan-x' }), 401, 'unauthorized'],
     ];
     for (const [request, status, code] of cases) {
       const res = await request;
