@@ -44,6 +44,18 @@ export type FakeOutcome =
   | { readonly type: 'expired' }
   | { readonly type: 'failed'; readonly reason?: string };
 
+/**
+ * Why the simulated bank refused to settle. A typed result instead of a thrown error: the dev
+ * routes answer a 4xx from it (a restart leaves checkouts the bank's memory never saw, and a
+ * payment already settled with another outcome is final at the bank), not the 500 an exception
+ * produced (#295).
+ */
+export type FakeSettleError =
+  /** No request with this id is or was pending in this process: created before a restart. */
+  | 'unknown-request'
+  /** The request already settled with another outcome; a payment is final at the bank. */
+  | 'already-settled';
+
 interface FakeRequest {
   readonly id: PaymentRequestId;
   readonly input: CreatePaymentRequest;
@@ -153,14 +165,14 @@ export class FakePaymentGateway implements PaymentGateway {
 
   /**
    * Resolves a pending request and returns the signed webhook the provider would send.
-   * Calling it again returns the same webhook (a duplicate delivery).
+   * Calling it again with the same outcome returns the same webhook (a duplicate delivery);
+   * an unknown request or a different outcome answers a typed error (#295).
    */
-  settle(id: PaymentRequestId, outcome: FakeOutcome): RawWebhook {
+  settle(id: PaymentRequestId, outcome: FakeOutcome): Result<RawWebhook, FakeSettleError> {
     const request = this.requests.get(id);
-    if (!request) throw new Error(`Unknown fake payment request ${id}`);
+    if (!request) return err('unknown-request');
     if (request.settlement) {
-      if (request.status !== outcome.type) throw new Error(`Request ${id} was already ${request.status}`);
-      return request.settlement;
+      return request.status === outcome.type ? ok(request.settlement) : err('already-settled');
     }
 
     const now = this.options.clock.now();
@@ -186,7 +198,7 @@ export class FakePaymentGateway implements PaymentGateway {
       },
     });
     request.settlement = { headers: { [FAKE_SIGNATURE_HEADER]: this.sign(body) }, body };
-    return request.settlement;
+    return ok(request.settlement);
   }
 
   /** Signs an arbitrary body with the fake provider's secret (to test malformed payloads). */
