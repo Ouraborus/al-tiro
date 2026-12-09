@@ -1,4 +1,4 @@
-import type { CheckoutDto, SessionDto } from '@al-tiro/contracts';
+import type { CartDto, CheckoutDto, SessionDto } from '@al-tiro/contracts';
 import type { AppServices } from '../../app/composition-root';
 import type { ApiErrorCode, PaymentOutcome } from '../../services/api/shopper-api';
 import { isEndedVisit, isValidPhone, stateFor, type CheckoutState } from './checkout-state';
@@ -11,6 +11,8 @@ export type PayFailure =
   | { readonly kind: 'invalid-phone' }
   | { readonly kind: 'expired-visit' }
   | { readonly kind: 'empty' }
+  /** Scans kept offline still have not reached the server, so the amount is not final (#305). */
+  | { readonly kind: 'pending-scans'; readonly pending: number }
   | {
       readonly kind: 'api';
       readonly code: ApiErrorCode;
@@ -69,7 +71,7 @@ export class CheckoutService {
             return stateFor(checkout.value);
           }
         }
-        return cart.value.lines.length === 0 ? { kind: 'empty' } : { kind: 'review', cart: cart.value };
+        return this.reviewState(cart.value, session.sessionId);
       }
       if (isEndedVisit(cart.error)) {
         // The visit ended: drop the scans that were waiting for it (#195).
@@ -77,8 +79,17 @@ export class CheckoutService {
         return { kind: 'expired-visit' };
       }
     }
-    const saved = session.cart;
-    return saved.lines.length === 0 ? { kind: 'empty' } : { kind: 'review', cart: saved };
+    return this.reviewState(session.cart, session.sessionId);
+  }
+
+  /**
+   * The review state for a cart, unless scans are still queued on the phone: then the total is
+   * stale and the charge must wait for the queue (#305), exactly like the cart screen's `payBlock`.
+   */
+  private reviewState(cart: CartDto, sessionId: string): CheckoutState {
+    const pending = this.services.scans.pending(sessionId);
+    if (pending > 0) return { kind: 'pending-review', cart, pending };
+    return cart.lines.length === 0 ? { kind: 'empty' } : { kind: 'review', cart };
   }
 
   /** Sends the CoDi request to `phone`. The number is kept on this phone only if asked to. */
@@ -98,6 +109,17 @@ export class CheckoutService {
         },
       };
     }
+    // Scans kept offline must reach the server before the charge is created (#305): otherwise
+    // the shopper pays less than they carry and the late scans hit a locked cart.
+    const flush = await this.services.scans.flush();
+    if (flush.cart) {
+      this.services.session.saveCart(flush.cart);
+      this.services.bus.emit('cart-changed', { cart: flush.cart });
+    }
+    if (flush.ended.length > 0) return { ok: false, failure: { kind: 'expired-visit' } };
+    const pending = this.services.scans.pending(session.sessionId);
+    if (pending > 0) return { ok: false, failure: { kind: 'pending-scans', pending } };
+
     this.services.preferences.rememberPaymentPhone(remember ? phone : null);
 
     const result = await this.services.api.createCheckout(session.sessionId, { kind: 'push', phone });

@@ -5,6 +5,8 @@ import type { ApiErrorCode } from '../../services/api/shopper-api';
 /**
  * What the payment screen shows.
  * - `review`: the total and where the CoDi request goes (the shopper's mobile number).
+ * - `pending-review`: scans are still queued on the phone, so the total is not final yet; the
+ *   screen waits for the signal instead of offering a charge (#305).
  * - `waiting`: the request is in the shopper's bank; guidance and a live wait.
  * - `paid`: the bank confirmed (webhook) and the receipt exists. Only now the receipt opens.
  * - `expired` / `failed`: nothing was charged; send it again.
@@ -12,6 +14,7 @@ import type { ApiErrorCode } from '../../services/api/shopper-api';
 export type CheckoutState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'review'; readonly cart: CartDto }
+  | { readonly kind: 'pending-review'; readonly cart: CartDto; readonly pending: number }
   | { readonly kind: 'waiting'; readonly checkout: CheckoutDto }
   | { readonly kind: 'paid'; readonly checkout: CheckoutDto }
   | { readonly kind: 'expired' | 'failed'; readonly checkout: CheckoutDto }
