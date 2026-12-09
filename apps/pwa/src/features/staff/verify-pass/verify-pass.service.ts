@@ -1,5 +1,6 @@
 import { apiError } from '../../../app/errors';
 import type { AppServices } from '../../../app/composition-root';
+import { clearMerchantState } from '../../../services/merchant-state';
 import type { StaffSession } from '../../../services/staff-session';
 import { resultState, type VerifyState } from './verify-pass-state';
 
@@ -65,7 +66,10 @@ export class VerifyPassService {
       return resultState(result.value);
     }
     if (result.error === 'unauthorized') {
+      // The API rejected the credential: drop every shared-device trace before sending the
+      // reviewer to the login, so `/staff` cannot restore a stale hint and bounce them back (#304).
       this.pending = null;
+      clearMerchantState(this.services);
       return { kind: 'unauthorized' };
     }
     // Keep the scan id for the retry; a new camera scan replaces it with a new one.

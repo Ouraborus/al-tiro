@@ -69,7 +69,7 @@ describe('staff shell service', () => {
     const service = new StaffShellService(services);
 
     expect(service.session()).toBeNull();
-    expect(await service.provisionFromAccount()).toBe(true);
+    expect(await service.provisionFromAccount()).toBe('ok');
     // No second credential: only the store the staff home greets the reviewer with.
     expect(service.session()).toEqual({ store: { id: 'store-demo', name: 'Súper Al Tiro Demo' } });
 
@@ -82,8 +82,22 @@ describe('staff shell service', () => {
     const { services } = testServices(true, 'granted', null, { staffApi });
     const service = new StaffShellService(services);
 
-    expect(await service.provisionFromAccount()).toBe(false);
+    expect(await service.provisionFromAccount()).toBe('session');
     expect(service.session()).toBeNull();
+  });
+
+  it('keeps the session and returns the reason when the account read fails transiently', async () => {
+    const staffApi = new InMemoryStaffApi({ meFail: 'network-unavailable' });
+    const { services } = testServices(true, 'granted', null, { staffApi });
+    const service = new StaffShellService(services);
+
+    // A network failure is not a rejected credential: the reviewer keeps their session and the
+    // screen must offer a retry instead of signing the device out (#304).
+    expect(await service.provisionFromAccount()).toEqual(
+      expect.objectContaining({ kind: 'offline', code: 'network-unavailable' }),
+    );
+    expect(service.session()).toBeNull();
+    expect(await service.provisionFromAccount()).toEqual(expect.objectContaining({ kind: 'offline' }));
   });
 });
 
@@ -114,6 +128,36 @@ describe('staff shell screen', () => {
     expect(setup.services.merchantSession.load()).toBeNull();
     expect(setup.services.staffSession.load()).toBeNull();
     expect(view.querySelector('h1')).not.toBeNull();
+  });
+
+  it('keeps the session and offers a retry when the account read has no network', async () => {
+    const staffApi = new InMemoryStaffApi({ meFail: 'network-unavailable' });
+    const setup = testServices(true, 'granted', null, { staffApi });
+    saveReviewerSession(setup.services);
+    const { view, navigate } = shell(setup);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('at-error-state .at-error__heading')?.textContent).toBe(
+        copy.home.loadingError.title,
+      ),
+    );
+    // A transient read failure never signs the device out (#304): no navigation, session kept.
+    expect(navigate).not.toHaveBeenCalled();
+    expect(setup.services.merchantSession.load()).not.toBeNull();
+    expect(setup.services.staffSession.load()).toBeNull();
+
+    // Retry asks again in place; once the API answers, the staff home opens without a reload.
+    vi.spyOn(staffApi, 'me').mockResolvedValue({
+      ok: true,
+      status: 200,
+      requestId: null,
+      retryAfterSeconds: null,
+      value: { store: { id: 'store-demo', name: 'Súper Al Tiro Demo' } },
+    });
+    view.querySelector<HTMLButtonElement>('at-error-state .at-error__actions button')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+    );
   });
 
   it('shows the checks the store has performed', async () => {

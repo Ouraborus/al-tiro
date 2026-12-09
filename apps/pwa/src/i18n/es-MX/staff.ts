@@ -14,6 +14,12 @@ export const staff = {
     title: 'Personal',
     heading: (store: string) => `Personal de apoyo · ${store}`,
     lede: 'Desde aquí verificas el comprobante de cada cliente en la salida.',
+    /** `/staff` could not read the reviewer's store (network, 5xx): retry in place (#304). */
+    loadingError: {
+      title: 'No pudimos abrir tu tienda',
+      body: 'Revisa tu conexión e inténtalo de nuevo.',
+      retry: 'Intentar de nuevo',
+    },
     verify: 'Verificar comprobante',
     verifyHint: 'Escanea el comprobante del cliente',
     signOut: 'Cerrar sesión',
