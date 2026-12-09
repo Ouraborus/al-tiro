@@ -39,7 +39,27 @@ export function stateFor(checkout: CheckoutDto): CheckoutState {
  */
 export const isEndedVisit = (code: ApiErrorCode): boolean => apiError(code).kind === 'expired-visit';
 
-export const isValidPhone = (value: string): boolean => /^\d{10}$/.test(value);
+/**
+ * The national 10-digit number of a Mexican mobile typed or pasted in any common format (#302).
+ * Strips formatting and the `+52 1` / `+52` / `044` / `045` prefixes people still write. An
+ * unrecognised longer string is returned unchanged: taking its last ten digits would silently
+ * send the payment request to a different — but valid — number.
+ */
+export const normalizePhone = (raw: string): string => {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 13 && digits.startsWith('521')) return digits.slice(3);
+  if (digits.length === 12 && digits.startsWith('52')) return digits.slice(2);
+  if (digits.length === 13 && (digits.startsWith('044') || digits.startsWith('045'))) {
+    return digits.slice(3);
+  }
+  return digits;
+};
+
+/**
+ * Exactly ten digits of a Mexican mobile. The first digit is 2–9: Mexican numbers never start
+ * with 0 or 1, and the API contract (`packages/contracts` `MobilePhone`) enforces the same rule.
+ */
+export const isValidPhone = (value: string): boolean => /^[2-9]\d{9}$/.test(value);
 
 /** `4 min 05 s` style countdown, as `4:05`. Never negative. */
 export function formatCountdown(ms: number): string {

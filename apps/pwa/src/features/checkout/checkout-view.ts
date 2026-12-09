@@ -14,7 +14,13 @@ import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { PaymentOutcome } from '../../services/api/shopper-api';
 import { createField, formatMoney, type AtBottomSheet, el, icon } from '../../ui';
-import { formatCountdown, isValidPhone, stateFor, type CheckoutState } from './checkout-state';
+import {
+  formatCountdown,
+  isValidPhone,
+  normalizePhone,
+  stateFor,
+  type CheckoutState,
+} from './checkout-state';
 import { CheckoutService } from './checkout.service';
 
 type Copy = ViewContext['strings']['checkout'];
@@ -234,12 +240,16 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
       inputMode: 'numeric',
       autocomplete: 'tel-national',
       enterKeyHint: 'go',
-      maxLength: 10,
+      // Bounded, not truncated: cleaning happens in `normalizePhone` (#302).
+      maxLength: 20,
       className: 'checkout__field',
     });
     error.setAttribute('aria-live', 'polite');
     input.addEventListener('input', () => {
-      input.value = input.value.replace(/\D/g, '').slice(0, 10);
+      const normalized = normalizePhone(input.value);
+      // Only rewrite text that fits a national number. An unrecognised longer string stays as
+      // pasted, so the inline error can explain it instead of silently becoming a wrong number.
+      if (normalized.length <= 10) input.value = normalized;
       input.removeAttribute('aria-invalid');
       error.textContent = '';
     });
@@ -298,21 +308,23 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     totalCentavos: number,
   ): Promise<void> {
     if (this.paying) return;
-    if (!isValidPhone(input.value)) {
+    const phone = normalizePhone(input.value);
+    if (!isValidPhone(phone)) {
       input.setAttribute('aria-invalid', 'true');
       error.textContent = copy.phone.invalid;
       input.focus();
       return;
     }
+    input.value = phone;
     input.removeAttribute('aria-invalid');
     error.textContent = '';
-    this.draftPhone = input.value;
+    this.draftPhone = phone;
     this.draftRemember = remember.checked;
     const pay = this.querySelector<HTMLButtonElement>('.checkout__pay');
     const payLabel = pay?.querySelector<HTMLElement>('span');
     pay?.setAttribute('aria-busy', 'true');
     if (payLabel) payLabel.textContent = copy.sending;
-    await this.attemptPay(input.value, remember.checked);
+    await this.attemptPay(phone, remember.checked);
     // A failed charge replaced the actions with the error state; touching the detached nodes is
     // harmless.
     pay?.removeAttribute('aria-busy');
@@ -363,13 +375,14 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const input = this.querySelector<HTMLInputElement>('#checkout-phone');
     const remember = this.querySelector<HTMLInputElement>('input[name="remember"]');
     const fieldError = this.querySelector<HTMLElement>('#checkout-phone-error');
-    const phone = input?.value ?? this.draftPhone;
+    const phone = normalizePhone(input?.value ?? this.draftPhone);
     if (!isValidPhone(phone)) {
       input?.setAttribute('aria-invalid', 'true');
       if (fieldError) fieldError.textContent = this.context?.strings.checkout.phone.invalid ?? '';
       input?.focus();
       return;
     }
+    if (input) input.value = phone;
     input?.removeAttribute('aria-invalid');
     if (fieldError) fieldError.textContent = '';
     this.draftPhone = phone;
