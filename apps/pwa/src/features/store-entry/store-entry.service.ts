@@ -1,3 +1,4 @@
+import type { SessionDto } from '@al-tiro/contracts';
 import { apiError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
 import { shopperDemoMode } from '../../app/demo-mode';
@@ -16,10 +17,14 @@ export class StoreEntryService {
   async enter(storeCode: string, { fresh = false } = {}): Promise<EntryState> {
     const { api, session, scans, connectivity, camera, preferences } = this.services;
     const current = session.load();
-    if (!fresh && current && session.entryCode() === storeCode) {
+    // A paid visit is over, even when it is still stored: the QR opens a new purchase, and the
+    // paid visit's receipt stays reachable from the menu until it expires (#292).
+    const paid = current !== null && (await this.paidVisit(current));
+    if (!fresh && current && !paid && session.entryCode() === storeCode) {
       this.services.bus.emit('demo-mode', shopperDemoMode(current.store));
       return { kind: 'resume', session: current };
     }
+    if (current && paid) await this.keepReceipt(current.sessionId);
     if (!connectivity.online) return { kind: 'error', error: apiError('network-unavailable') };
 
     const result = await api.startSession(storeCode);
@@ -48,6 +53,25 @@ export class StoreEntryService {
       firstVisit: !preferences.has('intro-seen'),
       askCamera: (await camera.status()) === 'prompt',
     };
+  }
+
+  /** Whether the stored visit already paid, so re-entering must not offer "Seguir comprando". */
+  private async paidVisit(current: SessionDto): Promise<boolean> {
+    if (this.services.session.isPaid()) return true;
+    // The local hint can be missing (payment finished on another tab): the API is the truth.
+    if (current.cart.status !== 'locked') return false;
+    const checkout = await this.services.api.getCheckout(current.sessionId);
+    return checkout.ok && checkout.value.status === 'paid' && checkout.value.receiptId !== null;
+  }
+
+  /**
+   * Keeps the paid visit's receipt on the device before its session is replaced by a new one:
+   * the receipt's exit window can outlive the visit, and it is the shopper's proof to leave.
+   */
+  private async keepReceipt(sessionId: string): Promise<void> {
+    const receipt = await this.services.api.getReceipt(sessionId);
+    if (receipt.ok) this.services.session.rememberReceipt(sessionId, receipt.value.expiresAt);
+    this.services.session.markCheckoutPaid();
   }
 
   /**

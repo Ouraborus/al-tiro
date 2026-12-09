@@ -66,6 +66,8 @@ export class CartView extends HTMLElement implements FeatureView {
   private announcer!: HTMLElement;
   /** A change the server refused: shown as a persistent state, never a disappearing card. */
   private failure: AppError | null = null;
+  /** The checkout was paid: the cart is frozen and its receipt is the way out (#292). */
+  private paid = false;
 
   connectedCallback(): void {
     const context = this.context;
@@ -118,6 +120,14 @@ export class CartView extends HTMLElement implements FeatureView {
     if (!result || !this.isConnected) return;
     if (result.kind === 'expired') {
       this.renderExpired();
+      return;
+    }
+    if (result.kind === 'paid') {
+      this.paid = true;
+      this.failure = null;
+      this.stale = false;
+      this.confirmed = result.cart;
+      this.update();
       return;
     }
     this.confirmed = result.cart;
@@ -237,6 +247,13 @@ export class CartView extends HTMLElement implements FeatureView {
       this.renderExpired();
       return;
     }
+    // Paid, not gone: the cart keeps its lines and offers the receipt instead of a retry (#292).
+    if (error.kind === 'visit-paid') {
+      this.paid = true;
+      this.failure = null;
+      this.update();
+      return;
+    }
     this.failure = error;
     this.update();
   }
@@ -275,6 +292,10 @@ export class CartView extends HTMLElement implements FeatureView {
 
   private renderPay(copy: Copy, cart: CartDto, block: PayBlock): void {
     this.dock.hidden = block === 'empty';
+    // A paid visit cannot pay again: the dock keeps "Seguir escaneando" and the total, and the
+    // receipt link lives in the notice above (#292).
+    this.payButton.hidden = this.paid;
+    if (this.paid) return;
     const total = formatMoney(cart.totalCentavos);
     const label = this.payButton.querySelector('.cart__pay-label');
     if (label) label.textContent = copy.payAction;
@@ -298,6 +319,12 @@ export class CartView extends HTMLElement implements FeatureView {
       this.notices.hidden = false;
       return;
     }
+    if (this.paid) {
+      this.payNote = null;
+      this.notices.replaceChildren(this.paidNotice(copy));
+      this.notices.hidden = false;
+      return;
+    }
 
     const notices: HTMLElement[] = [];
     if (this.stale) notices.push(this.notice('offline', copy.savedCopy));
@@ -312,6 +339,27 @@ export class CartView extends HTMLElement implements FeatureView {
     if (this.payNote) notices.push(this.payNote);
     this.notices.replaceChildren(...notices);
     this.notices.hidden = notices.length === 0;
+  }
+
+  /**
+   * The paid state replaces "Tienes un pago en curso": the purchase is done, so the notice points
+   * at the receipt (the proof to leave) and at a new purchase (#292).
+   */
+  private paidNotice(copy: Copy): HTMLElement {
+    // A stacked state, not a one-line notice: on a 360 px screen the two ways out plus the
+    // sentence do not fit side by side, and an overflowing row would zoom the page out.
+    const notice = el('section', 'at-surface cart__paid');
+    const text = el('p', 'cart__paid-text');
+    text.append(icon('receipt'), el('span', '', `${copy.paid.title}. ${copy.paid.body}`));
+    const actions = el('div', 'cart__paid-actions');
+    const receipt = el('a', 'at-button at-button--primary at-button--block', copy.paid.action);
+    receipt.href = PATHS.receipt;
+    const startOver = el('a', 'at-button at-button--secondary at-button--block', copy.paid.startOver);
+    const code = this.service?.entryCode();
+    startOver.href = code ? PATHS.storeEntry(code) : PATHS.home;
+    actions.append(receipt, startOver);
+    notice.append(text, actions);
+    return notice;
   }
 
   /** Why the dock cannot pay yet, in the same voice and shape as the other notices. */

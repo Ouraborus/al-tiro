@@ -138,6 +138,35 @@ describe('exit pass service', () => {
 
     expect(paid.services.scans.pending(paid.sessionId)).toBe(0);
   });
+
+  it('keeps the receipt when a scan answers that the visit is paid (#292)', async () => {
+    const paid = await paidVisit();
+    const outcome = await paid.services.scans.scan(paid.sessionId, BARCODES.ean13);
+
+    // A paid visit is completed, not gone: the scan is refused for good but nothing is wiped.
+    expect(outcome).toMatchObject({ status: 'rejected', rejection: { code: 'visit-completed' } });
+    expect(paid.services.session.load()?.sessionId).toBe(paid.sessionId);
+    // The session id is the receipt's only credential: it must still open the exit pass.
+    expect(await new ExitPassService(paid.services).load()).toMatchObject({ kind: 'ready' });
+    expect(await new ExitPassService(paid.services).qr()).toMatchObject({
+      token: expect.stringMatching(/^AT1\./),
+    });
+  });
+
+  it('keeps the last receipt reachable after a new visit starts (#292)', async () => {
+    const paid = await paidVisit();
+    expect(await new ExitPassService(paid.services).load()).toMatchObject({ kind: 'ready' });
+
+    // A new visit replaces the stored one; the paid visit's receipt survives it.
+    const next = await paid.api.startSession('demo');
+    if (!next.ok) throw new Error(next.error);
+    paid.services.session.save(next.value, 'demo');
+
+    expect(await new ExitPassService(paid.services).load()).toMatchObject({
+      kind: 'ready',
+      receipt: { totalCentavos: 2_650 },
+    });
+  });
 });
 
 describe('exit pass screen', () => {

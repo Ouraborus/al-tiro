@@ -90,6 +90,22 @@ describe('scanner service', () => {
     expect(new ScannerService(none.services).pending()).toBe(0);
   });
 
+  it('reports a paid visit as visit-paid and never forgets it (#292)', async () => {
+    const { services, api, sessionId } = await withVisit();
+    await api.scanItem(sessionId, MILK);
+    await api.createCheckout(sessionId, { kind: 'push', phone: '5512345678' });
+    api.settle(sessionId, 'paid');
+
+    const result = await new ScannerService(services).add(MILK, 'manual');
+
+    expect(result).toMatchObject({
+      kind: 'problem',
+      error: { kind: 'visit-paid', code: 'visit-completed' },
+    });
+    // The session id is the receipt's credential: a completed visit is not a gone visit.
+    expect(services.session.load()?.sessionId).toBe(sessionId);
+  });
+
   it('ends the visit on the device when the server says it expired', async () => {
     const { services, api, sessionId } = await withVisit();
     vi.spyOn(api, 'scanItem').mockResolvedValue({
@@ -291,6 +307,30 @@ describe('scanner screen', () => {
       ),
     );
     expect(screen.querySelector('dialog[open] a')?.getAttribute('href')).toBe(PATHS.home);
+  });
+
+  it('answers a paid visit with the receipt and a new purchase (#292)', async () => {
+    const setup = await withVisit();
+    await setup.api.scanItem(setup.sessionId, MILK);
+    await setup.api.createCheckout(setup.sessionId, { kind: 'push', phone: '5512345678' });
+    setup.api.settle(setup.sessionId, 'paid');
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+
+    setup.scanner.read(MILK);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('dialog[open] .at-error__heading')?.textContent).toBe(
+        copy.problems.paid.title,
+      ),
+    );
+    const dialog = view.querySelector('dialog[open]');
+    expect(dialog?.textContent).toContain(copy.problems.paid.body);
+    expect(dialog?.querySelector(`a[href="${PATHS.receipt}"]`)?.textContent).toBe(copy.problems.paid.action);
+    expect(dialog?.querySelector(`a[href="${PATHS.storeEntry('demo')}"]`)?.textContent).toBe(
+      copy.problems.paid.startOver,
+    );
+    expect(setup.services.session.load()?.sessionId).toBe(setup.sessionId);
   });
 
   it('pauses reading while a sheet covers the camera and resumes when it closes', async () => {

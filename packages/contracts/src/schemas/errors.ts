@@ -10,6 +10,12 @@ export const ERROR_CODES = [
   'store-not-found',
   'session-not-found',
   'session-expired',
+  /**
+   * The visit was paid and is complete: scanning or editing its cart is over, but its receipt is
+   * still there. Distinct from `session-expired` so the client keeps the session id (the receipt's
+   * only credential) instead of wiping the visit (#292).
+   */
+  'visit-completed',
   'product-not-found',
   'invalid-barcode',
   'product-from-another-store',

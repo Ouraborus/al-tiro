@@ -95,6 +95,7 @@ const TONE_BY_KIND: Record<ErrorKind, ErrorTone> = {
   unavailable: 'danger',
   'rate-limited': 'warning',
   'expired-visit': 'warning',
+  'visit-paid': 'info',
   'not-found': 'warning',
   conflict: 'warning',
   'invalid-input': 'danger',
@@ -108,6 +109,7 @@ const ICON_BY_KIND: Record<ErrorKind, ErrorIcon> = {
   unavailable: 'warning',
   'rate-limited': 'clock',
   'expired-visit': 'clock',
+  'visit-paid': 'receipt',
   'not-found': 'info',
   conflict: 'info',
   'invalid-input': 'warning',
@@ -134,6 +136,9 @@ function defaultRecovery(error: AppError): Recovery {
     case 'expired-visit':
     case 'not-found':
       return { kind: 'navigate', path: PATHS.home };
+    // The receipt is the proof of the paid purchase: it comes before anything else (#292).
+    case 'visit-paid':
+      return { kind: 'navigate', path: PATHS.receipt };
     case 'auth':
       return { kind: 'navigate', path: PATHS.merchantAuth };
     case 'conflict':
@@ -157,8 +162,22 @@ function labelFor(recovery: Recovery, copy: ErrorCopy, strings: Strings): string
   }
 }
 
-function defaultActions(recovery: Recovery, copy: ErrorCopy, strings: Strings): readonly ErrorAction[] {
+function defaultActions(
+  error: AppError,
+  recovery: Recovery,
+  copy: ErrorCopy,
+  strings: Strings,
+): readonly ErrorAction[] {
   if (recovery.kind === 'none') return [];
+  // A paid visit has two ways out and neither pretends the receipt is gone: open the receipt, or
+  // start another purchase. Screens that know the store code override the second destination.
+  if (error.kind === 'visit-paid') {
+    const fallback = strings.errorSystem.fallback['visit-paid'];
+    return [
+      { label: fallback.action, recovery: { kind: 'navigate', path: PATHS.receipt }, primary: true },
+      { label: fallback.startOver, recovery: { kind: 'navigate', path: PATHS.home }, primary: false },
+    ];
+  }
   return [{ label: labelFor(recovery, copy, strings), recovery, primary: true }];
 }
 
@@ -176,7 +195,7 @@ export function presentError(error: AppError, options: PresentErrorOptions): Err
     copy,
     tone: options.tone ?? TONE_BY_KIND[error.kind],
     icon: options.icon ?? ICON_BY_KIND[error.kind],
-    actions: options.actions ?? defaultActions(recovery, copy, strings),
+    actions: options.actions ?? defaultActions(error, recovery, copy, strings),
     reference,
     diagnostics: diagnosticsFor({
       reference,

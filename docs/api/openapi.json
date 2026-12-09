@@ -645,7 +645,7 @@
             }
           },
           "409": {
-            "description": "Error: cart-locked",
+            "description": "Error: visit-completed, cart-locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -877,7 +877,7 @@
             }
           },
           "409": {
-            "description": "Error: cart-locked",
+            "description": "Error: visit-completed, cart-locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -1067,7 +1067,7 @@
             }
           },
           "409": {
-            "description": "Error: cart-locked",
+            "description": "Error: visit-completed, cart-locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -1297,7 +1297,7 @@
             }
           },
           "409": {
-            "description": "Error: empty-cart, checkout-in-progress, store-not-connected",
+            "description": "Error: visit-completed, empty-cart, checkout-in-progress, store-not-connected",
             "content": {
               "application/json": {
                 "schema": {
@@ -6775,6 +6775,7 @@
                   "store-not-found",
                   "session-not-found",
                   "session-expired",
+                  "visit-completed",
                   "product-not-found",
                   "invalid-barcode",
                   "product-from-another-store",

@@ -67,6 +67,8 @@ export class InMemoryShopperApi implements ShopperApi {
   private readonly checkouts = new Map<string, CheckoutDto>();
   private readonly receipts = new Map<string, ReceiptDto>();
   private readonly watchers = new Map<string, Set<(checkout: CheckoutDto) => void>>();
+  /** Visits whose payment was confirmed: completed, not gone (the API's `visit-completed`, #292). */
+  private readonly completed = new Set<string>();
   /** Applied scan ids per session, for retry idempotency (#183). */
   private readonly appliedScans = new Map<string, Set<string>>();
   /** When set, opening a visit fails with this API code (a rejected buyer account, ADR-0020). */
@@ -118,15 +120,16 @@ export class InMemoryShopperApi implements ShopperApi {
     if (scanId !== undefined && !ScanId.safeParse(scanId).success) {
       return failure('validation-failed', 400);
     }
+    // The real use case loads the session before reading the barcode: a paid visit answers
+    // `visit-completed` and never pretends the product is missing or the visit expired (#292).
+    const found = this.sessionState(sessionId);
+    if (!found.ok) return failure(found.error, found.status);
     const barcode = Barcode.parse(raw);
     if (!barcode.ok) return failure('invalid-barcode', 422);
     const product = this.store.products.find((p) => p.barcode?.equals(barcode.value));
     if (!product) return failure('product-not-found', 404);
 
-    const cart = this.carts.get(sessionId);
-    const expiresAt = this.expiries.get(sessionId);
-    if (!cart || !expiresAt) return failure('session-not-found', 404);
-    if (expiresAt <= this.now()) return failure('session-expired', 410);
+    const cart = found.cart;
     // The scan was already applied and the response was lost: answer with the current cart.
     if (scanId !== undefined && this.appliedScans.get(sessionId)?.has(scanId)) return success(toDto(cart));
 
@@ -148,10 +151,9 @@ export class InMemoryShopperApi implements ShopperApi {
   }
 
   async createCheckout(sessionId: string, channel: PaymentChannelDto): Promise<ApiResult<CheckoutDto>> {
-    const cart = this.carts.get(sessionId);
-    const expiresAt = this.expiries.get(sessionId);
-    if (!cart || !expiresAt) return failure('session-not-found', 404);
-    if (expiresAt <= this.now()) return failure('session-expired', 410);
+    const found = this.sessionState(sessionId);
+    if (!found.ok) return failure(found.error, found.status);
+    const cart = found.cart;
     if (this.checkouts.get(sessionId)?.status === 'requested') return failure('checkout-in-progress', 409);
     const locked = cart.lock();
     if (!locked.ok) return failure(CART_ERRORS[locked.error], 409);
@@ -213,6 +215,7 @@ export class InMemoryShopperApi implements ShopperApi {
         expiresAt: new Date(now.getTime() + RECEIPT_HOURS * 3_600_000).toISOString(),
       });
     }
+    if (outcome === 'paid') this.completed.add(sessionId);
     this.publish(sessionId, {
       ...checkout,
       status: outcome,
@@ -245,15 +248,33 @@ export class InMemoryShopperApi implements ShopperApi {
     for (const watcher of [...(this.watchers.get(sessionId) ?? [])]) watcher(checkout);
   }
 
+  /**
+   * The visit a mutation may still change: unknown is `session-not-found`, expired is
+   * `session-expired`, and paid is `visit-completed` (never the same as gone, #292).
+   */
+  private sessionState(
+    sessionId: string,
+  ): { ok: true; cart: Cart } | { ok: false; error: ApiErrorCode; status: number } {
+    const cart = this.carts.get(sessionId);
+    const expiresAt = this.expiries.get(sessionId);
+    if (!cart || !expiresAt) return { ok: false, error: 'session-not-found', status: 404 };
+    if (this.completed.has(sessionId)) return { ok: false, error: 'visit-completed', status: 409 };
+    if (expiresAt <= this.now()) return { ok: false, error: 'session-expired', status: 410 };
+    return { ok: true, cart };
+  }
+
   private withCart(
     sessionId: string,
     requireActive: boolean,
     change: (cart: Cart) => { ok: true; value: Cart } | { ok: false; error: CartError },
   ): ApiResult<CartDto> {
+    if (requireActive) {
+      const found = this.sessionState(sessionId);
+      if (!found.ok) return failure(found.error, found.status);
+    }
     const cart = this.carts.get(sessionId);
     const expiresAt = this.expiries.get(sessionId);
     if (!cart || !expiresAt) return failure('session-not-found', 404);
-    if (requireActive && expiresAt <= this.now()) return failure('session-expired', 410);
     const result = change(cart);
     if (!result.ok) return failure(CART_ERRORS[result.error], 409);
     this.carts.set(sessionId, result.value);

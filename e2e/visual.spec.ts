@@ -71,5 +71,20 @@ for (const theme of THEMES) {
     await expect(page.getByText('En vivo')).toBeVisible();
     await expect(page.locator('.exit-pass__qr-slot')).toHaveAttribute('data-token', /^AT1\./);
     await shoot(page, `exit-pass-${theme}`);
+
+    // 5. A paid visit (#292): the cart says the purchase is paid, and scanning again offers the
+    // receipt instead of wiping the visit. Both are states the shopper sees after paying.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/carrito$/);
+    await expect(page.getByText('Esta compra ya está pagada')).toBeVisible();
+    await shoot(page, `cart-paid-${theme}`);
+
+    await page
+      .getByRole('navigation', { name: 'Tu carrito' })
+      .getByRole('link', { name: 'Seguir escaneando' })
+      .click();
+    await scanByTyping(page, ALPURA);
+    await expect(page.getByRole('dialog', { name: 'Esta compra ya está pagada' })).toBeVisible();
+    await shoot(page, `scanner-paid-${theme}`);
   });
 }

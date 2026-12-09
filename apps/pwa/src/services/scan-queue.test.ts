@@ -265,3 +265,57 @@ describe('ScanQueue', () => {
     expect(store.read('scan-queue')).toBeNull();
   });
 });
+
+describe('ScanQueue on a paid visit (#292)', () => {
+  /** A visit the bank already settled: the API answers scans with `visit-completed`. */
+  const paidVisit = async () => {
+    const api = new InMemoryShopperApi({
+      id: 'store-demo',
+      name: 'Demo',
+      entryCode: 'demo',
+      products: [aUnitProduct()],
+    });
+    const session = await api.startSession('demo');
+    if (!session.ok) throw new Error(session.error);
+    const store = new MemoryStore();
+    const sessionId = session.value.sessionId;
+    const payments: string[] = [];
+    const queue = new ScanQueue({
+      api: Object.assign(Object.create(api) as ShopperApi, {
+        scanItem: vi.fn(async (id: string) => {
+          payments.push(id);
+          return failure<CartDto>('visit-completed', 409);
+        }),
+      }),
+      store,
+      connectivity: new ManualConnectivity(true),
+      onSessionEnded: (id) => payments.push(`ended:${id}`),
+    });
+    return { queue, store, sessionId, payments };
+  };
+
+  it('drops the paid visit queue without telling the app the session is gone', async () => {
+    const { queue, sessionId, payments } = await paidVisit();
+
+    const outcome = await queue.scan(sessionId, BARCODES.ean13);
+
+    expect(outcome).toMatchObject({ status: 'rejected', rejection: { code: 'visit-completed' } });
+    expect(payments).not.toContain(`ended:${sessionId}`);
+    expect(queue.pending()).toBe(0);
+  });
+
+  it('does not report a paid visit as ended when a queued scan is flushed', async () => {
+    const { queue, sessionId, store, payments } = await paidVisit();
+    store.write('scan-queue', [
+      { id: uuid(1), sessionId, barcode: BARCODES.ean13, queuedAt: '' },
+      { id: uuid(2), sessionId, barcode: BARCODES.ean8, queuedAt: '' },
+    ]);
+
+    const report = await queue.flush();
+
+    expect(report.ended).toEqual([]);
+    expect(report.rejected).toEqual([]);
+    expect(report.remaining).toBe(0);
+    expect(payments).not.toContain(`ended:${sessionId}`);
+  });
+});

@@ -18,6 +18,30 @@ if (!customElements.get('at-store-entry')) customElements.define('at-store-entry
 const copy = esMX.storeEntry;
 
 describe('store entry service', () => {
+  it('starts a new visit when the stored one is already paid, and keeps its receipt (#292)', async () => {
+    const setup = testServices();
+    const service = new StoreEntryService(setup.services);
+    const first = await service.enter('demo');
+    if (first.kind !== 'welcome') throw new Error(first.kind);
+    const paidId = first.session.sessionId;
+    await setup.api.scanItem(paidId, BARCODES.ean13);
+    await setup.api.createCheckout(paidId, { kind: 'push', phone: '5512345678' });
+    setup.api.settle(paidId, 'paid');
+    // What the payment screen leaves on the device: the frozen cart it last read.
+    const locked = await setup.api.getCart(paidId);
+    if (!locked.ok) throw new Error(locked.error);
+    setup.services.session.saveCart(locked.value);
+
+    // The same QR must not offer "Seguir comprando" for a visit that is over.
+    const second = await service.enter('demo');
+
+    expect(second).toMatchObject({ kind: 'welcome' });
+    if (second.kind !== 'welcome') throw new Error(second.kind);
+    expect(second.session.sessionId).not.toBe(paidId);
+    // The paid visit's receipt stays reachable until it expires.
+    expect(setup.services.session.lastReceipt()?.sessionId).toBe(paidId);
+  });
+
   it('opens a new visit, remembers the QR it came from and asks for the camera once', async () => {
     const { services, camera } = testServices();
     const service = new StoreEntryService(services);

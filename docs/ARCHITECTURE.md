@@ -301,7 +301,10 @@ Endpoints are defined in `packages/contracts` (`docs/api/openapi.json`).
    any effect, so a duplicate — from a provider retry or handled by another instance — is a
    database-backed no-op (see [Webhook idempotency across instances](#webhook-idempotency-across-instances-222)).
    Then `PaymentSettlement` applies the outcome idempotently: `paid` →
-   signed `Receipt` issued once and session completed; `expired` / `failed` → cart unlocked
+   signed `Receipt` issued once and session completed, while the completed session keeps
+   answering its receipt and refuses shopper mutations with `visit-completed` (409) instead of
+   `session-expired` — a paid visit is not a lost one, so the PWA keeps the session id that is the
+   receipt's only credential (#292); `expired` / `failed` → cart unlocked
    for a retry; anything inconsistent (e.g. a different amount) → a persisted `needsReview` mark
    on the checkout plus one `error` line with the stable code `payment-needs-review`, never
    applied (#180). Operations see the mark from `/health` (`payments.needsReview`, a counter) and
