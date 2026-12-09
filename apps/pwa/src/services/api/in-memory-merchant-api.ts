@@ -200,8 +200,11 @@ export class InMemoryMerchantApi implements MerchantApi {
    * and the merchant signs in with the password. An unscripted token is rejected as forged (`401`),
    * and `googleUnavailable` scripts the unreachable-JWKS answer.
    */
-  signInWithGoogle(idToken: string): Promise<ApiResult<MerchantSessionDto>> {
-    const request: GoogleSignInRequest = { idToken };
+  signInWithGoogle(
+    idToken: string,
+    role: 'buyer' | 'seller' = 'seller',
+  ): Promise<ApiResult<MerchantSessionDto>> {
+    const request: GoogleSignInRequest = { idToken, role };
     this.googleSignInRequests.push(request);
     if (this.fail) return Promise.resolve(failure(this.fail, 400));
     if (this.googleUnavailable) return Promise.resolve(failure('identity-provider-unavailable', 503));
@@ -225,9 +228,9 @@ export class InMemoryMerchantApi implements MerchantApi {
       id: `merchant-${++this.merchantCount}`,
       name: googleAccount.name.trim() || email,
       email,
-      // Google never creates a reviewer or an admin: a first Google sign-in is a seller, the role
-      // the merchant console has always used.
-      role: 'seller',
+      // Google never creates a reviewer or an admin: the request may only ask for buyer/seller,
+      // and the default stays the seller the merchant console has always used (#301).
+      role: role === 'buyer' ? 'buyer' : 'seller',
       storeId: null,
     };
     // No password: this account only signs in through Google, like the API's passwordless merchant.

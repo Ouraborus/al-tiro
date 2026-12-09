@@ -126,7 +126,7 @@ describe('HttpMerchantApi', () => {
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(String(url)).toBe('https://api.test/v1/merchant/sessions/google');
     expect(init?.method).toBe('POST');
-    expect(init?.body).toBe(JSON.stringify({ idToken: 'google-id-token' }));
+    expect(init?.body).toBe(JSON.stringify({ idToken: 'google-id-token', role: 'seller' }));
     // Same credential behaviour as sign-up/sign-in: cookie rides along, CSRF header, no bearer.
     expectCookieTransport(init);
   });

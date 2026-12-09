@@ -91,6 +91,39 @@ describe('SignInMerchantWithGoogle', () => {
     expect(await repos.merchants.findByEmail('katia@example.com')).not.toBeNull();
   });
 
+  it('creates a buyer when a shopper arrives from a store through Google (#301)', async () => {
+    googleToken('google-token');
+    const result = await signInWithGoogle.execute({ idToken: 'google-token', role: 'buyer' });
+    if (!result.ok) throw new Error(result.error);
+
+    expect(result.value.merchant.role).toBe('buyer');
+    expect(result.value.merchant.storeId).toBeNull();
+  });
+
+  it('ignores a role a person may not self-assign (#301)', async () => {
+    googleToken('google-token');
+    // The HTTP contract only accepts buyer/seller; a direct caller must still not mint an admin.
+    const result = await signInWithGoogle.execute({ idToken: 'google-token', role: 'admin' });
+    if (!result.ok) throw new Error(result.error);
+
+    expect(result.value.merchant.role).toBe('seller');
+  });
+
+  it('never changes the role of an existing account (#301)', async () => {
+    googleToken('google-token-1');
+    const first = await signInWithGoogle.execute({ idToken: 'google-token-1' });
+    if (!first.ok) throw new Error(first.error);
+    expect(first.value.merchant.role).toBe('seller');
+
+    // Same verified email, different Google subject: the identity is linked to the seller account.
+    googleToken('google-token-2', { subject: 'google-subject-2' });
+    const second = await signInWithGoogle.execute({ idToken: 'google-token-2', role: 'buyer' });
+    if (!second.ok) throw new Error(second.error);
+
+    expect(second.value.merchant.id).toBe(first.value.merchant.id);
+    expect(second.value.merchant.role).toBe('seller');
+  });
+
   it('signs the returning identity in without a duplicate merchant, even with another email casing', async () => {
     googleToken('google-token-1');
     const first = await signInWithGoogle.execute({ idToken: 'google-token-1' });

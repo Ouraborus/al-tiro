@@ -61,11 +61,13 @@ export class MerchantAuthService {
    * token is forwarded untouched: the API verifies it (ADR-0012), and a rejected token is an
    * ordinary `invalidToken` failure the screen renders without losing the password form.
    */
-  async signInWithGoogle(idToken: string): Promise<GoogleAuthResult> {
+  async signInWithGoogle(idToken: string, role: 'buyer' | 'seller' = 'seller'): Promise<GoogleAuthResult> {
     const token = idToken.trim();
     if (token.length === 0) return { ok: false, error: 'invalidToken' };
 
-    const result = await this.services.merchantApi.signInWithGoogle(token);
+    // The role only decides what a first-time account becomes (#301); the API ignores it for an
+    // existing or linked account and never lets it widen to reviewer/admin.
+    const result = await this.services.merchantApi.signInWithGoogle(token, role);
     if (!result.ok) return { ok: false, error: googleAuthError(result.error) };
     return { ok: true, session: this.save(result.value) };
   }

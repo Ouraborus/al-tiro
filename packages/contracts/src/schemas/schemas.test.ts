@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CartDto, ScanItemRequest, UpdateQuantityRequest } from './cart.js';
 import { CheckoutDto, CreateCheckoutRequest } from './checkout.js';
 import { ErrorDto } from './errors.js';
+import { GoogleSignInRequest } from './merchant.js';
 import { MerchantMetricsQuery, StoreMetricsDto } from './metrics.js';
 import {
   RECENT_DIFFERENCES_MAX_LIMIT,
@@ -75,6 +76,18 @@ describe('request schemas', () => {
     [CreateCheckoutRequest, { channel: { kind: 'card' } }],
   ])('rejects invalid request %#', (schema, input) => {
     expect(schema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('Google sign-in request (#301)', () => {
+  it('lets a first-time shopper ask for a buyer account, and never for a privileged role', () => {
+    const idToken = 'x'.repeat(20);
+    expect(GoogleSignInRequest.safeParse({ idToken, role: 'buyer' }).success).toBe(true);
+    expect(GoogleSignInRequest.safeParse({ idToken, role: 'seller' }).success).toBe(true);
+    expect(GoogleSignInRequest.safeParse({ idToken }).success).toBe(true);
+    // Reviewer and admin are provisioned, never self-assigned through the login.
+    expect(GoogleSignInRequest.safeParse({ idToken, role: 'admin' }).success).toBe(false);
+    expect(GoogleSignInRequest.safeParse({ idToken, role: 'reviewer' }).success).toBe(false);
   });
 });
 
