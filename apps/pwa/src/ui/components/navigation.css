@@ -19,8 +19,6 @@
     var(--color-band);
   color: var(--color-on-band);
   overflow: hidden;
-  --mark-bg: var(--color-band-brand);
-  --mark-fg: var(--color-band);
   --color-focus: var(--color-on-band);
 }
 
@@ -64,6 +62,11 @@
 
 .at-band .at-wordmark {
   color: var(--color-on-band);
+}
+
+/* The band is dark in both themes: the mark with light outlines. */
+.at-band .at-wordmark__mark {
+  background-image: url('/brand/al-tiro-mark-dark.webp');
 }
 
 .at-band__body {

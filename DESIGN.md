@@ -53,7 +53,7 @@ Raw values are defined per mode; components only use the semantic tokens.
 | `--color-danger` / `-soft` | `#BF3727` / `#FBE3DE` | `#FF7B6B` / `#3B1814` | Chile: errors, expired, destructive |
 | `--color-band` | `#0F3D29` | `#103322` | Monte: the store band at the top of shopper screens |
 | `--color-on-band` / `-muted` | `#EEF7F1` / `#A9CDB8` | same | Text on the band |
-| `--color-band-brand` | `#4BC98A` | same | Brand marks on the band (logo square, chip icon) |
+| `--color-band-brand` | `#4BC98A` | same | Brand marks on the band (chip icon) |
 
 ### Camera stage
 
@@ -211,10 +211,14 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 
 ## Brand
 
-- **Wordmark:** "Al Tiro" in Bricolage Grotesque 800, tracking −3.5%, with the **mark**: a
-  scanner viewfinder holding a check (scan it, pay it, done). `logoMarkSvg` in `ui/brand/`.
-- The mark uses the brand tokens, so it adapts to light and dark.
-- Never stretch, recolour outside the tokens, or place the mark on photos.
+- **Wordmark:** "Al Tiro" in Bricolage Grotesque 800, tracking −3.5%, with the **mark**: the
+  scanner frame around a cart that carries its receipt (scan it, pay it, leave). `logoMarkHtml`
+  in `ui/brand/`, drawn at 1.6em next to the name.
+- The mark is raster art with two versions: dark outlines for light grounds
+  (`docs/brand/al-tiro-logo.png`) and light outlines for the band and dark mode
+  (`al-tiro-logo-dark.png`). The 144 px WebP exports live in `apps/pwa/public/brand/`.
+- App icons put the mark on papel (`npm run pwa:icons`); its outlines need a light ground.
+- Never stretch, recolour, crop the frame, or place the mark on photos.
 
 ## Components
 
