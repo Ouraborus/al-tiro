@@ -277,6 +277,52 @@ describe('staff verify screen', () => {
     expect(view.textContent).toContain(copy.verdicts.forged.body);
   });
 
+  it('retries a lost verification with the same scanId instead of re-scanning (#298)', async () => {
+    // The first request reached the server but its response never came back: staff tap retry.
+    const staffApi = new InMemoryStaffApi({ verifyFailures: ['network-unavailable'] });
+    const { view, fakeQr } = mount({ staffApi });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+
+    await vi.waitFor(() => expect(errorTitle(view)).toBe(copy.errors.offline.title));
+    const retry = [...view.querySelectorAll<HTMLButtonElement>('at-error-state button')].find(
+      (button) => button.textContent === copy.errors.offline.action,
+    );
+    retry?.click();
+
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.check.title));
+    expect(staffApi.verifyRequests).toHaveLength(2);
+    expect(staffApi.verifyRequests[0]?.qrToken).toBe('AT1.signed-token');
+    expect(staffApi.verifyRequests[1]?.qrToken).toBe('AT1.signed-token');
+    // Same physical scan: the retry must carry the same idempotency key, so the server answers
+    // the same verdict instead of a false "already scanned".
+    expect(staffApi.verifyRequests[1]?.scanId).toBe(staffApi.verifyRequests[0]?.scanId);
+    // The retry re-sends the request; it does not ask the staff member to scan again.
+    expect(qr.running).toBe(false);
+  });
+
+  it('gives every new camera scan a new scanId (#298)', async () => {
+    const staffApi = new InMemoryStaffApi();
+    const { view, fakeQr } = mount({ staffApi });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.first-token');
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.check.title));
+
+    // Complete the check and scan another receipt: a different physical scan.
+    view.querySelector<HTMLButtonElement>('.at-button--primary')?.click();
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.pass.title));
+    [...view.querySelectorAll<HTMLButtonElement>('.at-button')]
+      .find((button) => button.textContent === copy.pass.action)
+      ?.click();
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.second-token');
+    await vi.waitFor(() => expect(staffApi.verifyRequests).toHaveLength(2));
+
+    expect(staffApi.verifyRequests[1]?.scanId).not.toBe(staffApi.verifyRequests[0]?.scanId);
+  });
+
   it('asks for the camera permission when it was denied', async () => {
     const setup = testServices(true, 'denied', null, { qr: new FakeQrScanner('denied') });
     setup.services.staffSession.save({

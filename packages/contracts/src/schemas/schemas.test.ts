@@ -10,6 +10,7 @@ import {
   ReceiptQrDto,
   StaffReceiptDto,
   VerificationDto,
+  VerifyReceiptRequest,
 } from './receipt.js';
 import { SessionDto, StartSessionRequest } from './session.js';
 
@@ -55,6 +56,12 @@ describe('request schemas', () => {
       true,
     );
     expect(CreateCheckoutRequest.safeParse({ channel: { kind: 'link' } }).success).toBe(true);
+    // A scan retried after a lost response reuses its idempotency key (#298).
+    expect(VerifyReceiptRequest.safeParse({ qrToken: 'AT1.a.b', scanId: 'scan-1' }).success).toBe(true);
+    expect(
+      VerifyReceiptRequest.safeParse({ qrToken: 'AT1.a.b', scanId: 'f47ac10b-58cc-4372-a567-0e02b2c3d479' })
+        .success,
+    ).toBe(true);
   });
 
   it('accepts a request without the idempotency key during rollout (#183)', () => {
@@ -73,6 +80,11 @@ describe('request schemas', () => {
     [UpdateQuantityRequest, { quantity: 100 }],
     [CreateCheckoutRequest, { channel: { kind: 'push', phone: '55 1234 5678' } }],
     [CreateCheckoutRequest, { channel: { kind: 'card' } }],
+    // The retry key is required and bounded (#298).
+    [VerifyReceiptRequest, { qrToken: 'AT1.a.b' }],
+    [VerifyReceiptRequest, { qrToken: 'AT1.a.b', scanId: '' }],
+    [VerifyReceiptRequest, { qrToken: 'AT1.a.b', scanId: 'x'.repeat(65) }],
+    [VerifyReceiptRequest, { scanId: 'scan-1' }],
   ])('rejects invalid request %#', (schema, input) => {
     expect(schema.safeParse(input).success).toBe(false);
   });

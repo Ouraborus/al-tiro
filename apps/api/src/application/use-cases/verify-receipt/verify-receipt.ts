@@ -1,9 +1,18 @@
-import type { AuditDecision, AuditPolicy, CartLine, Clock, Money, ReceiptId, StoreId } from '@al-tiro/domain';
+import type {
+  AuditDecision,
+  AuditPolicy,
+  CartLine,
+  Clock,
+  Money,
+  Receipt,
+  ReceiptId,
+  StoreId,
+} from '@al-tiro/domain';
 import type { EventPublisher } from '../../ports/event-publisher.js';
 import type { AuditCheckRepository } from '../../ports/repositories/audit-check-repository.js';
 import type { CatalogRepository } from '../../ports/repositories/catalog-repository.js';
 import type { CheckoutRepository } from '../../ports/repositories/checkout-repository.js';
-import type { ReceiptRepository } from '../../ports/repositories/receipt-repository.js';
+import type { ReceiptRepository, ReceiptSaveResult } from '../../ports/repositories/receipt-repository.js';
 import type { ReceiptQrService } from '../../services/receipt-qr-service.js';
 import { auditWindowStart } from '../../services/audit-window.js';
 
@@ -35,6 +44,11 @@ export interface VerifyReceiptInput {
   readonly qrToken: string;
   /** The store of the staff member scanning, taken from their authenticated session. */
   readonly staffStoreId: StoreId;
+  /**
+   * The client-generated id of one physical scan (#298). A retry after a lost response sends the
+   * same id and answers the same verdict instead of looking like a second scan of the pass.
+   */
+  readonly scanId: string;
 }
 
 export interface VerifyReceiptOutput {
@@ -58,6 +72,16 @@ export interface VerifyReceiptDependencies {
   readonly events: EventPublisher;
 }
 
+/** One pass over a freshly loaded receipt: the verdict, its decision and how the write went. */
+interface VerificationAttempt {
+  readonly scan: ReturnType<Receipt['verify']>;
+  readonly check: AuditDecision | null;
+  /** `null` for a replay: the first scan is already stored, so nothing was written again. */
+  readonly save: ReceiptSaveResult | null;
+  /** The same physical scan was retried within its replay window (#298). */
+  readonly replayed: boolean;
+}
+
 const verdictOnly = (verdict: VerificationVerdict): VerifyReceiptOutput => ({
   verdict,
   receipt: null,
@@ -67,7 +91,7 @@ const verdictOnly = (verdict: VerificationVerdict): VerifyReceiptOutput => ({
 export class VerifyReceipt {
   constructor(private readonly deps: VerifyReceiptDependencies) {}
 
-  async execute({ qrToken, staffStoreId }: VerifyReceiptInput): Promise<VerifyReceiptOutput> {
+  async execute({ qrToken, staffStoreId, scanId }: VerifyReceiptInput): Promise<VerifyReceiptOutput> {
     const now = this.deps.clock.now();
 
     const claims = this.deps.qr.read(qrToken, now);
@@ -82,38 +106,72 @@ export class VerifyReceipt {
     const checkout = await this.deps.checkouts.findById(receipt.checkoutId);
     if (checkout?.status !== 'paid' || checkout.payment === null) return verdictOnly('not-paid');
 
-    const scan = receipt.verify({ storeId: staffStoreId, now });
-    // Versioned write (#175). A concurrent second scan could race this counter; the count is a
-    // loss-prevention signal, not money, so this path reports the stored state and moves on.
-    if (scan.receipt !== receipt) await this.deps.receipts.save(scan.receipt, receipt.version);
-    this.deps.events.publish(scan.event);
+    let attempt = await this.verifyOnce(receipt, staffStoreId, scanId, now);
+    if (attempt.save === 'stale') {
+      // Another scan of the same pass committed first. Reload the stored receipt and verify
+      // again so the loser of the race answers `already-verified` instead of claiming `valid`
+      // (the old code ignored `stale` and still reported `valid`). One retry is enough: after it
+      // the verdict is authoritative either way.
+      const fresh = await this.deps.receipts.findById(receipt.id);
+      if (fresh) attempt = await this.verifyOnce(fresh, staffStoreId, scanId, now);
+    }
 
-    const check =
-      scan.verdict === 'valid'
-        ? this.deps.audit.decide({
-            basketLines: scan.receipt.lines.length,
-            total: scan.receipt.total,
-            highRiskLines: await this.highRiskLines(scan.receipt.lines),
-            recent: await this.deps.auditChecks.summary(
-              scan.receipt.storeId,
-              auditWindowStart(this.deps.clock),
-            ),
-          })
-        : null;
+    // A replayed scan is not a new verification: it only re-delivers the answer of the first one.
+    if (!attempt.replayed) this.deps.events.publish(attempt.scan.event);
 
+    const viewed = attempt.scan.receipt;
     return {
-      verdict: scan.verdict,
+      verdict: attempt.scan.verdict,
       receipt: {
-        receiptId: scan.receipt.id,
-        lines: scan.receipt.lines,
-        total: scan.receipt.total,
+        receiptId: viewed.id,
+        lines: viewed.lines,
+        total: viewed.total,
         paidAt: checkout.payment.paidAt,
-        paymentReference: scan.receipt.paymentReference,
-        verificationCount: scan.receipt.verificationCount,
-        firstVerifiedAt: scan.receipt.firstVerifiedAt,
+        paymentReference: viewed.paymentReference,
+        verificationCount: viewed.verificationCount,
+        firstVerifiedAt: viewed.firstVerifiedAt,
       },
-      check,
+      check: attempt.check,
     };
+  }
+
+  /**
+   * Verifies `receipt` and persists the outcome. The audit decision is written together with the
+   * first scan in one versioned save, so a replay always sees the decision of that same scan and
+   * a lost race never leaves a scan stored without its decision.
+   */
+  private async verifyOnce(
+    receipt: Receipt,
+    staffStoreId: StoreId,
+    scanId: string,
+    now: Date,
+  ): Promise<VerificationAttempt> {
+    const scan = receipt.verify({ storeId: staffStoreId, now, scanId });
+
+    // Replay: the first scan is already stored (with its decision); nothing to write.
+    if (scan.receipt === receipt) {
+      return {
+        scan,
+        check: scan.verdict === 'valid' ? (receipt.firstScan?.decision ?? null) : null,
+        save: null,
+        replayed: scan.verdict === 'valid',
+      };
+    }
+
+    let stored = scan.receipt;
+    let check: AuditDecision | null = null;
+    if (scan.verdict === 'valid') {
+      check = this.deps.audit.decide({
+        basketLines: scan.receipt.lines.length,
+        total: scan.receipt.total,
+        highRiskLines: await this.highRiskLines(scan.receipt.lines),
+        recent: await this.deps.auditChecks.summary(scan.receipt.storeId, auditWindowStart(this.deps.clock)),
+      });
+      stored = scan.receipt.recordFirstDecision(check);
+    }
+
+    const save = await this.deps.receipts.save(stored, receipt.version);
+    return { scan: { ...scan, receipt: stored }, check, save, replayed: false };
   }
 
   /** How many lines carry a product the store flagged as worth checking. */

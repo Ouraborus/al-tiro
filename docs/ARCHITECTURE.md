@@ -93,7 +93,7 @@ Nothing inside `domain` or `application` imports an adapter.
 | `ShoppingSession` | aggregate | started from a store entry QR |
 | `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed`; an `expired` checkout still becomes `paid` on a late confirmation |
 | `Merchant`, `Store` | aggregates | tenant root; each store links its own pey payment account |
-| `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count |
+| `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count and the first scan's idempotency key |
 | `AuditPolicy` | strategy | decides random audits (risk-weighted by history) |
 
 Domain events are in-process only: the SSE stream consumes the checkout events
@@ -234,10 +234,10 @@ reported as `duplicate` / `needs-review` / `checkout-in-progress`, never overwri
 `Merchant`, `MerchantIdentity`, `Store` and `GlobalInvoice` keep their existing upserts (adding
 the version there is mechanical and tracked as a follow-up), and the needs-review mark is a
 targeted column update inside `BEGIN IMMEDIATE`, so it is already atomic without a version
-argument. `verify-receipt` passes its version but does not retry: a concurrent second scan can
-lose one verification count, which is a loss-prevention signal, not money. New aggregates should
-use the versioned contract and the concurrency helpers in
-`apps/api/test/support/concurrency.ts`.
+argument. `verify-receipt` passes its version and, when the save loses a race, reloads the receipt
+and verifies once more, so two simultaneous scans answer exactly one `valid` and one
+`already-verified` (#298). New aggregates should use the versioned contract and the concurrency
+helpers in `apps/api/test/support/concurrency.ts`.
 
 ## Webhook idempotency across instances (#222)
 
@@ -647,7 +647,8 @@ issued by Al Tiro, the payment was confirmed by pey, and it belongs to this stor
    seconds, so screenshots go stale.
 2. **Verify** (`VerifyReceipt` use case): check signature and `kid` → expiry →
    checkout state is `paid` in our records (set by the webhook, never by the client)
-   → `storeId` matches the staff member's store → verification count.
+   → `storeId` matches the staff member's store → verification count. The request carries a
+   `scanId` per physical scan, so a retried scan answers the same verdict (see below).
 3. **Respond** with a verdict (valid, already verified, expired, other store, not
    paid, forged) and, when valid, the items, total, time and payment reference.
 4. **Optional:** when pey provides the SPEI tracking key, the receipt links to
@@ -662,6 +663,16 @@ development. The public Render blueprint currently signs with HMAC (`render.yaml
 `apps/api/src/application/use-cases/verify-receipt/`. Verdicts: `valid`, `already-verified`,
 `expired`, `other-store`, `not-paid`, `forged`, `stale-qr`, `not-found`; purchase details are
 returned only to staff of the receipt's own store and only when the payment is confirmed.
+
+Verification is idempotent per physical scan (#298): the PWA sends one `scanId` per camera scan
+(`VerifyReceiptRequest.scanId`, 1–64 chars) and reuses it when "Intentar de nuevo" retries a
+request whose response was lost. `Receipt.verify` treats the same `scanId` within 120 s as a
+replay: verdict `valid`, no extra `verificationCount` and the exit decision the audit policy
+already stored for that scan, so a retry never looks like a shared screenshot. The decision is
+persisted with the first scan in the same versioned write. If the versioned `save` reports
+`stale`, the use case reloads the receipt and verifies once more on it, so a concurrent second
+scan answers `already-verified` instead of a second `valid`. Snapshots written before #298 have
+no `firstScan` field and are restored as never replayed.
 
 ## Merchant metrics (analytics read path)
 

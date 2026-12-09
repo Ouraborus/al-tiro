@@ -46,7 +46,7 @@ describe('staff audit checks over HTTP', () => {
 
     const qr = ReceiptQrDto.parse((await api.get(`${base}/receipt/qr`)).body);
     const verification = VerificationDto.parse(
-      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token }, STAFF)).body,
+      (await api.post('/v1/staff/receipts/verify', { qrToken: qr.token, scanId: 'scan-audit' }, STAFF)).body,
     );
     if (!verification.receipt) throw new Error('verification returned no receipt');
     return verification.receipt.receiptId;

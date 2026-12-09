@@ -28,8 +28,12 @@ export interface StaffApi {
    * role, and the response names the store for the staff home.
    */
   me(): Promise<ApiResult<StaffStoreDto>>;
-  /** Asks the server whether a scanned receipt QR is genuine and paid. */
-  verifyReceipt(qrToken: string): Promise<ApiResult<VerificationDto>>;
+  /**
+   * Asks the server whether a scanned receipt QR is genuine and paid. `scanId` (#298) is the
+   * client-generated id of one physical scan: a retry after a lost response reuses it so the
+   * server answers the same verdict instead of `already-verified`.
+   */
+  verifyReceipt(qrToken: string, scanId: string): Promise<ApiResult<VerificationDto>>;
   /** Records what the quick check found; returns the store's recent numbers. */
   recordCheck(receiptId: string, outcome: AuditOutcomeDto): Promise<ApiResult<AuditSummaryDto>>;
   /** Checks performed recently at the store, for the staff panel. */
@@ -76,12 +80,12 @@ export class HttpStaffApi implements StaffApi {
     return this.send(ENDPOINTS.staffMe, StaffStoreDto);
   }
 
-  async verifyReceipt(qrToken: string): Promise<ApiResult<VerificationDto>> {
+  async verifyReceipt(qrToken: string, scanId: string): Promise<ApiResult<VerificationDto>> {
     const init: RequestInit = {
       method: ENDPOINTS.verifyReceipt.method,
       headers: this.headers(true),
       credentials: 'same-origin',
-      body: JSON.stringify({ qrToken }),
+      body: JSON.stringify({ qrToken, scanId }),
     };
     if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
 

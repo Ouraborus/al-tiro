@@ -17,6 +17,11 @@ export interface InMemoryStaffApiOptions {
   readonly meFail?: ApiErrorCode | null;
   /** When set, receipt verification fails with this API code. */
   readonly verifyFail?: ApiErrorCode | null;
+  /**
+   * Failures to answer before the scripted verification answers, in order (#298): a test can
+   * script a lost response and then the successful retry of the same scan.
+   */
+  readonly verifyFailures?: readonly ApiErrorCode[];
   /** Seeded differences for the staff panel (#85); newest first, empty by default. */
   readonly differences?: readonly RecentDifferenceDto[];
   /** Receipts the panel can open, by receipt id (#85). */
@@ -63,7 +68,8 @@ const VALID_RECEIPT: VerificationDto = {
  * reviewer's cookie after checking the role; there is no second credential to script.
  */
 export class InMemoryStaffApi implements StaffApi {
-  verifyRequests: string[] = [];
+  /** Every scan the screen asked about, with its idempotency key (#298). */
+  readonly verifyRequests: { readonly qrToken: string; readonly scanId: string }[] = [];
   readonly checkOutcomes: string[] = [];
   checks = 0;
   mismatches = 0;
@@ -72,7 +78,11 @@ export class InMemoryStaffApi implements StaffApi {
   /** The receipt ids each open request asked for, in order (#85). */
   readonly receiptRequests: string[] = [];
 
-  constructor(private readonly options: InMemoryStaffApiOptions = {}) {}
+  private readonly verifyFailuresLeft: ApiErrorCode[];
+
+  constructor(private readonly options: InMemoryStaffApiOptions = {}) {
+    this.verifyFailuresLeft = [...(options.verifyFailures ?? [])];
+  }
 
   /** The reviewer's store, as the cookie call answers it (ADR-0020). */
   async me(): Promise<ApiResult<StaffStoreDto>> {
@@ -113,9 +123,10 @@ export class InMemoryStaffApi implements StaffApi {
     return receipt === undefined ? failure('receipt-not-found', 404) : success(receipt, 200);
   }
 
-  async verifyReceipt(qrToken: string): Promise<ApiResult<VerificationDto>> {
-    this.verifyRequests.push(qrToken);
-    const verifyFail = this.options.verifyFail ?? null;
+  async verifyReceipt(qrToken: string, scanId: string): Promise<ApiResult<VerificationDto>> {
+    this.verifyRequests.push({ qrToken, scanId });
+    // The scripted answer is the same for a repeated scanId, like the API's replayed scan (#298).
+    const verifyFail = this.verifyFailuresLeft.shift() ?? this.options.verifyFail ?? null;
     if (verifyFail !== null) return failure(verifyFail, statusFor(verifyFail));
     const scripted = this.options.verification ?? VALID_RECEIPT;
     return success(typeof scripted === 'function' ? scripted(qrToken) : scripted, 200);
