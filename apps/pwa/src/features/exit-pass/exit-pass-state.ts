@@ -36,6 +36,17 @@ export function nextQrDelay(refreshAt: string, now: number): number {
   return Math.min(15_000, Math.max(1_000, Date.parse(refreshAt) - now + 150));
 }
 
+const kilograms = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 3 });
+
+/**
+ * `745` → `745 g`; `1250` → `1.25 kg`, the reading the cart already uses ("1.25 kg" on both
+ * screens). It lives here because a feature never imports another feature's internals
+ * (AGENTS.md §4.3); move it to `ui/format.ts` when shared formatting gets its own issue.
+ */
+export function formatWeight(grams: number): string {
+  return grams < 1_000 ? `${grams} g` : `${kilograms.format(grams / 1_000)} kg`;
+}
+
 const clock = new Intl.DateTimeFormat('es-MX', {
   hour: '2-digit',
   minute: '2-digit',

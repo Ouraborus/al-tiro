@@ -94,7 +94,7 @@ describe('VerifyReceipt', () => {
     expect(await scan('AT1.random.junk')).toEqual({ verdict: 'forged', receipt: null, check: null });
   });
 
-  it('stale-qr: an old rotating QR is refused', async () => {
+  it('stale-qr: an old rotating QR on a valid receipt is refused', async () => {
     const token = qr.issue(receipt, clock.now()).token;
     clock.advance(31_000);
     expect(await scan(token)).toEqual({ verdict: 'stale-qr', receipt: null, check: null });
@@ -149,5 +149,13 @@ describe('VerifyReceipt', () => {
     const result = await scan(token);
     expect(result.verdict).toBe('expired');
     expect(result.receipt?.verificationCount).toBe(0);
+  });
+
+  it('expired: a fresh QR on an expired receipt is not reported as a screenshot (#299)', async () => {
+    clock.advance(31 * 60 * 1000);
+    const result = await scan();
+    expect(result.verdict).toBe('expired');
+    expect(result.receipt?.verificationCount).toBe(0);
+    expect(events.events.map((e) => e.type)).toEqual(['ReceiptVerified']);
   });
 });

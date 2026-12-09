@@ -172,7 +172,7 @@ export const ENDPOINTS = {
     summary: 'Get the current rotating QR of the digital receipt',
     audience: 'shopper',
     response: ReceiptQrDto,
-    errors: ['session-not-found', 'receipt-not-ready'],
+    errors: ['session-not-found', 'receipt-not-ready', 'receipt-expired'],
   },
   listDemoStores: {
     method: 'GET',
