@@ -17,12 +17,25 @@ export const CreateStoreRequest = z.object({
   /** Lowercase letters, digits and single hyphens, 3 to 32 characters. Derived when omitted. */
   entryCode: z.optional(z.string().check(z.regex(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/))),
   /**
-   * Copy another store's catalog into the new one, so it is scannable immediately. The demo
-   * store's code is `demo`.
+   * Copy a catalog into the new one, so it is scannable immediately. Only a store the same
+   * merchant owns or a catalog template the deployment offers is accepted: a public entry code
+   * alone never authorizes a cross-tenant copy (#296). Omit it when no template is offered and
+   * the store starts with an empty catalog.
    */
   copyCatalogFrom: z.optional(z.string()),
 });
 export type CreateStoreRequest = z.infer<typeof CreateStoreRequest>;
+
+/**
+ * A catalog a new store may be created from (#296). The API exposes it where `/alta` already
+ * reads its data (`GET /v1/merchant/stores`), so the PWA never guesses an entry code: it sends
+ * `entryCode` as `copyCatalogFrom` only while the template is non-null.
+ */
+export const CatalogTemplateDto = z.object({
+  /** Entry code to send back as `copyCatalogFrom`, e.g. `demo` in the debug environment. */
+  entryCode: z.string(),
+});
+export type CatalogTemplateDto = z.infer<typeof CatalogTemplateDto>;
 
 /**
  * One store the public demo offers on its landing page. Only the stores seeded at boot are

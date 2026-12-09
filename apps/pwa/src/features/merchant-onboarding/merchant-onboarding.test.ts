@@ -238,6 +238,20 @@ describe('onboarding service', () => {
     expect(setup.services.merchantStoreRecord.load()?.id).toBe('store-1');
   });
 
+  it('omits copyCatalogFrom when the deployment offers no catalog template', async () => {
+    const merchantApi = new InMemoryMerchantApi({ catalogTemplate: null });
+    const setup = setupServices(merchantApi);
+    await signInTestMerchant(merchantApi, setup.services);
+    const service = new OnboardingService(setup.services);
+
+    const result = await service.create(' Abarrotes La Esquina ', ' Centro ');
+
+    expect(result.ok && result.store.entryCode).toBe('abarrotes-la-esquina');
+    // A production deployment has no template (#296): the store starts with an empty catalog
+    // instead of guessing the `demo` entry code and failing (or copying someone else's catalog).
+    expect(merchantApi.requests).toEqual([{ name: 'Abarrotes La Esquina', branch: 'Centro' }]);
+  });
+
   it('clears a session the API no longer accepts', async () => {
     const merchantApi = new InMemoryMerchantApi();
     const setup = setupServices(merchantApi);

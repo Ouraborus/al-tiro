@@ -1,4 +1,5 @@
 import type {
+  CatalogTemplateDto,
   CodiStatusDto,
   GoogleSignInRequest,
   HourlySalesDto,
@@ -63,6 +64,12 @@ export interface InMemoryMerchantApiOptions {
   /** When set, connecting an account returns it suspended with this reason (as pey could). */
   readonly suspension?: SuspensionReasonDto | null;
   readonly copiedProducts?: number;
+  /**
+   * The catalog template the fake deployment offers to `/alta` (#296). Defaults to the `demo`
+   * fixture, like `APP_ENV=debug`; `null` scripts a production deployment, where a new store
+   * starts with an empty catalog and the screen sends no `copyCatalogFrom`.
+   */
+  readonly catalogTemplate?: CatalogTemplateDto | null;
   /**
    * Whether the deployment lets this merchant's stores use their own pey account (`true` by
    * default). With `false` the stores run in hackathon demo mode, like the API (#31): connecting
@@ -272,7 +279,8 @@ export class InMemoryMerchantApi implements MerchantApi {
       entryCode,
       paymentMode: 'demo',
       entryPath: `/s/${entryCode}`,
-      copiedProducts: this.options.copiedProducts ?? 3,
+      // Same rule as the API: products copied only when the store asked for a catalog (#296).
+      copiedProducts: input.copyCatalogFrom ? (this.options.copiedProducts ?? 3) : 0,
       livePaymentsAllowed: this.livePaymentsAllowed,
     };
     this.stores.set(store.id, store);
@@ -290,7 +298,10 @@ export class InMemoryMerchantApi implements MerchantApi {
     const stores = [...this.stores.entries()]
       .filter(([storeId]) => this.storeOwners.get(storeId) === session.merchant.id)
       .map(([storeId, store]) => this.merchantStoreOf(storeId, store));
-    return Promise.resolve(success({ stores }, 200));
+    // `null` in production (the API's APP_ENV): `/alta` then creates the store without a copy.
+    const catalogTemplate =
+      this.options.catalogTemplate === undefined ? { entryCode: 'demo' } : this.options.catalogTemplate;
+    return Promise.resolve(success({ stores, catalogTemplate }, 200));
   }
 
   getPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>> {

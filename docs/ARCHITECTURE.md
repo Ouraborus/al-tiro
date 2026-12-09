@@ -516,8 +516,11 @@ password reset (#112) are the remaining gaps of the account model.
 
 `GET /v1/merchant/stores` (`ListMerchantStores`, issue #107) is the list every merchant screen
 uses: scoped in the repository by `merchantId`, oldest first, with the payment-account summary
-(`connected`, `codiStatus`, `suspendedAt`, `suspensionReason`) and never a credential. The PWA
-does not depend on the device's `localStorage` record: `/alta` shows the account's stores and
+(`connected`, `codiStatus`, `suspendedAt`, `suspensionReason`) and never a credential. It also
+reports the deployment's catalog template (`catalogTemplate: { entryCode } | null`, #296): `/alta`
+copies it into a new store only while it is non-null (the debug environment's `demo` fixture; none
+in production), and the API resolves and authorizes the copy source before saving the store. The
+PWA does not depend on the device's `localStorage` record: `/alta` shows the account's stores and
 resumes onboarding, and `/panel` resolves the store from that list. The remembered store is a
 view preference validated against the API list, never a source of truth. There is no pagination
 yet: a chain is a later problem, and listing is the only endpoint that returns more than one

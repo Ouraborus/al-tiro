@@ -166,7 +166,10 @@ describe('account roles across the API (ADR-0020)', () => {
 
       const sellerList = await http.get('/v1/merchant/stores', authorization(seller.token));
       expect(sellerList.status).toBe(200);
-      expect(MerchantStoresResponse.parse(sellerList.body)).toEqual({ stores: [] });
+      expect(MerchantStoresResponse.parse(sellerList.body)).toEqual({
+        stores: [],
+        catalogTemplate: { entryCode: 'demo' },
+      });
 
       const sellerCreate = await http.post(
         '/v1/stores',

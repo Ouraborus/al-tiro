@@ -1,3 +1,4 @@
+import type { StoreId } from '@al-tiro/domain';
 import type { Router } from 'express';
 import { merchantRoutes } from '../../adapters/http/merchant-routes.js';
 import { storeRoutes } from '../../adapters/http/store-routes.js';
@@ -34,6 +35,11 @@ export interface MerchantRouterDeps {
   readonly payments: Payments;
   readonly auth: Auth;
   readonly invoicing: Invoicing;
+  /**
+   * Catalog templates `/alta` may copy into a new store (#296): the seeded `demo` fixture in
+   * `APP_ENV=debug`, empty in production. Never a merchant's store.
+   */
+  readonly catalogTemplateStoreIds: readonly StoreId[];
 }
 
 /**
@@ -49,6 +55,7 @@ export function merchantRouter({
   payments,
   auth,
   invoicing,
+  catalogTemplateStoreIds,
 }: MerchantRouterDeps): Router {
   const { clock } = runtime;
   const repos = persistence.repositories;
@@ -88,7 +95,7 @@ export function merchantRouter({
     readInvoicingSetup: new ReadInvoicingSetup({ stores: repos.stores }),
     listMerchantProducts: new ListMerchantProducts({ stores: repos.stores, catalog: repos.catalog }),
     confirmProductTax: new ConfirmProductTax({ stores: repos.stores, catalog: repos.catalog, clock }),
-    listMerchantStores: new ListMerchantStores({ stores: repos.stores }),
+    listMerchantStores: new ListMerchantStores({ stores: repos.stores, catalogTemplateStoreIds }),
     connectPaymentAccount: new ConnectPaymentAccount({
       stores: repos.stores,
       secrets,
@@ -151,16 +158,20 @@ export function storeRouter({
   persistence,
   payments,
   auth,
-}: Pick<MerchantRouterDeps, 'runtime' | 'persistence' | 'payments' | 'auth'>): Router {
+  catalogTemplateStoreIds,
+}: Pick<
+  MerchantRouterDeps,
+  'runtime' | 'persistence' | 'payments' | 'auth' | 'catalogTemplateStoreIds'
+>): Router {
   return storeRoutes({
     merchantAuth: auth.merchantAuth,
     livePayments: payments.livePayments,
     registerStore: new RegisterStore({
       stores: persistence.repositories.stores,
       catalog: persistence.repositories.catalog,
-      directory: persistence.directory,
       clock: runtime.clock,
       ids: runtime.ids,
+      catalogTemplateStoreIds,
     }),
   });
 }

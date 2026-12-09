@@ -37,6 +37,7 @@ const merchantStore = {
   suspensionReason: null,
   livePaymentsAllowed: false,
 };
+const catalogTemplate = { entryCode: 'demo' };
 const paymentAccount = {
   storeId: 'store-1',
   connected: false,
@@ -161,12 +162,16 @@ describe('HttpMerchantApi', () => {
     );
   });
 
-  it('lists the merchant stores through the shared endpoint', async () => {
-    const { api, fetch } = apiWith(() => json(200, { stores: [merchantStore] }));
+  it('lists the merchant stores and the catalog template through the shared endpoint', async () => {
+    const { api, fetch } = apiWith(() => json(200, { stores: [merchantStore], catalogTemplate }));
 
     const result = await api.listStores();
 
-    expect(result).toEqual({ ok: true, value: { stores: [merchantStore] }, status: 200 });
+    expect(result).toEqual({
+      ok: true,
+      value: { stores: [merchantStore], catalogTemplate },
+      status: 200,
+    });
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(String(url)).toBe('https://api.test/v1/merchant/stores');
     expect(init?.method).toBe('GET');
@@ -204,7 +209,9 @@ describe('HttpMerchantApi', () => {
   });
 
   it('rejects a store list that breaks the contract', async () => {
-    const { api } = apiWith(() => json(200, { stores: [{ ...merchantStore, paymentMode: 'free' }] }));
+    const { api } = apiWith(() =>
+      json(200, { stores: [{ ...merchantStore, paymentMode: 'free' }], catalogTemplate }),
+    );
     expect(await api.listStores()).toMatchObject({ ok: false, error: 'invalid-response' });
   });
 

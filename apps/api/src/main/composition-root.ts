@@ -1,3 +1,4 @@
+import type { StoreId } from '@al-tiro/domain';
 import { MISSING_PRODUCTION_SECRETS_MESSAGE, type AppConfig } from './config.js';
 import { fixtureStores } from './demo-store.js';
 import { wireAuth } from './wiring/auth.js';
@@ -40,6 +41,16 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
    * starts empty and registers its own store.
    */
   const fixtures = config.appEnv === 'debug' ? fixtureStores({ realPayments: config.pey !== null }) : [];
+  /**
+   * The catalogs `/alta` may copy into a new store (#296): only the fictional `demo` fixture and
+   * only in the debug environment (ADR-0021). A production tenant deployment offers none, so a
+   * registered store starts with an empty catalog; the team's real-money store is never a
+   * template.
+   */
+  const catalogTemplateStoreIds: readonly StoreId[] =
+    config.appEnv === 'debug'
+      ? fixtures.filter((fixture) => fixture.entryCode === 'demo').map((fixture) => fixture.id)
+      : [];
   const app = wireHttp({
     config,
     overrides,
@@ -49,6 +60,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     auth,
     invoicing,
     fixtures,
+    catalogTemplateStoreIds,
   });
   const ready = seedDeployment({
     config,

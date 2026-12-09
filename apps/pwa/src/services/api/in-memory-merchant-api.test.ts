@@ -135,7 +135,11 @@ describe('InMemoryMerchantApi session', () => {
     // Another merchant on the same device: signing in replaces the active session.
     await api.signOut();
     await signUp(api, { name: 'Bruno', email: 'bruno@ejemplo.mx' });
-    expect(await api.listStores()).toEqual({ ok: true, value: { stores: [] }, status: 200 });
+    expect(await api.listStores()).toEqual({
+      ok: true,
+      value: { stores: [], catalogTemplate: { entryCode: 'demo' } },
+      status: 200,
+    });
     // The earlier merchant's store is not even a hint: it answers 404, like the API.
     expect(await api.getPaymentAccount(firstStore.value.id)).toMatchObject({
       ok: false,

@@ -97,7 +97,10 @@ describe('merchant session cookie transport over HTTP (#116)', () => {
         expect([me.status, MerchantDto.parse(me.body)]).toEqual([200, signedUp.session.merchant]);
 
         const stores = await http.get('/v1/merchant/stores', signedUp.cookie);
-        expect([stores.status, stores.body]).toEqual([200, { stores: [] }]);
+        expect([stores.status, stores.body]).toEqual([
+          200,
+          { stores: [], catalogTemplate: { entryCode: 'demo' } },
+        ]);
 
         // Signing in again opens a new session and sets a fresh cookie.
         const signedIn = await http.post('/v1/merchant/sessions', { email: EMAIL, password: PASSWORD });
