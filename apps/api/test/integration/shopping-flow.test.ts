@@ -9,13 +9,27 @@ import {
   VerificationDto,
 } from '@al-tiro/contracts';
 import { checkoutId, paymentRequestId } from '@al-tiro/domain';
-import { BARCODES } from '@al-tiro/testing';
+import { BARCODES, PAYMENT_REQUEST, aRequestedCheckout } from '@al-tiro/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FAKE_SIGNATURE_HEADER } from '../../src/adapters/payments/fake-payment-gateway.js';
 import { client, collectEvents, scaleLabel, startTestServer, type TestServer } from './support.js';
 import { reviewerHeaders, signUpReviewer } from './reviewer.js';
 
 const errorCode = (body: unknown) => ErrorDto.parse(body).error.code;
+
+/**
+ * The fake bank's `settle` answers a typed result instead of throwing (#295); every call below
+ * was preceded by a checkout that created the request, so a refusal is a broken fixture.
+ */
+const settledWebhook = (
+  server: TestServer,
+  id: Parameters<TestServer['fakeGateway']['settle']>[0],
+  outcome: 'paid' | 'expired' | 'failed',
+) => {
+  const settled = server.fakeGateway.settle(id, { type: outcome });
+  if (!settled.ok) throw new Error(`settle failed: ${settled.error}`);
+  return settled.value;
+};
 
 describe('shopping flow over HTTP (fake payment provider)', () => {
   let server: TestServer;
@@ -240,13 +254,41 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     ).toBe('checkout-not-found');
   });
 
+  it('the demo bank answers 409, not 500, for a request it no longer knows (#295)', async () => {
+    // A restart keeps the checkout in SQLite but empties the simulated bank's in-memory requests.
+    // The dev routes used to throw here, so the demo answered 500.
+    await server.repositories.checkouts.save(aRequestedCheckout());
+
+    const res = await api.post(`/v1/dev/payments/${PAYMENT_REQUEST}/settle`, { outcome: 'paid' });
+
+    expect(res.status).toBe(409);
+    // There is no `payment-not-pending` in the contract; the lifecycle conflict code is the
+    // closest existing one, and the message says what happened.
+    expect(errorCode(res.body)).toBe('checkout-in-progress');
+  });
+
+  it('the demo bank answers 409 for a second, conflicting outcome instead of 500 (#295)', async () => {
+    const { base } = await enter();
+    await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
+    const checkout = await checkoutWithPush(base);
+    const dev = `/v1/dev/payments/${await requestIdOf(checkout)}/settle`;
+
+    expect((await api.post(dev, { outcome: 'paid' })).body).toEqual({ status: 'applied' });
+
+    const conflicting = await api.post(dev, { outcome: 'expired' });
+    expect(conflicting.status).toBe(409);
+    expect(errorCode(conflicting.body)).toBe('checkout-in-progress');
+    // Repeating the outcome that won is still the idempotent duplicate answer.
+    expect((await api.post(dev, { outcome: 'paid' })).body).toEqual({ status: 'duplicate' });
+  });
+
   it('duplicate webhooks issue one receipt; forged or foreign webhooks are refused', async () => {
     const { base } = await enter();
     await api.post(`${base}/cart/items`, { barcode: BARCODES.ean13 });
     const checkout = await checkoutWithPush(base);
     const requestId = await requestIdOf(checkout);
 
-    const webhook = server.fakeGateway.settle(requestId, { type: 'paid' });
+    const webhook = settledWebhook(server, requestId, 'paid');
     const deliver = (headers: Record<string, string>, body: string, store = 'store-demo') =>
       fetch(`${server.baseUrl}/v1/webhooks/payments/${store}`, { method: 'POST', headers, body });
 
@@ -277,7 +319,7 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
     const checkout = await checkoutWithPush(base);
     const requestId = await requestIdOf(checkout);
 
-    server.fakeGateway.settle(requestId, { type: 'paid' }); // paid at the bank, webhook lost
+    settledWebhook(server, requestId, 'paid'); // paid at the bank, webhook lost
     expect(await server.reconcile.execute()).toMatchObject({ checked: 0, applied: 0 }); // too early to poll
     server.clock.advance(21_000);
     expect(await server.reconcile.execute()).toMatchObject({ checked: 1, applied: 1 });

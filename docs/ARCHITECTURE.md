@@ -341,9 +341,16 @@ searches the account-wide transaction listing by our request id or by the `check
 charge metadata, never by a missing `payableId`, which is how a key's earlier sale could confirm an
 unpaid checkout (#290). A rejected settlement
 leaves a queryable mark (`CheckoutRepository.findNeedsReview(storeId)` +
-`countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`. One sweep is bounded
-(#176): it polls at most 50 checkouts, oldest first, so a backlog drains over several runs
-instead of one unbounded sweep. `server.ts` schedules both this job and `RunMaintenance` through
+`countNeedsReview()`); the runbook is in `docs/OPERATIONS.md`. A `requested` checkout past its
+`paymentRequest.expiresAt` that the provider answers `not-found` for — the simulated bank forgets
+its requests on restart — or one whose store resolves no gateway is settled as `expired` by the
+same `PaymentSettlement`, which unlocks the cart; before the deadline the sweep only retries.
+`expired → paid` stays allowed, so a payment that moved at pey still settles later (#295). One
+sweep is bounded (#176): it polls at most 50 checkouts, split `Math.ceil(50 / 2)` between
+before-deadline and past-deadline candidates and filled from the other group when one is short, so
+a backlog of past-deadline rows drains over several runs without starving the new checkouts. The
+split uses only the persisted queue and the clock (no per-process state). `server.ts` schedules
+both this job and `RunMaintenance` through
 `startRecurring`, so a run that outlasts its interval never starts a second one on top of itself.
 Each tick also acquires the job's `JobLease` first (#221): with more than one instance only the
 owner runs, and the others report a skip. Each sweep writes one structured
@@ -355,8 +362,10 @@ Development: `POST /v1/dev/payments/{paymentRequestId}/settle`
 fake webhook, and `POST /v1/dev/sessions/{sessionId}/checkout/settle` does the same for a session's
 latest checkout. Both routes exist in every adapter mode, but they only act on a store that
 resolves to the simulated gateway (any other store is `not-found`), and they are absent from the
-public contract. The PWA offers the demo panel when the store's own `paymentMode` is `demo`, never
-from deployment state.
+public contract. Settling a request the bank no longer knows (created before a restart) or one
+already settled with a different outcome answers `409 checkout-in-progress` — the closest existing
+contract code, with a message naming the cause — instead of a 500 (#295). The PWA offers the demo
+panel when the store's own `paymentMode` is `demo`, never from deployment state.
 
 ## Idempotent scans (#183)
 

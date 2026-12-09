@@ -3,18 +3,35 @@ import { Router } from 'express';
 import * as z from 'zod/mini';
 import { body, sendError } from './http-support.js';
 
+/** Why the demo bank refused to settle; the route answers a 409 for it, never a 500 (#295). */
+export type SimulatePaymentRefusal = 'unknown-request' | 'already-settled';
+
+/** The settlement answer, or the demo bank's typed refusal. */
+export type SimulatedPayment = { readonly status: string } | { readonly refused: SimulatePaymentRefusal };
+
 export type SimulatePayment = (
   id: PaymentRequestId,
   outcome: 'paid' | 'expired' | 'failed',
-) => Promise<{ status: string } | null>;
+) => Promise<SimulatedPayment | null>;
 
 /** Same, addressed by shopping session: settles the session's latest checkout (the PWA demo). */
 export type SimulateSessionPayment = (
   id: SessionId,
   outcome: 'paid' | 'expired' | 'failed',
-) => Promise<{ status: string } | null>;
+) => Promise<SimulatedPayment | null>;
 
 const SettleRequest = z.object({ outcome: z.enum(['paid', 'expired', 'failed']) });
+
+/**
+ * Developer messages for a refused settle. There is no `payment-not-pending` code in the contract,
+ * so both refusals use the closest existing conflict code (`checkout-in-progress`, 409) and say
+ * what happened here (#295).
+ */
+const REFUSAL_MESSAGES: Record<SimulatePaymentRefusal, string> = {
+  'unknown-request':
+    'The demo bank does not know this payment request: it was created before the process restarted',
+  'already-settled': 'The payment request is already settled with another outcome',
+};
 
 /**
  * Development only (`ADAPTERS=fake`): plays the shopper's bank so the PWA can be demoed before
@@ -33,6 +50,7 @@ export function devRoutes(simulate: SimulatePayment, simulateSession?: SimulateS
     }
     const result = await simulate(id, input.outcome);
     if (!result) return sendError(res, 'not-found', 'Unknown payment request');
+    if ('refused' in result) return sendError(res, 'checkout-in-progress', REFUSAL_MESSAGES[result.refused]);
     res.json(result);
   });
 
@@ -48,6 +66,9 @@ export function devRoutes(simulate: SimulatePayment, simulateSession?: SimulateS
       }
       const result = await simulateSession(id, input.outcome);
       if (!result) return sendError(res, 'checkout-not-found', 'No payment request for this session');
+      if ('refused' in result) {
+        return sendError(res, 'checkout-in-progress', REFUSAL_MESSAGES[result.refused]);
+      }
       res.json(result);
     });
   }

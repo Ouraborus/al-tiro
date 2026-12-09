@@ -36,6 +36,7 @@ import type {
   PaymentStatusQuery,
   PaymentStatusSnapshot,
 } from '../../../src/application/ports/payment-gateway.js';
+import type { PaymentGatewayResolver } from '../../../src/application/ports/payment-gateway-resolver.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
 import { PaymentSettlement } from '../../../src/application/services/payment-settlement.js';
 import {
@@ -65,6 +66,25 @@ function anExpiredCheckout(overrides: { id: string; requestId: string; createdAt
   });
 }
 
+/**
+ * A requested checkout as a restart leaves it: stored in the database, with its own ids and a
+ * deadline the caller controls. Its cart is the shared locked cart of the builders, so a test can
+ * assert that an expiry unlocks it.
+ */
+function aRequested(overrides: { id: string; createdAt: Date; expiresAt: Date }): Checkout {
+  const base = aRequestedCheckout(overrides.createdAt).toSnapshot();
+  return Checkout.restore({
+    ...base,
+    id: checkoutId(overrides.id),
+    sessionId: sessionId(`session-${overrides.id}`),
+    paymentRequest: base.paymentRequest && {
+      ...base.paymentRequest,
+      id: paymentRequestId(`pr-${overrides.id}`),
+      expiresAt: overrides.expiresAt,
+    },
+  });
+}
+
 /** Records the structured lines a sweep writes. */
 function recordingLogger(): Logger & { lines: { message: string; context?: Record<string, unknown> }[] } {
   const lines: { message: string; context?: Record<string, unknown> }[] = [];
@@ -79,8 +99,8 @@ function recordingLogger(): Logger & { lines: { message: string; context?: Recor
 describe('ReconcilePayments', () => {
   let repos: Repositories;
   let clock: FixedClock;
-  /** Scripted provider answers; `'unavailable'` makes the poll fail instead of answering. */
-  let statuses: Map<PaymentRequestId, PaymentStatusSnapshot | 'unavailable'>;
+  /** Scripted provider answers; `'unavailable'` makes the poll fail, `'not-found'` forgets it. */
+  let statuses: Map<PaymentRequestId, PaymentStatusSnapshot | 'unavailable' | 'not-found'>;
   let polled: PaymentRequestId[];
   /** The full query each poll received, so tests can assert it comes from the checkout. */
   let queries: PaymentStatusQuery[];
@@ -94,6 +114,7 @@ describe('ReconcilePayments', () => {
       polled.push(query.paymentRequestId);
       const snapshot = statuses.get(query.paymentRequestId);
       if (snapshot === 'unavailable') return err('provider-unavailable');
+      if (snapshot === 'not-found') return err('not-found');
       return ok(
         snapshot ?? {
           paymentRequestId: query.paymentRequestId,
@@ -115,12 +136,15 @@ describe('ReconcilePayments', () => {
       maxCheckoutsPerRun?: number;
       counters?: InMemoryOperationCounters;
       gateway?: PaymentGateway;
+      /** Replaces the resolver, e.g. to make the store's gateway unavailable. */
+      gateways?: PaymentGatewayResolver;
     } = {},
   ): ReconcilePayments => {
     const counters = overrides.counters ?? new InMemoryOperationCounters();
     return new ReconcilePayments({
       repos,
-      gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, overrides.gateway ?? gateway]]),
+      gateways:
+        overrides.gateways ?? new StaticPaymentGatewayResolver([[DEMO_STORE, overrides.gateway ?? gateway]]),
       settlement: new PaymentSettlement({
         repos,
         clock,
@@ -208,6 +232,139 @@ describe('ReconcilePayments', () => {
 
     expect(result).toMatchObject({ checked: 1, applied: 0, needsReview: 0, failed: 0 });
     expect((await repos.checkouts.findById(checkoutId('co-late')))?.status).toBe('expired');
+  });
+
+  it('expires a requested checkout the provider forgot once its deadline passed (#295)', async () => {
+    // A restart empties the gateway's memory; the SQLite row still says `requested`.
+    const locked = aLockedCart();
+    await repos.carts.save(locked);
+    await repos.checkouts.save(
+      aRequested({
+        id: 'co-stranded',
+        createdAt: new Date(NOW.getTime() - 10 * 60_000),
+        expiresAt: new Date(NOW.getTime() - 5 * 60_000),
+      }),
+    );
+    statuses.set(paymentRequestId('pr-co-stranded'), 'not-found');
+
+    const result = await build().execute();
+
+    expect(result).toMatchObject({ checked: 1, applied: 1, needsReview: 0, failed: 0 });
+    expect((await repos.checkouts.findById(checkoutId('co-stranded')))?.status).toBe('expired');
+    // The shopper can retry: a stranded checkout must not keep the cart locked.
+    expect((await repos.carts.findById(locked.id))?.status).toBe('open');
+  });
+
+  it('leaves a requested checkout alone before its deadline when the provider forgot it (#295)', async () => {
+    await repos.checkouts.save(
+      aRequested({
+        id: 'co-waiting',
+        createdAt: new Date(NOW.getTime() - 60_000),
+        expiresAt: new Date(NOW.getTime() + 4 * 60_000),
+      }),
+    );
+    statuses.set(paymentRequestId('pr-co-waiting'), 'not-found');
+
+    const result = await build().execute();
+
+    // Today's behaviour before the deadline: count the failed poll and retry on the next sweep.
+    expect(result).toMatchObject({ checked: 1, applied: 0, needsReview: 0, failed: 1 });
+    expect((await repos.checkouts.findById(checkoutId('co-waiting')))?.status).toBe('requested');
+  });
+
+  it('expires a past-deadline request when the store has no gateway to ask (#295)', async () => {
+    // A suspended store (or credentials rebuilt away) resolves no gateway at all.
+    const locked = aLockedCart();
+    await repos.carts.save(locked);
+    await repos.checkouts.save(
+      aRequested({
+        id: 'co-suspended',
+        createdAt: new Date(NOW.getTime() - 10 * 60_000),
+        expiresAt: new Date(NOW.getTime() - 5 * 60_000),
+      }),
+    );
+
+    const result = await build({ gateways: new StaticPaymentGatewayResolver([]) }).execute();
+
+    expect(result).toMatchObject({ checked: 1, applied: 1, needsReview: 0, failed: 0 });
+    expect((await repos.checkouts.findById(checkoutId('co-suspended')))?.status).toBe('expired');
+    expect((await repos.carts.findById(locked.id))?.status).toBe('open');
+  });
+
+  it('expires a requested checkout the provider forgot, within one sweep, when the run has room (#295)', async () => {
+    // 48 stranded rows fill the past-deadline half of a 50-slot run; the new past-deadline
+    // checkout still fits and is expired in the same sweep instead of waiting for the backlog.
+    for (let index = 0; index < 48; index += 1) {
+      await repos.checkouts.save(
+        aRequested({
+          id: `co-orphan-${index}`,
+          createdAt: new Date(NOW.getTime() - 3_600_000 + index),
+          expiresAt: new Date(NOW.getTime() - 1_800_000),
+        }),
+      );
+      statuses.set(paymentRequestId(`pr-co-orphan-${index}`), 'not-found');
+    }
+    await repos.checkouts.save(
+      aRequested({
+        id: 'co-fresh-past',
+        createdAt: new Date(NOW.getTime() - 60_000),
+        expiresAt: new Date(NOW.getTime() - 10_000),
+      }),
+    );
+    statuses.set(paymentRequestId('pr-co-fresh-past'), 'not-found');
+    await repos.checkouts.save(
+      aRequested({
+        id: 'co-fresh-within',
+        createdAt: new Date(NOW.getTime() - 90_000),
+        expiresAt: new Date(NOW.getTime() + 4 * 60_000),
+      }),
+    );
+
+    const result = await build().execute();
+
+    expect(result.checked).toBe(50);
+    expect((await repos.checkouts.findById(checkoutId('co-fresh-past')))?.status).toBe('expired');
+    // Half the run went to before-deadline checkouts, so the new one with a live deadline is
+    // polled too (its webhook may have been the one lost).
+    expect(polled).toContain(paymentRequestId('pr-co-fresh-within'));
+    expect((await repos.checkouts.findById(checkoutId('co-fresh-within')))?.status).toBe('requested');
+  });
+
+  it('gives before-deadline checkouts their share of the run, so a stranded backlog cannot starve them (#295)', async () => {
+    // More stranded past-deadline rows than one sweep can poll: before #295 they occupied every
+    // slot, forever, and a new checkout's lost webhook was never recovered for anyone.
+    for (let index = 0; index < 50; index += 1) {
+      await repos.checkouts.save(
+        aRequested({
+          id: `co-orphan-${index}`,
+          createdAt: new Date(NOW.getTime() - 3_600_000 + index),
+          expiresAt: new Date(NOW.getTime() - 1_800_000),
+        }),
+      );
+      statuses.set(paymentRequestId(`pr-co-orphan-${index}`), 'not-found');
+    }
+    const recovered = aRequested({
+      id: 'co-recovered',
+      createdAt: new Date(NOW.getTime() - 60_000),
+      expiresAt: new Date(NOW.getTime() + 4 * 60_000),
+    });
+    await repos.checkouts.save(recovered);
+    // The provider did receive the payment; only the webhook was lost in the restart.
+    statuses.set(paymentRequestId('pr-co-recovered'), {
+      paymentRequestId: paymentRequestId('pr-co-recovered'),
+      status: 'paid',
+      amount: Money.of(5_300),
+      reference: 'SPEI-RECOVERED',
+      paidAt: NOW,
+    });
+
+    const result = await build().execute();
+
+    expect(result.checked).toBe(50);
+    expect(polled).toContain(paymentRequestId('pr-co-recovered'));
+    const settled = await repos.checkouts.findById(checkoutId('co-recovered'));
+    expect(settled?.status).toBe('paid');
+    expect(await repos.receipts.findByCheckoutId(checkoutId('co-recovered'))).not.toBeNull();
   });
 
   it('counts each sweep and a sweep that fails, without swallowing the error', async () => {

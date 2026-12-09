@@ -102,8 +102,11 @@ function paymentSimulation(
   const simulatePayment: SimulatePayment = async (paymentRequestId, outcome) => {
     const checkout = await checkouts.findByPaymentRequestId(paymentRequestId);
     if (!checkout || !(await isDemoStore(checkout.storeId))) return null;
-    const webhook = payments.fakeGateway.settle(paymentRequestId, { type: outcome });
-    return payments.handleWebhook.execute(checkout.storeId, webhook);
+    // The simulated bank answers a typed result for a request it no longer knows (restart) or one
+    // already settled with another outcome: the dev route answers 409 instead of a 500 (#295).
+    const settled = payments.fakeGateway.settle(paymentRequestId, { type: outcome });
+    if (!settled.ok) return { refused: settled.error };
+    return payments.handleWebhook.execute(checkout.storeId, settled.value);
   };
   return {
     simulatePayment,
