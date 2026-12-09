@@ -48,13 +48,17 @@ Si algo no responde, recarga una vez y avísanos: el servicio no duerme.
 1. Abre **https://al-tiro.onrender.com/staff**.
 2. Entra en **`/entrar`** con **`revisor@al-tiro.mx`** / **`al-tiro-demo`** (ligado a la tienda
    `demo`). Es la única credencial del mostrador: no hay código de tienda ni PIN.
-3. Pulsa **“Verificar comprobante”** y apunta la cámara al QR del comprobante del cliente.
-4. El servidor responde con uno de estos resultados:
+3. Esta cuenta verifica **solo comprobantes de `demo`**: si escaneas uno de `katia` responde
+   **“Este comprobante es de otra tienda”**. El comprobante de un cobro real en `katia` lo verifica
+   el equipo durante la evaluación (su cuenta no se publica porque puede consumir pases reales de
+   clientes).
+4. Pulsa **“Verificar comprobante”** y apunta la cámara al QR del comprobante del cliente.
+5. El servidor responde con uno de estos resultados:
    - **“Comprobante válido”**: puede pasar.
    - **“Revisión rápida”**: muestra la lista de productos y el total para contar la bolsa; elige
      **“Todo coincide”** o **“No coincide”** (queda registrado para las métricas).
    - **“Este comprobante ya se escaneó”**: el mismo QR no se puede reutilizar, ni con una captura.
-5. Vuelve a escanear el mismo QR: verás el aviso de reutilización, que impide compartir un
+6. Vuelve a escanear el mismo QR: verás el aviso de reutilización, que impide compartir un
    comprobante.
 
 ## 3. Alta de un comercio (≈2 minutos)

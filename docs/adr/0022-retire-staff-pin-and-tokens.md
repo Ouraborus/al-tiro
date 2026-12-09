@@ -51,9 +51,16 @@ reviewer identity in the audit trail.
   can verify a receipt.
 - **The documents and the product agree.** The README, the operations guide, the submission
   instructions and the hackathon checklist stop promising a PIN path that the app does not show.
-- **A counter device needs a reviewer account.** That already was the intended path; provisioning
-  accounts outside the demo seed is still a pending operator tool (ADR-0020), so this decision
-  increases the value of that follow-up instead of blocking a judge.
+- **A counter device needs a reviewer account.** That already was the intended path; since #291 a
+  deployment provisions those accounts from configuration (`OPERATOR_REVIEWERS` +
+  `OPERATOR_REVIEWER_PASSWORD`, handled by `ProvisionReviewers`; see `docs/OPERATIONS.md`), so the
+  reviewer of the real-money store `katia` exists without shell access. The demo seed keeps
+  publishing only the `demo` reviewer, and verification stays store-scoped: a `katia` receipt is
+  `other-store` for it on purpose.
+- **Reviewer credentials are operator configuration, not product data.** The provisioning password
+  is a secret (never logged, stored or returned) and the provisioned accounts are ordinary
+  reviewer accounts: rotating the secret re-hashes them on the next boot, and an email that
+  already belongs to another account is never converted.
 - **Less code and a smaller attack surface.** The PIN exchange, token hashing, token storage,
   throttling buckets and the composite authenticator are gone; the staff routes keep one
   authentication path with the same CSRF and store-scoping tests.
