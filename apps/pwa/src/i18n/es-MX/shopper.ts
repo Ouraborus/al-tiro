@@ -133,6 +133,11 @@ export const scanner = {
       body: 'Algo falló de nuestro lado. Escanéalo de nuevo en un momento.',
       action: 'Seguir escaneando',
     },
+    undo: {
+      title: 'No pudimos quitar el producto',
+      body: 'Sigue en tu carrito. Quítalo desde ahí.',
+      action: 'Ir al carrito',
+    },
   },
   camera: {
     denied: {

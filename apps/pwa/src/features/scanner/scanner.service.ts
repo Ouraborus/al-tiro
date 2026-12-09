@@ -2,7 +2,7 @@ import type { CartDto, SessionDto } from '@al-tiro/contracts';
 import { Barcode } from '@al-tiro/domain';
 import { apiError, appError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
-import { changedLine, type ScanResult, type UndoToken } from './scanner-state';
+import { changedLine, type ScanResult, type UndoResult, type UndoToken } from './scanner-state';
 
 /**
  * How long a code has to stay out of the camera before it counts again. Frames arrive every
@@ -109,20 +109,28 @@ export class ScannerService {
     }
   }
 
-  /** Takes a scan back. Resolves to the new cart, or null if it could not be undone. */
-  async undo(token: UndoToken): Promise<CartDto | null> {
+  /**
+   * Takes a scan back. Resolves to the new cart, or the reason it could not be undone (#306):
+   * the caller must tell the shopper, never fail silently.
+   */
+  async undo(token: UndoToken): Promise<UndoResult> {
     const session = this.session();
-    if (!session) return null;
+    if (!session) return { ok: false, error: apiError('session-expired') };
+    // Offline the request never leaves the phone; the item stays in the cart until it can be
+    // removed, so answer the reason instead of a request that is guaranteed to fail.
+    if (!this.services.connectivity.online) {
+      return { ok: false, error: apiError('network-unavailable') };
+    }
     const { api } = this.services;
     const result =
       token.previousQuantity === 0
         ? await api.removeItem(session.sessionId, token.lineKey)
         : await api.updateQuantity(session.sessionId, token.lineKey, token.previousQuantity);
-    if (!result.ok) return null;
+    if (!result.ok) return { ok: false, error: apiError(result.error, result.status, result) };
     this.keep(result.value);
     // The code stays "counted" while it is still in front of the camera: lifting the phone and
     // pointing again is what makes it scannable, not tapping undo.
-    return result.value;
+    return { ok: true, value: result.value };
   }
 
   private keep(cart: CartDto): void {

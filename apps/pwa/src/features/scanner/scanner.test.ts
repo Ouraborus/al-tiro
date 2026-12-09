@@ -55,9 +55,29 @@ describe('scanner service', () => {
     expect(services.session.load()?.cart.itemCount).toBe(3);
 
     if (third.kind !== 'added') throw new Error(third.kind);
-    expect(await service.undo(third.undo)).toMatchObject({ itemCount: 2 });
+    expect(await service.undo(third.undo)).toMatchObject({ ok: true, value: { itemCount: 2 } });
     if (added.kind !== 'added') throw new Error(added.kind);
-    expect(await service.undo({ ...added.undo, previousQuantity: 0 })).toMatchObject({ itemCount: 0 });
+    expect(await service.undo({ ...added.undo, previousQuantity: 0 })).toMatchObject({
+      ok: true,
+      value: { itemCount: 0 },
+    });
+  });
+
+  it('answers a failed undo instead of silently keeping the item', async () => {
+    const setup = await withVisit();
+    const service = new ScannerService(setup.services);
+    service.observe(MILK);
+    const added = await service.add(MILK, 'camera');
+    if (added.kind !== 'added') throw new Error(added.kind);
+
+    // Offline the request never leaves the phone, but the shopper must learn why the tap did
+    // nothing (AGENTS.md §4.7); the item stays in the cart until it can be removed.
+    setup.connectivity.set(false);
+    expect(await service.undo(added.undo)).toEqual({
+      ok: false,
+      error: expect.objectContaining({ kind: 'offline', code: 'network-unavailable' }),
+    });
+    expect(setup.services.session.load()?.cart.itemCount).toBe(1);
   });
 
   it('answers problems, and keeps scans for later without signal', async () => {
@@ -188,6 +208,50 @@ describe('scanner screen', () => {
     expect(view.querySelector('.scanner__card .at-row__title')?.textContent).toBe(
       copy.added.undone('Leche entera 1 L'),
     );
+  });
+
+  it('explains why it could not undo, announces it and points to the cart', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+    setup.scanner.read(MILK);
+    await vi.waitFor(() => expect(view.querySelector('.scanner__undo')).not.toBeNull());
+
+    // The tap no longer fails silently: offline, the sheet explains the item stays in the cart.
+    setup.connectivity.set(false);
+    view.querySelector<HTMLButtonElement>('.scanner__undo')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('dialog[open] .at-error__heading')?.textContent).toBe(
+        copy.problems.undo.title,
+      ),
+    );
+    expect(view.querySelector('dialog[open] a')?.getAttribute('href')).toBe(PATHS.cart);
+    await vi.waitFor(() =>
+      expect(view.querySelector('[role="status"]')?.textContent).toContain(copy.problems.undo.title),
+    );
+    // Nothing was removed from the cart behind the shopper's back.
+    expect(view.querySelector('.at-dock__count')?.textContent).toBe(copy.dock.items(1));
+  });
+
+  it('routes a rejected undo through the same problem sheet', async () => {
+    const setup = await withVisit();
+    vi.spyOn(setup.api, 'removeItem').mockResolvedValue({
+      ok: false,
+      error: 'cart-locked',
+      status: 409,
+    });
+    const view = await mount(setup);
+    await vi.waitFor(() => expect(stage(view)?.dataset['camera']).toBe('live'));
+    setup.scanner.read(MILK);
+    await vi.waitFor(() => expect(view.querySelector('.scanner__undo')).not.toBeNull());
+
+    view.querySelector<HTMLButtonElement>('.scanner__undo')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector('dialog[open] .at-error__heading')?.textContent).toBe(
+        copy.problems.undo.title,
+      ),
+    );
+    expect(view.querySelector('dialog[open] a')?.getAttribute('href')).toBe(PATHS.cart);
   });
 
   it('counts a product once while the camera keeps seeing it, and again after it leaves', async () => {
