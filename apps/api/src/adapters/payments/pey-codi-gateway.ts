@@ -484,14 +484,25 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
+ * Prefix `CreateCheckout` gives a request id when a push create timed out and we never learned the
+ * provider's id (#294). Kept as a literal so this adapter does not import a use case; it matches
+ * `PROVISIONAL_REQUEST_PREFIX` in `create-checkout.ts`.
+ */
+const PROVISIONAL_REQUEST_PREFIX = 'unconfirmed-';
+
+/**
  * Whether a transaction listed for the account belongs to `query` (#290). Either id pey may send
  * proves it: our request id (`payableId`) or our `checkoutId`, which pey echoes inside
  * `metadata.externalMetadata`. A transaction that names neither is another sale's — production
  * transactions do not carry `payableId` at all (`docs/evidence/production-test.md`), so a missing
  * id can never be treated as a match.
+ *
+ * A provisional request id (`unconfirmed-…`) is ours and was never sent to pey, so it can never be
+ * the provider's `payableId`: only our `checkoutId` in the charge metadata proves ownership (#294).
  */
 function matchesRequest(item: Record<string, unknown>, query: PaymentStatusQuery): boolean {
-  if (item['payableId'] === query.paymentRequestId) return true;
+  const provisional = query.paymentRequestId.startsWith(PROVISIONAL_REQUEST_PREFIX);
+  if (!provisional && item['payableId'] === query.paymentRequestId) return true;
   const metadata = isRecord(item['metadata']) ? item['metadata'] : null;
   const external =
     metadata !== null && isRecord(metadata['externalMetadata']) ? metadata['externalMetadata'] : null;
