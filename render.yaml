@@ -73,10 +73,9 @@ services:
       # other than the demo reviewer (which stays bound to `demo`). `sync: false`: the pair and its
       # password are set by hand in the Render dashboard, never stored here. Do not publish the
       # `katia` password: it can consume real customers' passes.
-      - key: OPERATOR_REVIEWERS
-        sync: false
-      - key: OPERATOR_REVIEWER_PASSWORD
-        sync: false
+      # Operator reviewer provisioning was retired by #336: sellers create their reviewers through
+      # the API (/alta) and assign them their own stores. Remove the old variables from the
+      # dashboard; if they are still set, the API logs one warning and keeps booting.
       - key: PWA_DIST_PATH
         value: apps/pwa/dist
       # SQLite file on the persistent disk. Without it the API falls back to :memory:.
