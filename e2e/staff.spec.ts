@@ -157,15 +157,23 @@ test('a seller opens "Verificar salida" and verifies a receipt at the exit', asy
   const menu = page.getByRole('dialog', { name: 'Menú' });
   await menu.getByRole('link', { name: /Verificar salida/ }).click();
   await expect(page).toHaveURL(/\/staff$/);
-  await expect(page.getByRole('heading', { level: 1, name: ONE_STORE_HEADING })).toBeVisible();
+  // The demo seller may own one store or several depending on what other journeys registered
+  // on the shared fake API, so the header is read tolerantly: both forms are valid (#339).
+  await expect(page.getByRole('heading', { level: 1, name: /^Verificas en / })).toBeVisible();
+
+  // Screenshot artifact: the multi-store staff home (dismiss the demo notice so it does not
+  // cover the header; the chip stays and is part of the real screen).
+  const demoDismiss = page.getByRole('button', { name: 'Ocultar el aviso' });
+  if (await demoDismiss.isVisible()) await demoDismiss.click();
+  await page.screenshot({ path: 'docs/screenshots/staff-seller-home.png', fullPage: true });
 
   // The seller's account session is the staff credential, and the screen never asks for a store
   // code: the receipt itself says which store it belongs to.
   await page.getByRole('link', { name: /Verificar comprobante/ }).click();
   await expect(page).toHaveURL(/\/staff\/verificar$/);
-  await expect(page.getByText('Buscando el QR')).toBeVisible();
 
-  // A fresh document boots the screen with a scripted camera that can show the receipt's QR.
+  // The page camera is not available in this project (no fake capture device), so install the
+  // scripted QR camera before the screen boots its scanner (#339).
   await fakeQrCamera(page);
   await page.goto('/staff/verificar');
   await expect(page.getByText('Buscando el QR')).toBeVisible();
@@ -183,6 +191,15 @@ test('a seller opens "Verificar salida" and verifies a receipt at the exit', asy
   await expect(page.getByRole('heading', { level: 2, name: /Revisión rápida|Puede pasar/ })).toBeVisible({
     timeout: 20_000,
   });
-  // The verdict names the store, so the door knows whose pass it is.
-  await expect(page.getByText('Súper Al Tiro Demo')).toBeVisible();
+  // The verdict names the store, so the door knows whose pass it is (scoped to the facts list:
+  // the selector also carries the store name when the account has several).
+  await expect(page.locator('.staff-verify__facts').getByText('Súper Al Tiro Demo').first()).toBeVisible();
+
+  // When the risk policy asks for the count, recording it works for a multi-store seller because
+  // the receipt scopes its own store (the required-report path is covered deterministically in
+  // apps/api/test/integration/staff-seller.test.ts). Either way the pass screen is the result.
+  const quickCheck = page.getByRole('button', { name: 'Todo coincide' });
+  if (await quickCheck.isVisible()) await quickCheck.click();
+  await expect(page.getByRole('heading', { level: 2, name: /Puede pasar/ })).toBeVisible();
+  await page.screenshot({ path: 'docs/screenshots/staff-verdict.png', fullPage: true });
 });

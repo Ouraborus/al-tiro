@@ -238,4 +238,33 @@ describe('sellers verify receipts at their own stores (#337)', () => {
     expect(verification.verdict).toBe('valid');
     expect(verification.receipt?.receiptId).toBeTruthy();
   });
+
+  it("records the quick check of a multi-store account under the receipt's own store (#339)", async () => {
+    const seller = await signUpMerchant(api);
+    const norte = await registerStore(api, seller.token, 'Abarrotes Norte');
+    const sur = await registerStore(api, seller.token, 'Abarrotes Sur');
+    const barcode = await seedProduct(server, storeId(sur.id));
+    const qr = await aReceiptQr(server, api, sur.entryCode, barcode);
+
+    const verification = await verify(api, seller.token, qr, 'scan-seller-multi-check');
+    expect(verification.verdict).toBe('valid');
+    const receiptId = verification.receipt?.receiptId;
+    if (receiptId === undefined) throw new Error('verification returned no receipt');
+
+    // The seller has two stores and sends no `?storeId=`: the receipt scopes its own check, so the
+    // quick check the exit panel records must not fail with `store-required`.
+    const recorded = await api.post(
+      '/v1/staff/checks',
+      { receiptId, outcome: 'matched' },
+      authorization(seller.token),
+    );
+    expect(recorded.status).toBe(200);
+    expect(recorded.body).toEqual({ checks: 1, mismatches: 0 });
+
+    const stored = (server.repositories.auditChecks as InMemoryAuditCheckRepository).all();
+    expect(stored.at(-1)?.storeId).toBe(storeId(sur.id));
+    expect(stored.at(-1)?.reviewerAccountId).toBe(merchantId(seller.merchantId));
+    // The other store is untouched.
+    expect(stored.filter((check) => check.storeId === storeId(norte.id))).toHaveLength(0);
+  });
 });

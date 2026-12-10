@@ -70,10 +70,17 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
   }
 
   private async startCamera(): Promise<void> {
-    const video = this.video;
-    if (!video || this.starting || this.session) return;
+    if (this.starting || this.session) return;
     this.starting = true;
     this.setState({ kind: 'scanning' });
+    // Read the video *after* the render above: `setState` rebuilds the scanner and replaces the
+    // previous <video>, and calling `play()` on the detached element rejects as `unavailable`
+    // (observed with a canvas-backed camera stream on a multi-store account, #339).
+    const video = this.video;
+    if (!video) {
+      this.starting = false;
+      return;
+    }
     const started = await this.context?.services.qr.start(video, (text) => {
       if (text !== null) void this.verify(text);
     });

@@ -9,6 +9,7 @@ import {
 import { receiptId, type StoreId } from '@al-tiro/domain';
 import { Router, type Request, type Response } from 'express';
 import type { StaffAuthenticator, StaffIdentity } from '../../application/ports/staff-authenticator.js';
+import type { ReceiptRepository } from '../../application/ports/repositories/receipt-repository.js';
 import type { StoreRepository } from '../../application/ports/repositories/store-repository.js';
 import type { ReadAuditSummary } from '../../application/use-cases/audit/read-audit-summary.js';
 import type { ReadRecentDifferences } from '../../application/use-cases/audit/read-recent-differences.js';
@@ -28,6 +29,8 @@ export interface StaffRoutesDependencies {
   readonly auth: StaffAuthenticator;
   /** The reviewer's stores, so the staff home can greet them with their names. */
   readonly stores: StoreRepository;
+  /** The receipt a quick check is about: its own store scopes the check (#339). */
+  readonly receipts: ReceiptRepository;
   readonly verifyReceipt: VerifyReceipt;
   readonly recordAuditCheck: RecordAuditCheck;
   readonly readAuditSummary: ReadAuditSummary;
@@ -179,8 +182,6 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
     if (!staff) return;
     const input = query(StaffStoreQuery, req, res);
     if (!input) return;
-    const store = targetStore(res, staff, input.storeId);
-    if (store === null) return;
     const check = body(RecordCheckRequest, req, res);
     if (!check) return;
     let id: ReturnType<typeof receiptId>;
@@ -188,6 +189,24 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
       id = receiptId(check.receiptId);
     } catch {
       return sendError(res, 'receipt-not-found', 'Unknown receipt for this store');
+    }
+    // The quick check follows a scan: the receipt says which store the check belongs to, so a
+    // multi-store account does not have to send `?storeId=` (#339). A named store still wins and
+    // is validated against the assignment, exactly like the store-scoped reads.
+    let store: StoreId | null;
+    if (input.storeId !== undefined) {
+      store = targetStore(res, staff, input.storeId);
+      if (store === null) return;
+    } else if (staff.storeIds.length === 1) {
+      // The single-store default every other staff read already applies.
+      store = targetStore(res, staff, undefined);
+      if (store === null) return;
+    } else {
+      const receipt = await deps.receipts.findById(id);
+      if (receipt === null || !staff.storeIds.includes(receipt.storeId)) {
+        return sendError(res, 'receipt-not-found', 'Unknown receipt for this store');
+      }
+      store = receipt.storeId;
     }
     const summary = await deps.recordAuditCheck.execute({
       receiptId: id,
