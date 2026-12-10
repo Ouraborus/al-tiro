@@ -27,7 +27,6 @@ export interface AppMenu {
 type Destination =
   | 'home'
   | 'purchases'
-  | 'impact'
   | 'merchant'
   | 'panel'
   | 'products'
@@ -48,7 +47,6 @@ interface MenuEntry {
 /** Which destination the current address belongs to, for `aria-current` and ordering. */
 function destinationOf(pathname: string): Destination | null {
   if (pathname === '/') return 'home';
-  if (pathname === PATHS.impactCalculator) return 'impact';
   // The team screen lives under `/alta`; check it before the onboarding prefix claims it.
   if (pathname === PATHS.merchantStaff) return 'team';
   if (pathname === PATHS.merchantOnboarding || pathname.startsWith(`${PATHS.merchantOnboarding}/`)) {
@@ -80,13 +78,6 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
       icon: 'receipt',
       label: copy.purchases,
       hint: copy.purchasesHint,
-    },
-    impact: {
-      destination: 'impact',
-      href: PATHS.impactCalculator,
-      icon: 'clock',
-      label: copy.impact,
-      hint: copy.impactHint,
     },
     merchant: {
       destination: 'merchant',
@@ -148,11 +139,11 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
 }
 
 const ROLE_DESTINATIONS: Partial<Record<AccountRoleDto, readonly Destination[]>> = {
-  buyer: ['home', 'purchases', 'impact'],
+  buyer: ['home', 'purchases'],
   // The team follows the stores (#338); a seller verifies the exit at their own stores (#339).
-  seller: ['panel', 'products', 'merchant', 'team', 'staff', 'impact'],
-  reviewer: ['staff', 'impact'],
-  admin: ['admin', 'impact'],
+  seller: ['panel', 'products', 'merchant', 'team', 'staff'],
+  reviewer: ['staff'],
+  admin: ['admin'],
 };
 
 /** The destinations a role can reach; a visitor without a session gets the public way in. */
@@ -161,7 +152,7 @@ function entriesFor(
   role: AccountRoleDto | null,
   copy: Strings['shell']['menu'],
 ): readonly MenuEntry[] {
-  const fallback: readonly Destination[] = ['home', 'impact', 'access'];
+  const fallback: readonly Destination[] = ['home', 'access'];
   const destinations = role === null ? fallback : (ROLE_DESTINATIONS[role] ?? fallback);
   return destinations.map((destination) => {
     const entry = all[destination];

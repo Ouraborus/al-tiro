@@ -150,8 +150,6 @@ export const shell = {
     homeHint: 'Ver las tiendas y empezar una compra',
     purchases: 'Mis compras',
     purchasesHint: 'Revisa tus compras y sus comprobantes',
-    impact: 'Impacto',
-    impactHint: 'Calcula el ahorro de tu tienda',
     merchant: 'Mis tiendas',
     merchantHint: 'Revisa el QR de tu tienda y sus cobros',
     panel: 'Panel de ventas',

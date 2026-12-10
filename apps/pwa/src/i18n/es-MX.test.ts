@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as appNamespaces from './es-MX/app';
 import * as legalNamespaces from './es-MX/legal';
-import * as impactNamespaces from './es-MX/impact';
 import * as merchantNamespaces from './es-MX/merchant';
 import * as adminNamespaces from './es-MX/admin';
 import * as shopperNamespaces from './es-MX/shopper';
@@ -31,7 +30,6 @@ const EXPECTED = [
   'merchantStaff',
   'admin',
   'privacy',
-  'impact',
   'shell',
 ] as const;
 
@@ -43,7 +41,6 @@ const NAMESPACE_MODULES = [
   merchantNamespaces,
   adminNamespaces,
   legalNamespaces,
-  impactNamespaces,
 ];
 
 describe('es-MX copy (#194)', () => {

@@ -35,17 +35,17 @@ test('a buyer reaches the shopper destinations from the menu, from any screen', 
   // Home: the menu lists only what a buyer can reach, and marks where you are.
   const sheet = await openMenu(page);
   await expect(sheet.getByRole('link', { name: /Inicio/ })).toHaveAttribute('aria-current', 'page');
-  await expect(sheet.getByRole('link', { name: /Impacto/ })).toHaveAttribute('href', '/impacto');
+  await expect(sheet.getByRole('link', { name: /Mis compras/ })).toHaveAttribute('href', '/compras');
   // One role per account: no seller, reviewer or admin destination for a buyer (ADR-0020).
   await expect(sheet.getByRole('link', { name: /Para comercios|Mis tiendas/ })).toHaveCount(0);
   await expect(sheet.getByRole('link', { name: /Revisiones de salida/ })).toHaveCount(0);
   await expect(sheet.getByRole('button', { name: 'Cerrar el menú' })).toBeVisible();
 
   // A link closes the sheet and the router swaps the screen underneath.
-  await sheet.getByRole('link', { name: /Impacto/ }).click();
+  await sheet.getByRole('link', { name: /Mis compras/ }).click();
   await expect(menu(page)).toBeHidden();
-  await expect(page).toHaveURL(/\/impacto$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Tu impacto en números' })).toBeFocused();
+  await expect(page).toHaveURL(/\/compras$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Mis compras' })).toBeFocused();
 
   // From there, back home.
   await openMenu(page);

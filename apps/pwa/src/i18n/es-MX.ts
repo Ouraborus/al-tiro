@@ -19,7 +19,6 @@ import {
 } from './es-MX/merchant';
 import { admin } from './es-MX/admin';
 import { privacy } from './es-MX/legal';
-import { impact } from './es-MX/impact';
 
 export const esMX = {
   app,
@@ -42,7 +41,6 @@ export const esMX = {
   merchantStaff,
   admin,
   privacy,
-  impact,
   shell,
 } as const;
 

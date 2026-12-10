@@ -5,8 +5,8 @@ portal are in **Spanish** (they are read by the judges); this index is for the t
 
 | Deliverable | File | Limit | Status |
 |---|---|---|---|
-| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **487 words** (`wc -w`) |
-| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **945 words** (`wc -w`) |
+| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **496 words** (`wc -w`) |
+| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **946 words** (`wc -w`) |
 | Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, tooling |
 | Team list and contact | [`equipo.md`](equipo.md) | — | **Pending: names and contact** |
 | Repository access for judges | <https://github.com/Ouraborus/al-tiro> | — | Public: no invitation needed |
@@ -35,5 +35,5 @@ wc -w descripcion.md instrucciones-de-prueba.md
 ## Things the description deliberately does not claim
 
 No partnership with Tiendas 3B, pey or Banco de México; no measured conversion; no CFDI issuance; no
-MCP server (not built yet). Every number is either sourced or labelled as a model in
-[`../IMPACT.md`](../IMPACT.md).
+MCP server (not built yet). Every number in the description is sourced in
+[`../IMPACT.md`](../IMPACT.md); Al Tiro publishes no savings estimate.

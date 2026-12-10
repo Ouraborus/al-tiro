@@ -44,15 +44,49 @@ describe('the app menu', () => {
     const dialog = open(menu);
 
     expect(dialog.querySelector('.app-menu__title')?.textContent).toBe(copy.title);
-    expect(labels(menu)).toEqual([copy.home, copy.impact, copy.enter]);
+    expect(labels(menu)).toEqual([copy.home, copy.enter]);
     expect(rows(menu)[0]?.getAttribute('href')).toBe('/');
     expect(rows(menu)[0]?.getAttribute('aria-current')).toBe('page');
-    expect(rows(menu)[1]?.getAttribute('href')).toBe('/impacto');
-    expect(rows(menu)[2]?.getAttribute('href')).toBe('/entrar');
+    expect(rows(menu)[1]?.getAttribute('href')).toBe('/entrar');
     // No session: neither the panel nor "Cerrar sesión" are offered.
     expect(labels(menu)).not.toContain(copy.panel);
     expect(labels(menu)).not.toContain(copy.signOut);
   });
+
+  it.each([
+    ['visitor', null, [copy.home, copy.enter]],
+    ['buyer', 'buyer', [copy.home, copy.purchases, copy.signOut]],
+    [
+      'seller',
+      'seller',
+      [copy.panel, copy.products, copy.merchant, copy.team, copy.verifyExit, copy.signOut],
+    ],
+    ['reviewer', 'reviewer', [copy.staff, copy.signOut]],
+    ['admin', 'admin', [copy.admin, copy.signOut]],
+  ] as const)(
+    'gives a %s exactly the destinations of their role, with no impact entry (#361)',
+    (role, accountRole, expectedLabels) => {
+      const { menu, services } = setup();
+      if (accountRole !== null) {
+        services.merchantSession.save({
+          token: 'session-token',
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          merchant: {
+            id: 'account-1',
+            name: 'Cuenta',
+            email: 'cuenta@ejemplo.mx',
+            role: accountRole,
+            storeId: null,
+          },
+        });
+      }
+      open(menu);
+
+      // The menu lists exactly what the role can reach: the removed calculator is not one of
+      // the destinations, under any label (#361).
+      expect(labels(menu)).toEqual(expectedLabels);
+    },
+  );
 
   it('gives a signed-in merchant their stores, the panel and a way to sign out', async () => {
     const merchantApi = new InMemoryMerchantApi();
@@ -68,7 +102,6 @@ describe('the app menu', () => {
       copy.merchant,
       copy.team,
       copy.verifyExit,
-      copy.impact,
       copy.signOut,
     ]);
     expect(rows(menu)[0]?.getAttribute('href')).toBe('/panel');
@@ -82,7 +115,7 @@ describe('the app menu', () => {
 
     // A reviewer session left on the same phone is the next person's leak: sign-out clears it.
     services.staffSession.save({ stores: [{ id: 'store-demo', name: 'Demo' }] });
-    const signOut = rows(menu)[6] as HTMLButtonElement;
+    const signOut = rows(menu)[5] as HTMLButtonElement;
     signOut.click();
     expect(services.merchantSession.load()).toBeNull();
     expect(services.staffSession.load()).toBeNull();
@@ -109,8 +142,8 @@ describe('the app menu', () => {
 
     open(menu);
 
-    expect(labels(menu)).toEqual([copy.home, copy.impact, copy.enter, copy.receipt]);
-    expect(rows(menu)[3]?.getAttribute('href')).toBe('/comprobante');
+    expect(labels(menu)).toEqual([copy.home, copy.enter, copy.receipt]);
+    expect(rows(menu)[2]?.getAttribute('href')).toBe('/comprobante');
 
     // Once the receipt expired there is nothing left to open: the entry disappears.
     services.session.rememberReceipt('paid-session-id', new Date(Date.now() - 1_000).toISOString());

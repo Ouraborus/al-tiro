@@ -121,7 +121,7 @@ estáticas de cada tabla se generan desde la misma fuente.
 |---|---|
 | [`docs/EVALUATION_MAP.md`](docs/EVALUATION_MAP.md) | Cada criterio de evaluación con evidencia verificable |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Arquitectura hexagonal, puertos y adaptadores, flujos |
-| [`docs/IMPACT.md`](docs/IMPACT.md) | El problema con fuentes y el valor modelado para el comercio |
+| [`docs/IMPACT.md`](docs/IMPACT.md) | El problema con fuentes y el caso público de Tiendas 3B |
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | Cómo se sostiene Al Tiro sin tocar el dinero de los comercios |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Rendimiento y accesibilidad medidos |
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Despliegue, secretos, rollback y monitoreo |
