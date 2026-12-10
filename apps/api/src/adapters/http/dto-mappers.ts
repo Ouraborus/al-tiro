@@ -245,10 +245,19 @@ export const receiptToDto = (receipt: Receipt, checkout: Checkout): ReceiptDto =
   expiresAt: receipt.expiresAt.toISOString(),
 });
 
-export const verificationToDto = (verification: VerifyReceiptOutput): VerificationDto => ({
+/**
+ * The verdict the staff screen shows (#339). `storeName` comes from the store that issued the
+ * receipt, so the person at the door sees which store the pass belongs to; it is `null` for a
+ * verdict without purchase details.
+ */
+export const verificationToDto = (
+  verification: VerifyReceiptOutput,
+  storeName: string | null,
+): VerificationDto => ({
   verdict: verification.verdict,
   receipt: verification.receipt && {
     receiptId: verification.receipt.receiptId,
+    storeName: storeName ?? '',
     lines: verification.receipt.lines.map(lineToDto),
     totalCentavos: verification.receipt.total.centavos,
     subtotalCentavos: verification.receipt.subtotal.centavos,

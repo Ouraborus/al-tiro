@@ -110,7 +110,10 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
       staffStoreIds: staff.storeIds,
       scanId: input.scanId,
     });
-    res.set('cache-control', 'no-store').json(verificationToDto(result));
+    // The verdict names the receipt's store (#339). A verdict without purchase details has no
+    // store to name; a store that vanished keeps the pass readable with an empty name.
+    const store = result.receipt === null ? null : await deps.stores.findById(result.receipt.storeId);
+    res.set('cache-control', 'no-store').json(verificationToDto(result, store?.name ?? null));
   });
 
   router.get(route(ENDPOINTS.getAuditSummary), async (req, res) => {
