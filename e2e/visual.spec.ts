@@ -39,7 +39,8 @@ for (const theme of THEMES) {
     // 1. Store QR: a signed-in buyer lands straight in scan mode (#341).
     await enterStore(page, 'demo');
     await expect(page.getByRole('heading', { level: 1, name: 'Escanea tus productos' })).toBeFocused();
-    await expect(page.getByText('Súper Al Tiro Demo')).toBeVisible();
+    // The live region also announces the store (#341), so target the visible scanner chip.
+    await expect(page.locator('.scanner__chip')).toHaveText('Súper Al Tiro Demo');
     await shoot(page, `scanner-entry-${theme}`);
 
     // 2. Cart with two products.
