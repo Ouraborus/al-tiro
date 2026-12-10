@@ -210,14 +210,13 @@ test('the merchant and login journeys run under the CSP with zero violations', a
   await signUpMerchant(page, `csp-${suffix}@example.com`);
   await createStore(page, `Tienda CSP ${suffix}`);
 
-  // The reviewer screens are not reachable from this origin: their account can only be
-  // provisioned by the operator and this webServer does not seed the demonstration accounts
-  // (SEED_DEMO_SALES is off for it). The shopper journey above already proves the QR/ZXing
-  // WebAssembly path under the policy, which is the staff verification screen's risk too.
-  // A signed-in seller opening the reviewer screen is sent to their own home, and a visitor is
-  // sent to the one login: the guard, under the real policy.
+  // The staff screens are not seeded on this origin (SEED_DEMO_SALES is off), but a seller now
+  // verifies the exit at the store they created (#339): the session opens `/staff`, and the
+  // shopper journey above already proves the QR/ZXing WebAssembly path under the policy that the
+  // verification screen relies on. A visitor is still sent to the one login by the guard.
   await page.goto('/staff');
-  await expect(page).toHaveURL(/\/alta$/);
+  await expect(page).toHaveURL(/\/staff$/);
+  await expect(page.getByRole('heading', { level: 1, name: /Verificas en/ })).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto('/staff');
