@@ -26,6 +26,7 @@ const EXPECTED = [
   'merchantEntry',
   'merchantPayments',
   'merchantMetrics',
+  'merchantProducts',
   'admin',
   'privacy',
   'impact',

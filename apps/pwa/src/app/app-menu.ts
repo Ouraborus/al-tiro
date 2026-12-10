@@ -24,7 +24,8 @@ export interface AppMenu {
 }
 
 /** Where a destination can be reached from: the address and how to tell it is current. */
-type Destination = 'home' | 'impact' | 'merchant' | 'panel' | 'staff' | 'admin' | 'access' | 'receipt';
+type Destination =
+  'home' | 'impact' | 'merchant' | 'panel' | 'products' | 'staff' | 'admin' | 'access' | 'receipt';
 
 interface MenuEntry {
   readonly destination: Destination;
@@ -42,6 +43,7 @@ function destinationOf(pathname: string): Destination | null {
     return 'merchant';
   }
   if (pathname === PATHS.merchantMetrics) return 'panel';
+  if (pathname === PATHS.merchantProductsHome) return 'products';
   if (pathname === PATHS.staff || pathname.startsWith(`${PATHS.staff}/`)) return 'staff';
   if (pathname === PATHS.admin) return 'admin';
   if (pathname === PATHS.access) return 'access';
@@ -80,6 +82,13 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
       label: copy.panel,
       hint: copy.panelHint,
     },
+    products: {
+      destination: 'products',
+      href: PATHS.merchantProductsHome,
+      icon: 'basket',
+      label: copy.products,
+      hint: copy.productsHint,
+    },
     staff: {
       destination: 'staff',
       href: PATHS.staff,
@@ -113,7 +122,7 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
 
 const ROLE_DESTINATIONS: Partial<Record<AccountRoleDto, readonly Destination[]>> = {
   buyer: ['home', 'impact'],
-  seller: ['panel', 'merchant', 'impact'],
+  seller: ['panel', 'products', 'merchant', 'impact'],
   reviewer: ['staff', 'impact'],
   admin: ['admin', 'impact'],
 };

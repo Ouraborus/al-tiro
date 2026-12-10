@@ -28,6 +28,11 @@ export interface ViewContext {
    * destinations and its role-aware entries belong to the shell.
    */
   openMenu?: () => void;
+  /**
+   * Shows the shell's toast. Short success confirmations that need no action (the catalog's
+   * "Listo: … a …") are announced by the toast region; screens without a shell (tests) get none.
+   */
+  toast?: (message: string) => void;
 }
 
 /**

@@ -92,6 +92,7 @@ export function startShell({ root, strings, services, features, win = window }: 
     strings,
     services,
     openMenu: () => menu.open(),
+    toast: (message) => region.show(message, { tone: 'success' }),
     win,
     onRenderError: (error) => errors.show(error),
     onNavigate: (feature) => demoNotice.navigated(feature),

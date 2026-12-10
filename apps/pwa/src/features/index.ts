@@ -9,6 +9,7 @@ import { merchantMetricsFeature } from './merchant-metrics';
 import { merchantEntryFeature } from './merchant-entry';
 import { merchantOnboardingFeature } from './merchant-onboarding';
 import { merchantPaymentsFeature } from './merchant-payments';
+import { merchantProductsFeature } from './merchant-products';
 import { privacyFeature } from './privacy';
 import { scannerFeature } from './scanner';
 import { staffShellFeature } from './staff/shell';
@@ -33,6 +34,7 @@ export const FEATURES: readonly FeatureDefinition[] = [
   merchantEntryFeature,
   merchantPaymentsFeature,
   merchantMetricsFeature,
+  merchantProductsFeature,
   adminFeature,
   storeEntryFeature,
   scannerFeature,

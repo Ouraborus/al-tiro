@@ -6,14 +6,18 @@ import type {
   MerchantDto,
   MerchantSessionDto,
   MerchantSignedOutResponse,
+  MerchantProductDto,
+  MerchantProductListDto,
   MerchantStoreDto,
   MerchantStoresResponse,
   MexicanTimeZoneDto,
   PaymentAccountDto,
+  SaveProductByBarcodeRequest,
   StoreMetricsDto,
   StoreProfileDto,
   SuspensionReasonDto,
 } from '@al-tiro/contracts';
+import { Barcode } from '@al-tiro/domain';
 import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
 import type {
   ConnectPaymentAccountInput,
@@ -143,6 +147,8 @@ export class InMemoryMerchantApi implements MerchantApi {
   readonly signInRequests: SignInInput[] = [];
   readonly googleSignInRequests: GoogleSignInRequest[] = [];
   readonly metricsRequests: MetricsWindowInput[] = [];
+  /** Every product save the screen made, so a test can assert the exact body and status. */
+  readonly productSaves: { storeId: string; barcode: string; input: SaveProductByBarcodeRequest }[] = [];
 
   private readonly accounts = new Map<string, Account>();
   /** The scripted Google identities: ID token → verified account. */
@@ -153,6 +159,8 @@ export class InMemoryMerchantApi implements MerchantApi {
   /** Which merchant owns each store: the fake enforces the same tenant boundary as the API. */
   private readonly storeOwners = new Map<string, string>();
   private readonly paymentAccounts = new Map<string, PaymentAccountDto>();
+  /** Each store's catalog, keyed by store id: the fake equivalent of the API's product table. */
+  private readonly products = new Map<string, readonly MerchantProductDto[]>();
   private readonly now: () => Date;
   private merchantCount = 0;
   private storeCount = 0;
@@ -467,6 +475,82 @@ export class InMemoryMerchantApi implements MerchantApi {
   /** Expires the active session, as if its 12 hours had passed. */
   expireSessions(): void {
     if (this.active) this.active = { ...this.active, expiresAt: '2000-01-01T00:00:00.000Z' };
+  }
+
+  /** Scripts the store's catalog for a screen test (the API learns it from the seller's loads). */
+  seedProducts(storeId: string, products: readonly MerchantProductDto[]): void {
+    this.products.set(storeId, products);
+  }
+
+  listProducts(storeId: string): Promise<ApiResult<MerchantProductListDto>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    const products = [...(this.products.get(storeId) ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+    return Promise.resolve(
+      success({ products, missingTax: products.filter((product) => product.tax === null).length }, 200),
+    );
+  }
+
+  getProductByBarcode(storeId: string, barcode: string): Promise<ApiResult<MerchantProductDto>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    const code = this.normalizedBarcode(barcode);
+    if (code === null) return Promise.resolve(failure('invalid-barcode', 422));
+    const product = (this.products.get(storeId) ?? []).find((candidate) => candidate.barcode === code);
+    return Promise.resolve(product ? success(product, 200) : failure('product-not-found', 404));
+  }
+
+  saveProductByBarcode(
+    storeId: string,
+    barcode: string,
+    input: SaveProductByBarcodeRequest,
+  ): Promise<ApiResult<MerchantProductDto>> {
+    this.productSaves.push({ storeId, barcode, input });
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    const code = this.normalizedBarcode(barcode);
+    if (code === null) return Promise.resolve(failure('invalid-barcode', 422));
+    const name = input.name.trim();
+    // Same contract rules as the API: 1-80 characters and integer centavos in (0, MXN 99,999.99].
+    if (name.length === 0 || name.length > 80) return Promise.resolve(failure('validation-failed', 400));
+    if (
+      !Number.isInteger(input.priceCentavos) ||
+      input.priceCentavos <= 0 ||
+      input.priceCentavos > 9_999_999
+    ) {
+      return Promise.resolve(failure('validation-failed', 400));
+    }
+
+    const products = [...(this.products.get(storeId) ?? [])];
+    const existing = products.find((product) => product.barcode === code);
+    const product: MerchantProductDto = existing
+      ? { ...existing, name, priceCentavos: input.priceCentavos }
+      : {
+          id: `${storeId}-bc-${code}`,
+          name,
+          pricing: 'unit',
+          priceCentavos: input.priceCentavos,
+          barcode: code,
+          itemCode: null,
+          tax: null,
+          taxConfirmedAt: null,
+        };
+    this.products.set(
+      storeId,
+      existing
+        ? products.map((candidate) => (candidate.barcode === code ? product : candidate))
+        : [...products, product],
+    );
+    return Promise.resolve(success(product, existing ? 200 : 201));
+  }
+
+  /** The barcode as the domain understands it, or `null` when it is not a retail code. */
+  private normalizedBarcode(raw: string): string | null {
+    const parsed = Barcode.parse(raw);
+    return parsed.ok ? parsed.value.value : null;
   }
 
   getMetrics(window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>> {

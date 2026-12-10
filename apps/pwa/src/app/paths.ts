@@ -33,6 +33,16 @@ export const PATHS = {
   merchantPayments: (storeId: string) => `/alta/pagos/${encodeURIComponent(storeId)}`,
   /** Merchant dashboard: the store's sales, peak hours and exit-check numbers. */
   merchantMetrics: '/panel',
+  /**
+   * The seller's catalog (#334): scan a product's barcode and label it with its real name and
+   * price. The store comes from the dashboard, so a link names it.
+   */
+  merchantProducts: (storeId: string) => `/panel/productos?tienda=${encodeURIComponent(storeId)}`,
+  /**
+   * The catalog without a store preselected. The menu offers it to a seller who has not opened a
+   * dashboard yet; the screen resolves the store from the API list (and the device preference).
+   */
+  merchantProductsHome: '/panel/productos',
   /** Read-only platform overview, admin role only (ADR-0020). */
   admin: '/admin',
   /**
