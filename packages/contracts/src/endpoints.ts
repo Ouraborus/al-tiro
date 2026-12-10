@@ -17,7 +17,7 @@ import {
 import { NeedsReviewPaymentsDto } from './schemas/operations.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
 import { StaffStoreQuery, StaffStoresDto } from './schemas/staff.js';
-import { AdminOverviewDto, AdminOverviewQuery } from './schemas/admin.js';
+import { AdminAccountsDto, AdminOverviewDto, AdminOverviewQuery } from './schemas/admin.js';
 import {
   AssignReviewerStoresRequest,
   ConnectPaymentAccountRequest,
@@ -574,6 +574,15 @@ export const ENDPOINTS = {
     query: AdminOverviewQuery,
     response: AdminOverviewDto,
     errors: ['validation-failed', 'unauthorized', 'forbidden'],
+  },
+  adminAccounts: {
+    method: 'GET',
+    path: '/v1/admin/accounts',
+    summary:
+      'Read-only account directory: sellers with their stores, reviewers with employer and stores (admin only, #344)',
+    audience: 'admin',
+    response: AdminAccountsDto,
+    errors: ['unauthorized', 'forbidden'],
   },
   paymentWebhook: {
     method: 'POST',

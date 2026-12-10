@@ -88,3 +88,70 @@ export const AdminOverviewDto = z.object({
   stores: z.array(AdminStoreDto),
 });
 export type AdminOverviewDto = z.infer<typeof AdminOverviewDto>;
+
+/**
+ * One store of the account directory (#344): the seller's own store, with the facts support needs
+ * to answer "my reviewer can't verify". No payment credentials are selected: an entry code is
+ * printed in the store's QR, and the payment mode is the same label the store already publishes.
+ */
+export const AdminAccountStoreDto = z.object({
+  id: Id,
+  name: z.string(),
+  /** The code printed in the store's entry QR (how the shopper opens the visit). */
+  entryCode: z.string(),
+  /** The store's payment account cannot charge (a revoked key or a paused account). */
+  suspended: z.boolean(),
+  paymentMode: PaymentModeDto,
+});
+export type AdminAccountStoreDto = z.infer<typeof AdminAccountStoreDto>;
+
+/**
+ * A seller account in the account directory (#344): its own contact, when it was created and every
+ * store it owns. The seller is the person support calls when a store cannot sell.
+ */
+export const AdminSellerAccountDto = z.object({
+  id: Id,
+  name: z.string(),
+  email: z.string(),
+  createdAt: Instant,
+  /** The stores this seller owns, sorted by name; a seller with none answers `[]`. */
+  stores: z.array(AdminAccountStoreDto),
+});
+export type AdminSellerAccountDto = z.infer<typeof AdminSellerAccountDto>;
+
+/** A store a reviewer may verify in (#336), as the admin directory lists it. */
+export const AdminReviewerStoreDto = z.object({ id: Id, name: z.string() });
+export type AdminReviewerStoreDto = z.infer<typeof AdminReviewerStoreDto>;
+
+/**
+ * A reviewer account in the account directory (#344): the seller that employs it
+ * (`employerId`, from #336) and the stores it may verify in. `disabled` is how the account was
+ * removed by its seller: it cannot sign in, but support must still see why the person says
+ * "my reviewer can't verify". `employerId` is `null` only for a legacy reviewer stored before
+ * employers existed.
+ */
+export const AdminReviewerAccountDto = z.object({
+  id: Id,
+  name: z.string(),
+  email: z.string(),
+  employerId: z.nullable(Id),
+  disabled: z.boolean(),
+  /** The stores assigned to this reviewer, sorted by name; `[]` when it may verify nowhere. */
+  stores: z.array(AdminReviewerStoreDto),
+});
+export type AdminReviewerAccountDto = z.infer<typeof AdminReviewerAccountDto>;
+
+/**
+ * `GET /v1/admin/accounts` (#344): the read-only account directory behind `/admin`, so the Al
+ * Tiro team can support a seller without querying the database. It carries account identity and
+ * assignment only: never a password, a session token or a payment-provider secret. Buyers are
+ * only counted, never listed: their visits are shopper data (#344).
+ */
+export const AdminAccountsDto = z.object({
+  /** Every seller, sorted by name, with the stores it owns. */
+  sellers: z.array(AdminSellerAccountDto),
+  /** Every reviewer, enabled or disabled, sorted by name, with its employer and assigned stores. */
+  reviewers: z.array(AdminReviewerAccountDto),
+  buyers: z.object({ count: z.int().check(z.nonnegative()) }),
+});
+export type AdminAccountsDto = z.infer<typeof AdminAccountsDto>;

@@ -52,6 +52,49 @@ export const admin = {
     differences: (mismatches: number) =>
       mismatches === 0 ? 'Sin diferencias' : mismatches === 1 ? '1 diferencia' : `${mismatches} diferencias`,
   },
+  /**
+   * The account directory under the overview (#344): who works where, for support. Read-only, so
+   * no label invites a change; the filter is the only control.
+   */
+  accounts: {
+    /** Accessible name of the `<search>` landmark; the visible label names what it matches. */
+    searchLabel: 'Filtrar cuentas',
+    filterLabel: 'Filtrar por nombre o correo',
+    /** What the filter currently shows. Zero matches says so instead of "Mostrando 0…". */
+    filterStatus: (sellers: number, reviewers: number) => {
+      if (sellers === 0 && reviewers === 0) return 'Ninguna cuenta coincide con la búsqueda.';
+      const sellerText = sellers === 1 ? '1 vendedor' : `${sellers} vendedores`;
+      const reviewerText = reviewers === 1 ? '1 revisor' : `${reviewers} revisores`;
+      if (sellers === 0) return `Mostrando ${reviewerText}.`;
+      if (reviewers === 0) return `Mostrando ${sellerText}.`;
+      return `Mostrando ${sellerText} y ${reviewerText}.`;
+    },
+    sellers: {
+      heading: 'Vendedores y tiendas',
+      lede: 'Cada vendedor con las tiendas que administra.',
+      createdAt: (date: string) => `Cuenta creada el ${date}`,
+      storesLabel: 'Tiendas',
+      noStores: 'Sin tiendas',
+      suspended: 'Suspendida',
+      buyers: (count: number) =>
+        count === 1 ? '1 comprador registrado' : `${count} compradores registrados`,
+      emptyTitle: 'Todavía no hay vendedores',
+      emptyBody: 'Cuando alguien abra una cuenta de vendedor, aparecerá aquí.',
+      noMatch: 'Ningún vendedor coincide con la búsqueda.',
+    },
+    reviewers: {
+      heading: 'Revisores',
+      lede: 'Cada revisor con el vendedor que lo creó y las tiendas donde puede verificar.',
+      employer: 'Vendedor',
+      noEmployer: 'Sin vendedor',
+      storesLabel: 'Tiendas asignadas',
+      noStores: 'Sin tiendas asignadas',
+      disabled: 'Sin acceso',
+      emptyTitle: 'Todavía no hay revisores',
+      emptyBody: 'Cuando un vendedor cree un revisor, aparecerá aquí.',
+      noMatch: 'Ningún revisor coincide con la búsqueda.',
+    },
+  },
   errors: {
     offline: {
       title: 'Sin conexión',

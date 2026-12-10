@@ -1,4 +1,4 @@
-import type { AdminOverviewDto } from '@al-tiro/contracts';
+import type { AdminAccountsDto, AdminOverviewDto } from '@al-tiro/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminApi } from '../../services/api/admin-api';
 import type { AppServices } from '../../app/composition-root';
@@ -89,9 +89,84 @@ const EMPTY: AdminOverviewDto = {
   stores: [],
 };
 
+/** The account directory the admin reads under the overview: sellers, reviewers and a buyer count. */
+const ACCOUNTS: AdminAccountsDto = {
+  sellers: [
+    {
+      id: 'merchant-katia',
+      name: 'Katia López',
+      email: 'katia@ejemplo.mx',
+      createdAt: '2026-01-05T12:00:00.000Z',
+      stores: [
+        {
+          id: 'store-esquina',
+          name: 'Abarrotes La Esquina',
+          entryCode: 'esquina',
+          suspended: false,
+          paymentMode: 'live',
+        },
+        {
+          id: 'store-centro',
+          name: 'Sucursal Centro',
+          entryCode: 'centro',
+          suspended: true,
+          paymentMode: 'demo',
+        },
+      ],
+    },
+    {
+      id: 'merchant-demo',
+      name: 'Comercio de demostración',
+      email: 'demo@al-tiro.mx',
+      createdAt: '2026-01-04T12:00:00.000Z',
+      stores: [
+        {
+          id: 'store-demo',
+          name: 'Súper Al Tiro Demo',
+          entryCode: 'demo',
+          suspended: false,
+          paymentMode: 'demo',
+        },
+      ],
+    },
+  ],
+  reviewers: [
+    {
+      id: 'merchant-demo-reviewer',
+      name: 'Revisor de demostración',
+      email: 'revisor@al-tiro.mx',
+      employerId: 'merchant-demo',
+      disabled: false,
+      stores: [{ id: 'store-demo', name: 'Súper Al Tiro Demo' }],
+    },
+    {
+      id: 'merchant-reviewer-baja',
+      name: 'Revisor dado de baja',
+      email: 'baja@ejemplo.mx',
+      employerId: 'merchant-katia',
+      disabled: true,
+      stores: [],
+    },
+  ],
+  buyers: { count: 3 },
+};
+
+const EMPTY_ACCOUNTS: AdminAccountsDto = {
+  sellers: [],
+  reviewers: [],
+  buyers: { count: 0 },
+};
+
+/** The account directory is read from the same API port; a fake answers it without fetch. */
+const accountsOk = async (): Promise<ApiResult<AdminAccountsDto>> => success(ACCOUNTS);
+
 /** A fake AdminApi: the view reads through the port, never through fetch. */
-const fakeApi = (handler: () => Promise<ApiResult<AdminOverviewDto>>): AdminApi => ({
-  overview: vi.fn(handler),
+const fakeApi = (
+  overviewHandler: () => Promise<ApiResult<AdminOverviewDto>>,
+  accountsHandler: () => Promise<ApiResult<AdminAccountsDto>> = accountsOk,
+): AdminApi => ({
+  overview: vi.fn(overviewHandler),
+  accounts: vi.fn(accountsHandler),
 });
 
 const successApi = (overview: AdminOverviewDto): AdminApi => fakeApi(async () => success(overview));
@@ -111,7 +186,7 @@ const mount = (adminApi: AdminApi) => {
   };
   view.context = context;
   document.body.replaceChildren(view);
-  return { view, navigate, services };
+  return { view, navigate, services, adminApi };
 };
 
 /** Waits for the asynchronous read to leave the loading state. */
@@ -213,7 +288,10 @@ describe('AdminView', () => {
     const pending = new Promise<ApiResult<AdminOverviewDto>>((done) => {
       resolve = done;
     });
-    const { view } = mount({ overview: () => pending });
+    const { view } = mount({
+      overview: () => pending,
+      accounts: async () => success(ACCOUNTS),
+    });
 
     const content = view.querySelector('.admin__content');
     expect(content?.getAttribute('aria-busy')).toBe('true');
@@ -296,5 +374,174 @@ describe('AdminView', () => {
     // The dead hint is dropped so the next visit starts at sign-in, not on a broken screen.
     expect(services.merchantSession.load()).toBeNull();
     expect(view.querySelector('.admin__error')).toBeNull();
+  });
+  /* ---------- Account directory (#344) ---------- */
+
+  /** The card whose visible name is `name`; order comes from the API, not from the test. */
+  const cardNamed = (root: HTMLElement, itemClass: string, nameClass: string, name: string) => {
+    const card = [...root.querySelectorAll<HTMLElement>(`.${itemClass}`)].find(
+      (item) => item.querySelector(`.${nameClass}`)?.textContent === name,
+    );
+    if (!card) throw new Error(`no ${itemClass} named ${name}`);
+    return card;
+  };
+
+  /** The names of the rows currently visible under the filter. */
+  const visibleNames = (root: HTMLElement, itemClass: string, nameClass: string): string[] =>
+    [...root.querySelectorAll<HTMLElement>(`.${itemClass}:not([hidden])`)].map(
+      (item) => item.querySelector(`.${nameClass}`)?.textContent ?? '',
+    );
+
+  it('shows every seller with its stores and every reviewer with employer and assigned stores', async () => {
+    const { view } = mount(successApi(OVERVIEW));
+    await settle(view);
+
+    expect(view.querySelector('.admin__accounts-sellers .admin__section-title')?.textContent).toBe(
+      copy.accounts.sellers.heading,
+    );
+    expect(view.querySelectorAll('.admin__seller')).toHaveLength(2);
+
+    // A seller's card: its own contact, when the account was created and each store it owns.
+    const katia = cardNamed(view, 'admin__seller', 'admin__seller-name', 'Katia López');
+    expect(katia.querySelector('.admin__seller-email')?.textContent).toBe('katia@ejemplo.mx');
+    const stores = [...katia.querySelectorAll<HTMLElement>('.admin__seller-store')];
+    expect(stores).toHaveLength(2);
+    expect(stores[0]?.querySelector('.admin__seller-store-name')?.textContent).toBe('Abarrotes La Esquina');
+    expect(stores[0]?.querySelector('.admin__store-entry')?.textContent).toContain('esquina');
+    expect(stores[0]?.querySelector('.admin__store-mode')?.textContent).toBe(copy.stores.live);
+    expect(stores[0]?.querySelector('.admin__store-suspended')).toBeNull();
+    expect(stores[1]?.querySelector('.admin__store-mode')?.textContent).toBe(copy.stores.simulated);
+    expect(stores[1]?.querySelector('.admin__store-suspended')?.textContent).toBe(
+      copy.accounts.sellers.suspended,
+    );
+    // Buyers are only a count: no shopper data appears in the directory.
+    expect(view.querySelector('.admin__buyers')?.textContent).toBe(copy.accounts.sellers.buyers(3));
+
+    // A reviewer's card: who employs it and where it may verify.
+    expect(view.querySelector('.admin__accounts-reviewers .admin__section-title')?.textContent).toBe(
+      copy.accounts.reviewers.heading,
+    );
+    expect(view.querySelectorAll('.admin__reviewer')).toHaveLength(2);
+    const demoReviewer = cardNamed(
+      view,
+      'admin__reviewer',
+      'admin__reviewer-name',
+      'Revisor de demostración',
+    );
+    expect(demoReviewer.querySelector('.admin__reviewer-email')?.textContent).toBe('revisor@al-tiro.mx');
+    expect(demoReviewer.querySelector('.admin__reviewer-employer')?.textContent).toContain(
+      'Comercio de demostración',
+    );
+    expect(
+      [...demoReviewer.querySelectorAll('.admin__reviewer-store')].map((store) => store.textContent),
+    ).toEqual(['Súper Al Tiro Demo']);
+    expect(demoReviewer.querySelector('.admin__reviewer-disabled')).toBeNull();
+
+    // A reviewer the seller removed says so, and an unassigned reviewer says it has no stores.
+    const disabled = cardNamed(view, 'admin__reviewer', 'admin__reviewer-name', 'Revisor dado de baja');
+    expect(disabled.querySelector('.admin__reviewer-disabled')?.textContent).toBe(
+      copy.accounts.reviewers.disabled,
+    );
+    expect(disabled.querySelector('.admin__reviewer-employer')?.textContent).toContain('Katia López');
+    expect(disabled.querySelector('.admin__reviewer-store')).toBeNull();
+    expect(disabled.textContent).toContain(copy.accounts.reviewers.noStores);
+
+    // Read-only (ADR-0020): the directory never offers an editable control.
+    expect(
+      view.querySelectorAll(
+        '.admin__seller input, .admin__seller button, .admin__reviewer input, .admin__reviewer button',
+      ),
+    ).toHaveLength(0);
+  });
+
+  it('filters both directories by name or email without another request', async () => {
+    let accountsCalls = 0;
+    const adminApi = fakeApi(
+      async () => success(OVERVIEW),
+      async () => {
+        accountsCalls += 1;
+        return success(ACCOUNTS);
+      },
+    );
+    const { view } = mount(adminApi);
+    await settle(view);
+
+    const filter = view.querySelector<HTMLInputElement>('.admin__accounts-search input');
+    if (!filter) throw new Error('the account directory has no filter input');
+    expect(filter.type).toBe('search');
+    expect(view.querySelector('.admin__accounts-search label')?.textContent).toBe(copy.accounts.filterLabel);
+
+    filter.value = 'katia';
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(visibleNames(view, 'admin__seller', 'admin__seller-name')).toEqual(['Katia López']);
+    expect(visibleNames(view, 'admin__reviewer', 'admin__reviewer-name')).toEqual([]);
+    expect(view.querySelector('.admin__filter-status')?.textContent).toBe(copy.accounts.filterStatus(1, 0));
+    expect(view.querySelector('.admin__accounts-empty--reviewers')?.hasAttribute('hidden')).toBe(false);
+
+    // An email is a valid query too, and it narrows to the one reviewer it belongs to.
+    filter.value = 'revisor@al-tiro.mx';
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(visibleNames(view, 'admin__seller', 'admin__seller-name')).toEqual([]);
+    expect(visibleNames(view, 'admin__reviewer', 'admin__reviewer-name')).toEqual([
+      'Revisor de demostración',
+    ]);
+
+    filter.value = 'nadie';
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(visibleNames(view, 'admin__seller', 'admin__seller-name')).toEqual([]);
+    expect(visibleNames(view, 'admin__reviewer', 'admin__reviewer-name')).toEqual([]);
+    expect(view.querySelector('.admin__accounts-empty--sellers')?.textContent).toContain(
+      copy.accounts.sellers.noMatch,
+    );
+    expect(view.querySelector('.admin__accounts-empty--reviewers')?.textContent).toContain(
+      copy.accounts.reviewers.noMatch,
+    );
+    expect(view.querySelector('.admin__filter-status')?.textContent).toBe(copy.accounts.filterStatus(0, 0));
+
+    // Clearing the query brings the whole directory back.
+    filter.value = '';
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(visibleNames(view, 'admin__seller', 'admin__seller-name')).toHaveLength(2);
+    expect(visibleNames(view, 'admin__reviewer', 'admin__reviewer-name')).toHaveLength(2);
+    expect(view.querySelector('.admin__filter-status')?.textContent).toBe('');
+
+    // The filter is client side: one read of each endpoint, no request per keystroke.
+    expect(accountsCalls).toBe(1);
+  });
+
+  it('explains an empty directory and handles its own failure like the rest of the view', async () => {
+    const empty = mount(
+      fakeApi(
+        async () => success(OVERVIEW),
+        async () => success(EMPTY_ACCOUNTS),
+      ),
+    );
+    await settle(empty.view);
+    expect(empty.view.querySelector('.admin__accounts-sellers')?.textContent).toContain(
+      copy.accounts.sellers.emptyTitle,
+    );
+    expect(empty.view.querySelector('.admin__accounts-reviewers')?.textContent).toContain(
+      copy.accounts.reviewers.emptyTitle,
+    );
+    expect(empty.view.querySelectorAll('.admin__seller, .admin__reviewer')).toHaveLength(0);
+    document.body.replaceChildren();
+
+    // A failed directory read uses the shared error state, and the retry reloads both reads.
+    let accountsCalls = 0;
+    const adminApi = fakeApi(
+      async () => success(OVERVIEW),
+      async () => {
+        accountsCalls += 1;
+        return accountsCalls === 1 ? failure<AdminAccountsDto>('network-unavailable', 0) : success(ACCOUNTS);
+      },
+    );
+    const { view } = mount(adminApi);
+    await settle(view);
+    expect(view.querySelector('.admin__error')?.textContent).toContain(copy.errors.offline.title);
+    view.querySelector<HTMLButtonElement>('at-error-state .at-error__actions button')?.click();
+    await vi.waitFor(() => {
+      expect(view.querySelectorAll('.admin__seller')).toHaveLength(2);
+    });
+    expect(accountsCalls).toBe(2);
   });
 });

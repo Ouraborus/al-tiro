@@ -1,5 +1,6 @@
 import type { Router } from 'express';
 import { adminRoutes } from '../../adapters/http/admin-routes.js';
+import { ReadPlatformAccounts } from '../../application/use-cases/admin/read-platform-accounts.js';
 import { ReadPlatformOverview } from '../../application/use-cases/admin/read-platform-overview.js';
 import { DEMO_ACCOUNTS } from '../seed/demo-sales.js';
 import type { Auth } from './auth.js';
@@ -24,6 +25,12 @@ export function adminRouter({ runtime, persistence, auth }: AdminRouterDeps): Ro
       clock: runtime.clock,
       // The fictional demo accounts are the only contacts shown unmasked (#300, ADR-0021).
       demoAccountIds: DEMO_ACCOUNTS.map((account) => account.id),
+    }),
+    // The account directory asks the admin's support questions (#344): who works where.
+    accounts: new ReadPlatformAccounts({
+      merchants: repos.merchants,
+      stores: repos.stores,
+      reviewerAssignments: repos.reviewerAssignments,
     }),
     clock: runtime.clock,
   });
