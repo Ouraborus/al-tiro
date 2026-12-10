@@ -4,6 +4,8 @@ import {
   MERCHANT_CSRF_HEADER,
   MERCHANT_CSRF_HEADER_VALUE,
   MerchantDto,
+  MerchantProductDto,
+  MerchantProductListDto,
   MerchantSessionDto,
   MerchantSignedOutResponse,
   MerchantStoresResponse,
@@ -18,6 +20,7 @@ import type {
   MerchantSignInRequest,
   MerchantSignUpRequest,
   RotatePaymentAccountRequest,
+  SaveProductByBarcodeRequest,
 } from '@al-tiro/contracts';
 import type * as z from 'zod/mini';
 import { fillPath } from './fill-path';
@@ -93,6 +96,22 @@ export interface MerchantApi {
   disconnectPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>>;
   /** Sales, peak hours and exit-check numbers of the store in the window. */
   getMetrics(window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>>;
+  /** The store's products with their tax data (the catalog screen's full list, #334). */
+  listProducts(storeId: string): Promise<ApiResult<MerchantProductListDto>>;
+  /**
+   * The store's product for one scanned barcode (#333): `product-not-found` when the seller has
+   * not loaded it yet, `invalid-barcode` when no retail code is encoded in it.
+   */
+  getProductByBarcode(storeId: string, barcode: string): Promise<ApiResult<MerchantProductDto>>;
+  /**
+   * Loads the product for a barcode or reprices the one already loaded: `priceCentavos` is integer
+   * centavos, never a float. `status` is 201 for a created product and 200 for an updated one.
+   */
+  saveProductByBarcode(
+    storeId: string,
+    barcode: string,
+    input: SaveProductByBarcodeRequest,
+  ): Promise<ApiResult<MerchantProductDto>>;
 }
 
 export interface HttpMerchantApiOptions {
@@ -186,6 +205,25 @@ export class HttpMerchantApi implements MerchantApi {
   getMetrics(window: MetricsWindowInput) {
     return this.send(ENDPOINTS.getMerchantMetrics, StoreMetricsDto, {
       query: { storeId: window.storeId, from: window.from, to: window.to },
+    });
+  }
+
+  listProducts(storeId: string) {
+    return this.send(ENDPOINTS.listMerchantProducts, MerchantProductListDto, {
+      params: { storeId },
+    });
+  }
+
+  getProductByBarcode(storeId: string, barcode: string) {
+    return this.send(ENDPOINTS.getMerchantProductByBarcode, MerchantProductDto, {
+      params: { storeId, barcode },
+    });
+  }
+
+  saveProductByBarcode(storeId: string, barcode: string, input: SaveProductByBarcodeRequest) {
+    return this.send(ENDPOINTS.saveMerchantProductByBarcode, MerchantProductDto, {
+      params: { storeId, barcode },
+      body: input,
     });
   }
 

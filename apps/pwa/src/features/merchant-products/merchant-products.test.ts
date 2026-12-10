@@ -1,0 +1,482 @@
+import type { MerchantProductDto } from '@al-tiro/contracts';
+import { BARCODES } from '@al-tiro/testing';
+import { describe, expect, it, vi } from 'vitest';
+import type { AppServices } from '../../app/composition-root';
+import type { ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
+import { signInTestMerchant, testServices } from '../../app/test-support';
+import { esMX } from '../../i18n/es-MX';
+import { HttpMerchantApi } from '../../services/api/merchant-api';
+import { InMemoryMerchantApi } from '../../services/api/in-memory-merchant-api';
+import { defineElements } from '../../ui';
+import { merchantProductsFeature } from './index';
+import {
+  MAX_RECENT_PRODUCTS,
+  chooseStore,
+  filterProducts,
+  formatPriceInput,
+  parsePriceInput,
+  rememberSaved,
+} from './merchant-products-state';
+import { MerchantProductsService } from './merchant-products.service';
+import { MerchantProductsView } from './merchant-products-view';
+
+defineElements();
+if (!customElements.get('at-merchant-products')) {
+  customElements.define('at-merchant-products', MerchantProductsView);
+}
+
+const copy = esMX.merchantProducts;
+const KNOWN = BARCODES.ean13;
+const UNKNOWN = BARCODES.ean8;
+
+const aProduct = (overrides: Partial<MerchantProductDto> = {}): MerchantProductDto => ({
+  id: `store-1-bc-${KNOWN}`,
+  name: 'Leche entera 1 L',
+  pricing: 'unit',
+  priceCentavos: 2_650,
+  barcode: KNOWN,
+  itemCode: null,
+  tax: null,
+  taxConfirmedAt: null,
+  ...overrides,
+});
+
+/** The merchant API with a signed-in seller and one owned store. */
+const signedInWithStore = async (options: ConstructorParameters<typeof InMemoryMerchantApi>[0] = {}) => {
+  const merchantApi = new InMemoryMerchantApi(options);
+  const setup = testServices(true, 'granted', null, { merchantApi });
+  await signInTestMerchant(merchantApi, setup.services);
+  const created = await merchantApi.createStore({ name: 'Abarrotes de Katia' });
+  if (!created.ok) throw new Error(`store creation failed: ${created.error}`);
+  setup.services.merchantStoreRecord.save(created.value);
+  return { ...setup, merchantApi, store: created.value };
+};
+
+const mountView = (
+  services: AppServices,
+  options: { readonly query?: string; readonly toast?: (message: string) => void } = {},
+) => {
+  const view = document.createElement('at-merchant-products') as MerchantProductsView;
+  const navigate = vi.fn(() => Promise.resolve());
+  const toast = options.toast ?? vi.fn();
+  const context: ViewContext = {
+    params: {},
+    query: new URLSearchParams(options.query ?? ''),
+    strings: esMX,
+    services,
+    navigate,
+    toast,
+  };
+  view.context = context;
+  document.body.replaceChildren(view);
+  return { view, navigate, toast };
+};
+
+/** Waits for the first load to paint the screen body. */
+const settle = async (view: HTMLElement) => {
+  await vi.waitFor(() => {
+    expect(
+      view.querySelector('.merchant-products__content, .merchant-products__empty, .merchant-products__error'),
+    ).not.toBeNull();
+  });
+};
+
+const openManual = (view: HTMLElement) => {
+  view.querySelector<HTMLButtonElement>('.merchant-products__manual')?.click();
+};
+const manualDialog = (view: HTMLElement): HTMLDialogElement | null =>
+  view.querySelector<HTMLDialogElement>('.merchant-products__manual-dialog');
+const sheetDialog = (view: HTMLElement): HTMLDialogElement | null =>
+  view.querySelector<HTMLDialogElement>('.merchant-products__sheet-dialog');
+
+/** Types a code in the manual sheet and submits it. */
+const typeCode = async (view: HTMLElement, code: string) => {
+  openManual(view);
+  const dialog = manualDialog(view);
+  if (!dialog) throw new Error('the manual sheet did not open');
+  const input = dialog.querySelector<HTMLInputElement>('.merchant-products__code-input');
+  if (!input) throw new Error('the code input is missing');
+  input.value = code;
+  dialog.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+  await vi.waitFor(() => expect(sheetDialog(view)?.open || manualDialog(view)?.open).toBe(true));
+};
+
+const fillSheet = (view: HTMLElement, values: { readonly name?: string; readonly price?: string }) => {
+  const dialog = sheetDialog(view);
+  if (!dialog) throw new Error('the product sheet did not open');
+  if (values.name !== undefined) {
+    const name = dialog.querySelector<HTMLInputElement>('.merchant-products__name');
+    if (!name) throw new Error('the name input is missing');
+    name.value = values.name;
+  }
+  if (values.price !== undefined) {
+    const price = dialog.querySelector<HTMLInputElement>('.merchant-products__price');
+    if (!price) throw new Error('the price input is missing');
+    price.value = values.price;
+  }
+};
+
+const submitSheet = (view: HTMLElement) => {
+  const dialog = sheetDialog(view);
+  if (!dialog) throw new Error('the product sheet did not open');
+  dialog.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+};
+
+describe('merchant products state', () => {
+  it('parses a price only through Money, accepting a comma as the decimal separator', () => {
+    expect(parsePriceInput('34.5')).toEqual({ ok: true, centavos: 3_450 });
+    expect(parsePriceInput('34,50')).toEqual({ ok: true, centavos: 3_450 });
+    expect(parsePriceInput(' 34.50 ')).toEqual({ ok: true, centavos: 3_450 });
+    expect(parsePriceInput('99999.99')).toEqual({ ok: true, centavos: 9_999_999 });
+    expect(parsePriceInput('0')).toEqual({ ok: false, reason: 'zero' });
+    expect(parsePriceInput('0.00')).toEqual({ ok: false, reason: 'zero' });
+    expect(parsePriceInput('abc')).toEqual({ ok: false, reason: 'invalid' });
+    expect(parsePriceInput('34.505')).toEqual({ ok: false, reason: 'invalid' });
+    expect(parsePriceInput('')).toEqual({ ok: false, reason: 'empty' });
+    // Above MXN 99,999.99 is almost certainly a mistyped decimal point.
+    expect(parsePriceInput('100000')).toEqual({ ok: false, reason: 'too-high' });
+    expect(parsePriceInput('1000000')).toEqual({ ok: false, reason: 'too-high' });
+  });
+
+  it('prefills the price with the exact decimal text, never a rounded float', () => {
+    expect(formatPriceInput(3_450)).toBe('34,50');
+    expect(formatPriceInput(2_650)).toBe('26,50');
+    expect(formatPriceInput(99_999_99)).toBe('99999,99');
+  });
+
+  it('filters the list by name or barcode, case-insensitively', () => {
+    const products = [
+      aProduct(),
+      aProduct({ id: 'p-pan', name: 'Pan de caja', barcode: BARCODES.ean8, priceCentavos: 4_200 }),
+      aProduct({ id: 'p-jitomate', name: 'Jitomate saladet', barcode: null, pricing: 'weighted' }),
+    ];
+    expect(filterProducts(products, '')).toHaveLength(3);
+    expect(filterProducts(products, 'leche').map((p) => p.id)).toEqual([products[0]?.id]);
+    expect(filterProducts(products, 'PAN').map((p) => p.id)).toEqual(['p-pan']);
+    expect(filterProducts(products, BARCODES.ean8).map((p) => p.id)).toEqual(['p-pan']);
+    expect(filterProducts(products, 'jitomate').map((p) => p.id)).toEqual(['p-jitomate']);
+    expect(filterProducts(products, 'queso')).toEqual([]);
+  });
+
+  it('keeps the last 20 saved products, newest first, without duplicates', () => {
+    let recent: readonly MerchantProductDto[] = [];
+    for (let i = 0; i < MAX_RECENT_PRODUCTS + 5; i += 1) {
+      recent = rememberSaved(recent, aProduct({ id: `p-${i}`, name: `Producto ${i}` }));
+    }
+    expect(recent).toHaveLength(MAX_RECENT_PRODUCTS);
+    expect(recent[0]?.id).toBe(`p-${MAX_RECENT_PRODUCTS + 4}`);
+    expect(recent.at(-1)?.id).toBe('p-5');
+
+    // Editing a product again moves it to the top instead of duplicating the row.
+    recent = rememberSaved(recent, aProduct({ id: 'p-10', name: 'Producto 10' }));
+    expect(recent).toHaveLength(MAX_RECENT_PRODUCTS);
+    expect(recent[0]?.id).toBe('p-10');
+  });
+
+  it('picks the preferred store only when the API list contains it', () => {
+    const stores = [
+      { id: 'store-1', name: 'A' },
+      { id: 'store-2', name: 'B' },
+    ] as never;
+    expect(chooseStore(stores, 'store-2')?.id).toBe('store-2');
+    expect(chooseStore(stores, 'store-9')?.id).toBe('store-1');
+    expect(chooseStore(stores, null)?.id).toBe('store-1');
+    expect(chooseStore([], 'store-1')).toBeNull();
+  });
+});
+
+describe('merchant products service', () => {
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  const serviceWith = (respond: (url: string, init: RequestInit) => Response) => {
+    const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      Promise.resolve(respond(String(input), init ?? {})),
+    );
+    const merchantApi = new HttpMerchantApi({ baseUrl: 'https://api.test', fetch });
+    const { services } = testServices(true, 'granted', null, { merchantApi });
+    services.merchantSession.save({
+      token: 'token',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      merchant: { id: 'merchant-1', name: 'Katia', email: 'k@ejemplo.mx', role: 'seller', storeId: null },
+    });
+    return { service: new MerchantProductsService(services), fetch };
+  };
+
+  it('asks for a product by barcode with the store and the exact code in the URL', async () => {
+    const { service, fetch } = serviceWith(() => json(200, aProduct()));
+    const result = await service.getByBarcode('store-1', KNOWN);
+    expect(result.kind).toBe('found');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(String(url)).toBe(`https://api.test/v1/merchant/stores/store-1/products/by-barcode/${KNOWN}`);
+    expect(init?.method).toBe('GET');
+    expect(init?.body).toBeUndefined();
+  });
+
+  it('maps a 404 to not-found and a 422 to an invalid code', async () => {
+    const notFound = serviceWith(() => json(404, { error: { code: 'product-not-found', message: 'x' } }));
+    expect((await notFound.service.getByBarcode('store-1', KNOWN)).kind).toBe('not-found');
+
+    const invalid = serviceWith(() => json(422, { error: { code: 'invalid-barcode', message: 'x' } }));
+    expect((await invalid.service.getByBarcode('store-1', '123')).kind).toBe('invalid-code');
+  });
+
+  it('saves with an integer priceCentavos body, never a float or a formatted string', async () => {
+    const { service, fetch } = serviceWith(() => json(201, aProduct({ priceCentavos: 3_450 })));
+    const result = await service.save('store-1', KNOWN, 'Leche entera 1 L', {
+      ok: true,
+      centavos: 3_450,
+    });
+    expect(result).toMatchObject({ kind: 'saved', created: true });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(String(url)).toBe(`https://api.test/v1/merchant/stores/store-1/products/by-barcode/${KNOWN}`);
+    expect(init?.method).toBe('PUT');
+    expect(init?.headers).toMatchObject({ 'content-type': 'application/json' });
+    expect(init?.body).toBe(JSON.stringify({ name: 'Leche entera 1 L', priceCentavos: 3_450 }));
+    expect(String(init?.body)).not.toContain('.');
+  });
+
+  it('lists every product of the store', async () => {
+    const { service, fetch } = serviceWith(() => json(200, { products: [aProduct()], missingTax: 1 }));
+    const result = await service.listProducts('store-1');
+    expect(result).toMatchObject({ ok: true, missingTax: 1 });
+    expect(String(fetch.mock.calls[0]?.[0])).toBe('https://api.test/v1/merchant/stores/store-1/products');
+  });
+});
+
+describe('merchant products view', () => {
+  const mount = async (
+    options: { readonly products?: readonly MerchantProductDto[]; readonly query?: string } = {},
+  ) => {
+    const setup = await signedInWithStore();
+    if (options.products) setup.merchantApi.seedProducts(setup.store.id, options.products);
+    const toast = vi.fn();
+    const mounted = mountView(setup.services, {
+      ...(options.query === undefined ? {} : { query: options.query }),
+      toast,
+    });
+    await settle(mounted.view);
+    return { ...setup, ...mounted };
+  };
+
+  it('registers the screen for sellers at /panel/productos behind the seller role', () => {
+    expect(merchantProductsFeature.id).toBe('merchant-products');
+    expect(merchantProductsFeature.path).toBe('/panel/productos');
+    expect(merchantProductsFeature.access).toBe('seller');
+    expect(PATHS.merchantProducts('store-1')).toBe('/panel/productos?tienda=store-1');
+  });
+
+  it('shows the store name, the loaded products and an empty "Cargados hoy" list', async () => {
+    const { view, store } = await mount({ products: [aProduct()] });
+    expect(view.querySelector('.at-band h1')?.textContent).toBe(copy.heading);
+    expect(view.querySelector('.merchant-products__store')?.textContent).toBe(store.name);
+    expect(view.querySelector('.merchant-products__list-row')?.textContent).toContain('Leche entera 1 L');
+    expect(view.querySelector('.merchant-products__recent-empty')?.textContent).toBe(copy.recent.empty);
+    // The primary action is the last control, in the thumb zone.
+    expect(view.querySelector('.merchant-products__actions .at-button--primary')?.textContent).toContain(
+      copy.scan,
+    );
+  });
+
+  it('opens the new-product sheet for a 404 and focuses the first empty field', async () => {
+    const { view } = await mount();
+    await typeCode(view, UNKNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    const dialog = sheetDialog(view);
+    expect(dialog?.querySelector('.merchant-products__sheet-title')?.textContent).toBe(
+      copy.sheet.createHeading,
+    );
+    expect(dialog?.querySelector('.merchant-products__barcode')?.textContent).toContain(UNKNOWN);
+    // Create mode: the name is the first empty field.
+    expect(document.activeElement).toBe(dialog?.querySelector('.merchant-products__name'));
+  });
+
+  it('opens the edit sheet with the name and price prefilled for a 200', async () => {
+    const { view } = await mount({ products: [aProduct({ priceCentavos: 2_650 })] });
+    await typeCode(view, KNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    const dialog = sheetDialog(view);
+    expect(dialog?.querySelector('.merchant-products__sheet-title')?.textContent).toBe(
+      copy.sheet.editHeading,
+    );
+    expect(dialog?.querySelector<HTMLInputElement>('.merchant-products__name')?.value).toBe(
+      'Leche entera 1 L',
+    );
+    expect(dialog?.querySelector<HTMLInputElement>('.merchant-products__price')?.value).toBe('26,50');
+    expect(dialog?.querySelector('.merchant-products__submit')?.textContent).toBe(copy.sheet.saveEdit);
+  });
+
+  it('keeps the scan sheet open with an inline error for an invalid code (422)', async () => {
+    const { view } = await mount();
+    await typeCode(view, '123');
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-products__manual-error')?.textContent).toBe(copy.invalidCode),
+    );
+    expect(manualDialog(view)?.open).toBe(true);
+    expect(sheetDialog(view)?.open).toBe(false);
+  });
+
+  it('saves a new product: toast announced, sheet closed and the product in "Cargados hoy"', async () => {
+    const { view, toast } = await mount();
+    await typeCode(view, UNKNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    fillSheet(view, { name: 'Pan de caja', price: '42,50' });
+    submitSheet(view);
+
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Listo: Pan de caja a $42.50'));
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(false));
+    const recent = view.querySelector('.merchant-products__recent-row');
+    expect(recent?.textContent).toContain('Pan de caja');
+    expect(recent?.textContent).toContain('$42.50');
+  });
+
+  it('reprices an existing product keeping its identity', async () => {
+    const { view, merchantApi, store } = await mount({ products: [aProduct()] });
+    await typeCode(view, KNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    fillSheet(view, { price: '29.90' });
+    submitSheet(view);
+
+    await vi.waitFor(() => expect(view.querySelector('.merchant-products__recent-row')).not.toBeNull());
+    const saved = await merchantApi.listProducts(store.id);
+    if (!saved.ok) throw new Error(saved.error);
+    expect(saved.value.products).toHaveLength(1);
+    expect(saved.value.products[0]).toMatchObject({ id: `store-1-bc-${KNOWN}`, priceCentavos: 2_990 });
+  });
+
+  it('answers the field validation messages without calling the API', async () => {
+    const { view, merchantApi } = await mount();
+    const saves = vi.spyOn(merchantApi, 'saveProductByBarcode');
+    await typeCode(view, UNKNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+
+    fillSheet(view, { name: '   ', price: '34.50' });
+    submitSheet(view);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-products__name-error')?.textContent).toBe(copy.validation.name),
+    );
+
+    fillSheet(view, { name: 'Pan', price: '0' });
+    submitSheet(view);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-products__price-error')?.textContent).toBe(
+        copy.validation.priceZero,
+      ),
+    );
+
+    fillSheet(view, { name: 'Pan', price: 'abc' });
+    submitSheet(view);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-products__price-error')?.textContent).toBe(
+        copy.validation.priceInvalid,
+      ),
+    );
+
+    fillSheet(view, { name: 'Pan', price: '100000' });
+    submitSheet(view);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-products__price-error')?.textContent).toBe(
+        copy.validation.priceTooHigh,
+      ),
+    );
+    expect(saves).not.toHaveBeenCalled();
+  });
+
+  it('closes the sheet with Escape and returns focus to the scan button', async () => {
+    const { view } = await mount();
+    const scan = view.querySelector<HTMLButtonElement>('.merchant-products__scan');
+    scan?.focus();
+    await typeCode(view, UNKNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    const dialog = sheetDialog(view);
+    dialog?.dispatchEvent(new Event('cancel'));
+
+    expect(dialog?.open).toBe(false);
+    expect(document.activeElement).toBe(scan);
+  });
+
+  it('keeps the camera ready for the next product after a save', async () => {
+    const { view, scanner } = await mount();
+    view.querySelector<HTMLButtonElement>('.merchant-products__scan')?.click();
+    await vi.waitFor(() => expect(scanner.running).toBe(true));
+    const cameraDialog = view.querySelector<HTMLDialogElement>('.merchant-products__camera-dialog');
+    expect(cameraDialog?.open).toBe(true);
+
+    scanner.read(UNKNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    fillSheet(view, { name: 'Pan de caja', price: '42.50' });
+    submitSheet(view);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(false));
+
+    // The camera stayed open and keeps reading: the next code opens a new sheet.
+    expect(scanner.running).toBe(true);
+    expect(cameraDialog?.open).toBe(true);
+    scanner.read(KNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    expect(scanner.starts).toBe(1);
+  });
+
+  it('filters the full list with the search box', async () => {
+    const { view } = await mount({
+      products: [
+        aProduct(),
+        aProduct({ id: 'p-pan', name: 'Pan de caja', barcode: BARCODES.ean8, priceCentavos: 4_200 }),
+      ],
+    });
+    const search = view.querySelector<HTMLInputElement>('.merchant-products__search');
+    if (!search) throw new Error('missing search input');
+    search.value = 'pan';
+    search.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      expect(view.querySelectorAll('.merchant-products__list-row')).toHaveLength(1);
+      expect(view.querySelector('.merchant-products__list-row')?.textContent).toContain('Pan de caja');
+    });
+  });
+
+  it('opens the edit sheet from the full list too', async () => {
+    const { view } = await mount({ products: [aProduct()] });
+    view.querySelector<HTMLButtonElement>('.merchant-products__list-open')?.click();
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    expect(sheetDialog(view)?.querySelector('.merchant-products__sheet-title')?.textContent).toBe(
+      copy.sheet.editHeading,
+    );
+  });
+
+  it('keeps the form filled with a retry when the save fails', async () => {
+    const { view, merchantApi } = await mount();
+    await typeCode(view, UNKNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    merchantApi.fail = 'internal-error';
+    fillSheet(view, { name: 'Pan de caja', price: '42.50' });
+    submitSheet(view);
+
+    await vi.waitFor(() => expect(sheetDialog(view)?.querySelector('at-error-state')).not.toBeNull());
+    // A failed save never clears what the seller typed.
+    expect(sheetDialog(view)?.querySelector<HTMLInputElement>('.merchant-products__name')?.value).toBe(
+      'Pan de caja',
+    );
+    expect(
+      sheetDialog(view)?.querySelector<HTMLButtonElement>('.at-error__actions button')?.textContent,
+    ).toContain(copy.retry);
+  });
+
+  it('sends a rejected session to the unified login', async () => {
+    const setup = await signedInWithStore();
+    setup.merchantApi.unauthorized = true;
+    const { navigate } = mountView(setup.services);
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true }),
+    );
+  });
+
+  it('shows the create-store empty state when the account has no stores', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    const setup = testServices(true, 'granted', null, { merchantApi });
+    await signInTestMerchant(merchantApi, setup.services);
+    const { view } = mountView(setup.services);
+    await settle(view);
+    expect(view.querySelector('.merchant-products__empty')?.textContent).toContain(copy.noStore.heading);
+  });
+});

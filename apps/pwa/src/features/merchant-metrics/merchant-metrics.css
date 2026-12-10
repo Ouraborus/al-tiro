@@ -466,3 +466,8 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
+
+/* Link to the store's catalog (#334): an icon button in the band, like back and the menu. */
+.merchant-metrics__products {
+  --icon-size: 1.125rem;
+}
