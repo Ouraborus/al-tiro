@@ -123,10 +123,8 @@ describe('landing screen (#362)', () => {
       'video/webm',
       'video/mp4',
     ]);
-    // The real receipt screen leans on the stage and keeps its description.
-    expect(view.querySelector('.landing__stage .landing__phone-image')?.getAttribute('alt')).toBe(
-      copy.hero.imageAlt,
-    );
+    // The stage shows only the loop.
+    expect(view.querySelector('.landing__stage img')).toBeNull();
   });
 
   it('never starts the loop when the system asks for reduced motion', () => {

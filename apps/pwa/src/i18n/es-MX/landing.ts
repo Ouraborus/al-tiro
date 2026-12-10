@@ -11,8 +11,6 @@ export const landing = {
     line: 'Tu teléfono es la caja. Pagas desde tu banco y el dinero llega directo a la cuenta de la tienda.',
     cta: 'Inicio',
     qrHint: '¿Ya estás en una tienda? Escanea el QR de la entrada con tu cámara.',
-    imageAlt:
-      'Comprobante de compra de Al Tiro con el monto pagado y el código QR que se muestra en la salida.',
   },
   videos: {
     title: 'Míralo en acción',

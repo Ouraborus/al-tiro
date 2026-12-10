@@ -124,17 +124,17 @@ export class LandingView extends HTMLElement implements FeatureView {
     );
 
     const grid = el('div', 'landing__hero-grid');
-    grid.append(text, this.stage(copy.imageAlt));
+    grid.append(text, this.stage());
     section.append(this.topBar(context), grid);
     return section;
   }
 
   /**
-   * The paid moment: a looping low poly shopper celebrating with confetti, and the real receipt
-   * screen leaning on it. The loop is decorative (muted, no controls, hidden from assistive tech);
-   * with reduced motion it never starts and the poster (same frame, same stage colour) stays.
+   * The paid moment: a looping low poly shopper celebrating with confetti. The loop is decorative
+   * (muted, no controls, hidden from assistive tech); with reduced motion it never starts and the
+   * poster (same frame, same stage colour) stays.
    */
-  private stage(receiptAlt: string): HTMLElement {
+  private stage(): HTMLElement {
     const stage = el('div', 'landing__stage');
 
     const loop = document.createElement('video');
@@ -159,19 +159,7 @@ export class LandingView extends HTMLElement implements FeatureView {
     }
     this.playWhenVisible(loop);
 
-    const phone = el('figure', 'landing__phone');
-    const img = document.createElement('img');
-    img.className = 'landing__phone-image';
-    img.src = '/landing/hero-receipt.webp';
-    // Explicit dimensions reserve the box, so the image never shifts the text around it.
-    img.width = 262;
-    img.height = 570;
-    img.alt = receiptAlt;
-    img.fetchPriority = 'high';
-    img.decoding = 'async';
-    phone.append(img);
-
-    stage.append(loop, phone);
+    stage.append(loop);
     return stage;
   }
 

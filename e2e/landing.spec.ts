@@ -27,13 +27,6 @@ test('a visitor understands Al Tiro and reaches the login in one tap', async ({ 
   await expect(inicio).toBeInViewport();
   await expect(inicio).toHaveAttribute('href', '/entrar');
 
-  // The hero image is a real WebP with explicit dimensions, so nothing shifts around it.
-  const hero = page.locator('.landing__phone-image');
-  await expect(hero).toHaveAttribute('width', '262');
-  await expect(hero).toHaveAttribute('height', '570');
-  await expect(hero).toHaveAttribute('fetchpriority', 'high');
-  await expect(hero).toHaveAttribute('src', '/landing/hero-receipt.webp');
-
   // The paid moment loops on its stage: muted, decorative, with a poster of the same frame.
   const loop = page.locator('.landing__loop');
   await expect(loop).toHaveAttribute('poster', '/landing/celebrate-poster.webp');
