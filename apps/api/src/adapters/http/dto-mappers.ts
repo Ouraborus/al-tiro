@@ -9,6 +9,8 @@ import type {
   DiscountDto,
   MerchantDto,
   MerchantProductDto,
+  MerchantStaffResponse,
+  MerchantStaffReviewerDto,
   MerchantStoreDto,
   PaymentAccountDto,
   ReceiptDto,
@@ -39,6 +41,7 @@ import type { RecentDifferences } from '../../application/use-cases/audit/read-r
 import type { NeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import type { VerifyReceiptOutput } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 import type { PlatformOverview } from '../../application/use-cases/admin/read-platform-overview.js';
+import type { ReviewerView } from '../../application/use-cases/merchant/staff/reviewer-view.js';
 
 /** Domain → public DTOs. The only place that knows both shapes. */
 
@@ -48,6 +51,21 @@ export const merchantToDto = (merchant: Merchant): MerchantDto => ({
   email: merchant.email,
   role: merchant.role,
   storeId: merchant.storeId,
+});
+
+/** One reviewer of the seller's staff list (#336): ids, name and stores, never credentials. */
+export const merchantStaffToDto = (reviewer: ReviewerView): MerchantStaffReviewerDto => ({
+  id: reviewer.id,
+  name: reviewer.name,
+  email: reviewer.email,
+  stores: reviewer.stores.map(({ id, name }) => ({ id, name })),
+  checksInWindow: reviewer.checksInWindow,
+  createdAt: reviewer.createdAt.toISOString(),
+});
+
+/** `GET /v1/merchant/staff`: the seller's active reviewers, oldest first. */
+export const merchantStaffListToDto = (reviewers: readonly ReviewerView[]): MerchantStaffResponse => ({
+  reviewers: reviewers.map(merchantStaffToDto),
 });
 
 /**

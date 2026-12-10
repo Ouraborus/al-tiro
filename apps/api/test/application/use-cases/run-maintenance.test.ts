@@ -381,6 +381,7 @@ describe('RunMaintenance', () => {
       findByTokenHash: (tokenHash) => inner.findByTokenHash(tokenHash),
       save: (merchantSession) => inner.save(merchantSession),
       deleteByTokenHash: (tokenHash) => inner.deleteByTokenHash(tokenHash),
+      deleteByMerchantId: (merchantId) => inner.deleteByMerchantId(merchantId),
       async deleteExpired(now: Date): Promise<number> {
         cleanupEntered.open();
         await resumeCleanup.opened;
@@ -515,6 +516,7 @@ describe('RunMaintenance', () => {
       findByTokenHash: () => Promise.resolve(null),
       save: () => Promise.resolve('saved'),
       deleteByTokenHash: () => Promise.resolve(),
+      deleteByMerchantId: () => Promise.resolve(),
       deleteExpired: () => Promise.reject(new Error('database is locked')),
     };
 
@@ -559,6 +561,7 @@ describe('RunMaintenance', () => {
       upsert: (check) => repos.auditChecks.upsert(check),
       summary: (id, since) => repos.auditChecks.summary(id, since),
       recent: (id, query) => repos.auditChecks.recent(id, query),
+      countByReviewer: (ids, since) => repos.auditChecks.countByReviewer(ids, since),
       deleteOlderThan: () => Promise.reject(new Error('database is locked')),
     };
     const counts = await maintenanceWith({ auditChecks: failingChecks }).execute();

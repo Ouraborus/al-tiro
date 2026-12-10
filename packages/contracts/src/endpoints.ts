@@ -15,16 +15,20 @@ import {
 } from './schemas/receipt.js';
 import { NeedsReviewPaymentsDto } from './schemas/operations.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
-import { StaffStoreDto } from './schemas/staff.js';
+import { StaffStoreQuery, StaffStoresDto } from './schemas/staff.js';
 import { AdminOverviewDto, AdminOverviewQuery } from './schemas/admin.js';
 import {
+  AssignReviewerStoresRequest,
   ConnectPaymentAccountRequest,
+  CreateReviewerRequest,
   GoogleSignInRequest,
   MerchantDto,
   MerchantSessionDto,
   MerchantSignInRequest,
   MerchantSignUpRequest,
   MerchantSignedOutResponse,
+  MerchantStaffResponse,
+  MerchantStaffReviewerDto,
   MerchantStoresResponse,
   PaymentAccountDto,
   RotatePaymentAccountRequest,
@@ -62,6 +66,8 @@ export interface Endpoint {
   readonly response?: z.ZodMiniType;
   /** `text/event-stream` instead of JSON. */
   readonly stream?: z.ZodMiniType;
+  /** HTTP status of a successful response with a body; defaults to `200` (`201` for a create). */
+  readonly successStatus?: number;
   /**
    * The operation needs no credential: it is how a session is obtained in the first place. The
    * OpenAPI generator documents neither the security schemes nor the CSRF header on it.
@@ -435,9 +441,9 @@ export const ENDPOINTS = {
   staffMe: {
     method: 'GET',
     path: '/v1/staff/session',
-    summary: 'The store a signed-in reviewer works at (the unified account session)',
+    summary: 'The stores a signed-in reviewer may verify in, sorted by name (the unified account session)',
     audience: 'staff',
-    response: StaffStoreDto,
+    response: StaffStoresDto,
     errors: ['unauthorized', 'not-found'],
   },
   verifyReceipt: {
@@ -455,16 +461,18 @@ export const ENDPOINTS = {
     summary: 'Record what the exit check found and return the store summary',
     audience: 'staff',
     request: RecordCheckRequest,
+    query: StaffStoreQuery,
     response: AuditSummaryDto,
-    errors: ['validation-failed', 'unauthorized', 'forbidden', 'receipt-not-found'],
+    errors: ['validation-failed', 'unauthorized', 'forbidden', 'store-required', 'receipt-not-found'],
   },
   getAuditSummary: {
     method: 'GET',
     path: '/v1/staff/checks',
     summary: 'Checks performed recently at the store and how many found a difference',
     audience: 'staff',
+    query: StaffStoreQuery,
     response: AuditSummaryDto,
-    errors: ['unauthorized', 'forbidden'],
+    errors: ['unauthorized', 'forbidden', 'store-required'],
   },
   getRecentDifferences: {
     method: 'GET',
@@ -481,8 +489,9 @@ export const ENDPOINTS = {
     path: '/v1/staff/receipts/{receiptId}',
     summary: 'The basket lines of one of the store’s receipts, for the evidence behind a difference (#85)',
     audience: 'staff',
+    query: StaffStoreQuery,
     response: StaffReceiptDto,
-    errors: ['unauthorized', 'forbidden', 'receipt-not-found'],
+    errors: ['unauthorized', 'forbidden', 'store-required', 'receipt-not-found'],
   },
   staffNeedsReviewPayments: {
     method: 'GET',
@@ -490,8 +499,50 @@ export const ENDPOINTS = {
     summary:
       'Checkouts whose provider outcome the state machine could not accept, oldest first, for this staff store (#180)',
     audience: 'staff',
+    query: StaffStoreQuery,
     response: NeedsReviewPaymentsDto,
+    errors: ['unauthorized', 'forbidden', 'store-required'],
+  },
+  merchantStaff: {
+    method: 'GET',
+    path: '/v1/merchant/staff',
+    summary: "The sellers' active reviewers, with the assigned stores and the checks in the window (#336)",
+    audience: 'merchant',
+    response: MerchantStaffResponse,
     errors: ['unauthorized', 'forbidden'],
+  },
+  createMerchantStaff: {
+    method: 'POST',
+    path: '/v1/merchant/staff',
+    summary: 'Create a reviewer of this seller for one or more of its stores (#336)',
+    audience: 'merchant',
+    request: CreateReviewerRequest,
+    response: MerchantStaffReviewerDto,
+    successStatus: 201,
+    errors: [
+      'validation-failed',
+      'unauthorized',
+      'forbidden',
+      'email-in-use',
+      'store-not-found',
+      'rate-limited',
+    ],
+  },
+  assignMerchantStaffStores: {
+    method: 'PUT',
+    path: '/v1/merchant/staff/{reviewerId}/stores',
+    summary: "Replace this seller's store assignments of a reviewer (#336)",
+    audience: 'merchant',
+    request: AssignReviewerStoresRequest,
+    response: MerchantStaffReviewerDto,
+    errors: ['validation-failed', 'unauthorized', 'forbidden', 'not-found', 'store-not-found'],
+  },
+  removeMerchantStaff: {
+    method: 'DELETE',
+    path: '/v1/merchant/staff/{reviewerId}',
+    summary: 'Remove a reviewer: disable it, clear its assignments and end its sessions (#336)',
+    audience: 'merchant',
+    errors: ['unauthorized', 'forbidden', 'not-found'],
   },
   adminOverview: {
     method: 'GET',

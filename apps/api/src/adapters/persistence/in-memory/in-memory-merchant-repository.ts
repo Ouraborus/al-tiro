@@ -26,6 +26,15 @@ export class InMemoryMerchantRepository implements MerchantRepository {
     );
   }
 
+  async listByEmployer(employerId: MerchantId): Promise<readonly Merchant[]> {
+    // Same order as `list`: createdAt, then the id as a code-unit tiebreak (SQLite's BINARY
+    // collation), so both adapters answer the same rows in the same order.
+    const byId = (a: Merchant, b: Merchant): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    return [...this.merchants.values()]
+      .filter((merchant) => merchant.employerId === employerId)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || byId(a, b));
+  }
+
   async save(merchant: Merchant): Promise<void> {
     const owner = this.byEmail.get(merchant.email);
     if (owner !== undefined && owner !== merchant.id) throw new EmailInUseError(merchant.email);

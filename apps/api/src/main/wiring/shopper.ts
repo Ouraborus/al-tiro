@@ -90,7 +90,7 @@ export function staffRouter({
   return staffRoutes({
     // The unified reviewer account session (ADR-0020) is the only staff credential: a seller's or
     // a buyer's session is a valid account but never resolves here.
-    auth: new AccountStaffAuthenticator(auth.merchantAuth),
+    auth: new AccountStaffAuthenticator(auth.merchantAuth, repos.reviewerAssignments),
     stores: repos.stores,
     verifyReceipt: new VerifyReceipt({
       qr: payments.qr,

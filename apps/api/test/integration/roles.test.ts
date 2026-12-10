@@ -4,7 +4,7 @@ import {
   MerchantSessionDto,
   MerchantStoresResponse,
   SessionDto,
-  StaffStoreDto,
+  StaffStoresDto,
 } from '@al-tiro/contracts';
 import { Merchant, merchantId, sessionId, storeId, type AccountRole } from '@al-tiro/domain';
 import { describe, expect, it } from 'vitest';
@@ -71,17 +71,27 @@ const provision = async (
 ): Promise<void> => {
   const stored = await server.repositories.merchants.findById(merchantId(account.merchantId));
   if (stored === null) throw new Error(`account ${account.merchantId} was not persisted`);
+  // #336: a reviewer is staff of a seller; its stores are assignments.
+  const employerId = merchantId('merchant-employer');
   const updated = Merchant.register({
     id: stored.id,
     name: stored.name,
     email: stored.email,
     password: stored.password,
     role,
-    ...(at === undefined ? {} : { storeId: storeId(at) }),
+    ...(role === 'reviewer' ? { employerId } : {}),
     now: stored.createdAt,
   });
   if (!updated.ok) throw new Error(`could not provision a ${role}: ${updated.error}`);
   await server.repositories.merchants.save(updated.value);
+  if (role === 'reviewer' && at !== undefined) {
+    await server.repositories.reviewerAssignments.replace(
+      updated.value.id,
+      [storeId(at)],
+      employerId,
+      stored.createdAt,
+    );
+  }
 };
 
 describe('account roles across the API (ADR-0020)', () => {
@@ -188,8 +198,8 @@ describe('account roles across the API (ADR-0020)', () => {
 
       const staffSession = await http.get('/v1/staff/session', authorization(reviewerAccount.token));
       expect(staffSession.status).toBe(200);
-      expect(StaffStoreDto.parse(staffSession.body)).toEqual({
-        store: { id: DEMO_STORE_ID, name: DEMO_STORE_NAME },
+      expect(StaffStoresDto.parse(staffSession.body)).toEqual({
+        stores: [{ id: DEMO_STORE_ID, name: DEMO_STORE_NAME }],
       });
 
       const checks = await http.get('/v1/staff/checks', authorization(reviewerAccount.token));

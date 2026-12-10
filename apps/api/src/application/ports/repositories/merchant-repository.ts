@@ -11,6 +11,11 @@ export interface MerchantRepository {
    */
   list(): Promise<readonly Merchant[]>;
   /**
+   * The reviewers a seller created (`Merchant.employerId`), oldest first (`createdAt`, then id as
+   * tiebreak). Disabled reviewers are included: the caller decides whether to list them (#336).
+   */
+  listByEmployer(employerId: MerchantId): Promise<readonly Merchant[]>;
+  /**
    * Inserts or replaces by id. A merchant email belongs to one account: saving a second account
    * with the same email throws `EmailInUseError` (the caller re-checks first; this covers races).
    */

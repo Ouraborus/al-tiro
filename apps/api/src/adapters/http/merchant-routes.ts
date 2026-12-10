@@ -25,12 +25,17 @@ import type { SignInMerchant } from '../../application/use-cases/merchant/sign-i
 import type { SignInMerchantWithGoogle } from '../../application/use-cases/merchant/sign-in-merchant-with-google.js';
 import type { SignOutMerchant } from '../../application/use-cases/merchant/sign-out-merchant.js';
 import type { SignUpMerchant } from '../../application/use-cases/merchant/sign-up-merchant.js';
+import type { ListStaff } from '../../application/use-cases/merchant/staff/list-staff.js';
+import type { CreateReviewer } from '../../application/use-cases/merchant/staff/create-reviewer.js';
+import type { AssignReviewerStores } from '../../application/use-cases/merchant/staff/assign-reviewer-stores.js';
+import type { RemoveReviewer } from '../../application/use-cases/merchant/staff/remove-reviewer.js';
 import { merchantAuthRouter } from './merchant/auth.js';
 import { merchantCatalogRouter } from './merchant/catalog.js';
 import { merchantInvoicingRouter } from './merchant/invoicing.js';
 import { merchantMetricsRouter } from './merchant/metrics.js';
 import { merchantPaymentAccountsRouter } from './merchant/payment-accounts.js';
 import { merchantStoresRouter } from './merchant/stores.js';
+import { merchantStaffRouter } from './merchant/staff.js';
 
 export interface MerchantRoutesDependencies {
   readonly auth: MerchantAuthenticator;
@@ -44,6 +49,11 @@ export interface MerchantRoutesDependencies {
   /** Rate limiting for the anonymous credential routes (#110). */
   readonly throttle: AuthThrottle;
   readonly listMerchantStores: ListMerchantStores;
+  /** The seller's review staff (#336). */
+  readonly listStaff: ListStaff;
+  readonly createReviewer: CreateReviewer;
+  readonly assignReviewerStores: AssignReviewerStores;
+  readonly removeReviewer: RemoveReviewer;
   readonly readPaymentAccount: ReadPaymentAccount;
   readonly readInvoicingSetup: ReadInvoicingSetup;
   /** The store's products with their tax data, and the merchant's confirmation of it (#135). */
@@ -97,6 +107,16 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
       auth: deps.auth,
       listMerchantStores: deps.listMerchantStores,
       livePayments: deps.livePayments,
+    }),
+  );
+  router.use(
+    merchantStaffRouter({
+      auth: deps.auth,
+      listStaff: deps.listStaff,
+      createReviewer: deps.createReviewer,
+      assignReviewerStores: deps.assignReviewerStores,
+      removeReviewer: deps.removeReviewer,
+      throttle: deps.throttle,
     }),
   );
   router.use(
