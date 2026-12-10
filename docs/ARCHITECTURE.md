@@ -91,10 +91,11 @@ Nothing inside `domain` or `application` imports an adapter.
 | `Product` | entity | `storeId`, barcode, name, price |
 | `Cart` | aggregate | lines and totals, no item limit; belongs to a shopping session |
 | `ShoppingSession` | aggregate | started from a store entry QR |
-| `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed`; an `expired` checkout still becomes `paid` on a late confirmation |
+| `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed`; an `expired` checkout still becomes `paid` on a late confirmation; `subtotal` is the value of the goods and `amount` what the payment request charges, after discounts |
 | `Merchant`, `Store` | aggregates | tenant root; each store links its own pey payment account |
-| `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count and the first scan's idempotency key |
+| `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count and the first scan's idempotency key; carries the checkout's `subtotal` and `discounts`, and `netLineTotals` spreads the discount so an invoice adds up to what was paid |
 | `AuditPolicy` | strategy | decides random audits (risk-weighted by history) |
+| `DiscountPolicy` | strategy | pure pricing: `priceBasket` prices a basket and `demoDiscount` charges a fixed amount (wired only in debug deployments, #330); `noDiscounts` is the default (#329) |
 
 Domain events are in-process only: the SSE stream consumes the checkout events
 (`CheckoutRequested`, `PaymentConfirmed`, `PaymentExpired`, `PaymentFailed`), and the receipt events

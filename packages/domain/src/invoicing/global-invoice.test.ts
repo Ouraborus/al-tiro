@@ -267,3 +267,54 @@ it('every IVA treatment has a test fixture', () => {
   const covered = new Set<IvaTreatment>(Object.values(TAX).map((t) => t.iva));
   expect([...covered].sort()).toEqual(['exempt', 'none', 'rate-0', 'rate-16']);
 });
+
+describe('discounted receipts (#329)', () => {
+  const discounted = (id: string, lines: CartLine[], discountCentavos: number): Receipt => {
+    const subtotal = Money.sum(lines.map((l) => l.total));
+    return Receipt.restore({
+      id: receiptId(id),
+      storeId: DEMO_STORE,
+      checkoutId: checkoutId(`c-${id}`),
+      lines,
+      subtotal,
+      discounts: [{ code: 'demo', amount: Money.of(discountCentavos) }],
+      total: subtotal.minus(Money.of(discountCentavos)),
+      paymentReference: `SPEI-${id}`,
+      issuedAt: inDay(60),
+      expiresAt: new Date(inDay(60).getTime() + 30 * 60_000),
+      verificationCount: 0,
+      firstVerifiedAt: null,
+    });
+  };
+
+  it('splits the net line totals so the concepts add up to what was paid', () => {
+    // 6 000 at 16 % + 4 000 at 0 % = 10 000, discounted by 5 000: 3 000 + 2 000 net.
+    const receiptDiscounted = discounted('r-disc', [line('soda', 6_000), line('tortilla', 4_000, 1)], 5_000);
+    const draft = value(build([receiptDiscounted]));
+    expect(draft.concepts.map((c) => [c.iva, c.gross.centavos])).toEqual([
+      ['rate-16', 3_000],
+      ['rate-0', 2_000],
+    ]);
+    expect(Money.sum(draft.concepts.map((concept) => concept.gross))).toEqual(receiptDiscounted.total);
+    expect(draft.gross).toEqual(receiptDiscounted.total);
+    expect(draft.subtotal.centavos + draft.taxTotal.centavos + draft.roundingDifference).toBe(
+      draft.gross.centavos,
+    );
+  });
+
+  it('spreads a centavo remainder over the treatments and still adds up', () => {
+    // 5 000 at 16 % + 3 650 at 0 % = 8 650, discounted by 8 649: one centavo left to invoice.
+    const receiptDiscounted = discounted('r-rem', [line('soda', 5_000), line('tortilla', 3_650, 1)], 8_649);
+    const draft = value(build([receiptDiscounted]));
+    expect(draft.gross).toEqual(receiptDiscounted.total);
+    expect(Money.sum(draft.concepts.map((concept) => concept.gross))).toEqual(receiptDiscounted.total);
+  });
+
+  it('keeps the invoice identical for a receipt without discounts', () => {
+    const draft = value(build([receipt('r-plain', [line('soda', 6_000), line('tortilla', 4_000, 1)])]));
+    expect(draft.concepts.map((c) => [c.iva, c.gross.centavos])).toEqual([
+      ['rate-16', 6_000],
+      ['rate-0', 4_000],
+    ]);
+  });
+});

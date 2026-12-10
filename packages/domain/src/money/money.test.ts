@@ -46,4 +46,11 @@ describe('Money', () => {
     expect(Money.of(5).equals(Money.of(5))).toBe(true);
     expect(Money.of(5).equals(Money.of(6))).toBe(false);
   });
+
+  it('subtracts an amount, refusing to go negative', () => {
+    expect(Money.of(5_300).minus(Money.of(2_300)).centavos).toBe(3_000);
+    expect(Money.of(1).minus(Money.of(1)).isZero()).toBe(true);
+    expect(Money.ZERO.minus(Money.ZERO).isZero()).toBe(true);
+    expect(() => Money.of(100).minus(Money.of(101))).toThrow('Money cannot be negative');
+  });
 });

@@ -10,6 +10,7 @@ export * from './shared/ports.js';
 export * from './events/events.js';
 export * from './money/money.js';
 export * from './money/decimal-text.js';
+export * from './pricing/discount.js';
 export * from './barcode/barcode.js';
 export * from './catalog/product.js';
 export * from './invoicing/tax-profile.js';

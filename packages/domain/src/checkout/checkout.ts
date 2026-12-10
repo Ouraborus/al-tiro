@@ -1,5 +1,6 @@
 import type { Cart, CartLine } from '../cart/cart.js';
 import type { Money } from '../money/money.js';
+import { priceBasket, type Discount, type DiscountPolicy } from '../pricing/discount.js';
 import type { DomainEvent } from '../events/events.js';
 import type { CartId, CheckoutId, PaymentRequestId, SessionId, StoreId } from '../shared/ids.js';
 import { err, ok, type Result } from '../shared/result.js';
@@ -65,6 +66,11 @@ export interface CheckoutSnapshot {
   readonly sessionId: SessionId;
   readonly cartId: CartId;
   readonly lines: readonly CartLine[];
+  /** What the goods are worth (Σ line totals), before discounts. */
+  readonly subtotal?: Money;
+  /** The discounts applied when the checkout opened; absent on snapshots written before #329. */
+  readonly discounts?: readonly Discount[];
+  /** The amount charged: `subtotal − Σ discounts`. */
   readonly amount: Money;
   readonly createdAt: Date;
   readonly status: CheckoutStatus;
@@ -85,23 +91,36 @@ export class Checkout {
 
   /** Rebuilds a checkout from persistence. Trusts the snapshot (written by `toSnapshot`). */
   static restore(snapshot: CheckoutSnapshot): Checkout {
-    // Snapshots written before #180/#175 have no mark/version: default them; no data migration.
+    // Snapshots written before #329 have no subtotal/discounts: default them; no data migration.
+    // Snapshots written before #180/#175 have no mark/version: default them too.
     return new Checkout({
       ...snapshot,
+      subtotal: snapshot.subtotal ?? snapshot.amount,
+      discounts: snapshot.discounts ?? [],
       needsReview: snapshot.needsReview ?? null,
       version: snapshot.version ?? 0,
     });
   }
 
   toSnapshot(): CheckoutSnapshot {
-    return this.state;
+    return { ...this.state, subtotal: this.subtotal, discounts: this.discounts };
   }
 
-  /** Snapshots a locked cart. The amount to charge can no longer change. */
-  static open(props: { id: CheckoutId; cart: Cart; now: Date }): Result<Checkout, CheckoutError> {
+  /**
+   * Snapshots a locked cart. The amount to charge can no longer change.
+   * A `DiscountPolicy` prices the basket: `subtotal` is what the goods are worth and `amount` is
+   * what the payment request charges (issue #329).
+   */
+  static open(props: {
+    id: CheckoutId;
+    cart: Cart;
+    now: Date;
+    discounts: DiscountPolicy;
+  }): Result<Checkout, CheckoutError> {
     const { cart } = props;
     if (cart.isEmpty) return err('empty-cart');
     if (cart.status !== 'locked') return err('cart-not-locked');
+    const priced = priceBasket(cart.total, props.discounts);
     return ok(
       new Checkout({
         id: props.id,
@@ -109,7 +128,9 @@ export class Checkout {
         sessionId: cart.sessionId,
         cartId: cart.id,
         lines: cart.lines,
-        amount: cart.total,
+        subtotal: priced.subtotal,
+        discounts: priced.discounts,
+        amount: priced.total,
         createdAt: props.now,
         status: 'created',
         paymentRequest: null,
@@ -136,6 +157,15 @@ export class Checkout {
   get lines(): readonly CartLine[] {
     return this.state.lines;
   }
+  /** What the goods are worth, before discounts. */
+  get subtotal(): Money {
+    return this.state.subtotal ?? this.state.amount;
+  }
+  /** The discounts applied to this checkout; empty when nothing was discounted. */
+  get discounts(): readonly Discount[] {
+    return this.state.discounts ?? [];
+  }
+  /** The amount charged: `subtotal − Σ discounts`. */
   get amount(): Money {
     return this.state.amount;
   }

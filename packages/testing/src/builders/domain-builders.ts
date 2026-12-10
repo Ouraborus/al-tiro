@@ -6,6 +6,7 @@ import {
   cartId,
   checkoutId,
   createProduct,
+  noDiscounts,
   paymentRequestId,
   productId,
   sessionId,
@@ -84,7 +85,14 @@ export const PAYMENT_REQUEST = paymentRequestId('pr-1');
 
 /** A checkout whose CoDi request was created and is waiting for confirmation. */
 export function aRequestedCheckout(now = new Date('2026-12-01T12:00:00.000Z')): Checkout {
-  const created = unwrap(Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now }));
+  const created = unwrap(
+    Checkout.open({
+      id: checkoutId('co-1'),
+      cart: aLockedCart(),
+      now,
+      discounts: noDiscounts,
+    }),
+  );
   const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
   return unwrap(
     created.markRequested(
