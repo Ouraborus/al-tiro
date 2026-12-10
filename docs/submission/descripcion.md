@@ -4,15 +4,14 @@
 
 ## Qué es
 
-Al Tiro convierte el teléfono del cliente en la caja de la tienda. Un comercio que acepta CoDi se da
-de alta, imprime su QR de entrada y sus clientes escanean los productos, pagan desde su app bancaria
-y salen con un comprobante digital que el personal verifica en un solo escaneo. Sin terminal, sin comisión, sin fila.
+Al Tiro convierte el teléfono del cliente en la caja de la tienda: el cliente escanea sus productos, paga con CoDi desde su app bancaria y sale con un comprobante digital que el personal
+verifica en un escaneo. Sin terminal, sin comisión, sin fila.
 
 ## El problema
 
 En México, **85% de las compras de hasta 500 pesos se pagan en efectivo** (ENIF 2024). CoDi existe
 desde 2019, pero a finales de 2025 tenía **22.1 millones de cuentas y solo 1,081 comercios enrolados**
-(Banxico). La red ya está; falta el software que la ponga a funcionar en la caja.
+(Banxico). La red ya está; falta el software en la caja.
 
 ## Cómo usa la API de pey
 
@@ -31,25 +30,24 @@ cuenta, así que Al Tiro nunca toca el dinero.
 
 ## El flujo
 
-QR de la entrada → escanear productos con la cámara (PWA, sin instalar nada) → pagar con CoDi →
-recibir un comprobante cuyo QR rota cada 15 segundos: una captura no sirve y el segundo escaneo se
-detecta como reutilizado → el personal lo escanea en la salida y el servidor decide si basta el comprobante o conviene contar
-la bolsa.
+QR de entrada → escanear productos (PWA, sin instalar) → pagar con CoDi → comprobante con QR que
+rota cada 15 segundos (una captura no sirve y se detecta la reutilización) → el personal lo escanea
+y el servidor decide si conviene contar la bolsa.
 
 ## Por qué es distinto
 
 - **Sin comisión ni hardware**: suscripción plana; no hay terminal ni porcentaje de la venta.
-- **Comprobante verificable**: el pago se confirma por webhook y el recibo se firma; el personal no
-  revisa cada bolsa, verifica criptográficamente cada compra.
+- **Comprobante verificable**: el personal no revisa cada bolsa; verifica criptográficamente cada
+  compra.
 - **Revisión dirigida**: productos marcados y una tasa que se ajusta sola con las diferencias que
   encuentra cada tienda.
-- **Alta de comercio en dos minutos**: `/alta` registra la tienda, copia un catálogo y entrega su QR.
+- **Alta en dos minutos**: `/alta` registra la tienda y entrega su QR.
 
 ## Evidencia real
 
 El **1 de diciembre de 2026, 19:31**, se cobraron **MXN 1.00** con CoDi en producción, en la cuenta
 propia de la tienda (no de Al Tiro): pey reporta `PAID` (transacción `01M8T6177G9W1T1TE7DBQ2Q2NV`) y el
-comprobante se emitió **27 segundos** después, por la vía del webhook.
+pago se confirmó **27 segundos** después, por la vía del webhook.
 
 ## Impacto
 

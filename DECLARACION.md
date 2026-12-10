@@ -14,10 +14,11 @@ None. All code in this repository was created from November 30, 2026 onwards.
 |---|---|---|
 | pey API | CoDi Payment Requests and webhooks | pey terms of service |
 | Express | API HTTP server | MIT |
+| compression | HTTP response compression in the API | MIT |
 | Zod (`zod/mini`) | Shared runtime validation of API contracts | MIT |
+| decimal.js | Exact decimal arithmetic inside `Money` (ADR-0014) | MIT |
 | Bricolage Grotesque (`@fontsource-variable/bricolage-grotesque`) | Display typeface of the PWA | SIL OFL 1.1 |
 | Instrument Sans (`@fontsource-variable/instrument-sans`) | Text typeface of the PWA | SIL OFL 1.1 |
-| Phosphor Icons (`@phosphor-icons/core`) | Icon set, compiled into CSS tokens | MIT |
 | Node.js built-in `node:sqlite` (SQLite) | API persistence | MIT (Node.js) / public domain (SQLite) |
 | barcode-detector | Barcode Detection API for browsers without a native one (iPhone, Firefox) | MIT |
 | zxing-wasm (ZXing C++ compiled to WebAssembly) | Barcode reading engine behind `barcode-detector`, self-hosted | MIT (zxing-wasm) / Apache-2.0 (ZXing C++) |
@@ -45,7 +46,9 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | concurrently | Running API and PWA together in development | MIT |
 | Playwright (`@playwright/test`) | End-to-end tests on a phone-sized Chromium | Apache-2.0 |
 | @resvg/resvg-js | Rendering the PWA icons from the logo (`npm run pwa:icons`) | MPL-2.0 |
+| Phosphor Icons (`@phosphor-icons/core`) | Icon set, compiled into CSS tokens | MIT |
 | @types/node, @types/express | Type definitions | MIT |
+| @types/compression | Type definitions for `compression` | MIT |
 
 ### Guidance and design resources
 
