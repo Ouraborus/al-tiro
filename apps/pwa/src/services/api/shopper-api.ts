@@ -1,12 +1,12 @@
 import type {
   CartDto,
   CheckoutDto,
-  DemoStoresResponse,
   ErrorCode,
   PaymentChannelDto,
   ReceiptDto,
   ReceiptQrDto,
   SessionDto,
+  StoreDirectoryResponse,
 } from '@al-tiro/contracts';
 import type { Result } from '@al-tiro/domain';
 
@@ -44,10 +44,10 @@ export type ApiResult<T> = Result<T, ApiErrorCode> & {
  */
 export interface ShopperApi {
   /**
-   * The demonstration stores seeded at boot, for the landing page. A merchant's own store is
-   * never listed here.
+   * The public buyer directory (#341): every non-suspended store, sorted by name, with the name,
+   * the entry code and the payment mode. Never ids, owners or payment accounts.
    */
-  listDemoStores(): Promise<ApiResult<DemoStoresResponse>>;
+  listStoreDirectory(): Promise<ApiResult<StoreDirectoryResponse>>;
   startSession(storeCode: string): Promise<ApiResult<SessionDto>>;
   getCart(sessionId: string): Promise<ApiResult<CartDto>>;
   /**
