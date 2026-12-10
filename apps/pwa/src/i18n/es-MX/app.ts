@@ -154,6 +154,8 @@ export const shell = {
     merchantHint: 'Revisa el QR de tu tienda y sus cobros',
     panel: 'Panel de ventas',
     panelHint: 'Ventas, horas pico y revisiones',
+    products: 'Productos',
+    productsHint: 'Carga precios escaneando el código de barras',
     staff: 'Revisiones de salida',
     staffHint: 'Verifica los comprobantes en la salida',
     admin: 'Administración',

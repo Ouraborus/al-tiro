@@ -353,6 +353,15 @@ describe('MerchantMetricsView', () => {
     expect(view.querySelector('.at-visually-hidden[role="status"]')?.textContent).toBe(copy.updated);
   });
 
+  it('links to the catalog of the store on screen (#334)', async () => {
+    const { view, services } = await mount();
+    await vi.waitFor(() => expect(view.querySelector('.merchant-metrics__products')).not.toBeNull());
+    const link = view.querySelector<HTMLAnchorElement>('.merchant-metrics__products');
+    const storeId = services.merchantStoreRecord.loadSelectedId();
+    expect(link?.getAttribute('href')).toBe(`/panel/productos?tienda=${storeId}`);
+    expect(link?.getAttribute('aria-label')).toBe(copy.products);
+  });
+
   it('labels the seeded store with a visible demonstration-data banner (#108)', async () => {
     const { view } = await mount({ metrics: { ...METRICS, demoData: true } });
     await settle(view);

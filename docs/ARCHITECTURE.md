@@ -56,7 +56,7 @@ al-tiro/
 │           ├─ admin/                     read-only platform overview
 │           ├─ merchant-entry/            seller's read-only entry QR (ADR-0023)
 │           └─ merchant-auth/, merchant-onboarding/, merchant-payments/,
-│              merchant-metrics/
+│              merchant-metrics/, merchant-products/
 ├─ packages/
 │  ├─ domain/               pure business logic (only decimal.js, inside Money)
 │  ├─ contracts/            shared schemas (runtime-validated) + types
@@ -727,6 +727,13 @@ Sources and guarantees:
 days computed from the store's zone, never a fixed Mexico City offset), totals, a CSS-only bar
 chart with an on-demand data table, check results, the demonstration-data banner (#108), and
 loading/empty/error/offline states.
+
+`apps/pwa/src/features/merchant-products/` is the seller's catalog screen (#334): scan a barcode
+with the shared scanner port or type it, then load the product's name and real price (sent as
+integer centavos to the idempotent barcode endpoint) or reprice the one already there. It keeps
+the last 20 loaded products at hand, searches the full catalog client-side, and is seller-only:
+the store comes from the API list, never from the address. The camera code stays lazy-loaded with
+the screen's chunk; without a camera the manual code path covers the same loop.
 
 ## Merchant integrations (MCP)
 

@@ -3,6 +3,10 @@ import type { Router } from 'express';
 import { merchantRoutes } from '../../adapters/http/merchant-routes.js';
 import { storeRoutes } from '../../adapters/http/store-routes.js';
 import {
+  FindMerchantProductByBarcode,
+  SaveMerchantProductByBarcode,
+} from '../../application/use-cases/catalog/manage-products.js';
+import {
   ConfirmProductTax,
   ListMerchantProducts,
 } from '../../application/use-cases/catalog/merchant-products.js';
@@ -95,6 +99,14 @@ export function merchantRouter({
     readInvoicingSetup: new ReadInvoicingSetup({ stores: repos.stores }),
     listMerchantProducts: new ListMerchantProducts({ stores: repos.stores, catalog: repos.catalog }),
     confirmProductTax: new ConfirmProductTax({ stores: repos.stores, catalog: repos.catalog, clock }),
+    findMerchantProductByBarcode: new FindMerchantProductByBarcode({
+      stores: repos.stores,
+      catalog: repos.catalog,
+    }),
+    saveMerchantProductByBarcode: new SaveMerchantProductByBarcode({
+      stores: repos.stores,
+      catalog: repos.catalog,
+    }),
     listMerchantStores: new ListMerchantStores({ stores: repos.stores, catalogTemplateStoreIds }),
     connectPaymentAccount: new ConnectPaymentAccount({
       stores: repos.stores,

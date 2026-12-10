@@ -13,6 +13,10 @@ import type { ReadInvoicingSetup } from '../../application/use-cases/merchant/re
 import type { RegisterInvoicingCertificate } from '../../application/use-cases/merchant/register-invoicing-certificate.js';
 import type { GetMerchantMetrics } from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type {
+  FindMerchantProductByBarcode,
+  SaveMerchantProductByBarcode,
+} from '../../application/use-cases/catalog/manage-products.js';
+import type {
   ConfirmProductTax,
   ListMerchantProducts,
 } from '../../application/use-cases/catalog/merchant-products.js';
@@ -45,6 +49,9 @@ export interface MerchantRoutesDependencies {
   /** The store's products with their tax data, and the merchant's confirmation of it (#135). */
   readonly listMerchantProducts: ListMerchantProducts;
   readonly confirmProductTax: ConfirmProductTax;
+  /** Load or reprice a product by its barcode (#333). */
+  readonly findMerchantProductByBarcode: FindMerchantProductByBarcode;
+  readonly saveMerchantProductByBarcode: SaveMerchantProductByBarcode;
   readonly connectPaymentAccount: ConnectPaymentAccount;
   readonly refreshPaymentAccount: RefreshPaymentAccount;
   readonly rotatePaymentAccount: RotatePaymentAccount;
@@ -112,6 +119,8 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
       auth: deps.auth,
       listMerchantProducts: deps.listMerchantProducts,
       confirmProductTax: deps.confirmProductTax,
+      findMerchantProductByBarcode: deps.findMerchantProductByBarcode,
+      saveMerchantProductByBarcode: deps.saveMerchantProductByBarcode,
     }),
   );
   router.use(

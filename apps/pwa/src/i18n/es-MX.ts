@@ -14,6 +14,7 @@ import {
   merchantPayments,
   merchantMetrics,
   merchantEntry,
+  merchantProducts,
 } from './es-MX/merchant';
 import { admin } from './es-MX/admin';
 import { privacy } from './es-MX/legal';
@@ -35,6 +36,7 @@ export const esMX = {
   merchantEntry,
   merchantPayments,
   merchantMetrics,
+  merchantProducts,
   admin,
   privacy,
   impact,
