@@ -86,6 +86,13 @@ the environment pair stopped provisioning but left the account and its sessions 
   accept `?storeId=`: omitted with exactly one store, required with several (`400
   store-required`), `403` for a store the reviewer is not assigned.
 
+A seller may also verify at the exit (#337). `AccountStaffAuthenticator` resolves
+`role: 'seller'` to every store whose `merchantId` is that seller
+(`StoreRepository.findByMerchantId`), suspended stores included, so a store suspended after the
+payment can still check its shopper out; a seller with no stores resolves with `[]`. Buyers and
+admins still do not resolve. The audit's `reviewer_account_id` therefore records **who verified**,
+reviewer or seller.
+
 ### Retire the environment provisioning
 
 `ProvisionReviewers` and its variables are deleted from the code, `.env.example`, `render.yaml` and
