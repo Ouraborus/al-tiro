@@ -379,3 +379,176 @@
 .admin__error {
   margin-block-start: var(--space-2);
 }
+
+/* ---------- Account directory (#344) ---------- */
+
+.admin__accounts-directory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  margin-block-start: var(--space-2);
+}
+
+/* The one control of the read-only screen: a search landmark, never a submit form. */
+.admin__accounts-search {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.admin__filter-status {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin__filter-status:empty {
+  display: none;
+}
+
+.admin__accounts-sellers,
+.admin__accounts-reviewers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.admin__buyers {
+  margin: var(--space-1) 0 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin__seller-list,
+.admin__reviewer-list,
+.admin__seller-stores,
+.admin__reviewer-stores {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin__seller,
+.admin__reviewer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+/* The author `display: grid` above would beat the UA `[hidden]` rule without this. */
+.admin__seller[hidden],
+.admin__reviewer[hidden],
+.admin__accounts-empty[hidden] {
+  display: none;
+}
+
+.admin__seller-name,
+.admin__reviewer-name {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.admin__reviewer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-inline-size: 0;
+}
+
+.admin__seller-email,
+.admin__reviewer-email,
+.admin__seller-date {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.admin__seller-date {
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin__seller-stores-label,
+.admin__reviewer-stores-label {
+  margin: var(--space-1) 0 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.admin__seller-store {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.admin__seller-store-name {
+  color: var(--color-ink);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.admin__seller-store-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.admin__store-suspended,
+.admin__reviewer-disabled {
+  align-self: start;
+  justify-self: start;
+}
+
+.admin__reviewer-employer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+.admin__reviewer-employer-label {
+  color: var(--color-ink-subtle);
+}
+
+.admin__reviewer-employer-name {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.admin__reviewer-store {
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.admin__reviewer-no-stores,
+.admin__seller-no-stores,
+.admin__accounts-empty {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}

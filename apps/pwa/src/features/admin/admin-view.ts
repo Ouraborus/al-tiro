@@ -1,4 +1,12 @@
-import type { AdminOverviewDto, AdminStoreDto, AdminTotalsDto } from '@al-tiro/contracts';
+import type {
+  AdminAccountsDto,
+  AdminAccountStoreDto,
+  AdminOverviewDto,
+  AdminReviewerAccountDto,
+  AdminSellerAccountDto,
+  AdminStoreDto,
+  AdminTotalsDto,
+} from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import {
   presentError,
@@ -9,7 +17,7 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { createBand, formatMoney, el, icon } from '../../ui';
+import { createBand, createField, formatMoney, el, icon } from '../../ui';
 import { AdminService } from './admin.service';
 
 type Copy = ViewContext['strings']['admin'];
@@ -24,18 +32,45 @@ const DATE_TIME = new Intl.DateTimeFormat('es-MX', {
   minute: '2-digit',
 });
 const counts = new Intl.NumberFormat('es-MX');
+/** `5 ene 2026`: when a seller account was created (the reviewer's date is not part of #344). */
+const ACCOUNT_DAY = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
 
 type AdminState =
-  /** The overview is being read from the API. */
+  /** The overview and the account directory are being read from the API together. */
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly overview: AdminOverviewDto }
-  /** The overview could not be loaded: the shared error system offers the way out. */
+  | {
+      readonly kind: 'ready';
+      readonly overview: AdminOverviewDto;
+      readonly accounts: AdminAccountsDto;
+    }
+  /** The overview or the directory could not be loaded: the shared error system offers the way out. */
   | { readonly kind: 'error'; readonly error: AppError };
+
+/**
+ * The filter's normal form: trimming, lowercasing and dropping diacritics, so "revision" finds
+ * "Revisión" and a typed name without accents finds the stored one. Done on the device, never by
+ * the API: the directory is already loaded and the filter must answer on every keystroke.
+ */
+const normalizeFilter = (value: string): string =>
+  value
+    .trim()
+    .toLocaleLowerCase('es-MX')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 
 /**
  * `/admin`: the platform's read-only overview for an admin account (ADR-0020). One request paints
  * the window, the platform totals (stores, sales, purchases, exit checks, accounts per role) and
  * one card per store with its owner, entry code, payment mode and numbers.
+ *
+ * Under it, the account directory (#344) answers the support question "who works where": every
+ * seller with its stores and every reviewer with the seller that employs it and the stores it may
+ * verify in. One text filter narrows both lists by name or email; it runs on the device, so it
+ * never sends a shopper's or a seller's search to the API.
  *
  * Nothing here mutates a store, an account or a payment: the role is an observer. The window and
  * the amounts are the API's, never computed on the device; the screen only formats them, and a
@@ -59,6 +94,8 @@ export class AdminView extends HTMLElement implements FeatureView {
    * and set again on an explicit retry so the recovered content is announced from its heading.
    */
   private pendingHeadingFocus = true;
+  /** The client-side filter; the input's value is the source of truth while it is on screen. */
+  private filter = '';
 
   connectedCallback(): void {
     const context = this.context;
@@ -73,21 +110,25 @@ export class AdminView extends HTMLElement implements FeatureView {
     const service = this.service;
     if (!service) return;
     const request = ++this.request;
+    this.filter = '';
     this.setState({ kind: 'loading' });
 
-    const result = await service.overview();
+    // The directory is not a second screen: it is part of the same read, so one load paints the
+    // whole admin view and one retry re-reads both halves.
+    const [overview, accounts] = await Promise.all([service.overview(), service.accounts()]);
     if (!this.isConnected || request !== this.request) return;
-    if (!result.ok) {
-      if (result.error === 'session') {
+    if (!overview.ok || !accounts.ok) {
+      const failure = !overview.ok ? overview : accounts;
+      if (!failure.ok && failure.error === 'session') {
         const back = encodeURIComponent(PATHS.admin);
         void this.context?.navigate(`${PATHS.access}?motivo=sesion&volver=${back}`, { replace: true });
         return;
       }
-      this.setState({ kind: 'error', error: result.failure });
+      if (!failure.ok) this.setState({ kind: 'error', error: failure.failure });
       return;
     }
-    this.setState({ kind: 'ready', overview: result.overview });
-    this.announceFinished(this.context?.strings.admin, result.overview);
+    this.setState({ kind: 'ready', overview: overview.overview, accounts: accounts.accounts });
+    this.announceFinished(this.context?.strings.admin, overview.overview);
   }
 
   /** The admin asked again: the heading takes the keyboard once the answer lands. */
@@ -153,7 +194,7 @@ export class AdminView extends HTMLElement implements FeatureView {
     } else if (this.state.kind === 'error') {
       content.append(this.errorBody(copy, this.state.error));
     } else {
-      content.append(this.readyBody(copy, this.state.overview));
+      content.append(this.readyBody(copy, this.state.overview, this.state.accounts));
     }
     return content;
   }
@@ -181,10 +222,11 @@ export class AdminView extends HTMLElement implements FeatureView {
 
   /* ---------- The overview ---------- */
 
-  private readyBody(copy: Copy, overview: AdminOverviewDto): HTMLElement {
+  private readyBody(copy: Copy, overview: AdminOverviewDto, accounts: AdminAccountsDto): HTMLElement {
     const wrapper = el('div', 'admin__stack');
     wrapper.append(this.meta(copy, overview), this.summary(copy, overview.totals));
     wrapper.append(this.storesSection(copy, overview.stores));
+    wrapper.append(this.accountsDirectory(copy, accounts));
     return wrapper;
   }
 
@@ -346,6 +388,241 @@ export class AdminView extends HTMLElement implements FeatureView {
     heading.tabIndex = -1;
     card.append(badge, heading, el('p', 'at-empty__body', copy.stores.emptyBody));
     return card;
+  }
+
+  /* ---------- Account directory (#344) ---------- */
+
+  /** The two read-only lists support works with, under the overview, and the filter for both. */
+  private accountsDirectory(copy: Copy, accounts: AdminAccountsDto): HTMLElement {
+    const wrapper = el('div', 'admin__accounts-directory');
+    wrapper.append(
+      this.accountsFilter(copy),
+      this.sellersSection(copy, accounts.sellers, accounts.buyers.count),
+      this.reviewersSection(copy, accounts.sellers, accounts.reviewers),
+    );
+    return wrapper;
+  }
+
+  /**
+   * One `<search>` landmark with a labelled input: the filter answers while the admin types and
+   * never submits. The result count is a polite status, so a screen reader knows what changed.
+   */
+  private accountsFilter(copy: Copy): HTMLElement {
+    const search = el('search', 'admin__accounts-search');
+    search.setAttribute('aria-label', copy.accounts.searchLabel);
+    const { field, input } = createField({
+      id: 'admin-accounts-filter',
+      name: 'account-filter',
+      type: 'search',
+      label: copy.accounts.filterLabel,
+      autocomplete: 'off',
+      autocorrect: 'off',
+      autocapitalize: 'none',
+      spellcheck: false,
+      enterKeyHint: 'search',
+    });
+    input.value = this.filter;
+    input.addEventListener('input', () => {
+      this.filter = input.value;
+      this.applyFilter();
+    });
+
+    const status = el('p', 'admin__filter-status');
+    status.setAttribute('role', 'status');
+    search.append(field, status);
+    return search;
+  }
+
+  /** Every seller, with the stores it owns and when the account was created. */
+  private sellersSection(
+    copy: Copy,
+    sellers: readonly AdminSellerAccountDto[],
+    buyerCount: number,
+  ): HTMLElement {
+    const section = el('section', 'admin__accounts-sellers');
+    const heading = el('h2', 'admin__section-title', copy.accounts.sellers.heading);
+    heading.tabIndex = -1;
+    section.append(
+      heading,
+      el('p', 'admin__section-body', copy.accounts.sellers.lede),
+      // Buyers are only a count (#344): no shopper data appears in the directory.
+      el('p', 'admin__buyers', copy.accounts.sellers.buyers(buyerCount)),
+    );
+    if (sellers.length === 0) {
+      section.append(
+        this.directoryEmpty(copy.accounts.sellers.emptyTitle, copy.accounts.sellers.emptyBody, 'store'),
+      );
+      return section;
+    }
+    const list = el('ul', 'admin__seller-list');
+    // `display: grid` + `list-style: none` drop list semantics in Safari; restore them.
+    list.setAttribute('role', 'list');
+    for (const seller of sellers) list.append(this.sellerCard(copy, seller));
+    section.append(list, this.noMatch(copy.accounts.sellers.noMatch, 'sellers'));
+    return section;
+  }
+
+  private sellerCard(copy: Copy, seller: AdminSellerAccountDto): HTMLElement {
+    const item = el('li', 'at-surface admin__seller');
+    item.dataset['search'] = `${seller.name} ${seller.email}`;
+    item.append(
+      el('h3', 'admin__seller-name', seller.name),
+      el('p', 'admin__seller-email', seller.email),
+      el(
+        'p',
+        'admin__seller-date',
+        copy.accounts.sellers.createdAt(ACCOUNT_DAY.format(new Date(seller.createdAt))),
+      ),
+      el('p', 'admin__seller-stores-label', copy.accounts.sellers.storesLabel),
+    );
+    if (seller.stores.length === 0) {
+      item.append(el('p', 'admin__seller-no-stores', copy.accounts.sellers.noStores));
+      return item;
+    }
+    const stores = el('ul', 'admin__seller-stores');
+    stores.setAttribute('role', 'list');
+    for (const store of seller.stores) stores.append(this.sellerStore(copy, store));
+    item.append(stores);
+    return item;
+  }
+
+  /** One store of a seller: the name, its entry code, how it charges and whether it is blocked. */
+  private sellerStore(copy: Copy, store: AdminAccountStoreDto): HTMLElement {
+    const item = el('li', 'admin__seller-store');
+    const facts = el('p', 'admin__seller-store-facts');
+    facts.append(
+      el('span', 'admin__store-entry', `${copy.stores.entryCode}: ${store.entryCode}`),
+      el(
+        'span',
+        'admin__store-mode',
+        store.paymentMode === 'live' ? copy.stores.live : copy.stores.simulated,
+      ),
+    );
+    item.append(el('span', 'admin__seller-store-name', store.name), facts);
+    if (store.suspended) {
+      item.append(
+        el('span', 'at-badge at-badge--danger admin__store-suspended', copy.accounts.sellers.suspended),
+      );
+    }
+    return item;
+  }
+
+  /** Every reviewer, with the seller that employs it and the stores it may verify in (#336). */
+  private reviewersSection(
+    copy: Copy,
+    sellers: readonly AdminSellerAccountDto[],
+    reviewers: readonly AdminReviewerAccountDto[],
+  ): HTMLElement {
+    const section = el('section', 'admin__accounts-reviewers');
+    const heading = el('h2', 'admin__section-title', copy.accounts.reviewers.heading);
+    heading.tabIndex = -1;
+    section.append(heading, el('p', 'admin__section-body', copy.accounts.reviewers.lede));
+    if (reviewers.length === 0) {
+      section.append(
+        this.directoryEmpty(copy.accounts.reviewers.emptyTitle, copy.accounts.reviewers.emptyBody, 'user'),
+      );
+      return section;
+    }
+    // The employer is listed as a seller, so the directory resolves its name without a second query.
+    const employerNames = new Map(sellers.map((seller) => [seller.id, seller.name]));
+    const list = el('ul', 'admin__reviewer-list');
+    list.setAttribute('role', 'list');
+    for (const reviewer of reviewers) list.append(this.reviewerCard(copy, reviewer, employerNames));
+    section.append(list, this.noMatch(copy.accounts.reviewers.noMatch, 'reviewers'));
+    return section;
+  }
+
+  private reviewerCard(
+    copy: Copy,
+    reviewer: AdminReviewerAccountDto,
+    employerNames: ReadonlyMap<string, string>,
+  ): HTMLElement {
+    const item = el('li', 'at-surface admin__reviewer');
+    item.dataset['search'] = `${reviewer.name} ${reviewer.email}`;
+    const top = el('div', 'admin__reviewer-top');
+    top.append(el('h3', 'admin__reviewer-name', reviewer.name));
+    // A removed reviewer cannot sign in, but its row still explains why someone says so.
+    if (reviewer.disabled) {
+      top.append(
+        el('span', 'at-badge at-badge--danger admin__reviewer-disabled', copy.accounts.reviewers.disabled),
+      );
+    }
+    const employer = el('p', 'admin__reviewer-employer');
+    employer.append(
+      el('span', 'admin__reviewer-employer-label', copy.accounts.reviewers.employer),
+      el('span', 'admin__reviewer-employer-name', this.employerName(copy, reviewer, employerNames)),
+    );
+    item.append(top, el('p', 'admin__reviewer-email', reviewer.email), employer);
+    item.append(el('p', 'admin__reviewer-stores-label', copy.accounts.reviewers.storesLabel));
+    if (reviewer.stores.length === 0) {
+      item.append(el('p', 'admin__reviewer-no-stores', copy.accounts.reviewers.noStores));
+      return item;
+    }
+    const stores = el('ul', 'admin__reviewer-stores');
+    stores.setAttribute('role', 'list');
+    for (const store of reviewer.stores) stores.append(el('li', 'admin__reviewer-store', store.name));
+    item.append(stores);
+    return item;
+  }
+
+  /** The employer's name, `Sin vendedor` for a legacy row or an employer no longer listed. */
+  private employerName(
+    copy: Copy,
+    reviewer: AdminReviewerAccountDto,
+    employerNames: ReadonlyMap<string, string>,
+  ): string {
+    if (reviewer.employerId === null) return copy.accounts.reviewers.noEmployer;
+    return employerNames.get(reviewer.employerId) ?? copy.accounts.reviewers.noEmployer;
+  }
+
+  /** A directory with nothing in it yet: what happened and what creates the first row. */
+  private directoryEmpty(title: string, body: string, iconName: string): HTMLElement {
+    const card = el('div', 'at-surface at-empty admin__empty');
+    const badge = el('span', 'at-empty__icon');
+    badge.append(icon(iconName));
+    const heading = el('h3', 'admin__empty-title', title);
+    card.append(badge, heading, el('p', 'at-empty__body', body));
+    return card;
+  }
+
+  /** The "nothing matches" line of one directory; hidden until a filter excludes every row. */
+  private noMatch(text: string, kind: 'sellers' | 'reviewers'): HTMLElement {
+    const message = el('p', `admin__accounts-empty admin__accounts-empty--${kind}`, text);
+    message.hidden = true;
+    return message;
+  }
+
+  /**
+   * Narrows both directories on the device as the admin types: a row stays when its name or its
+   * email contains the query (accents and case ignored). The API is never asked again.
+   */
+  private applyFilter(): void {
+    const copy = this.context?.strings.admin;
+    if (!copy) return;
+    const query = normalizeFilter(this.filter);
+    const matches = (row: HTMLElement): boolean =>
+      query.length === 0 || normalizeFilter(row.dataset['search'] ?? '').includes(query);
+
+    const sellers = [...this.querySelectorAll<HTMLElement>('.admin__seller')];
+    const reviewers = [...this.querySelectorAll<HTMLElement>('.admin__reviewer')];
+    for (const row of [...sellers, ...reviewers]) row.hidden = !matches(row);
+    const visibleSellers = sellers.filter((row) => !row.hidden).length;
+    const visibleReviewers = reviewers.filter((row) => !row.hidden).length;
+
+    this.toggleNoMatch('.admin__accounts-empty--sellers', sellers.length > 0 && visibleSellers === 0);
+    this.toggleNoMatch('.admin__accounts-empty--reviewers', reviewers.length > 0 && visibleReviewers === 0);
+
+    const status = this.querySelector<HTMLElement>('.admin__filter-status');
+    if (status) {
+      status.textContent =
+        query.length === 0 ? '' : copy.accounts.filterStatus(visibleSellers, visibleReviewers);
+    }
+  }
+
+  /** Shows or hides one directory's "nothing matches" line; `show` is false while rows exist. */
+  private toggleNoMatch(selector: string, show: boolean): void {
+    const message = this.querySelector<HTMLElement>(selector);
+    if (message) message.hidden = !show;
   }
 
   /* ---------- Errors ---------- */

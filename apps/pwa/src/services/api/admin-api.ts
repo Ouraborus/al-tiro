@@ -1,4 +1,5 @@
 import {
+  AdminAccountsDto,
   AdminOverviewDto,
   ENDPOINTS,
   ErrorDto,
@@ -13,6 +14,11 @@ export interface AdminOverviewWindow {
   readonly to?: string;
 }
 
+/** The minimal parser both admin responses share (a zod/mini schema is one). */
+interface ResponseParser<T> {
+  safeParse(payload: unknown): { readonly success: true; readonly data: T } | { readonly success: false };
+}
+
 /**
  * Port: the read-only admin side of the API (ADR-0020). It carries the unified account session
  * (the HttpOnly cookie, sent by `fetch` on this same-origin API), never a token in JS. A rejected
@@ -20,6 +26,11 @@ export interface AdminOverviewWindow {
  */
 export interface AdminApi {
   overview(window?: AdminOverviewWindow): Promise<ApiResult<AdminOverviewDto>>;
+  /**
+   * The read-only account directory (#344): sellers with their stores and reviewers with their
+   * employer and assigned stores. No page lists buyers (their count comes with it).
+   */
+  accounts(): Promise<ApiResult<AdminAccountsDto>>;
 }
 
 export interface HttpAdminApiOptions {
@@ -41,24 +52,35 @@ export class HttpAdminApi implements AdminApi {
   }
 
   async overview(window: AdminOverviewWindow = {}): Promise<ApiResult<AdminOverviewDto>> {
+    const search = new URLSearchParams();
+    if (window.from !== undefined) search.set('from', window.from);
+    if (window.to !== undefined) search.set('to', window.to);
+    const query = search.toString();
+    const url = `${this.base}${ENDPOINTS.adminOverview.path}${query.length > 0 ? `?${query}` : ''}`;
+    return this.get(url, AdminOverviewDto);
+  }
+
+  async accounts(): Promise<ApiResult<AdminAccountsDto>> {
+    return this.get(`${this.base}${ENDPOINTS.adminAccounts.path}`, AdminAccountsDto);
+  }
+
+  private get base(): string {
+    return this.options.baseUrl.replace(/\/+$/, '');
+  }
+
+  /** One admin GET: the cookie carries the session, the contract validates the answer. */
+  private async get<T>(url: string, schema: ResponseParser<T>): Promise<ApiResult<T>> {
     const headers: Record<string, string> = {
       accept: 'application/json',
       // Harmless on a GET and required if a future admin call mutates with the cookie.
       [MERCHANT_CSRF_HEADER]: MERCHANT_CSRF_HEADER_VALUE,
     };
     const init: RequestInit = {
-      method: ENDPOINTS.adminOverview.method,
+      method: 'GET',
       headers,
       credentials: 'same-origin',
     };
     if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(this.timeoutMs);
-
-    const search = new URLSearchParams();
-    if (window.from !== undefined) search.set('from', window.from);
-    if (window.to !== undefined) search.set('to', window.to);
-    const base = this.options.baseUrl.replace(/\/+$/, '');
-    const query = search.toString();
-    const url = `${base}${ENDPOINTS.adminOverview.path}${query.length > 0 ? `?${query}` : ''}`;
 
     let response: Response;
     try {
@@ -80,7 +102,7 @@ export class HttpAdminApi implements AdminApi {
         ? failure(error.data.error.code, response.status, meta)
         : failure('invalid-response', response.status, meta);
     }
-    const parsed = AdminOverviewDto.safeParse(payload);
+    const parsed = schema.safeParse(payload);
     return parsed.success
       ? success(parsed.data, response.status)
       : failure('invalid-response', response.status, meta);
