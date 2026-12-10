@@ -13,7 +13,6 @@ import {
   EncryptedSecretStore,
   type MasterKey,
 } from '../../../src/adapters/secrets/encrypted-secret-store.js';
-import { EnvSecretStore } from '../../../src/adapters/secrets/env-secret-store.js';
 import {
   InMemorySecretRecords,
   type EncryptedSecretRecord,
@@ -22,7 +21,7 @@ import {
 import { SqliteSecretRecords } from '../../../src/adapters/secrets/sqlite-secret-records.js';
 
 const SECRET = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
-const REF = 'store/store-katia/pey-webhook-secret';
+const REF = 'store/store-ejemplo/pey-webhook-secret';
 const key = (id: string): MasterKey => ({ id, key: randomBytes(32) });
 
 /** Flips one bit in a base64 field, keeping it valid base64. */
@@ -252,18 +251,5 @@ describe('SqliteSecretRecords', () => {
     const store = new EncryptedSecretStore({ records: new SqliteSecretRecords(reopened), activeKey });
     expect(await store.get(REF)).toEqual({ ok: true, value: SECRET });
     reopened.close();
-  });
-});
-
-describe('EnvSecretStore', () => {
-  it('rejects a malformed ref in its mapping at construction', () => {
-    expect(() => new EnvSecretStore({}, { 'bad ref': 'PEY_API_KEY' })).toThrow(/Invalid secret ref/);
-  });
-
-  it('reads each variable once, at construction', async () => {
-    const env: NodeJS.ProcessEnv = { PEY_API_KEY: 'first' };
-    const store = new EnvSecretStore(env, { 'store/store-katia/pey-api-key': 'PEY_API_KEY' });
-    env['PEY_API_KEY'] = 'second';
-    expect(await store.get('store/store-katia/pey-api-key')).toEqual({ ok: true, value: 'first' });
   });
 });

@@ -23,7 +23,7 @@ import {
 
 const OWNER = merchantId('merchant-katia');
 const OTHER_MERCHANT = merchantId('merchant-other');
-const STORE = storeId('store-katia-1');
+const STORE = storeId('store-ejemplo-1');
 const SECRET_REF = `store/${STORE}/pey`;
 const OLD_API_KEY = 'key_old_secret_value';
 const OLD_WEBHOOK_SECRET = 'whsec_old_secret_value';

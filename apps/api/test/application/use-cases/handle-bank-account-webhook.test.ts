@@ -28,7 +28,7 @@ import type { Repositories } from '../../../src/application/ports/repositories/i
 import { HandleBankAccountWebhook } from '../../../src/application/use-cases/payments/handle-bank-account-webhook.js';
 
 const SECRET = 'whsec_fake_account_webhook';
-const STORE = storeId('store-katia');
+const STORE = storeId('store-ejemplo');
 const OTHER_STORE = storeId('store-other');
 const KEY_ID = '01JKEY';
 const BANK_ID = '01JBANK';

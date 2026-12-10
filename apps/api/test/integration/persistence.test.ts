@@ -39,17 +39,17 @@ describe('persistence across a restart', () => {
         provider: 'pey',
         apiKeyId: '01M3QMMR6X9CBVDY1SF3G8QWNW',
         bankAccountId: '01JBAVWE4NS5TGXHWGMX3KH23Q',
-        secretRef: 'store/store-katia/pey',
-        webhookUrl: 'https://al-tiro.onrender.com/v1/webhooks/payments/store-katia',
+        secretRef: 'store/store-equipo/pey',
+        webhookUrl: 'https://al-tiro.onrender.com/v1/webhooks/payments/store-equipo',
         codiStatus: 'ACTIVE',
         connectedAt: new Date('2026-12-02T12:00:00.000Z'),
       }),
     );
     const store = Store.restore({
-      id: storeId('store-katia'),
-      name: 'Tienda de Katia',
+      id: storeId('store-equipo'),
+      name: 'Tienda del equipo',
       branch: null,
-      entryCode: 'katia',
+      entryCode: 'equipo',
       paymentMode: 'live',
       createdAt: new Date(0),
       paymentAccount: account,
@@ -64,7 +64,7 @@ describe('persistence across a restart', () => {
     first.close();
 
     const reopened = openSqliteDatabase(file);
-    const restored = await sqliteRepositories(reopened).stores.findById(storeId('store-katia'));
+    const restored = await sqliteRepositories(reopened).stores.findById(storeId('store-equipo'));
     const reopenedSecrets = new EncryptedSecretStore({
       records: new SqliteSecretRecords(reopened),
       activeKey,

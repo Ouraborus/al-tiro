@@ -254,9 +254,7 @@ describe('account roles across the API (ADR-0020)', () => {
       const overview = AdminOverviewDto.parse(overviewResponse.body);
       // The totals are derived from the same rows the panel lists: no drift between both halves.
       expect(overview.totals.stores).toBe(overview.stores.length);
-      expect(overview.stores.map((store) => store.id)).toEqual(
-        expect.arrayContaining([DEMO_STORE_ID, 'store-katia']),
-      );
+      expect(overview.stores.map((store) => store.id)).toEqual([DEMO_STORE_ID]);
       // The boot fixtures are nobody's: no seller owns them.
       expect(overview.stores.every((store) => store.owner === null)).toBe(true);
       expect(overview.totals.accounts).toEqual({ sellers: 1, buyers: 1, reviewers: 0, admins: 1 });

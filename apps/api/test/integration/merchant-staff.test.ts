@@ -163,9 +163,11 @@ describe('sellers manage their reviewers (#336)', () => {
     expect(valid.receipt?.totalCentavos).toBe(1);
     expect(valid.check).not.toBeNull();
 
-    // `store-katia` is a seeded store this seller does not own: the reviewer was never assigned it.
-    const barcodeK = await seedProduct(server, storeId('store-katia'));
-    const qrK = await aReceiptQr(server, api, 'katia', barcodeK);
+    // A store of another seller: this reviewer was never assigned it.
+    const otherSeller = await signUpMerchant(api);
+    const foreign = await registerStore(api, otherSeller.token, 'Tienda ajena');
+    const barcodeK = await seedProduct(server, storeId(foreign.id));
+    const qrK = await aReceiptQr(server, api, foreign.entryCode, barcodeK);
     const refused = await verify(api, session.token, qrK);
     expect(refused.verdict).toBe('other-store');
     expect(refused.receipt).toBeNull();
@@ -233,7 +235,7 @@ describe('sellers manage their reviewers (#336)', () => {
     );
     expect(assigned.status).toBe(200);
 
-    const notAssigned = await api.get('/v1/staff/checks?storeId=store-katia', authorization(session.token));
+    const notAssigned = await api.get('/v1/staff/checks?storeId=store-otra', authorization(session.token));
     expect([notAssigned.status, errorCode(notAssigned.body)]).toEqual([403, 'forbidden']);
   });
 
@@ -294,7 +296,7 @@ describe('sellers manage their reviewers (#336)', () => {
 
     const foreign = await api.post(
       '/v1/merchant/staff',
-      { ...body, email: 'otro@example.com', storeIds: ['store-katia'] },
+      { ...body, email: 'otro@example.com', storeIds: ['store-otra'] },
       authorization(seller.token),
     );
     expect([foreign.status, errorCode(foreign.body)]).toEqual([404, 'store-not-found']);

@@ -47,16 +47,15 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     passwords: auth.passwords,
   });
   /**
-   * The two demonstration stores, offered on the landing page and seeded at boot. They are demo
-   * data, so they only exist in the debug environment (ADR-0021): a production tenant deployment
-   * starts empty and registers its own store.
+   * The demonstration store, offered on the landing page and seeded at boot. It is demo data, so
+   * it only exists in the debug environment (ADR-0021): a production tenant deployment starts
+   * empty and registers its own store. The team's real store is registered at `/alta` (#340).
    */
-  const fixtures = config.appEnv === 'debug' ? fixtureStores({ realPayments: config.pey !== null }) : [];
+  const fixtures = config.appEnv === 'debug' ? fixtureStores() : [];
   /**
    * The catalogs `/alta` may copy into a new store (#296): only the fictional `demo` fixture and
    * only in the debug environment (ADR-0021). A production tenant deployment offers none, so a
-   * registered store starts with an empty catalog; the team's real-money store is never a
-   * template.
+   * registered store starts with an empty catalog; a merchant's store is never a template.
    */
   const catalogTemplateStoreIds: readonly StoreId[] =
     config.appEnv === 'debug'

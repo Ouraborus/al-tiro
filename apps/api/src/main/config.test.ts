@@ -171,15 +171,18 @@ describe('loadConfig', () => {
     }
   });
 
-  it('lets only the team store charge real money unless LIVE_PAYMENT_STORES says otherwise (#31)', () => {
-    expect(loadConfig({}).livePaymentStores).toEqual(['store-katia']);
-    expect(loadConfig({ LIVE_PAYMENT_STORES: ' store-katia, store-2 ' }).livePaymentStores).toEqual([
-      'store-katia',
+  it('lets no store charge real money unless LIVE_PAYMENT_STORES names it (#31, #340)', () => {
+    // Unset: every store is simulated. There is no built-in real store any more.
+    expect(loadConfig({}).livePaymentStores).toEqual([]);
+    expect(loadConfig({ LIVE_PAYMENT_STORES: ' store-registrada, store-2 ' }).livePaymentStores).toEqual([
+      'store-registrada',
       'store-2',
     ]);
     expect(loadConfig({ LIVE_PAYMENT_STORES: '*' }).livePaymentStores).toBe('all');
-    expect(() => loadConfig({ LIVE_PAYMENT_STORES: 'store katia' })).toThrow(/LIVE_PAYMENT_STORES/);
-    // An empty list would silently mean "nobody charges": refuse it at boot.
+    expect(() => loadConfig({ LIVE_PAYMENT_STORES: 'store dos' })).toThrow(/LIVE_PAYMENT_STORES/);
+    // Explicitly empty is a configuration mistake, not "nobody charges": refuse it at boot.
+    expect(() => loadConfig({ LIVE_PAYMENT_STORES: '' })).toThrow(/LIVE_PAYMENT_STORES/);
+    expect(() => loadConfig({ LIVE_PAYMENT_STORES: '   ' })).toThrow(/LIVE_PAYMENT_STORES/);
     expect(() => loadConfig({ LIVE_PAYMENT_STORES: ',' })).toThrow(/LIVE_PAYMENT_STORES lists no store id/);
     expect(() => loadConfig({ LIVE_PAYMENT_STORES: ' , , ' })).toThrow(/LIVE_PAYMENT_STORES/);
   });
