@@ -33,9 +33,12 @@ test('a seller adds a reviewer who then signs in to the staff screen of the demo
 
   // The credential is shown exactly once, and only the email is offered for copying.
   await expect(
-    page.getByText('Comparte este correo y la contraseña temporal con tu revisor. Entra en /entrar.', {
-      exact: false,
-    }),
+    page.getByText(
+      'Comparte este correo y la contraseña temporal con tu revisor. Inicia sesión en /entrar.',
+      {
+        exact: false,
+      },
+    ),
   ).toBeVisible();
   // The same email also appears in the list row; scope the assertion to the one-time notice.
   const notice = page.getByRole('region', { name: 'Comparte estos datos con tu revisor' });

@@ -592,7 +592,7 @@ export const merchantStaff = {
     name: 'Nombre',
     email: 'Correo electrónico',
     password: 'Contraseña temporal',
-    passwordHint: 'Al menos 10 caracteres. Compártela con tu revisor y pídele que la cambie.',
+    passwordHint: 'Al menos 10 caracteres. Compártela solo con tu revisor.',
     showPassword: 'Mostrar la contraseña',
     hidePassword: 'Ocultar la contraseña',
     stores: 'Tiendas donde puede revisar',
@@ -603,7 +603,7 @@ export const merchantStaff = {
   },
   notice: {
     heading: 'Comparte estos datos con tu revisor',
-    body: 'Comparte este correo y la contraseña temporal con tu revisor. Entra en /entrar.',
+    body: 'Comparte este correo y la contraseña temporal con tu revisor. Inicia sesión en /entrar.',
     copyEmail: 'Copiar el correo',
     copied: 'Correo copiado',
     copyFailed: 'No pudimos copiar el correo. Escribe el correo a mano.',
@@ -634,7 +634,7 @@ export const merchantStaff = {
   retry: 'Intentar de nuevo',
   /** Polite live-region announcements after a list change. */
   announce: {
-    created: (name: string) => `${name} ya puede revisar en tus tiendas.`,
+    created: (name: string) => `Creamos la cuenta de ${name}.`,
     stores: (name: string) => `Actualizamos las tiendas de ${name}.`,
     removed: (name: string) => `${name} ya no tiene acceso a tus tiendas.`,
   },
