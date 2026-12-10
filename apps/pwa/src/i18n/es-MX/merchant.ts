@@ -334,6 +334,8 @@ export const merchantMetrics = {
   storePicker: {
     label: 'Elige tu tienda',
   },
+  /** Link to the catalog of the store on screen (#334). */
+  products: 'Productos',
   /**
    * Demonstration data (#108): the seeded fictional store shows a made-up week. The banner labels
    * the numbers below it; it never appears for a real merchant's store.
@@ -435,4 +437,113 @@ export const merchantEntry = {
     },
   },
   retry: 'Intentar de nuevo',
+} as const;
+
+/**
+ * The seller's catalog screen (#334): scan a product's barcode and label it with its real name and
+ * price. One fast loop per shelf, with the same copy for the new-product and reprice cases.
+ */
+export const merchantProducts = {
+  title: 'Productos',
+  heading: 'Productos de tu tienda',
+  lede: 'Escanea cada producto y ponle su nombre y precio. Tus clientes lo pueden comprar al instante.',
+  loading: 'Cargando tus productos',
+  back: 'Volver a mis métricas',
+  scan: 'Escanear producto',
+  manual: {
+    open: 'Escribir código',
+    heading: 'Escribe el código',
+    label: 'Código de barras',
+    hint: 'Los números de abajo del código, sin espacios.',
+    submit: 'Buscar producto',
+    submitting: 'Buscando',
+    /** Names what it closes: a bare "Cerrar" is ambiguous when sheets can stack. */
+    close: 'Cerrar el código',
+  },
+  camera: {
+    heading: 'Escanea el código',
+    hint: 'Apunta la cámara al código de barras del producto.',
+    close: 'Cerrar la cámara',
+    denied: 'No pudimos usar la cámara. Revisa el permiso o escribe el código.',
+    unavailable: 'La cámara no abrió. Inténtalo de nuevo o escribe el código.',
+    retry: 'Intentar de nuevo',
+  },
+  /** A scanned or typed value that is not a retail barcode (422 `invalid-barcode`). */
+  invalidCode: 'Ese código no es válido. Escanéalo de nuevo o escríbelo.',
+  sheet: {
+    createHeading: 'Producto nuevo',
+    editHeading: 'Ya está en tu tienda',
+    createBody: 'Este código todavía no está en tu tienda. Escribe su nombre y su precio.',
+    editBody: 'Revisa el nombre y guarda el precio que tiene ahora.',
+    barcode: 'Código de barras',
+    name: 'Nombre del producto',
+    nameHint: 'Como aparece en el empaque. Por ejemplo: Leche entera 1 L',
+    price: 'Precio',
+    priceHint: 'El precio por pieza, como está en el anaquel.',
+    saveCreate: 'Agregar producto',
+    saveEdit: 'Guardar precio',
+    saving: 'Guardando',
+    cancel: 'Cancelar',
+    close: 'Cerrar',
+  },
+  validation: {
+    name: 'Escribe el nombre del producto.',
+    nameLong: 'El nombre puede tener hasta 80 caracteres.',
+    priceEmpty: 'Escribe el precio.',
+    priceInvalid: 'Escribe un precio como 34.50.',
+    priceZero: 'El precio debe ser mayor que cero.',
+    priceTooHigh: 'El precio máximo es $99,999.99.',
+  },
+  /** Success toast: the product and the price now in force, both announced to assistive tech. */
+  saved: (name: string, price: string) => `Listo: ${name} a ${price}`,
+  recent: {
+    heading: 'Cargados hoy',
+    empty: 'Los productos que cargues hoy aparecen aquí para cambiar su precio.',
+    edit: 'Cambiar precio',
+  },
+  all: {
+    heading: 'Todos los productos',
+    empty: 'Todavía no tienes productos. Escanea el primero para empezar.',
+  },
+  search: {
+    label: 'Buscar producto',
+    placeholder: 'Nombre o código',
+    empty: 'Ningún producto coincide con tu búsqueda.',
+  },
+  /** Products still missing tax data: they can be sold but not invoiced (#135). */
+  missingTax: (count: number) =>
+    count === 1
+      ? '1 producto necesita datos fiscales para facturar.'
+      : `${count.toLocaleString('es-MX')} productos necesitan datos fiscales para facturar.`,
+  noStore: {
+    heading: 'Primero da de alta tu tienda',
+    body: 'Los productos viven en tu tienda. Crearla toma menos de un minuto.',
+    action: 'Dar de alta mi tienda',
+  },
+  noAccess: {
+    heading: 'No tienes acceso a esta tienda',
+    body: 'Esa tienda no está en tu cuenta. Elige una de tus tiendas e inténtalo de nuevo.',
+    action: 'Volver a mis tiendas',
+    /** Inline version for the code/manual sheet, where there is no room for the full state. */
+    short: 'No tienes acceso a esta tienda. Vuelve a tus tiendas y elige otra.',
+  },
+  /** `printer` label of a weighed product's price line. */
+  perKilo: 'por kg',
+  retry: 'Intentar de nuevo',
+  /** Load and save failures, rendered by the shared error state (ADR-0015). */
+  errors: {
+    offline: {
+      title: 'Sin conexión',
+      body: 'Revisa tu señal y vuelve a intentarlo. No perdimos lo que ya escribiste.',
+    },
+    unavailable: {
+      title: 'No pudimos cargar tus productos',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+    },
+    /** A failed save is not a failed load: the name, price and code are still in the sheet. */
+    save: {
+      title: 'No pudimos guardar el cambio',
+      body: 'Revisa tu conexión y vuelve a intentarlo. Lo que escribiste sigue en la pantalla.',
+    },
+  },
 } as const;

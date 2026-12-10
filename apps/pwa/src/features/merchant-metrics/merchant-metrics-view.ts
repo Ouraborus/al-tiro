@@ -200,6 +200,15 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
     back.setAttribute('aria-label', copy.back);
     back.append(icon('arrow-left'));
     const actions: HTMLElement[] = [back];
+    // The catalog of the store on screen: an icon button in the band's top row, next to back and
+    // the menu, so the screen's own overlay (the demo notice) never covers it (#334).
+    if (this.selected) {
+      const products = el('a', 'at-icon-button merchant-metrics__products');
+      products.href = PATHS.merchantProducts(this.selected.id);
+      products.setAttribute('aria-label', copy.products);
+      products.append(icon('basket'));
+      actions.push(products);
+    }
     if (context) actions.push(createMenuTrigger(context.strings, context.openMenu));
     // The store name is not the band's store chip: it is a quiet line above the heading.
     const store = this.selected ? el('p', 'merchant-metrics__store', this.selected.name) : null;

@@ -16,6 +16,8 @@ export interface RouterOptions {
   readonly services: AppServices;
   /** Opens the shell's app menu; screens receive it as `ViewContext.openMenu` (#155). */
   readonly openMenu?: () => void;
+  /** Shows a success toast through the shell's region; screens receive it as `ViewContext.toast`. */
+  readonly toast?: (message: string) => void;
   readonly win?: Window;
   /**
    * A screen threw while rendering (its element failed to mount, the swap failed). The shell
@@ -264,6 +266,7 @@ export class Router {
       services: this.options.services,
       navigate: (path, options) => this.navigate(path, options),
       ...(this.options.openMenu ? { openMenu: () => this.options.openMenu?.() } : {}),
+      ...(this.options.toast ? { toast: (message: string) => this.options.toast?.(message) } : {}),
     };
     view.context = context;
     view.dataset['feature'] = feature.id;
