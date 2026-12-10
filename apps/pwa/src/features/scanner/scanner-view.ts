@@ -81,6 +81,10 @@ export class ScannerView extends HTMLElement implements FeatureView {
 
     this.renderScreen(copy);
     this.updateDock(this.service.cart());
+    // The store QR drops the buyer straight into scan mode (#341): say which store they are in,
+    // through the existing live region, so the jump is not disorienting.
+    const session = this.service.session();
+    if (session) announce(this.announcer, copy.arrived(session.store.name));
 
     // Hidden tab: close the camera (privacy, battery) and reopen it on return. Everything else
     // that makes a read useless — lost focus, a sheet on top, the phone turning — only pauses

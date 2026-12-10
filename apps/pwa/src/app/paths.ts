@@ -13,6 +13,9 @@ export const PATHS = {
   cart: '/carrito',
   checkout: '/pagar',
   receipt: '/comprobante',
+  /** The signed-in buyer's paid purchases (#343): the list and one purchase's detail. */
+  purchases: '/compras',
+  purchaseDetail: (checkoutId: string) => `/compras/${encodeURIComponent(checkoutId)}`,
   staff: '/staff',
   staffVerify: '/staff/verificar',
   /**
@@ -43,6 +46,8 @@ export const PATHS = {
    * dashboard yet; the screen resolves the store from the API list (and the device preference).
    */
   merchantProductsHome: '/panel/productos',
+  /** The seller's review staff: create reviewers and choose the stores they may verify in (#338). */
+  merchantStaff: '/alta/equipo',
   /** Read-only platform overview, admin role only (ADR-0020). */
   admin: '/admin',
   /**

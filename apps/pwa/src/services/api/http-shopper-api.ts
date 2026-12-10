@@ -1,8 +1,9 @@
 import {
+  BuyerPurchaseDetailDto,
+  BuyerPurchasesDto,
   CartDto,
   CheckoutDto,
   CheckoutEventDto,
-  DemoStoresResponse,
   ENDPOINTS,
   ErrorDto,
   MERCHANT_CSRF_HEADER,
@@ -10,6 +11,7 @@ import {
   ReceiptDto,
   ReceiptQrDto,
   SessionDto,
+  StoreDirectoryResponse,
   type Endpoint,
   type PaymentChannelDto,
 } from '@al-tiro/contracts';
@@ -45,8 +47,8 @@ export class HttpShopperApi implements ShopperApi {
     this.timeoutMs = options.timeoutMs ?? 15_000;
   }
 
-  listDemoStores() {
-    return this.call(ENDPOINTS.listDemoStores, {}, DemoStoresResponse);
+  listStoreDirectory() {
+    return this.call(ENDPOINTS.listStoreDirectory, {}, StoreDirectoryResponse);
   }
 
   startSession(storeCode: string) {
@@ -88,6 +90,20 @@ export class HttpShopperApi implements ShopperApi {
 
   getReceiptQr(sessionId: string) {
     return this.call(ENDPOINTS.getReceiptQr, { sessionId }, ReceiptQrDto);
+  }
+
+  listPurchases(before?: string) {
+    return this.call(
+      ENDPOINTS.listBuyerPurchases,
+      {},
+      BuyerPurchasesDto,
+      undefined,
+      before === undefined ? undefined : { before },
+    );
+  }
+
+  getPurchase(checkoutId: string) {
+    return this.call(ENDPOINTS.getBuyerPurchase, { checkoutId }, BuyerPurchaseDetailDto);
   }
 
   /**
@@ -144,6 +160,7 @@ export class HttpShopperApi implements ShopperApi {
     params: Params,
     schema: S,
     body?: unknown,
+    query?: Readonly<Record<string, string>>,
   ): Promise<ApiResult<z.infer<S>>> {
     // The visitor may hold a buyer account cookie (ADR-0020): `credentials: 'same-origin'` sends
     // it, and a mutation carries the CSRF header a cookie-sourced POST requires (ADR-0011). On a
@@ -164,9 +181,13 @@ export class HttpShopperApi implements ShopperApi {
     // Changes still reach the server if the shopper reloads or closes the app right after a tap.
     if (endpoint.method !== 'GET') init.keepalive = true;
 
+    const search = query === undefined ? '' : `?${new URLSearchParams(query).toString()}`;
     let response: Response;
     try {
-      response = await this.fetchFn(`${this.options.baseUrl}${fillPath(endpoint.path, params)}`, init);
+      response = await this.fetchFn(
+        `${this.options.baseUrl}${fillPath(endpoint.path, params)}${search}`,
+        init,
+      );
     } catch {
       return failure('network-unavailable', 0);
     }

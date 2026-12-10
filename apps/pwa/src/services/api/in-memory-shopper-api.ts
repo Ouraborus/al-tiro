@@ -1,14 +1,17 @@
 import { ScanId } from '@al-tiro/contracts';
 import type {
+  BuyerPurchaseDetailDto,
+  BuyerPurchaseDto,
+  BuyerPurchasesDto,
   CartDto,
   CartLineDto,
   CheckoutDto,
-  DemoStoreDto,
-  DemoStoresResponse,
   PaymentChannelDto,
   ReceiptDto,
   ReceiptQrDto,
   SessionDto,
+  StoreDirectoryEntryDto,
+  StoreDirectoryResponse,
 } from '@al-tiro/contracts';
 import {
   Barcode,
@@ -49,6 +52,17 @@ const CART_ERRORS: Record<CartError, ApiErrorCode> = {
   'empty-cart': 'empty-cart',
 };
 
+/** One paid purchase as the fake keeps it: the lines plus when its receipt stops being valid. */
+interface StoredPurchase {
+  readonly checkoutId: string;
+  readonly storeName: string;
+  readonly paidAt: string;
+  readonly totalCentavos: number;
+  readonly itemCount: number;
+  readonly lines: readonly CartLineDto[];
+  readonly receiptExpiresAt: string;
+}
+
 const SESSION_MINUTES = 90;
 const PAYMENT_REQUEST_SECONDS = 300;
 const RECEIPT_HOURS = 2;
@@ -69,6 +83,8 @@ export class InMemoryShopperApi implements ShopperApi {
   private readonly watchers = new Map<string, Set<(checkout: CheckoutDto) => void>>();
   /** Visits whose payment was confirmed: completed, not gone (the API's `visit-completed`, #292). */
   private readonly completed = new Set<string>();
+  /** Paid purchases of the fake buyer, newest first (the history of #342/#343). */
+  private readonly purchases = new Map<string, StoredPurchase>();
   /** Applied scan ids per session, for retry idempotency (#183). */
   private readonly appliedScans = new Map<string, Set<string>>();
   /** When set, opening a visit fails with this API code (a rejected buyer account, ADR-0020). */
@@ -78,14 +94,14 @@ export class InMemoryShopperApi implements ShopperApi {
   constructor(
     private readonly store: InMemoryStore,
     private readonly now: () => Date = () => new Date(),
-    /** What the landing page offers; one store by default, so a screen test sees itself. */
-    private readonly demoStores: readonly DemoStoreDto[] = [
+    /** The buyer directory the home lists; this store by default, so a screen test sees itself. */
+    private readonly directory: readonly StoreDirectoryEntryDto[] = [
       { name: store.name, entryCode: store.entryCode, paymentMode: store.paymentMode ?? 'demo' },
     ],
   ) {}
 
-  async listDemoStores(): Promise<ApiResult<DemoStoresResponse>> {
-    return success({ stores: [...this.demoStores] });
+  async listStoreDirectory(): Promise<ApiResult<StoreDirectoryResponse>> {
+    return success({ stores: [...this.directory] });
   }
 
   async startSession(storeCode: string): Promise<ApiResult<SessionDto>> {
@@ -208,7 +224,7 @@ export class InMemoryShopperApi implements ShopperApi {
     const receiptId = outcome === 'paid' ? `receipt-${this.sequence}` : null;
     if (receiptId) {
       const now = this.now();
-      this.receipts.set(sessionId, {
+      const receipt: ReceiptDto = {
         id: receiptId,
         storeId: this.store.id,
         lines: toDto(cart).lines,
@@ -219,6 +235,16 @@ export class InMemoryShopperApi implements ShopperApi {
         paymentReference: `DEMO${String(this.sequence).padStart(6, '0')}`,
         issuedAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + RECEIPT_HOURS * 3_600_000).toISOString(),
+      };
+      this.receipts.set(sessionId, receipt);
+      this.purchases.set(checkout.id, {
+        checkoutId: checkout.id,
+        storeName: this.store.name,
+        paidAt: receipt.paidAt,
+        totalCentavos: receipt.totalCentavos,
+        itemCount: cart.itemCount,
+        lines: receipt.lines,
+        receiptExpiresAt: receipt.expiresAt,
       });
     }
     if (outcome === 'paid') this.completed.add(sessionId);
@@ -229,6 +255,37 @@ export class InMemoryShopperApi implements ShopperApi {
       failureReason: outcome === 'failed' ? 'rejected-by-bank' : null,
     });
     return true;
+  }
+
+  /** The signed-in buyer's history; this fake has one implicit buyer (the demo account). */
+  async listPurchases(before?: string): Promise<ApiResult<BuyerPurchasesDto>> {
+    const all = [...this.purchases.values()]
+      .toSorted((a, b) => b.paidAt.localeCompare(a.paidAt))
+      .filter((purchase) => before === undefined || purchase.paidAt < before);
+    const page = all.slice(0, 20);
+    return success({
+      purchases: page.map((purchase) => this.purchaseSummary(purchase)),
+      nextCursor:
+        all.length > page.length && page.length > 0 ? (page[page.length - 1]?.paidAt ?? null) : null,
+    });
+  }
+
+  async getPurchase(checkoutId: string): Promise<ApiResult<BuyerPurchaseDetailDto>> {
+    const purchase = this.purchases.get(checkoutId);
+    if (!purchase) return failure('not-found', 404);
+    return success({ ...this.purchaseSummary(purchase), lines: [...purchase.lines] });
+  }
+
+  private purchaseSummary(purchase: StoredPurchase): BuyerPurchaseDto {
+    const receiptStatus = this.now() >= new Date(purchase.receiptExpiresAt) ? 'expired' : 'valid';
+    return {
+      checkoutId: purchase.checkoutId,
+      storeName: purchase.storeName,
+      paidAt: purchase.paidAt,
+      totalCentavos: purchase.totalCentavos,
+      itemCount: purchase.itemCount,
+      receiptStatus,
+    };
   }
 
   async getReceipt(sessionId: string): Promise<ApiResult<ReceiptDto>> {

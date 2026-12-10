@@ -16,9 +16,10 @@ import { StoreEntryService } from './store-entry.service';
 type Copy = ViewContext['strings']['storeEntry'];
 
 /**
- * Screen 1 — store entry (`/s/:storeCode`). The shopper arrives from the QR at the door and is
- * one tap away from scanning. Rendering and events only; decisions live in
- * `StoreEntryService` and `store-entry-state.ts`.
+ * Screen 1 — store entry (`/s/:storeCode`). The shopper arrives from the QR at the door; a
+ * signed-in buyer goes straight to the scanner (#341), so this screen only renders while the
+ * visit opens and when a decision is needed (an open cart in another store, a paid visit) or the
+ * store cannot be opened. Rendering and events only; decisions live in `StoreEntryService`.
  */
 export class StoreEntryView extends HTMLElement implements FeatureView {
   context: ViewContext | null = null;
@@ -77,23 +78,34 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
         this.replaceChildren(this.band(null, copy.loading, null), this.loadingBody());
         this.setAttribute('aria-busy', 'true');
         return;
-      case 'welcome':
+      case 'scanner':
         this.removeAttribute('aria-busy');
-        this.replaceChildren(
-          this.band(state.session.store.name, copy.heading, copy.lede),
-          this.welcomeBody(copy, state),
-          this.actions(...this.cameraNote(copy, state.askCamera), this.startButton(copy, state.askCamera)),
-        );
+        this.replaceChildren(this.band(null, null, null), this.loadingBody());
+        // The visit is ready: no intermediate tap. `replace` keeps the QR out of the back stack,
+        // so "back" from the scanner goes home instead of bouncing through this screen (#341).
+        void context.navigate(PATHS.scanner, { replace: true });
         return;
       case 'resume': {
         this.removeAttribute('aria-busy');
-        const startOver = el('button', 'at-button at-button--ghost at-button--block', copy.resume.startOver);
+        const paid = state.reason === 'paid';
+        const startOver = el(
+          'button',
+          'at-button at-button--ghost at-button--block',
+          paid ? copy.resume.paid.startOver : copy.resume.startOver,
+        );
         startOver.type = 'button';
         startOver.addEventListener('click', () => void this.load(true));
+        const primary = paid
+          ? this.primaryLink(copy.resume.paid.receipt, PATHS.receipt)
+          : this.primaryLink(copy.resume.continue, PATHS.scanner);
         this.replaceChildren(
-          this.band(state.session.store.name, copy.resume.heading, copy.resume.lede),
+          this.band(
+            state.session.store.name,
+            paid ? copy.resume.paid.heading : copy.resume.heading,
+            paid ? copy.resume.paid.lede : copy.resume.lede,
+          ),
           this.resumeBody(copy, state.session.cart.itemCount, state.session.cart.totalCentavos),
-          this.actions(this.primaryLink(copy.resume.continue, PATHS.scanner), startOver),
+          this.actions(primary, startOver),
         );
         return;
       }
@@ -102,7 +114,7 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
         this.replaceChildren(this.band(null, null, null), this.loadingBody());
         // The account cookie is gone: the one login is the only way back into this store, and it
         // returns the buyer to the same QR afterwards (ADR-0020).
-        void this.context?.navigate(
+        void context.navigate(
           `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.storeEntry(this.code))}`,
           { replace: true },
         );
@@ -149,41 +161,6 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     return content;
   }
 
-  private welcomeBody(copy: Copy, state: Extract<EntryState, { kind: 'welcome' }>): HTMLElement {
-    const content = el('div', 'store-entry__content');
-    const steps = this.steps(copy);
-
-    if (state.firstVisit) {
-      const section = el('section', 'store-entry__how');
-      const title = el('h2', 'store-entry__section-title', copy.howItWorks);
-      title.id = 'store-entry-how';
-      section.setAttribute('aria-labelledby', title.id);
-      section.append(title, steps);
-      content.append(section);
-    } else {
-      // Returning shoppers already know the drill: keep it one tap away.
-      const details = el('details', 'store-entry__how store-entry__how--collapsed');
-      const summary = el('summary', 'store-entry__summary');
-      summary.append(el('span', '', copy.howItWorksAgain), icon('caret-right'));
-      details.append(summary, steps);
-      content.append(details);
-    }
-
-    return content;
-  }
-
-  /**
-   * Why we will ask for the camera, right above the button that makes the browser ask
-   * (modern-web-guidance "privacy": context next to the action, before the prompt).
-   */
-  private cameraNote(copy: Copy, askCamera: boolean): HTMLElement[] {
-    if (!askCamera) return [];
-    const note = el('p', 'store-entry__camera-note');
-    note.id = 'store-entry-camera-note';
-    note.append(icon('scan'), el('span', '', copy.cameraNote));
-    return [note];
-  }
-
   /** The open visit's cart: one row inside the bezel, the way the cart screen will show it. */
   private resumeBody(copy: Copy, items: number, totalCentavos: number): HTMLElement {
     const content = el('div', 'store-entry__content');
@@ -208,20 +185,6 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
     tray.append(core);
     content.append(tray);
     return content;
-  }
-
-  private steps(copy: Copy): HTMLOListElement {
-    const list = el('ol', 'at-list at-surface store-entry__steps');
-    copy.steps.forEach((step, index) => {
-      const row = el('li', 'at-row');
-      const number = el('span', 'at-row__lead store-entry__step-number', String(index + 1));
-      number.setAttribute('aria-hidden', 'true');
-      const body = el('span', 'at-row__body');
-      body.append(el('span', 'at-row__title', step.title), el('span', 'at-row__meta', step.body));
-      row.append(number, body);
-      list.append(row);
-    });
-    return list;
   }
 
   /**
@@ -264,24 +227,6 @@ export class StoreEntryView extends HTMLElement implements FeatureView {
         showSupport: !notFound,
       },
     );
-  }
-
-  private startButton(copy: Copy, askCamera: boolean): HTMLButtonElement {
-    const button = el('button', 'at-button at-button--primary at-button--block');
-    button.type = 'button';
-    const label = el('span', '', copy.start);
-    const trail = el('span', 'at-button__trail');
-    trail.append(icon('arrow-right'));
-    button.append(label, trail);
-    if (askCamera) button.setAttribute('aria-describedby', 'store-entry-camera-note');
-    button.addEventListener('click', async () => {
-      if (button.getAttribute('aria-busy') === 'true') return;
-      button.setAttribute('aria-busy', 'true');
-      label.textContent = copy.starting;
-      await this.service?.begin(askCamera);
-      await this.context?.navigate(PATHS.scanner);
-    });
-    return button;
   }
 
   private primaryLink(label: string, href: string): HTMLAnchorElement {

@@ -18,7 +18,7 @@ import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memor
 
 const OWNER = merchantId('merchant-katia');
 const OTHER = merchantId('merchant-other');
-const STORE = storeId('store-katia-1');
+const STORE = storeId('store-ejemplo-1');
 const API_KEY = 'key_secret_value_123';
 const WEBHOOK_SECRET = 'whsec_secret_value_456';
 const API_KEY_REF = `store/${STORE}/pey/api-key`;

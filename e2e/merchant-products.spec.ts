@@ -58,7 +58,6 @@ test('a seller loads a product by barcode and a shopper scans it at that price',
   await signOut(page);
   await signInBuyer(page);
   await enterStore(page, entryCode);
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.getByRole('button', { name: 'Escribir código' }).first().click();
   await page.getByLabel('Número del código de barras').fill(PRODUCT.barcode);
   await page.getByRole('button', { name: 'Agregar producto' }).click();

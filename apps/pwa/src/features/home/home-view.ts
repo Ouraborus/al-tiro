@@ -1,4 +1,4 @@
-import type { DemoStoreDto } from '@al-tiro/contracts';
+import type { StoreDirectoryEntryDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
@@ -8,16 +8,16 @@ import { HomeService } from './home.service';
 type Copy = ViewContext['strings']['home'];
 
 /**
- * Landing page (`/`). The shopper is told to scan the store's entry QR; below it, the
- * demonstration stores this deployment offers, so a visitor without a QR (a judge, a reviewer)
- * can walk in. Rendered once: the list arrives asynchronously and is filled in, never re-rendering
- * the heading the shell moved focus to.
+ * Landing page (`/`). The shopper is told to scan the store's entry QR; below it, the stores a
+ * buyer can enter (#341), so a visitor without a QR can walk into one. Rendered once: the list
+ * arrives asynchronously and is filled in, never re-rendering the heading the shell moved focus to.
  */
 export class HomeView extends HTMLElement implements FeatureView {
   context: ViewContext | null = null;
   private service: HomeService | null = null;
   private stores: HTMLElement | null = null;
   private storeList: HTMLUListElement | null = null;
+  private empty: HTMLElement | null = null;
   private status: HTMLElement | null = null;
 
   connectedCallback(): void {
@@ -31,19 +31,21 @@ export class HomeView extends HTMLElement implements FeatureView {
 
   private async load(): Promise<void> {
     const copy = this.context?.strings.home;
-    if (!this.service || !copy || !this.stores || !this.storeList) return;
+    if (!this.service || !copy || !this.stores || !this.storeList || !this.empty) return;
     // The section keeps its shape while the list arrives, instead of popping in.
     this.stores.hidden = false;
     this.stores.setAttribute('aria-busy', 'true');
+    this.empty.hidden = true;
     this.storeList.replaceChildren(...this.skeletonRows());
-    const result = await this.service.demoStores();
-    if (!this.isConnected || !this.context || !this.stores || !this.storeList) return;
+    const result = await this.service.storeDirectory();
+    if (!this.isConnected || !this.context || !this.stores || !this.storeList || !this.empty) return;
     this.stores.setAttribute('aria-busy', 'false');
     this.storeList.replaceChildren();
     if (result.ok) {
       for (const store of result.stores) this.storeList.append(this.storeItem(store, copy));
-      // Nothing to list: no section at all, instead of an empty heading.
-      this.stores.hidden = result.stores.length === 0;
+      // No stores yet: say so, instead of leaving an empty section unexplained.
+      this.empty.hidden = result.stores.length > 0;
+      this.empty.textContent = copy.storesEmpty;
       return;
     }
     // A failed read is reported, not hidden: the shopper can retry instead of seeing nothing.
@@ -93,7 +95,7 @@ export class HomeView extends HTMLElement implements FeatureView {
     const content = el('div', 'home__content');
     const title = el('h1', 'home__title', copy.title);
     title.tabIndex = -1;
-    content.append(title, el('p', 'home__body', copy.body), this.demoStoresSection(copy));
+    content.append(title, el('p', 'home__body', copy.body), this.storeDirectorySection(copy));
 
     // The buyer's home has no seller link: the account already has one role (ADR-0020), and the
     // menu shows the destinations that role can reach. Only the legal notice stays.
@@ -104,7 +106,7 @@ export class HomeView extends HTMLElement implements FeatureView {
     this.replaceChildren(band, content);
   }
 
-  private demoStoresSection(copy: Copy): HTMLElement {
+  private storeDirectorySection(copy: Copy): HTMLElement {
     const section = el('section', 'home__stores');
     section.setAttribute('aria-busy', 'true');
     const heading = el('h2', 'home__section-title', copy.storesTitle);
@@ -114,12 +116,14 @@ export class HomeView extends HTMLElement implements FeatureView {
     const list = el('ul', 'home__store-list');
     this.stores = section;
     this.storeList = list;
+    this.empty = el('p', 'home__stores-empty');
+    this.empty.hidden = true;
     this.status = announcer('home__status');
-    section.append(heading, el('p', 'home__section-lede', copy.storesLede), list, this.status);
+    section.append(heading, el('p', 'home__section-lede', copy.storesLede), list, this.empty, this.status);
     return section;
   }
 
-  private storeItem(store: DemoStoreDto, copy: Copy): HTMLLIElement {
+  private storeItem(store: StoreDirectoryEntryDto, copy: Copy): HTMLLIElement {
     const live = store.paymentMode === 'live';
 
     const item = el('li');
@@ -129,8 +133,9 @@ export class HomeView extends HTMLElement implements FeatureView {
     const text = el('span', 'home__store-text');
     text.append(el('span', 'home__store-name', store.name));
 
+    // A demonstration store says so; a live one names the real CoDi charge (#341).
     const badge = el('span', live ? 'at-badge at-badge--brand' : 'at-badge at-badge--waiting');
-    badge.append(icon(live ? 'bank' : 'info'), live ? copy.live : copy.simulated);
+    badge.append(icon(live ? 'bank' : 'info'), live ? copy.live : copy.demonstration);
     text.append(badge);
 
     const trail = el('span', 'home__store-trail');

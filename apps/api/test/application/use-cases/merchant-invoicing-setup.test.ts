@@ -16,7 +16,7 @@ import { RegisterInvoicingCertificate } from '../../../src/application/use-cases
 
 const OWNER = merchantId('merchant-katia');
 const INTRUDER = merchantId('merchant-other');
-const STORE = storeId('store-katia-1');
+const STORE = storeId('store-ejemplo-1');
 const ISSUER = { rfc: 'EKU9003173C9', name: 'ESCUELA KEMPER URGATE', regime: '601', postalCode: '42501' };
 const YEAR_MS = 365 * 24 * 60 * 60 * 1_000;
 

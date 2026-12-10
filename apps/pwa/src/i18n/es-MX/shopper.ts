@@ -3,17 +3,22 @@
  */
 import { pricing } from './pricing';
 
-/** Landing page (`/`): scan the store's QR, or walk into one of the demonstration stores. */
+/**
+ * Landing page (`/`): scan the store's QR, or walk into a store from the buyer's directory
+ * (#341).
+ */
 export const home = {
   title: 'Escanea el QR de la entrada',
   body: 'Está en la entrada de la tienda. Ábrelo con la cámara de tu teléfono para empezar a comprar.',
-  storesTitle: 'Tiendas de demostración',
-  storesLede: 'Puedes probar aquí mismo. Una tienda cobra de verdad con CoDi y la otra simula el pago.',
+  storesTitle: 'Tiendas',
+  storesLede: 'Si no tienes el QR a la mano, entra a una tienda de la lista.',
   /** The list could not be read; the screen keeps working, this is the way back. */
-  storesError:
-    'No pudimos cargar las tiendas de demostración. Escanea el QR de la entrada o inténtalo de nuevo.',
+  storesError: 'No pudimos cargar las tiendas. Escanea el QR de la entrada o inténtalo de nuevo.',
   storesRetry: 'Intentar de nuevo',
-  simulated: 'Pagos simulados',
+  /** The directory is empty: no store has been registered or seeded here yet. */
+  storesEmpty: 'Todavía no hay tiendas.',
+  /** Badge on a store that only simulates the payment. */
+  demonstration: 'Demostración',
   live: 'Pagos reales con CoDi',
   privacyLink: 'Aviso de privacidad',
 } as const;
@@ -51,6 +56,13 @@ export const storeEntry = {
     items: (items: number) => (items === 0 ? 'Vacío' : items === 1 ? '1 producto' : `${items} productos`),
     continue: 'Seguir comprando',
     startOver: 'Empezar una compra nueva',
+    /** The QR was scanned again after paying: keep the receipt or start another purchase. */
+    paid: {
+      heading: 'Esta compra ya está pagada',
+      lede: 'Tu comprobante sigue disponible. Para comprar algo más, empieza una compra nueva.',
+      receipt: 'Ver comprobante',
+      startOver: 'Empezar otra compra',
+    },
   },
   errors: {
     notFound: {
@@ -75,6 +87,8 @@ export const storeEntry = {
 export const scanner = {
   title: 'Escanear',
   heading: 'Escanea tus productos',
+  /** Announced when the store QR drops the buyer into scan mode, so the jump is not disorienting. */
+  arrived: (store: string) => `Estás en ${store}`,
   hint: 'Apunta al código de barras',
   starting: 'Encendiendo la cámara',
   torch: 'Linterna',
@@ -207,6 +221,8 @@ export const cart = {
     body: 'Pésala en el área de empaque antes de pagar. El personal de apoyo le pone la etiqueta con el precio.',
   },
   savedCopy: 'Sin conexión. Este es tu carrito guardado en el teléfono.',
+  /** The device snapshot is on screen while the API confirms prices and totals (#343). */
+  updating: 'Actualizando…',
   locked: {
     title: 'Tienes un pago en curso',
     body: 'Para cambiar tu carrito, termina el pago o espera a que venza.',
@@ -402,5 +418,80 @@ export const exitPass = {
     title: 'Primero entra a la tienda',
     body: 'Escanea el QR de la entrada para empezar a comprar.',
     action: 'Ir al inicio',
+  },
+} as const;
+
+/**
+ * Buyer surface: the paid purchases kept by the server (`/compras`, `/compras/:checkoutId`). The
+ * cart lives on the device; the history is the account's, so it survives the visit (#343).
+ */
+export const purchases = {
+  title: 'Mis compras',
+  heading: 'Mis compras',
+  loading: 'Cargando tus compras',
+  /** The next page of the history; the cursor is the API's, never a page number on the device. */
+  more: 'Ver más',
+  loadingMore: 'Cargando más compras',
+  /** Store, when it was paid and how many items, on one line that never truncates. */
+  whenItems: (when: string, items: number) =>
+    `${when} · ${items === 1 ? '1 producto' : `${items} productos`}`,
+  total: 'Total',
+  statusLabel: 'Estado del comprobante',
+  status: {
+    valid: 'Vigente',
+    used: 'Usado',
+    expired: 'Vencido',
+  },
+  empty: {
+    title: 'Aún no tienes compras.',
+    body: 'Cuando pagues una compra, aquí verás su detalle y su comprobante.',
+    action: 'Ir a las tiendas',
+  },
+  /** A history that could not be read. The shared error state adds the support reference. */
+  errors: {
+    offline: {
+      title: 'No pudimos cargar tus compras',
+      body: 'Estás sin conexión. Vuelve a intentarlo cuando recuperes la señal.',
+      action: 'Intentar de nuevo',
+    },
+    unavailable: {
+      title: 'No pudimos cargar tus compras',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
+      action: 'Intentar de nuevo',
+    },
+  },
+  detail: {
+    title: 'Tu compra',
+    heading: 'Tu compra',
+    back: 'Volver a mis compras',
+    loading: 'Cargando tu compra',
+    paidAt: (when: string) => `Pagada el ${when}`,
+    receipt: 'Ver comprobante',
+    itemsHeading: 'Lo que compraste',
+    /** A unit line: the quantity was paid; the price is the server's. */
+    unitLine: (quantity: number, price: string) => `${quantity} × ${price}`,
+    weighed: (weight: string) => weight,
+    errors: {
+      offline: {
+        title: 'No pudimos cargar tu compra',
+        body: 'Estás sin conexión. Vuelve a intentarlo cuando recuperes la señal.',
+        action: 'Intentar de nuevo',
+      },
+      unavailable: {
+        title: 'No pudimos cargar tu compra',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
+        action: 'Intentar de nuevo',
+      },
+      notFound: {
+        title: 'No encontramos esta compra',
+        body: 'Puede que ya no esté disponible. Vuelve a tu historial de compras.',
+        action: 'Ir a mis compras',
+      },
+    },
+  },
+  /** Polite announcements: a page arrived, or a newer page was appended. */
+  announcer: {
+    loaded: (count: number) => (count === 1 ? '1 compra cargada' : `${count} compras cargadas`),
+    more: (count: number) => (count === 1 ? '1 compra más' : `${count} compras más`),
   },
 } as const;

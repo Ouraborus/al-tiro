@@ -11,19 +11,38 @@ export class StoreEntryService {
   constructor(private readonly services: AppServices) {}
 
   /**
-   * Opens the store behind `storeCode`. Scanning the same QR again resumes the open visit (the
-   * cart is kept); `fresh` starts a new one. Entering needs a connection once.
+   * Opens the store behind `storeCode`. Scanning the QR as a signed-in buyer goes straight to
+   * scan mode (#341); the screen is kept only when a decision is needed (an open cart in another
+   * store, a paid visit in this one) or when the store cannot be opened. `fresh` starts a new
+   * visit, i.e. the "start over" answer to a resume prompt. Entering needs a connection once.
    */
   async enter(storeCode: string, { fresh = false } = {}): Promise<EntryState> {
-    const { api, session, scans, connectivity, camera, preferences } = this.services;
+    const { api, session, scans, connectivity, bus } = this.services;
     const current = session.load();
     // A paid visit is over, even when it is still stored: the QR opens a new purchase, and the
     // paid visit's receipt stays reachable from the menu until it expires (#292).
     const paid = current !== null && (await this.paidVisit(current));
-    if (!fresh && current && !paid && session.entryCode() === storeCode) {
-      this.services.bus.emit('demo-mode', shopperDemoMode(current.store));
-      return { kind: 'resume', session: current };
+
+    if (!fresh && current) {
+      const sameStore = session.entryCode() === storeCode;
+      if (sameStore && paid) {
+        // Paid here: the receipt and a new purchase are the decision, not one silent path.
+        bus.emit('demo-mode', shopperDemoMode(current.store));
+        return { kind: 'resume', session: current, reason: 'paid' };
+      }
+      if (sameStore) {
+        // Same store, open cart: the buyer is already where the QR takes them.
+        bus.emit('demo-mode', shopperDemoMode(current.store));
+        return { kind: 'scanner' };
+      }
+      if (!paid && current.cart.itemCount > 0) {
+        // Another store's cart is not something this QR may throw away silently.
+        bus.emit('demo-mode', shopperDemoMode(current.store));
+        return { kind: 'resume', session: current, reason: 'other-store' };
+      }
     }
+
+    // Starting a new visit replaces a paid one: keep its receipt before the session id changes.
     if (current && paid) await this.keepReceipt(current.sessionId);
     if (!connectivity.online) return { kind: 'error', error: apiError('network-unavailable') };
 
@@ -47,12 +66,7 @@ export class StoreEntryService {
     // The shell's demo-mode notice follows this store from now on (#213).
     this.services.bus.emit('demo-mode', shopperDemoMode(result.value.store));
 
-    return {
-      kind: 'welcome',
-      session: result.value,
-      firstVisit: !preferences.has('intro-seen'),
-      askCamera: (await camera.status()) === 'prompt',
-    };
+    return { kind: 'scanner' };
   }
 
   /** Whether the stored visit already paid, so re-entering must not offer "Seguir comprando". */
@@ -72,15 +86,5 @@ export class StoreEntryService {
     const receipt = await this.services.api.getReceipt(sessionId);
     if (receipt.ok) this.services.session.rememberReceipt(sessionId, receipt.value.expiresAt);
     this.services.session.markCheckoutPaid();
-  }
-
-  /**
-   * The shopper tapped "Empezar a escanear". The browser's camera prompt appears now, right
-   * after our explanation, instead of on top of the scanner. A refusal is not an error here:
-   * the scanner offers typing the code instead.
-   */
-  async begin(askCamera: boolean): Promise<void> {
-    this.services.preferences.set('intro-seen');
-    if (askCamera) await this.services.camera.request();
   }
 }

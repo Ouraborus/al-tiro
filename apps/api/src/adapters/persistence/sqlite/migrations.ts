@@ -460,4 +460,59 @@ export const MIGRATIONS: readonly Migration[] = [
       ON CONFLICT (reviewer_account_id, store_id) DO NOTHING;
     `,
   },
+  {
+    version: 23,
+    name: 'retire the store-katia fixture',
+    // #340: the team's store is registered at `/alta` like any merchant's, so the seeded
+    // `store-katia` row is retired without deleting it: production charges, receipts and audit
+    // rows are evidence (`docs/evidence/production-test.md`) and stay byte-identical. Only an
+    // ownerless row is archived (suspended, entry code `katia-archivo`, simulated payments and its
+    // pey identifiers dropped so the team can connect the same key to the new store); a row #332
+    // already gave an owner is left untouched. The team then registers `katia` at `/alta` and the
+    // old QR stops starting visits. Idempotent: a second run sets the same values again.
+    sql: `
+      UPDATE stores
+      SET entry_code = 'katia-archivo',
+          api_key_id = NULL,
+          bank_account_id = NULL,
+          data = CASE
+            WHEN json_type(data, '$.paymentAccount') = 'object' THEN
+              json_set(
+                data,
+                '$.entryCode', 'katia-archivo',
+                '$.paymentMode', 'demo',
+                '$.paymentAccount.suspendedAt', json('{"$date":"2026-12-09T00:00:00.000Z"}'),
+                '$.paymentAccount.suspensionReason', 'merchant',
+                '$.paymentAccount.apiKeyId', NULL,
+                '$.paymentAccount.bankAccountId', NULL
+              )
+            ELSE
+              json_set(data, '$.entryCode', 'katia-archivo', '$.paymentMode', 'demo')
+          END
+      WHERE id = 'store-katia' AND merchant_id IS NULL;
+    `,
+  },
+  {
+    version: 24,
+    name: 'buyer purchase history',
+    // #342: the buyer can read their paid purchases after the shopping session (and its cart) are
+    // swept by retention (#105). The account id is copied from the visit when the checkout is
+    // opened, so the purchases table is the durable source; the partial index serves the
+    // account-scoped, newest-first list. Existing paid rows are backfilled, best effort, from the
+    // session snapshot while the session row still exists (`buyerAccountId` is a plain string in
+    // the encoded session JSON, so no value-object path is needed). Rows whose session is already
+    // gone keep NULL and simply do not appear in a history: they never had a recorded owner.
+    sql: `
+      ALTER TABLE checkouts ADD COLUMN buyer_account_id TEXT;
+      UPDATE checkouts SET buyer_account_id = (
+        SELECT json_extract(s.data, '$.buyerAccountId')
+        FROM sessions s
+        WHERE s.id = checkouts.session_id
+      )
+      WHERE buyer_account_id IS NULL AND session_id IS NOT NULL;
+      CREATE INDEX checkouts_buyer_paid
+        ON checkouts (buyer_account_id, paid_at)
+        WHERE buyer_account_id IS NOT NULL;
+    `,
+  },
 ];

@@ -114,6 +114,8 @@ class RaceInjectingCheckouts implements CheckoutRepository {
     this.inner.findByPaymentRequestId(id);
   findLatestBySessionId: CheckoutRepository['findLatestBySessionId'] = (id) =>
     this.inner.findLatestBySessionId(id);
+  listPaidByBuyer: CheckoutRepository['listPaidByBuyer'] = (buyerId, query) =>
+    this.inner.listPaidByBuyer(buyerId, query);
   listRequested: CheckoutRepository['listRequested'] = () => this.inner.listRequested();
   listExpiredSince: CheckoutRepository['listExpiredSince'] = (since) => this.inner.listExpiredSince(since);
   findNeedsReview: CheckoutRepository['findNeedsReview'] = (store) => this.inner.findNeedsReview(store);

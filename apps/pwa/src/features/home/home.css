@@ -26,7 +26,7 @@
   color: var(--color-ink-muted);
 }
 
-/* ---------- Demonstration stores ---------- */
+/* ---------- Buyer store directory (#341) ---------- */
 .home__stores {
   display: grid;
   gap: var(--space-3);
@@ -58,6 +58,13 @@
   inline-size: 4.5rem;
   block-size: 1.5rem;
   border-radius: var(--radius-pill);
+}
+
+/* The directory is empty: one short line, no empty list to explore. */
+.home__stores-empty {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
 }
 
 /* The list could not be read: the reason and one tap to try again. */

@@ -2,7 +2,12 @@ export type { CatalogRepository, CatalogSaveError } from './catalog-repository.j
 export type { SaveOutcome } from './save-result.js';
 export type { SessionRepository } from './session-repository.js';
 export type { CartRepository } from './cart-repository.js';
-export type { CheckoutRepository, CheckoutSaveRefusal, CheckoutSaveResult } from './checkout-repository.js';
+export type {
+  BuyerPurchaseQuery,
+  CheckoutRepository,
+  CheckoutSaveRefusal,
+  CheckoutSaveResult,
+} from './checkout-repository.js';
 export type { ReceiptRepository, ReceiptSaveResult } from './receipt-repository.js';
 export { ApiKeyInUseError, type StoreRepository } from './store-repository.js';
 export type { AuditCheckRepository, AuditCheckRecord, AuditOutcome } from './audit-check-repository.js';

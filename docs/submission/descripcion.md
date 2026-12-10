@@ -59,5 +59,5 @@ suscripción de MXN 499 al mes. Supuestos y pendientes en `docs/IMPACT.md`.
 
 ## Enlaces
 
-Demo: https://al-tiro.onrender.com · Tienda real: `/s/katia` · Tienda simulada: `/s/demo` ·
+Demo: https://al-tiro.onrender.com · Tienda real del equipo (registrada en `/alta`): `/s/katia` · Tienda simulada: `/s/demo` ·
 Código: https://github.com/Ouraborus/al-tiro

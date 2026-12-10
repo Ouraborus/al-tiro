@@ -58,7 +58,7 @@ const openAsReviewer = async (
   saveReviewerSession(setup.services);
   const mounted = shell(setup);
   await vi.waitFor(() =>
-    expect(mounted.view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+    expect(mounted.view.querySelector('h1')?.textContent).toBe(copy.home.oneStore('Súper Al Tiro Demo')),
   );
   return mounted;
 };
@@ -104,18 +104,152 @@ describe('staff shell service', () => {
   });
 });
 
-describe('staff shell zero-store reviewer (#336)', () => {
-  it('treats a reviewer with no assigned store as the existing retryable failure (#336)', async () => {
+describe('staff shell zero-store reviewer (#339)', () => {
+  it('stores the empty assignment so the screen can say there is nothing to verify', async () => {
     const staffApi = new InMemoryStaffApi({ stores: [] });
     const { services } = testServices(true, 'granted', null, { staffApi });
     const service = new StaffShellService(services);
 
-    expect(await service.provisionFromAccount()).toEqual(
-      expect.objectContaining({ kind: 'invalid-input', code: 'store-required' }),
-    );
-    // Nothing is stored: the next mount re-reads `me()` instead of showing an empty header.
-    expect(service.session()).toBeNull();
+    expect(await service.provisionFromAccount()).toBe('ok');
+    expect(service.session()).toEqual({ stores: [] });
     expect(service.store()).toBeNull();
+  });
+
+  it('shows the empty state and hides the scanner, never a retryable failure', async () => {
+    const staffApi = new InMemoryStaffApi({ stores: [] });
+    const setup = testServices(true, 'granted', null, { staffApi });
+    saveReviewerSession(setup.services);
+    const { view, navigate } = shell(setup);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-shell__no-stores')?.textContent).toContain(copy.home.noStores.title),
+    );
+    expect(view.textContent).toContain(copy.home.noStores.body);
+    // Nothing to scan for and no store to scope the lists to: none of it renders.
+    expect(view.querySelector('.staff-shell__action')).toBeNull();
+    expect(view.querySelector('.staff-shell__store-select')).toBeNull();
+    expect(view.querySelector('.staff-shell__differences')).toBeNull();
+    expect(view.querySelector('at-error-state')).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+    // The empty assignment is real state, not a transient failure: a reload keeps it.
+    expect(setup.services.staffSession.load()).toEqual({ stores: [] });
+  });
+});
+
+describe('staff shell store list (#339)', () => {
+  const TWO_STORES = [
+    { id: 'store-demo', name: 'Súper Al Tiro Demo' },
+    { id: 'store-norte', name: 'Sucursal Norte' },
+  ] as const;
+
+  /** Mounts `/staff` for a reviewer whose account resolves the given stores. */
+  const openWithStores = async (stores = TWO_STORES) => {
+    const staffApi = new InMemoryStaffApi({ stores });
+    const setup = testServices(true, 'granted', null, { staffApi });
+    saveReviewerSession(setup.services);
+    const mounted = shell(setup);
+    await vi.waitFor(() => expect(mounted.view.querySelector('.staff-shell__store-select')).not.toBeNull());
+    return { ...mounted, staffApi };
+  };
+
+  it('greets the one store it verifies at, with no selector', async () => {
+    const { view } = await openAsReviewer();
+
+    expect(view.querySelector('h1')?.textContent).toBe(copy.home.oneStore('Súper Al Tiro Demo'));
+    expect(view.querySelector('.staff-shell__store-select')).toBeNull();
+  });
+
+  it('counts the stores it verifies at when there are several', async () => {
+    const { view } = await openWithStores();
+
+    expect(view.querySelector('h1')?.textContent).toBe(copy.home.severalStores(2));
+  });
+
+  it('offers a labelled native selector that scopes both lists to the chosen store', async () => {
+    const { view, staffApi } = await openWithStores();
+
+    const select = view.querySelector<HTMLSelectElement>('.staff-shell__store-select');
+    const label = view.querySelector<HTMLLabelElement>('label[for="staff-store-select"]');
+    if (!select) throw new Error('the several-store staff home needs the store selector');
+    expect(select).not.toBeNull();
+    expect(label?.textContent).toBe(copy.home.store.label);
+    expect(select?.id).toBe('staff-store-select');
+    expect([...(select?.options ?? [])].map((option) => option.value)).toEqual(['store-demo', 'store-norte']);
+
+    await vi.waitFor(() => expect(staffApi.recentDifferencesStoreIds.at(-1)).toBe('store-demo'));
+    await vi.waitFor(() => expect(staffApi.summaryStoreIds.at(-1)).toBe('store-demo'));
+
+    select.value = 'store-norte';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+
+    await vi.waitFor(() => expect(staffApi.recentDifferencesStoreIds.at(-1)).toBe('store-norte'));
+    await vi.waitFor(() => expect(staffApi.summaryStoreIds.at(-1)).toBe('store-norte'));
+    // The change is announced, so a screen reader hears which store the lists now show.
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-shell__store-status')?.textContent).toBe(
+        copy.home.store.changed('Sucursal Norte'),
+      ),
+    );
+  });
+
+  it('remembers the chosen store per account', async () => {
+    const staffApi = new InMemoryStaffApi({ stores: TWO_STORES });
+    const setup = testServices(true, 'granted', null, { staffApi });
+    saveReviewerSession(setup.services);
+    const first = shell(setup);
+    await vi.waitFor(() => expect(first.view.querySelector('.staff-shell__store-select')).not.toBeNull());
+    const select = first.view.querySelector<HTMLSelectElement>('.staff-shell__store-select');
+    if (!select) throw new Error('the several-store staff home needs the store selector');
+    select.value = 'store-norte';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(setup.services.staffSession.selectedStoreId('merchant-reviewer')).toBe('store-norte'),
+    );
+
+    // A reload keeps the session and the choice: the same account opens on its store.
+    const second = shell(setup);
+    await vi.waitFor(() =>
+      expect(second.view.querySelector<HTMLSelectElement>('.staff-shell__store-select')?.value).toBe(
+        'store-norte',
+      ),
+    );
+
+    // Another account on the same phone never inherits it: the choice is per account.
+    setup.services.merchantSession.save({
+      token: 'opaque',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      merchant: {
+        id: 'merchant-other',
+        name: 'Otra persona',
+        email: 'otra@ejemplo.mx',
+        role: 'reviewer',
+        storeId: null,
+      },
+    });
+    const third = shell(setup);
+    await vi.waitFor(() =>
+      expect(third.view.querySelector<HTMLSelectElement>('.staff-shell__store-select')?.value).toBe(
+        'store-demo',
+      ),
+    );
+  });
+
+  it('clears the remembered store on sign out (#195)', async () => {
+    const { view, services } = await openWithStores();
+    const select = view.querySelector<HTMLSelectElement>('.staff-shell__store-select');
+    if (!select) throw new Error('the several-store staff home needs the store selector');
+    select.value = 'store-norte';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(services.staffSession.selectedStoreId('merchant-reviewer')).toBe('store-norte'),
+    );
+
+    [...view.querySelectorAll<HTMLButtonElement>('.staff-shell__band button')]
+      .find((button) => button.textContent === copy.home.signOut)
+      ?.click();
+
+    expect(services.staffSession.selectedStoreId('merchant-reviewer')).toBeNull();
+    expect(services.staffSession.load()).toBeNull();
   });
 });
 
@@ -174,7 +308,7 @@ describe('staff shell screen', () => {
     });
     view.querySelector<HTMLButtonElement>('at-error-state .at-error__actions button')?.click();
     await vi.waitFor(() =>
-      expect(view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+      expect(view.querySelector('h1')?.textContent).toBe(copy.home.oneStore('Súper Al Tiro Demo')),
     );
   });
 
@@ -217,13 +351,13 @@ describe('staff shell screen', () => {
     saveReviewerSession(setup.services);
     const first = shell(setup);
     await vi.waitFor(() =>
-      expect(first.view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+      expect(first.view.querySelector('h1')?.textContent).toBe(copy.home.oneStore('Súper Al Tiro Demo')),
     );
 
     // A reload keeps `sessionStorage`: the home paints without waiting for another `me()` read.
     const second = shell(setup);
     await vi.waitFor(() =>
-      expect(second.view.querySelector('h1')?.textContent).toBe(copy.home.heading('Súper Al Tiro Demo')),
+      expect(second.view.querySelector('h1')?.textContent).toBe(copy.home.oneStore('Súper Al Tiro Demo')),
     );
     expect(document.title).toBe(`${copy.home.title} · ${esMX.app.name}`);
   });
@@ -375,6 +509,7 @@ describe('verify pass decision', () => {
     verdict: 'valid',
     receipt: {
       receiptId: 'r-1',
+      storeName: 'Súper Al Tiro Demo',
       lines: [],
       totalCentavos: 6_850,
       subtotalCentavos: 6_850,

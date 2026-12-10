@@ -43,3 +43,6 @@ describe('demo store (fake mode)', () => {
     }
   });
 });
+
+// Boot seeding (the demo fixture only, and the legacy `store-katia` row) is covered by
+// `demo-stores.test.ts` (#340); the public list is `store-directory.test.ts` (#341).

@@ -1,7 +1,17 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Receipt, ShoppingSession, checkoutId, receiptId, sessionId } from '@al-tiro/domain';
+import {
+  Receipt,
+  ShoppingSession,
+  Store,
+  checkoutId,
+  merchantId,
+  paymentAccount,
+  receiptId,
+  sessionId,
+  storeId,
+} from '@al-tiro/domain';
 import { DEMO_STORE, aLockedCart, aPaidCheckout, aUnitProduct } from '@al-tiro/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { encode } from '../../src/adapters/persistence/sqlite/json-codec.js';
@@ -222,5 +232,135 @@ describe('reviewer store assignments (#336)', () => {
 
     upgraded.close();
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('retired store-katia fixture (#340)', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  const legacyAccount = () => {
+    const account = paymentAccount({
+      provider: 'pey',
+      apiKeyId: '01JKEYKATIA2',
+      bankAccountId: '01JBANKATIA2',
+      secretRef: 'store/store-katia/pey',
+      webhookUrl: 'https://al-tiro.onrender.com/v1/webhooks/payments/store-katia',
+      codiStatus: 'ACTIVE',
+      connectedAt: new Date('2026-12-02T12:00:00.000Z'),
+    });
+    if (!account.ok) throw new Error(`fixture: ${account.error}`);
+    return account.value;
+  };
+
+  /** The production row: the team's real store seeded before #340, with real sales history. */
+  const legacyStore = (owner: string | null) =>
+    Store.restore({
+      id: storeId('store-katia'),
+      name: 'Tienda de Katia',
+      branch: null,
+      entryCode: 'katia',
+      paymentMode: 'live',
+      createdAt: new Date('2026-12-02T12:00:00.000Z'),
+      merchantId: owner === null ? null : merchantId(owner),
+      paymentAccount: legacyAccount(),
+    });
+
+  /** Opens the file with every migration before #340's, then inserts the production rows. */
+  const seedLegacyDisk = (owner: string | null) => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-tiro-katia-'));
+    dirs.push(dir);
+    const file = join(dir, 'al-tiro.db');
+    const before = openSqliteDatabase(
+      file,
+      MIGRATIONS.filter((migration) => migration.version < 23),
+    );
+    const store = legacyStore(owner);
+    before
+      .prepare('INSERT INTO stores (id, entry_code, created_at, data, merchant_id) VALUES (?, ?, ?, ?, ?)')
+      .run(store.id, store.entryCode, store.createdAt.toISOString(), encode(store.toSnapshot()), owner);
+    // Real charges, receipts and audit rows that are the production evidence: never deleted.
+    before
+      .prepare('INSERT INTO checkouts (id, store_id, status, data) VALUES (?, ?, ?, ?)')
+      .run('co-katia', store.id, 'paid', '{"id":"co-katia","storeId":"store-katia","status":"paid"}');
+    before
+      .prepare('INSERT INTO receipts (id, store_id, checkout_id, data) VALUES (?, ?, ?, ?)')
+      .run('r-katia', store.id, 'co-katia', '{"id":"r-katia","storeId":"store-katia"}');
+    before
+      .prepare(
+        'INSERT INTO audit_checks (id, store_id, receipt_id, outcome, checked_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run('check-katia', store.id, 'r-katia', 'matched', '2026-12-03T12:00:00.000Z');
+    before.close();
+    return file;
+  };
+
+  // Later migrations may add columns (#342 adds `checkouts.buyer_account_id`, NULL for these
+  // rows): compare only the columns that existed before #340, which must stay byte-identical.
+  const history = (db: ReturnType<typeof openSqliteDatabase>) =>
+    ['checkouts', 'receipts', 'audit_checks'].map((table) =>
+      (
+        db.prepare(`SELECT * FROM ${table} WHERE store_id = 'store-katia' ORDER BY id`).all() as Record<
+          string,
+          unknown
+        >[]
+      ).map((row) => {
+        const copy = { ...row };
+        delete copy['buyer_account_id'];
+        return copy;
+      }),
+    );
+
+  it('archives an ownerless row: suspended, katia-archivo, demo, with its history untouched', async () => {
+    const file = seedLegacyDisk(null);
+    const before = openSqliteDatabase(
+      file,
+      MIGRATIONS.filter((migration) => migration.version < 23),
+    );
+    const originalHistory = history(before);
+    expect(originalHistory.flat()).toHaveLength(3);
+    before.close();
+
+    const upgraded = openSqliteDatabase(file);
+    const repos = sqliteRepositories(upgraded);
+    const store = await repos.stores.findById(storeId('store-katia'));
+    expect(store?.entryCode).toBe('katia-archivo');
+    expect(store?.paymentMode).toBe('demo');
+    expect(store?.isSuspended).toBe(true);
+    expect(store?.suspensionReason).toBe('merchant');
+    expect(store?.merchantId).toBeNull();
+    // The old QR stops starting visits, and `/s/katia` is free for the team's registered store.
+    expect(await repos.stores.findByEntryCode('katia')).toBeNull();
+    expect((await repos.stores.findByEntryCode('katia-archivo'))?.id).toBe('store-katia');
+    // The pey key id is freed too, so the team can connect the same key to the new store.
+    expect(await repos.stores.findByApiKeyId('01JKEYKATIA2')).toBeNull();
+    expect(store?.paymentAccount?.apiKeyId).toBeNull();
+    // Evidence: every charge, receipt and audit row is still there and byte-identical.
+    expect(history(upgraded)).toEqual(originalHistory);
+    upgraded.close();
+
+    // Running the migrator again (a redeploy) applies nothing twice.
+    const reopened = openSqliteDatabase(file);
+    expect(history(reopened)).toEqual(originalHistory);
+    expect((await sqliteRepositories(reopened).stores.findById(storeId('store-katia')))?.entryCode).toBe(
+      'katia-archivo',
+    );
+    reopened.close();
+  });
+
+  it('leaves an owned row untouched: #332 adopters keep their store and its entry code', async () => {
+    const file = seedLegacyDisk('merchant-katia');
+    const upgraded = openSqliteDatabase(file);
+    const store = await sqliteRepositories(upgraded).stores.findById(storeId('store-katia'));
+    expect(store?.toSnapshot()).toEqual(legacyStore('merchant-katia').toSnapshot());
+    expect(store?.entryCode).toBe('katia');
+    expect(store?.paymentMode).toBe('live');
+    expect(store?.isSuspended).toBe(false);
+    // It is still the store behind /s/katia: only the ownerless fixture is archived.
+    expect((await sqliteRepositories(upgraded).stores.findByEntryCode('katia'))?.id).toBe('store-katia');
+    expect(history(upgraded).flat()).toHaveLength(3);
+    upgraded.close();
   });
 });

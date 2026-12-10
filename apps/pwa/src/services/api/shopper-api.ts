@@ -1,12 +1,14 @@
 import type {
+  BuyerPurchaseDetailDto,
+  BuyerPurchasesDto,
   CartDto,
   CheckoutDto,
-  DemoStoresResponse,
   ErrorCode,
   PaymentChannelDto,
   ReceiptDto,
   ReceiptQrDto,
   SessionDto,
+  StoreDirectoryResponse,
 } from '@al-tiro/contracts';
 import type { Result } from '@al-tiro/domain';
 
@@ -44,10 +46,10 @@ export type ApiResult<T> = Result<T, ApiErrorCode> & {
  */
 export interface ShopperApi {
   /**
-   * The demonstration stores seeded at boot, for the landing page. A merchant's own store is
-   * never listed here.
+   * The public buyer directory (#341): every non-suspended store, sorted by name, with the name,
+   * the entry code and the payment mode. Never ids, owners or payment accounts.
    */
-  listDemoStores(): Promise<ApiResult<DemoStoresResponse>>;
+  listStoreDirectory(): Promise<ApiResult<StoreDirectoryResponse>>;
   startSession(storeCode: string): Promise<ApiResult<SessionDto>>;
   getCart(sessionId: string): Promise<ApiResult<CartDto>>;
   /**
@@ -71,6 +73,13 @@ export interface ShopperApi {
   getReceipt(sessionId: string): Promise<ApiResult<ReceiptDto>>;
   /** The current signed QR of the receipt. Fetch a new one at `refreshAt`. */
   getReceiptQr(sessionId: string): Promise<ApiResult<ReceiptQrDto>>;
+  /**
+   * The signed-in buyer's paid purchases, newest first, one page of 20 (#343). `before` is the
+   * `nextCursor` of the page already read; omit it for the newest page.
+   */
+  listPurchases(before?: string): Promise<ApiResult<BuyerPurchasesDto>>;
+  /** One paid purchase of the signed-in buyer, with the basket lines that were paid (#343). */
+  getPurchase(checkoutId: string): Promise<ApiResult<BuyerPurchaseDetailDto>>;
 }
 
 /** How the shopper's bank answered a CoDi request (used by demo adapters). */

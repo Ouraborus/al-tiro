@@ -65,6 +65,7 @@ import type {
   RecentChecksQuery,
 } from '../../../application/ports/repositories/audit-check-repository.js';
 import type {
+  BuyerPurchaseQuery,
   CartRepository,
   CatalogRepository,
   CatalogSaveError,
@@ -273,6 +274,28 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
     return rows.map((r) => Checkout.restore(decode<CheckoutSnapshot>(r.data)));
   }
 
+  /**
+   * #342: `checkouts_buyer_paid` serves `(buyer_account_id, paid_at)`; ISO instants compare
+   * correctly as text, so the exclusive cursor is a plain `paid_at < ?` and `id` keeps ties
+   * deterministic. Only `paid` rows with an owner are purchases.
+   */
+  async listPaidByBuyer(
+    buyerId: MerchantId,
+    { before, limit }: BuyerPurchaseQuery,
+  ): Promise<readonly Checkout[]> {
+    const cursor = before?.toISOString() ?? null;
+    const rows = this.db
+      .prepare(
+        `SELECT data FROM checkouts
+         WHERE status = 'paid' AND buyer_account_id = ? AND paid_at IS NOT NULL
+           AND (? IS NULL OR paid_at < ?)
+         ORDER BY paid_at DESC, id DESC
+         LIMIT ?`,
+      )
+      .all(buyerId, cursor, cursor, limit) as { data: string }[];
+    return rows.map((r) => Checkout.restore(decode<CheckoutSnapshot>(r.data)));
+  }
+
   /** The deadline lives inside the snapshot, so the window is applied after decoding. */
   async listExpiredSince(since: Date): Promise<readonly Checkout[]> {
     const rows = this.db
@@ -346,9 +369,10 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
     try {
       const result = this.db
         .prepare(
-          `INSERT INTO checkouts (id, store_id, session_id, created_at, paid_at, payment_request_id, status, needs_review_at, version, data)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO checkouts (id, store_id, session_id, buyer_account_id, created_at, paid_at, payment_request_id, status, needs_review_at, version, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
+             buyer_account_id = excluded.buyer_account_id,
              status = excluded.status, paid_at = excluded.paid_at,
              needs_review_at = excluded.needs_review_at, version = excluded.version, data = excluded.data
            -- A paid checkout is terminal (#174) and a versioned write only lands on the version it
@@ -359,6 +383,7 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
           checkout.id,
           checkout.storeId,
           checkout.sessionId,
+          checkout.buyerAccountId,
           checkout.createdAt.toISOString(),
           checkout.payment?.paidAt.toISOString() ?? null,
           checkout.paymentRequest?.id ?? null,
@@ -879,6 +904,17 @@ export class SqliteStoreRepository implements StoreRepository {
       data: string;
     }[];
     return rows.map((r) => Store.restore(decode<StoreSnapshot>(r.data)));
+  }
+
+  async listActive(limit: number): Promise<readonly Store[]> {
+    // Name and suspension live inside the store snapshot, not in their own columns, and the
+    // directory has no pagination yet (#341): read, filter and sort in one pass, then cap.
+    const rows = this.db.prepare('SELECT data FROM stores').all() as { data: string }[];
+    return rows
+      .map((r) => Store.restore(decode<StoreSnapshot>(r.data)))
+      .filter((store) => !store.isSuspended)
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+      .slice(0, limit);
   }
 
   async save(store: Store): Promise<void> {

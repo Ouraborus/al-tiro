@@ -4,7 +4,6 @@ import { enterStore } from './support/roles';
 
 test('the camera reads a real barcode and adds the product once', async ({ page }) => {
   await enterStore(page, 'demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await expect(page.locator('.scanner__stage')).toHaveAttribute('data-camera', 'live');
 
   // The fake camera films barcode CAMERA_BARCODE continuously: it must be added exactly once.

@@ -6,7 +6,7 @@
  */
 import { app, errorSystem, shell } from './es-MX/app';
 import { pricing } from './es-MX/pricing';
-import { home, storeEntry, scanner, cart, checkout, exitPass } from './es-MX/shopper';
+import { home, storeEntry, scanner, cart, checkout, exitPass, purchases } from './es-MX/shopper';
 import { staff } from './es-MX/staff';
 import {
   access,
@@ -15,6 +15,7 @@ import {
   merchantMetrics,
   merchantEntry,
   merchantProducts,
+  merchantStaff,
 } from './es-MX/merchant';
 import { admin } from './es-MX/admin';
 import { privacy } from './es-MX/legal';
@@ -30,6 +31,7 @@ export const esMX = {
   cart,
   checkout,
   exitPass,
+  purchases,
   staff,
   access,
   merchantOnboarding,
@@ -37,6 +39,7 @@ export const esMX = {
   merchantPayments,
   merchantMetrics,
   merchantProducts,
+  merchantStaff,
   admin,
   privacy,
   impact,

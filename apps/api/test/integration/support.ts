@@ -185,13 +185,15 @@ export interface SignedUpMerchant {
  */
 export async function signUpMerchant(
   http: ReturnType<typeof client>,
-  overrides: { name?: string; email?: string; password?: string } = {},
+  overrides: { name?: string; email?: string; password?: string; role?: 'buyer' | 'seller' } = {},
 ): Promise<SignedUpMerchant> {
   const email = overrides.email ?? `duena-${Math.random().toString(36).slice(2, 10)}@example.com`;
   const response = await http.post('/v1/merchant/accounts', {
     name: overrides.name ?? 'Abarrotes La Esquina',
     email,
     password: overrides.password ?? 'contrasena-segura',
+    // Omitted by older clients: the sign-up contract defaults to the store owner (`seller`).
+    ...(overrides.role === undefined ? {} : { role: overrides.role }),
   });
   if (response.status !== 200) {
     throw new Error(`merchant sign-up failed (${response.status}): ${JSON.stringify(response.body)}`);

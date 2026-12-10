@@ -2,10 +2,24 @@ import { CartDto, SessionDto } from '@al-tiro/contracts';
 import type { KeyValueStore } from './storage/key-value-store';
 
 const KEY = 'session';
+const SNAPSHOT_KEY = 'cart-snapshot';
 const ENTRY_KEY = 'session-entry';
 const PAYMENT_KEY = 'session-payment';
 const PAID_KEY = 'session-paid';
 const RECEIPT_KEY = 'last-receipt';
+
+/**
+ * The open cart as the device last saw it (#343): what `/carrito` paints before the API answers,
+ * so a reload or a lost connection never shows an empty cart. Server answers always replace it.
+ */
+export interface CartSnapshot {
+  /** The store it belongs to, read from the same session: never sent or priced by the device. */
+  readonly storeName: string;
+  /** Validated against `CartDto`: a user-edited snapshot is ignored, never rendered. */
+  readonly cart: CartDto;
+  /** When the device saved it (ISO instant). */
+  readonly updatedAt: string;
+}
 
 /** The paid visit whose receipt stays reachable after a new one starts (#292). */
 export interface RememberedReceipt {
@@ -84,10 +98,36 @@ export class ShopperSessionStore {
     return typeof code === 'string' ? code : null;
   }
 
-  /** Keeps the latest cart of the current session. Ignored if there is no session. */
+  /**
+   * Keeps the latest cart of the current session. Ignored if there is no session.
+   *
+   * Every successful cart response arrives here, so the snapshot is written at the same time as
+   * the session: a reopened app paints it immediately and reconciles with the server (#343).
+   */
   saveCart(cart: CartDto): void {
     const current = this.load();
-    if (current && CartDto.safeParse(cart).success) this.save({ ...current, cart });
+    if (!current || !CartDto.safeParse(cart).success) return;
+    this.save({ ...current, cart });
+    const snapshot: CartSnapshot = {
+      storeName: current.store.name,
+      cart,
+      updatedAt: this.now().toISOString(),
+    };
+    this.store.write(SNAPSHOT_KEY, snapshot);
+  }
+
+  /**
+   * The open cart kept on the device, or `null` when there is none or it is unreadable. It is a
+   * snapshot for an instant paint, never the price of record: the API's cart replaces it.
+   */
+  cartSnapshot(): CartSnapshot | null {
+    const raw = this.store.read(SNAPSHOT_KEY);
+    if (typeof raw !== 'object' || raw === null) return null;
+    const candidate = raw as { storeName?: unknown; cart?: unknown; updatedAt?: unknown };
+    if (typeof candidate.storeName !== 'string' || typeof candidate.updatedAt !== 'string') return null;
+    const cart = CartDto.safeParse(candidate.cart);
+    if (!cart.success) return null;
+    return { storeName: candidate.storeName, cart: cart.data, updatedAt: candidate.updatedAt };
   }
 
   /**
@@ -106,10 +146,16 @@ export class ShopperSessionStore {
     return current !== null && this.store.read(PAYMENT_KEY) === current.sessionId;
   }
 
-  /** The bank confirmed the payment: the visit's receipt is now the thing to protect (#292). */
+  /**
+   * The bank confirmed the payment: the visit's receipt is now the thing to protect (#292).
+   * The open cart stops being the shopper's work in progress, so its snapshot is cleared: the
+   * purchase is read from "Mis compras", never from a stale device copy (#343).
+   */
   markCheckoutPaid(): void {
     const current = this.load();
-    if (current) this.store.write(PAID_KEY, current.sessionId);
+    if (!current) return;
+    this.store.write(PAID_KEY, current.sessionId);
+    this.store.remove(SNAPSHOT_KEY);
   }
 
   /** Whether the stored visit is paid and complete. Scoped to the session id, like the hints. */
@@ -168,6 +214,7 @@ export class ShopperSessionStore {
   /** Removes everything about the current visit but keeps the last receipt. */
   private forgetVisit(): void {
     this.store.remove(KEY);
+    this.store.remove(SNAPSHOT_KEY);
     this.store.remove(ENTRY_KEY);
     this.store.remove(PAYMENT_KEY);
     this.store.remove(PAID_KEY);

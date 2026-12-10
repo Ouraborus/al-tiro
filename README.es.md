@@ -29,23 +29,23 @@ Hecho para la **Hackatón México 2026** (hackatonmexico.com).
 ## Pruébalo en dos minutos
 
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
-**Nota de la hackatón:** solo la tienda del equipo (`katia`) cobra dinero real, hacia la cuenta de
-pey de la titular de las credenciales. Cualquier otra tienda, incluida la que se registra en
-`/alta`, corre en **modo demostración**: pagos simulados y ninguna llave se envía a pey ni se
-guarda (`LIVE_PAYMENT_STORES`, [decisión de reglas](docs/BUSINESS_MODEL.md#rules-decision-31)).
+**Nota de la hackatón:** solo la tienda del equipo (`katia`, registrada en `/alta` como la de
+cualquier comercio) cobra dinero real, hacia la cuenta de pey de la titular de las credenciales.
+Cualquier otra tienda corre en **modo demostración**: pagos simulados y ninguna llave se envía a
+pey ni se guarda (`LIVE_PAYMENT_STORES`, [decisión de reglas](docs/BUSINESS_MODEL.md#rules-decision-31)).
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 
 En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 
 | Tienda | Enlace | Cómo cobra |
 |---|---|---|
-| **Tienda de Katia** | [/s/katia](https://al-tiro.onrender.com/s/katia) | CoDi real a la cuenta de la tienda |
+| **Tienda de Katia** | [/s/katia](https://al-tiro.onrender.com/s/katia) | CoDi real a la cuenta de la tienda; la tienda del equipo, registrada en `/alta` |
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Banco simulado: no se mueve dinero |
 
 - **Un solo login para todos los roles:** `/entrar` con el mismo correo y contraseña
   (`al-tiro-demo` para las cuatro cuentas de demostración):
-  - **Comprador** `comprador@al-tiro.mx` → inicio del comprador; si escaneó un QR de tienda,
-    vuelve ahí después de entrar.
+  - **Comprador** `comprador@al-tiro.mx` → inicio del comprador con la lista de tiendas, y
+    `/compras`; al abrir el QR de una tienda entra directo al escáner.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` y `/panel`; su semana de ventas es ficticia y está
     etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, asignado por el vendedor de demostración a la tienda de demostración.
@@ -53,7 +53,7 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
     directorio de cuentas con cada vendedor y sus tiendas y cada revisor con su vendedor (#344).
 - **Los datos de demostración son opt-in:** el demo público corre como entorno de depuración
   (`APP_ENV=debug`, ADR-0021). Un despliegue de producción (`APP_ENV=production`) arranca vacío y
-  nunca siembra las tiendas de demostración ni esas cuentas.
+  nunca siembra la tienda de demostración ni esas cuentas.
 - **Una sola credencial en el mostrador:** el personal verifica con la cuenta de revisor en
   `/staff`; no hay código de tienda ni PIN (ADR-0022). Cada vendedor crea a sus revisores en
   `/alta` y les asigna sus propias tiendas; un revisor verifica las tiendas que tiene asignadas y
@@ -64,8 +64,8 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 
 ## Cómo funciona
 
-1. El comprador entra una vez en `/entrar` y escanea el QR de entrada de la tienda → empieza una
-   sesión de compra ligada a su cuenta.
+1. El comprador entra una vez en `/entrar` y escanea el QR de entrada de la tienda → la app lo
+   lleva directo al escáner, con una sesión de compra ligada a su cuenta.
 2. Escanea productos con la cámara del teléfono (PWA, no hay nada que instalar). Frutas y verduras
    se pesan y el personal pega una etiqueta de precio que el comprador escanea.
 3. Paga con una **solicitud de cobro CoDi** generada a través de la API de pey.

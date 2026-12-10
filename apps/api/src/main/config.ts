@@ -204,19 +204,28 @@ const peyKeyId = () =>
     }),
   );
 
-/** During the hackathon only the team's own store charges real money (#31). */
+/** During the hackathon only stores named in `LIVE_PAYMENT_STORES` charge real money (#31). */
 // HACKATHON(#31): remove after Hackatón México 2026
-export const DEFAULT_LIVE_PAYMENT_STORES: readonly StoreId[] = [storeId('store-katia')];
+export const DEFAULT_LIVE_PAYMENT_STORES: readonly StoreId[] = [];
 
 const STORE_ID_SHAPE = /^[A-Za-z0-9_-]+$/;
 
-/** `*` (every store may charge) or a comma-separated allowlist; unset keeps the hackathon default. */
+/**
+ * `*` (every store may charge) or a comma-separated allowlist. Unset means **no** store may charge
+ * real money (#340); an explicitly empty value is a configuration mistake and stops the boot.
+ */
 const livePaymentStores = () =>
   z.pipe(
     z.optional(z.string()),
     z.transform((raw): readonly StoreId[] | 'all' => {
-      const value = raw?.trim();
-      if (!value) return DEFAULT_LIVE_PAYMENT_STORES;
+      if (raw === undefined) return DEFAULT_LIVE_PAYMENT_STORES;
+      const value = raw.trim();
+      // `LIVE_PAYMENT_STORES=` would silently mean "nobody charges": say so at boot instead.
+      if (!value) {
+        throw new Error(
+          'LIVE_PAYMENT_STORES is set but empty: use "*", store ids separated by commas, or unset it',
+        );
+      }
       if (value === '*') return 'all';
       const ids = value
         .split(',')
@@ -422,10 +431,10 @@ interface Config {
   readonly secrets: SecretsConfig | null;
   readonly invoicingProvider: InvoicingProvider;
   /**
-   * Stores that may charge real money (`LIVE_PAYMENT_STORES`, #31). Unset: only the team's
-   * `store-katia`, the hackathon rule. A comma-separated list of store ids replaces it, and `*`
-   * lifts the restriction (every store whose CoDi account is `ACTIVE`). Every other store is
-   * simulated, even with an active account.
+   * Stores that may charge real money (`LIVE_PAYMENT_STORES`, #31). Unset: no store, the safe
+   * hackathon default. A comma-separated list of store ids names the team's registered store
+   * (#340), and `*` lifts the restriction (every store whose CoDi account is `ACTIVE`). Every
+   * other store is simulated, even with an active account.
    */
   // HACKATHON(#31): remove after Hackatón México 2026
   readonly livePaymentStores: readonly StoreId[] | 'all';
@@ -577,6 +586,11 @@ export interface EnvVariableDoc {
   readonly description: string;
   /** Shown as the value in `.env.example`; never a real secret. */
   readonly example: string;
+  /**
+   * Written to `.env.example` commented out. For a variable whose "unset" value is meaningful and
+   * whose empty form is a boot error (`LIVE_PAYMENT_STORES`): copying the file must not break boot.
+   */
+  readonly commented?: boolean;
   /** When the variable must be set, e.g. "ADAPTERS=production". */
   readonly required?: string;
   /** A secret's example is always empty and the docs warn not to commit it. */
@@ -597,7 +611,7 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     name: 'APP_ENV',
     group: 'Adapters and deployment',
     description:
-      'What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for `katia`).',
+      'What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for its registered store).',
     example: 'debug',
   },
   {
@@ -631,7 +645,7 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     name: 'SEED_DEMO_CATALOG',
     group: 'Adapters and deployment',
     description:
-      'Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021).',
+      'Loads the fictional demo catalog into the seeded demo store. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021).',
     example: '',
   },
   {
@@ -711,7 +725,7 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     name: 'PEY_API_KEY',
     group: 'Payments (pey)',
     description:
-      'The demonstration store’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every other live store uses its own key from the secret store.',
+      'The deployment’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every live store charges with its own key saved from the app, never with this one (#340).',
     example: '',
     required: 'ADAPTERS != fake',
     secret: true,
@@ -725,7 +739,8 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
   {
     name: 'PEY_WEBHOOK_SECRET',
     group: 'Payments (pey)',
-    description: 'whsec_… secret that verifies pey webhook deliveries for the API key above.',
+    description:
+      'whsec_… secret of the deployment’s pey key. Required outside fake mode; each store’s webhook is verified with the secret saved for that store from the app (#340).',
     example: '',
     required: 'ADAPTERS != fake',
     secret: true,
@@ -734,15 +749,16 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     name: 'PEY_API_KEY_ID',
     group: 'Payments (pey)',
     description:
-      'The key’s apiKeyId (not a secret; in every webhook). Optional: routes deliveries to the demonstration store whatever webhook URL the key uses.',
+      'The key’s apiKeyId (not a secret; in every webhook). Optional and no longer used for routing (#340): each store’s saved account carries its own key id.',
     example: '',
   },
   {
     name: 'LIVE_PAYMENT_STORES',
     group: 'Payments (pey)',
     description:
-      'Stores that may use their merchant\u2019s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Defaults to store-katia; a list with no store id stops the boot, and at boot and every maintenance pass a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`) and the credentials a third party left there are deleted: the stored API key and webhook secrets, and the pey key and bank account ids on the record (logged as `third-party payment credentials dropped from a store outside the allowlist`). Account webhooks for those stores are ignored. Every other store runs in hackathon demo mode. HACKATHON(#31): remove after Hackatón México 2026.',
-    example: 'store-katia',
+      'Stores that may use their merchant\u2019s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Unset (or left commented): no store may charge, every store is simulated; set it to the id of the team\u2019s registered store (#340, docs/OPERATIONS.md → Registering the team\u2019s real store). An explicitly empty value stops the boot, and so does a list with no store id. At boot and every maintenance pass a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`) and the credentials a third party left there are deleted: the stored API key and webhook secrets, and the pey key and bank account ids on the record (logged as `third-party payment credentials dropped from a store outside the allowlist`). Account webhooks for those stores are ignored. HACKATHON(#31): remove after Hackatón México 2026.',
+    example: '',
+    commented: true,
   },
   {
     name: 'WEBHOOK_SECRET_OVERLAP_MS',

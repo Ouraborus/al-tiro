@@ -11,7 +11,10 @@ const overlaps = async (a: Locator, b: Locator): Promise<boolean> => {
 test('a simulated store shows the demo notice above the thumb zone, and a collapse lasts the session', async ({
   page,
 }) => {
+  // The store QR drops the signed-in buyer straight into the scanner (#341); the shell's notice
+  // about the simulated store follows the visit there.
   await enterStore(page, 'demo');
+  await expect(page).toHaveURL(/\/escanear$/);
   const notice = page.locator('at-demo-notice');
   const card = notice.locator('.at-demo-notice__card');
   await expect(card).toBeVisible();
@@ -21,9 +24,9 @@ test('a simulated store shows the demo notice above the thumb zone, and a collap
   await expect(page.locator('.store-entry__demo-note')).toHaveCount(0);
 
   // It never covers the primary action, and stays out of the bottom third of 360×780.
-  const start = page.getByRole('button', { name: 'Empezar a escanear' });
-  await expect(start).toBeInViewport();
-  expect(await overlaps(card, start)).toBe(false);
+  const primary = page.getByRole('link', { name: 'Ver carrito' });
+  await expect(primary).toBeInViewport();
+  expect(await overlaps(card, primary)).toBe(false);
   const box = await card.boundingBox();
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan((780 * 2) / 3);
   // The band's controls (the menu) stay reachable while it is open.
@@ -38,7 +41,6 @@ test('a simulated store shows the demo notice above the thumb zone, and a collap
   expect(chipBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
   // The rest of the visit keeps the chip; the scanner and the cart are the same store.
-  await start.click();
   await expect(page).toHaveURL(/\/escanear$/);
   await expect(chip).toBeVisible();
   await page.reload();

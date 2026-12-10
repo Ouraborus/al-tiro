@@ -1,4 +1,4 @@
-import type { RecentDifferenceDto, RecentDifferencesDto } from '@al-tiro/contracts';
+import type { RecentDifferenceDto, RecentDifferencesDto, StaffStoreRefDto } from '@al-tiro/contracts';
 import type { AppError } from '../../../app/errors';
 import type { ApiResult } from '../../../services/api/shopper-api';
 
@@ -18,10 +18,10 @@ export const recentDifferencesState = (result: ApiResult<RecentDifferencesDto>):
   result.ok ? { kind: 'loaded', differences: result.value.differences } : { kind: 'unavailable' };
 
 /**
- * `/staff` is reviewer-only and the account session is the only credential (ADR-0020), so the
- * screen has exactly two states: it is resolving the reviewer's store from `staffApi.me()`, or it
- * shows that store. A rejected account session never renders a state here: the view sends the
- * device to the one login.
+ * `/staff` belongs to a reviewer and to the seller who owns the stores (#339). The account
+ * session is the only credential (ADR-0020), so the screen has exactly two states: it is
+ * resolving the account's stores from `staffApi.me()`, or it shows them. A rejected account
+ * session never renders a state here: the view sends the device to the one login.
  */
 export interface LoadingState {
   readonly kind: 'loading';
@@ -29,12 +29,15 @@ export interface LoadingState {
 
 export interface SignedInState {
   readonly kind: 'signed-in';
-  readonly storeName: string;
+  /** The stores this account may verify in; empty when it has none (#339). */
+  readonly stores: readonly StaffStoreRefDto[];
+  /** The store the lists read, `null` when there is nothing assigned (#339). */
+  readonly selectedStoreId: string | null;
   readonly recent: RecentDifferencesState;
 }
 
 /**
- * The reviewer's store could not be read, and the failure was not a rejected credential: the
+ * The account's stores could not be read, and the failure was not a rejected credential: the
  * screen says why and offers a retry, without signing the device out (#304).
  */
 export interface FailedState {
@@ -45,6 +48,19 @@ export interface FailedState {
 export type StaffShellState = LoadingState | SignedInState | FailedState;
 
 export const LOADING: LoadingState = { kind: 'loading' };
+
+/**
+ * The store the lists show (#339): the choice the account remembered when it is still one of its
+ * stores, otherwise the first one the API answered. A stale id from another account or from an
+ * unassigned store is ignored.
+ */
+export function resolveSelectedStoreId(
+  stores: readonly StaffStoreRefDto[],
+  remembered: string | null,
+): string | null {
+  if (remembered !== null && stores.some((store) => store.id === remembered)) return remembered;
+  return stores[0]?.id ?? null;
+}
 
 /** The amount and time of a difference as the row shows them; absolute, never a guessed "hoy". */
 const CHECKED_AT = new Intl.DateTimeFormat('es-MX', {

@@ -2,10 +2,19 @@ import type {
   Checkout,
   CheckoutId,
   CheckoutNeedsReview,
+  MerchantId,
   PaymentRequestId,
   SessionId,
   StoreId,
 } from '@al-tiro/domain';
+
+/** Window of a buyer purchase-history page (#342). */
+export interface BuyerPurchaseQuery {
+  /** Exclusive upper bound on `paidAt`: the cursor of the previous page, newest first. */
+  readonly before?: Date;
+  /** Maximum rows to return. The caller asks for one more than it shows to know there is a next page. */
+  readonly limit: number;
+}
 
 /**
  * Why a checkout write was refused. A refused write changed nothing: the caller must use the
@@ -39,6 +48,13 @@ export interface CheckoutRepository {
   findByPaymentRequestId(id: PaymentRequestId): Promise<Checkout | null>;
   /** The most recent checkout of a shopping session (a session may retry after a failure). */
   findLatestBySessionId(sessionId: SessionId): Promise<Checkout | null>;
+  /**
+   * One buyer's paid purchases, newest `paidAt` first, with `before` as the exclusive cursor of
+   * the next page (#342). Only `paid` checkouts owned by `buyerId` are returned: an anonymous
+   * checkout (no buyer account) is nobody's purchase, and another buyer's is never visible.
+   * `paidAt` ties are ordered by checkout id so paging is deterministic.
+   */
+  listPaidByBuyer(buyerId: MerchantId, query: BuyerPurchaseQuery): Promise<readonly Checkout[]>;
   /** Checkouts waiting for the provider, oldest first. Used by reconciliation. */
   listRequested(): Promise<readonly Checkout[]>;
   /**

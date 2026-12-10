@@ -187,6 +187,15 @@ describe('scanner screen', () => {
 
   const stage = (view: HTMLElement) => view.querySelector<HTMLElement>('.scanner__stage');
 
+  it('announces the store the buyer just entered, so the jump from the QR is not disorienting (#341)', async () => {
+    const setup = await withVisit();
+    const view = await mount(setup);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('[role="status"]')?.textContent).toBe(copy.arrived('Súper Al Tiro Demo')),
+    );
+  });
+
   it('starts the camera, adds what it reads with undo, and updates the dock', async () => {
     const setup = await withVisit();
     const view = await mount(setup);

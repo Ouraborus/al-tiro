@@ -1,5 +1,4 @@
-import { storeId } from '@al-tiro/domain';
-import { FixedClock } from '@al-tiro/testing';
+import { FixedClock, SequentialIds } from '@al-tiro/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
@@ -7,17 +6,18 @@ import { signStandardWebhook } from '../../src/adapters/payments/pey/standard-we
 import type { Repositories } from '../../src/application/ports/repositories/index.js';
 import { composeApp } from '../../src/main/composition-root.js';
 import { loadConfig } from '../../src/main/config.js';
+import { connectStoreAccount, registerStoreDirect } from '../support/registered-store.js';
 import { errorCode, listen } from './support.js';
 
 const WEBHOOK_SECRET = `whsec_${Buffer.from('al-tiro-routing-test').toString('base64')}`;
 const OTHER_SECRET = `whsec_${Buffer.from('somebody-else').toString('base64')}`;
-const KEY_ID = '01JKATIAKEY';
+const KEY_ID = '01JTEAMKEY';
 
 const productionEnv = (extra: Record<string, string> = {}) => ({
   ADAPTERS: 'production',
   APP_ENV: 'debug',
   RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-  PEY_API_KEY: 'key',
+  PEY_API_KEY: 'deployment-key',
   PEY_WEBHOOK_SECRET: WEBHOOK_SECRET,
   // Production boots only with the encrypted merchant-secret store (#177).
   SECRETS_MASTER_KEY: Buffer.alloc(32, 6).toString('base64'),
@@ -59,35 +59,51 @@ describe('pey webhook routing by apiKeyId', () => {
     stop = null;
   });
 
-  const boot = async (env: Record<string, string>) => {
+  const boot = async (env: Record<string, string> = {}) => {
     const clock = new FixedClock('2026-12-02T12:00:00.000Z');
     const logger = new MemoryLogger();
     const repos: Repositories = inMemoryRepositories();
-    const composed = composeApp(loadConfig(env), { clock, logger, repositories: repos });
+    const ids = new SequentialIds('r');
+    const composed = composeApp(loadConfig(productionEnv(env)), {
+      clock,
+      ids,
+      logger,
+      repositories: repos,
+    });
     await composed.ready;
     const server = await listen(composed.app);
     stop = server.stop;
     const post = (path: string, delivery: { body: string; headers: Record<string, string> }) =>
       fetch(`${server.baseUrl}${path}`, { method: 'POST', headers: delivery.headers, body: delivery.body });
-    return { clock, logger, repos, post };
+    // Since #340 the real store is registered through the app, not seeded at boot.
+    const store = await registerStoreDirect(
+      { stores: repos.stores, catalog: repos.catalog, clock, ids },
+      { name: 'Tienda del equipo', entryCode: 'equipo' },
+    );
+    const connect = (credentials: { apiKeyId?: string | null } = {}) =>
+      connectStoreAccount({ stores: repos.stores, secrets: composed.secrets }, store, {
+        apiKey: 'key_secret_value_routing',
+        webhookSecret: WEBHOOK_SECRET,
+        apiKeyId: credentials.apiKeyId === undefined ? KEY_ID : credentials.apiKeyId,
+        bankAccountId: '01JBANKROUTING',
+        codiStatus: 'ACTIVE',
+      });
+    return { clock, logger, repos, post, store, connect };
   };
 
-  it("links the real store to the deployment's key id at boot", async () => {
-    const { repos } = await boot(productionEnv({ PEY_API_KEY_ID: KEY_ID }));
-    expect((await repos.stores.findByApiKeyId(KEY_ID))?.id).toBe('store-katia');
-    expect((await repos.stores.findById(storeId('store-demo')))?.paymentAccount).toBeNull();
-  });
+  it('routes a delivery by its apiKeyId to the store that owns the account', async () => {
+    const { clock, logger, post, store, connect } = await boot({ LIVE_PAYMENT_STORES: '*' });
+    await connect();
 
-  it("verifies a delivery that reached the demo store's URL with the real store's secret", async () => {
-    const { clock, logger, post } = await boot(productionEnv({ PEY_API_KEY_ID: KEY_ID }));
-
+    // The key id, not the URL, decides the store: a delivery to the demo store's old URL still
+    // lands on the team's registered store.
     const routed = await post('/v1/webhooks/payments/store-demo', peyDelivery(clock, { apiKeyId: KEY_ID }));
     expect(routed.status).toBe(204);
     expect(
-      logger.entries.find((e) => e.message === 'webhook routed by payment account')?.context,
+      logger.entries.find((entry) => entry.message === 'webhook routed by payment account')?.context,
     ).toMatchObject({
       pathStoreId: 'store-demo',
-      storeId: 'store-katia',
+      storeId: store.id,
       apiKeyId: KEY_ID,
     });
 
@@ -96,7 +112,8 @@ describe('pey webhook routing by apiKeyId', () => {
   });
 
   it('refuses forged or unroutable deliveries', async () => {
-    const { clock, post } = await boot(productionEnv({ PEY_API_KEY_ID: KEY_ID }));
+    const { clock, post, connect } = await boot({ LIVE_PAYMENT_STORES: '*' });
+    await connect();
 
     const forged = await post(
       '/v1/webhooks/payments',
@@ -112,24 +129,28 @@ describe('pey webhook routing by apiKeyId', () => {
     expect([unknown.status, errorCode(await unknown.json())]).toEqual([401, 'invalid-webhook']);
   });
 
-  it("keeps today's behaviour when the key id is not configured", async () => {
-    const { clock, logger, repos, post } = await boot(productionEnv());
-    // katia still has its account (its credentials come from the environment), without a key id.
-    const katia = (await repos.stores.findById(storeId('store-katia')))?.paymentAccount;
-    expect(katia).toMatchObject({ provider: 'pey', apiKeyId: null, secretRef: 'store/store-katia/pey' });
+  it('falls back to the store in the URL while the account has no key id', async () => {
+    const { clock, logger, post, store, connect } = await boot({ LIVE_PAYMENT_STORES: '*' });
+    await connect({ apiKeyId: null });
 
-    const atDemo = await post('/v1/webhooks/payments/store-demo', peyDelivery(clock, { apiKeyId: KEY_ID }));
-    expect([atDemo.status, errorCode(await atDemo.json())]).toEqual([401, 'invalid-webhook']);
-    // The operator can read the key id to configure from the logs.
+    const atStore = await post(`/v1/webhooks/payments/${store.id}`, peyDelivery(clock, { apiKeyId: KEY_ID }));
+    // A delivery that claims an unknown key is logged for the operator and falls back to the
+    // store in the URL, whose own secret still verifies it: the claim never picks another store.
+    expect(atStore.status).toBe(204);
     expect(
-      logger.entries.find((e) => e.message === 'webhook for an unregistered payment account')?.context,
+      logger.entries.find((entry) => entry.message === 'webhook for an unregistered payment account')
+        ?.context,
     ).toMatchObject({
       apiKeyId: KEY_ID,
-      pathStoreId: 'store-demo',
+      pathStoreId: store.id,
     });
 
-    const atKatia = await post('/v1/webhooks/payments/store-katia', peyDelivery(clock, { apiKeyId: KEY_ID }));
-    expect(atKatia.status).toBe(204);
+    // Without a claimed key the URL routes the delivery, and the account's own secret verifies it.
+    const atStoreWithoutClaim = await post(
+      `/v1/webhooks/payments/${store.id}`,
+      peyDelivery(clock, { apiKeyId: undefined }),
+    );
+    expect(atStoreWithoutClaim.status).toBe(204);
   });
 
   it('rejects a malformed PEY_API_KEY_ID at boot', () => {

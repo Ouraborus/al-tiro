@@ -131,6 +131,8 @@ export const VerificationDto = z.object({
   receipt: z.nullable(
     z.object({
       receiptId: Id,
+      /** The store the pass belongs to, so the door sees whose receipt it is (#339). */
+      storeName: z.string(),
       lines: z.array(CartLineDto),
       /** The amount paid: `subtotalCentavos − Σ discounts` (#330). */
       totalCentavos: Centavos,

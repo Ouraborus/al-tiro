@@ -55,6 +55,8 @@ export class CartView extends HTMLElement implements FeatureView {
   /** Last cart confirmed by the server (or the saved copy, when offline). */
   private confirmed: CartDto | null = null;
   private stale = false;
+  /** The saved snapshot is on screen while the API answers: marked "Actualizando…" (#343). */
+  private reconciling = false;
   private readonly quantities = new Map<string, { value: number; timer: ReturnType<typeof setTimeout> }>();
   private removal: PendingRemoval | null = null;
   private readonly rows = new Map<string, RowParts>();
@@ -92,8 +94,10 @@ export class CartView extends HTMLElement implements FeatureView {
     }
 
     this.renderScreen(copy, session.store.name);
-    this.confirmed = session.cart;
+    // Paint the device snapshot at once: a reload or a lost connection never shows an empty cart.
+    this.confirmed = this.service.savedCart() ?? session.cart;
     this.stale = !this.service.online;
+    this.reconciling = this.service.online;
     this.update();
 
     const { bus } = context.services;
@@ -128,6 +132,8 @@ export class CartView extends HTMLElement implements FeatureView {
   private async refresh(): Promise<void> {
     const result = await this.service?.refresh();
     if (!result || !this.isConnected) return;
+    // The API has answered (or the device is offline): the snapshot is no longer being updated.
+    this.reconciling = false;
     if (result.kind === 'expired') {
       this.renderExpired();
       return;
@@ -286,10 +292,11 @@ export class CartView extends HTMLElement implements FeatureView {
     const pending = this.service.pendingScans();
     const block = payBlock(cart, this.service.online, pending);
     const locked = cart.status === 'locked';
-
+    // A queued scan can still change the amount: editing waits for it (#317), but the visit is
+    // not paying, so no locked-payment notice is shown.
     this.dockCount.textContent = copy.items(cart.itemCount);
     this.renderNotices(copy, pending, locked, block);
-    this.renderLines(copy, cart.lines, locked);
+    this.renderLines(copy, cart.lines, locked || pending > 0);
 
     const isEmpty = cart.lines.length === 0;
     this.list.hidden = isEmpty;
@@ -364,6 +371,11 @@ export class CartView extends HTMLElement implements FeatureView {
 
     const notices: HTMLElement[] = [];
     if (this.stale) notices.push(this.notice('offline', copy.savedCopy));
+    if (this.reconciling && !this.stale) {
+      const updating = this.notice(null, copy.updating);
+      updating.classList.add('cart__updating');
+      notices.push(updating);
+    }
     // The pay note already carries the same sentence when it is the pending scans that block.
     if (pending > 0 && block !== 'pending') notices.push(this.notice('cloud', copy.payPending(pending)));
     if (locked) {
@@ -413,15 +425,16 @@ export class CartView extends HTMLElement implements FeatureView {
     return note;
   }
 
-  private notice(iconName: string, text: string, action?: HTMLElement): HTMLElement {
+  private notice(iconName: string | null, text: string, action?: HTMLElement): HTMLElement {
     const notice = el('p', 'cart__notice');
-    notice.append(icon(iconName), el('span', '', text));
+    if (iconName !== null) notice.append(icon(iconName));
+    notice.append(el('span', '', text));
     if (action) notice.append(action);
     return notice;
   }
 
   /** Keyed update: rows are reused, so a stepper keeps focus while the shopper taps it. */
-  private renderLines(copy: Copy, lines: readonly CartLineDto[], locked: boolean): void {
+  private renderLines(copy: Copy, lines: readonly CartLineDto[], editingLocked: boolean): void {
     const keys = new Set(lines.map((line) => line.key));
     for (const [key, parts] of this.rows) {
       if (!keys.has(key)) {
@@ -442,8 +455,8 @@ export class CartView extends HTMLElement implements FeatureView {
       } else {
         parts.meta.textContent = copy.weighed(formatWeight(line.grams), formatMoney(line.pricePerKgCentavos));
       }
-      parts.stepper?.toggleAttribute('inert', locked);
-      parts.remove.disabled = locked;
+      parts.stepper?.toggleAttribute('inert', editingLocked);
+      parts.remove.disabled = editingLocked;
     });
   }
 
