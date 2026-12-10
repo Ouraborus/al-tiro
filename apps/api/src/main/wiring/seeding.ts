@@ -4,7 +4,8 @@ import type { Logger } from '../../application/ports/logger.js';
 import type { AppConfig } from '../config.js';
 import type { PasswordHasher } from '../../application/ports/password-hasher.js';
 import { seedDemoCatalog } from '../seed/demo-catalog.js';
-import { seedDemoSales } from '../seed/demo-sales.js';
+import { DEMO_ACCOUNT_PASSWORD, seedDemoSales } from '../seed/demo-sales.js';
+import { LockPublishedAdminPassword } from '../../application/use-cases/admin/lock-published-admin-password.js';
 import type { Payments } from './payments.js';
 import type { Persistence } from './persistence.js';
 import type { Runtime } from './runtime.js';
@@ -49,6 +50,18 @@ export async function seedDeployment({
   // Only the allowed stores may be recorded live (#31): fix any record from before the policy.
   // HACKATHON(#31): remove after Hackatón México 2026
   await payments.enforceLivePayments.execute();
+  // #359: outside local development, an admin still using the published demo password is locked
+  // until the operator sets its own with the admin command (docs/OPERATIONS.md).
+  if (config.adapters !== 'fake') {
+    await new LockPublishedAdminPassword({
+      merchants: persistence.repositories.merchants,
+      sessions: persistence.repositories.merchantSessions,
+      passwords,
+      clock,
+      logger,
+      publishedPassword: DEMO_ACCOUNT_PASSWORD,
+    }).execute();
+  }
   if (config.seedDemoCatalog) {
     for (const store of fixtures) {
       const count = await seedDemoCatalog(persistence.repositories, store.id);
@@ -60,7 +73,12 @@ export async function seedDeployment({
   // to `store-demo` and inserts only what is missing, so a restart never duplicates a row; the
   // maintenance job keeps the window rolling during the day (#293).
   if (!config.seedDemoSales) return;
-  const demo = await seedDemoSales({ repos: persistence.repositories, passwords, clock });
+  const demo = await seedDemoSales({
+    repos: persistence.repositories,
+    passwords,
+    clock,
+    includeAdmin: config.adapters === 'fake',
+  });
   if (demo.skipped !== null) {
     logger.warn('demo sales seed skipped (test data)', {
       storeId: demo.storeId,

@@ -108,7 +108,8 @@ export class Merchant {
       // fields. A value on any other role is dropped: it was never a permission (#336).
       storeId: isReviewer ? (snapshot.storeId ?? null) : null,
       employerId: isReviewer ? (snapshot.employerId ?? null) : null,
-      disabledAt: isReviewer ? (snapshot.disabledAt ?? null) : null,
+      // A removed reviewer and a locked platform admin stay disabled after a restore (#336, #359).
+      disabledAt: isReviewer || role === 'admin' ? (snapshot.disabledAt ?? null) : null,
     });
   }
 

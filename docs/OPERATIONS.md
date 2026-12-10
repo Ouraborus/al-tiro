@@ -60,14 +60,14 @@ starts empty, and refuses to boot if `SEED_DEMO_CATALOG` or `SEED_DEMO_SALES` is
 
 ### Demonstration data for the dashboard (#108)
 
-The public demo (`APP_ENV=debug`) sets `SEED_DEMO_SALES=true`. On boot the API publishes one account per role,
-all with the password **`al-tiro-demo`** (ADR-0020): seller **`demo@al-tiro.mx`** (owns only the
-fictional `demo` store), buyer **`comprador@al-tiro.mx`**, reviewer **`revisor@al-tiro.mx`**
-(linked to `demo`) and admin **`admin@al-tiro.mx`** (read-only `/admin`). Every role signs in at
-`/entrar`; the stored role decides the home and the menu. That admin reads every store’s owner
-email and numbers at `/admin` (`GET /v1/admin/overview`) and the account directory behind it
-(`GET /v1/admin/accounts`: sellers with their stores, reviewers with their employer and assigned
-stores), so never enable this flag on a deployment with real tenants. The seed also writes a labelled week of paid checkouts with their receipts and
+The public demo (`APP_ENV=debug`) sets `SEED_DEMO_SALES=true`. On boot the API publishes three
+accounts, all with the password **`al-tiro-demo`** (ADR-0020): seller **`demo@al-tiro.mx`** (owns
+only the fictional `demo` store), buyer **`comprador@al-tiro.mx`** and reviewer
+**`revisor@al-tiro.mx`** (assigned to `demo`). Every role signs in at `/entrar`; the stored role
+decides the home and the menu. The **admin is never seeded on a deployment** (#359): it reads every
+seller's and reviewer's email at `/admin`, so it is the team's own account, created with the admin
+command (see [Platform admin account](#platform-admin-account-359)). Only local development and E2E
+(`ADAPTERS=fake`) also seed `admin@al-tiro.mx` with the demo password. The seed also writes a labelled week of paid checkouts with their receipts and
 exit checks (matched and mismatch). Identifiers are prefixed `demo-sales-` and keyed by the sale's
 local date plus its slot, so the seed recognises its own rows. A judge signs in with that
 credential and opens `/panel`: the week is labelled **"Datos de demostración"**.
@@ -77,7 +77,7 @@ credential and opens `/panel`: the week is labelled **"Datos de demostración"**
   never shows a sale from the future. Each run inserts only the rows the database does not hold:
   a new day gets its four sales, and later slots of "today" appear as their time passes.
 - **Idempotent**: a restart or a redeploy writes nothing twice; a run over an up-to-date database
-  inserts zero rows. The four accounts are created by id, so a durable database keeps the ones it
+  inserts zero rows. The demo accounts are created by id, so a durable database keeps the ones it
   has and an email that belongs to a real account is never overwritten.
 - **Isolated**: it never touches a store registered by a real merchant. The demo store keeps
   `paymentMode: demo`, has no pey credentials and is outside `LIVE_PAYMENT_STORES`, so it cannot
@@ -899,6 +899,31 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 - Staff access is **not** a separate credential: `/v1/staff/*` authenticates the signed-in
   account's session (cookie in the browser, account bearer token for API clients), and signing the
   account out revokes it like any other (ADR-0022).
+
+## Platform admin account (#359)
+
+The platform has **one** admin, the Al Tiro team's `admin@al-tiro.mx` ([ADR-0026](adr/0026-one-platform-admin.md)).
+Nobody can choose the admin role at sign-up and no environment variable creates it: an operator
+runs the admin command once, in the Render shell (service → **Shell**):
+
+```bash
+node apps/api/dist/main/admin-cli.js admin@al-tiro.mx
+```
+
+It reads `DATABASE_PATH` from the service environment, asks for the password twice without
+echoing it (at least 12 characters, never the published demo password) and prints
+`Admin account created…` or `Password reset…`. Then sign in at `/entrar`. Run the same command to
+reset the password; it closes the admin's open sessions. Locally: `npm run admin:provision --
+<email>` with `DATABASE_PATH` pointing at your database file.
+
+The command refuses, and changes nothing, when the email belongs to a buyer, seller or reviewer (a
+role is never converted) or when another enabled admin exists.
+
+Before #359 the demo seed created `admin@al-tiro.mx` with the published password. On every boot
+outside fake mode, an admin whose password still verifies the published one is **disabled** and
+signed out (`warn` line `platform admin locked: it still used the published demo password`) until
+the command sets its own password. It is disabled rather than left passwordless, because a
+passwordless account could be claimed with a Google sign-in for the same address (ADR-0012).
 
 ## Staff access (reviewer and seller accounts, ADR-0022, ADR-0025)
 

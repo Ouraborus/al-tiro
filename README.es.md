@@ -43,14 +43,14 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Banco simulado: no se mueve dinero |
 
 - **Un solo login para todos los roles:** `/entrar` con el mismo correo y contraseña
-  (`al-tiro-demo` para las cuatro cuentas de demostración):
+  (`al-tiro-demo` para las tres cuentas de demostración):
   - **Comprador** `comprador@al-tiro.mx` → inicio del comprador con la lista de tiendas, y
     `/compras`; al abrir el QR de una tienda entra directo al escáner.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` y `/panel`; su semana de ventas es ficticia y está
     etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, asignado por el vendedor de demostración a la tienda de demostración.
-  - **Admin** `admin@al-tiro.mx` → `/admin`, una vista de plataforma de solo lectura y el
-    directorio de cuentas con cada vendedor y sus tiendas y cada revisor con su vendedor (#344).
+  - **Admin** → `/admin` es solo del equipo de Al Tiro: muestra el correo de cada vendedor y
+    revisor, por eso su contraseña nunca se publica (#359, ADR-0026).
 - **Los datos de demostración son opt-in:** el demo público corre como entorno de depuración
   (`APP_ENV=debug`, ADR-0021). Un despliegue de producción (`APP_ENV=production`) arranca vacío y
   nunca siembra la tienda de demostración ni esas cuentas.
