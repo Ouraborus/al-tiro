@@ -16,16 +16,15 @@ import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { composeApp } from '../../src/main/composition-root.js';
 import { loadConfig } from '../../src/main/config.js';
-import { KATIA_STORE } from '../../src/main/demo-store.js';
 import { FakePeyServer } from '../support/fake-pey-server.js';
 import { authorization, client, errorCode, listen, signUpMerchant } from './support.js';
 
 /**
  * HACKATHON(#31): remove after Hackatón México 2026
  *
- * The production composition under the hackathon default (`LIVE_PAYMENT_STORES` unset: only
- * `store-katia`), against a local stand-in for pey. A store outside the list never uses its
- * merchant's credentials with pey: its connection is simulated, nothing is stored, and its
+ * The production composition under the hackathon default (`LIVE_PAYMENT_STORES` unset: no store
+ * may charge real money), against a local stand-in for pey. A store outside the list never uses
+ * its merchant's credentials with pey: its connection is simulated, nothing is stored, and its
  * simulated payments settle at once, exactly like the `demo` store's.
  */
 const clock = new FixedClock('2026-12-03T12:00:00.000Z');
@@ -61,8 +60,8 @@ const productionEnv = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   ADAPTERS: 'production',
   APP_ENV: 'debug',
   RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-  PEY_API_KEY: 'sk_live_katia',
-  PEY_WEBHOOK_SECRET: `whsec_${Buffer.from('katia').toString('base64')}`,
+  PEY_API_KEY: 'sk_live_deployment',
+  PEY_WEBHOOK_SECRET: `whsec_${Buffer.from('deployment').toString('base64')}`,
   SECRETS_MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),
   ...extra,
 });
@@ -144,9 +143,10 @@ const peyCallsDuring = async (run: () => Promise<void>) => {
 };
 
 describe('hackathon demo mode under the default LIVE_PAYMENT_STORES (#31)', () => {
-  it('demotes a persisted live store outside the list at boot and keeps katia live', async () => {
+  it('demotes a persisted live store outside the list at boot, with no seeded real store left', async () => {
     expect((await repos.stores.findById(LEGACY.store))?.paymentMode).toBe('demo');
-    expect((await repos.stores.findById(KATIA_STORE.id))?.paymentMode).toBe('live');
+    // #340: the only fixture is the simulated demo store; a deployment starts with no live store.
+    expect((await repos.stores.list()).filter((store) => store.paymentMode === 'live')).toEqual([]);
     expect(logger.entries).toContainEqual(
       expect.objectContaining({
         message: 'store outside the live-payments allowlist moved to simulated payments',
@@ -154,13 +154,12 @@ describe('hackathon demo mode under the default LIVE_PAYMENT_STORES (#31)', () =
     );
   });
 
-  it('demotes katia too when the operator excludes it', async () => {
-    const excluded = await boot({ LIVE_PAYMENT_STORES: 'store-otra' });
+  it('keeps a store live when the allowlist names it', async () => {
+    const listed = await boot({ LIVE_PAYMENT_STORES: LEGACY.store });
     try {
-      expect((await excluded.repos.stores.findById(KATIA_STORE.id))?.paymentMode).toBe('demo');
-      expect((await excluded.repos.stores.findById(LEGACY.store))?.paymentMode).toBe('demo');
+      expect((await listed.repos.stores.findById(LEGACY.store))?.paymentMode).toBe('live');
     } finally {
-      excluded.composed.close();
+      await listed.composed.close();
     }
   });
 

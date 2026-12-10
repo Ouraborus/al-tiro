@@ -238,7 +238,7 @@ describe('pricing contract (#330)', () => {
 
 describe('merchant metrics schemas', () => {
   const metrics = {
-    storeId: 'store-katia',
+    storeId: 'store-ejemplo',
     storeName: 'Abarrotes de Katia',
     from: '2026-12-02T06:00:00.000Z',
     to: '2026-12-03T06:00:00.000Z',
@@ -260,12 +260,12 @@ describe('merchant metrics schemas', () => {
     expect(StoreMetricsDto.safeParse(metrics).success).toBe(true);
     expect(
       MerchantMetricsQuery.safeParse({
-        storeId: 'store-katia',
+        storeId: 'store-ejemplo',
         from: '2026-12-02T06:00:00.000Z',
         to: '2026-12-03T06:00:00.000Z',
       }).success,
     ).toBe(true);
-    expect(MerchantMetricsQuery.safeParse({ storeId: 'store-katia' }).success).toBe(false);
+    expect(MerchantMetricsQuery.safeParse({ storeId: 'store-ejemplo' }).success).toBe(false);
     expect(
       MerchantMetricsQuery.safeParse({ storeId: 'store kátia', from: metrics.from, to: metrics.to }).success,
     ).toBe(false);

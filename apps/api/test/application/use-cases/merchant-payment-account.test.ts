@@ -16,10 +16,10 @@ import {
 
 const OWNER = merchantId('merchant-katia');
 const OTHER_MERCHANT = merchantId('merchant-other');
-const STORE = storeId('store-katia-1');
+const STORE = storeId('store-ejemplo-1');
 const API_KEY = 'key_secret_value_123';
 const WEBHOOK_SECRET = 'whsec_secret_value_456';
-const WEBHOOK_URL = 'https://al-tiro.example/v1/webhooks/payments/store-katia-1';
+const WEBHOOK_URL = 'https://al-tiro.example/v1/webhooks/payments/store-ejemplo-1';
 
 const unwrapCode = (raw: string) => {
   const parsed = EntryCode.parse(raw);
@@ -88,11 +88,11 @@ describe('merchant payment account', () => {
     const result = await connect.execute(connectInput());
     if (!result.ok) throw new Error(result.error);
 
-    expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({
+    expect(await secrets.get('store/store-ejemplo-1/pey/api-key')).toEqual({
       ok: true,
       value: API_KEY,
     });
-    expect(await secrets.get('store/store-katia-1/pey/webhook-secret')).toEqual({
+    expect(await secrets.get('store/store-ejemplo-1/pey/webhook-secret')).toEqual({
       ok: true,
       value: WEBHOOK_SECRET,
     });
@@ -101,7 +101,7 @@ describe('merchant payment account', () => {
       provider: 'pey',
       apiKeyId: 'key_01',
       bankAccountId: '01JBANK',
-      secretRef: 'store/store-katia-1/pey',
+      secretRef: 'store/store-ejemplo-1/pey',
       webhookUrl: WEBHOOK_URL,
       codiStatus: 'PENDING',
     });
@@ -142,7 +142,7 @@ describe('merchant payment account', () => {
 
     // The in-memory fake loses both credentials on restart; saying "connected" would be a lie.
     expect(await guarded.execute(connectInput())).toEqual({ ok: false, error: 'internal-error' });
-    expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({
+    expect(await secrets.get('store/store-ejemplo-1/pey/api-key')).toEqual({
       ok: false,
       error: 'not-found',
     });
@@ -188,10 +188,10 @@ describe('merchant payment account', () => {
         bankAccountId: null,
         codiStatus: 'ACTIVE',
         webhookUrl: WEBHOOK_URL,
-        secretRef: 'store/store-katia-1/pey',
+        secretRef: 'store/store-ejemplo-1/pey',
       });
       for (const ref of ['api-key', 'webhook-secret']) {
-        expect(await secrets.get(`store/store-katia-1/pey/${ref}`)).toEqual({
+        expect(await secrets.get(`store/store-ejemplo-1/pey/${ref}`)).toEqual({
           ok: false,
           error: 'not-found',
         });
@@ -234,12 +234,15 @@ describe('merchant payment account', () => {
 
     it('drops a key stored for the store before the policy existed', async () => {
       await seedStore();
-      await secrets.put('store/store-katia-1/pey/api-key', 'old_third_party_key');
-      await secrets.put('store/store-katia-1/pey/webhook-secret', 'whsec_old_third_party');
+      await secrets.put('store/store-ejemplo-1/pey/api-key', 'old_third_party_key');
+      await secrets.put('store/store-ejemplo-1/pey/webhook-secret', 'whsec_old_third_party');
       const result = await guarded().connect.execute(connectInput());
       if (!result.ok) throw new Error(result.error);
-      expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({ ok: false, error: 'not-found' });
-      expect(await secrets.get('store/store-katia-1/pey/webhook-secret')).toEqual({
+      expect(await secrets.get('store/store-ejemplo-1/pey/api-key')).toEqual({
+        ok: false,
+        error: 'not-found',
+      });
+      expect(await secrets.get('store/store-ejemplo-1/pey/webhook-secret')).toEqual({
         ok: false,
         error: 'not-found',
       });
@@ -269,7 +272,7 @@ describe('merchant payment account', () => {
     await seedStore();
     verifier.acceptKey('key_ok');
     expect(await connect.execute(connectInput())).toEqual({ ok: false, error: 'payment-rejected' });
-    expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({ ok: false, error: 'not-found' });
+    expect(await secrets.get('store/store-ejemplo-1/pey/api-key')).toEqual({ ok: false, error: 'not-found' });
   });
 
   it('answers payment-provider-unavailable when pey cannot check the key', async () => {
@@ -395,7 +398,7 @@ describe('merchant payment account', () => {
     if (!reconnected.ok) throw new Error(reconnected.error);
     expect(reconnected.value.isSuspended).toBe(false);
     expect(reconnected.value.paymentAccount?.suspensionReason).toBeNull();
-    expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({
+    expect(await secrets.get('store/store-ejemplo-1/pey/api-key')).toEqual({
       ok: true,
       value: 'key_rotated_value_123',
     });
@@ -422,6 +425,6 @@ describe('merchant payment account', () => {
       error: 'store-not-found',
     });
     // Nothing was stored for the other merchant's store.
-    expect(await secrets.get('store/store-katia-1/pey/api-key')).toEqual({ ok: false, error: 'not-found' });
+    expect(await secrets.get('store/store-ejemplo-1/pey/api-key')).toEqual({ ok: false, error: 'not-found' });
   });
 });

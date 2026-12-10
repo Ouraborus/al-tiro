@@ -45,7 +45,7 @@ export function describeSecretStoreContract(name: string, setup: () => SecretSto
 
   describe(`SecretStore contract: ${name}`, () => {
     let store: SecretStore;
-    const ref = 'store/store-katia/pey-webhook-secret';
+    const ref = 'store/store-ejemplo/pey-webhook-secret';
 
     beforeEach(() => {
       store = setup();

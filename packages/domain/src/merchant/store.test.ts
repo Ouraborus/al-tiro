@@ -207,7 +207,7 @@ describe('Store payment account', () => {
   it("refuses an account whose credentials live under another store's ref", () => {
     const foreign = paymentAccount({
       provider: 'pey',
-      secretRef: 'store/store-katia/pey',
+      secretRef: 'store/store-ejemplo/pey',
       apiKeyId: null,
       connectedAt,
     });
