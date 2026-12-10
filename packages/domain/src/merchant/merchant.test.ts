@@ -12,7 +12,7 @@ const register = (
     email?: string;
     password?: MerchantPassword | null;
     role?: AccountRole;
-    storeId?: string;
+    employerId?: string | null;
   } = {},
 ) =>
   Merchant.register({
@@ -22,12 +22,20 @@ const register = (
     // `??` would turn an explicit `null` back into the default: keep the two apart.
     password: 'password' in overrides ? (overrides.password ?? null) : password,
     ...(overrides.role === undefined ? {} : { role: overrides.role }),
-    ...(overrides.storeId === undefined ? {} : { storeId: storeId(overrides.storeId) }),
+    ...(overrides.employerId === undefined
+      ? {}
+      : { employerId: overrides.employerId === null ? null : merchantId(overrides.employerId) }),
     now,
   });
 
 const registerOk = (overrides: { name?: string; email?: string } = {}): Merchant => {
   const result = register(overrides);
+  if (!result.ok) throw new Error(`fixture: ${result.error}`);
+  return result.value;
+};
+
+const reviewer = (overrides: { employerId?: string | null; at?: string } = {}): Merchant => {
+  const result = register({ role: 'reviewer', employerId: overrides.employerId ?? 'merchant-seller' });
   if (!result.ok) throw new Error(`fixture: ${result.error}`);
   return result.value;
 };
@@ -42,6 +50,8 @@ describe('Merchant', () => {
       password,
       role: 'seller',
       storeId: null,
+      employerId: null,
+      disabledAt: null,
       createdAt: now,
     });
     expect(merchant.email).toBe('katia@example.com');
@@ -95,6 +105,8 @@ describe('Merchant', () => {
       password: null,
       role: 'seller',
       storeId: null,
+      employerId: null,
+      disabledAt: null,
       createdAt: now,
     });
   });
@@ -117,29 +129,123 @@ describe('Merchant', () => {
       password,
       role: 'seller',
       storeId: null,
+      employerId: null,
+      disabledAt: null,
       createdAt: now,
     });
   });
 
-  it('defaults a legacy account to seller and remembers a reviewer store', () => {
+  it('defaults a legacy account to seller', () => {
     expect(registerOk().role).toBe('seller');
     expect(registerOk().storeId).toBeNull();
-
-    const reviewer = register({ role: 'reviewer', storeId: 'store-demo' });
-    if (!reviewer.ok) throw new Error(`fixture: ${reviewer.error}`);
-    expect(reviewer.value.role).toBe('reviewer');
-    expect(reviewer.value.storeId).toBe('store-demo');
   });
 
-  it('refuses a reviewer without a store and an unknown role', () => {
-    expect(register({ role: 'reviewer' })).toEqual({ ok: false, error: 'invalid-store' });
-    expect(register({ role: 'owner' as AccountRole })).toEqual({ ok: false, error: 'invalid-role' });
-  });
+  describe('reviewer accounts (#336)', () => {
+    it('registers a reviewer owned by the seller that created it, with no store of its own', () => {
+      const created = reviewer();
+      expect(created.role).toBe('reviewer');
+      expect(created.employerId).toBe('merchant-seller');
+      expect(created.isReviewer).toBe(true);
+      expect(created.storeId).toBeNull();
+      expect(created.disabledAt).toBeNull();
+      expect(created.isDisabled).toBe(false);
+      expect(created.toSnapshot()).toMatchObject({
+        role: 'reviewer',
+        employerId: 'merchant-seller',
+        storeId: null,
+        disabledAt: null,
+      });
+    });
 
-  it('drops a store id from a role that is not a reviewer', () => {
-    const buyer = register({ role: 'buyer', storeId: 'store-demo' });
-    if (!buyer.ok) throw new Error(`fixture: ${buyer.error}`);
-    expect(buyer.value.storeId).toBeNull();
+    it('refuses a reviewer without an employer: a reviewer is always the seller’s staff', () => {
+      expect(register({ role: 'reviewer' })).toEqual({ ok: false, error: 'invalid-employer' });
+      expect(register({ role: 'reviewer', employerId: null })).toEqual({
+        ok: false,
+        error: 'invalid-employer',
+      });
+    });
+
+    it('drops an employer from every role that is not a reviewer', () => {
+      const seller = register({ role: 'seller', employerId: 'merchant-other' });
+      if (!seller.ok) throw new Error(`fixture: ${seller.error}`);
+      expect(seller.value.employerId).toBeNull();
+      expect(seller.value.toSnapshot().employerId).toBeNull();
+    });
+
+    it('measures the assigned stores from the assignment table, not the account', () => {
+      // The account carries no store: a reviewer may serve several stores.
+      expect(reviewer().storeId).toBeNull();
+    });
+
+    it('records the removal instant when the seller disables the reviewer', () => {
+      const disabledAt = new Date('2026-12-02T09:00:00.000Z');
+      const disabled = reviewer().disable(disabledAt);
+      expect(disabled.disabledAt).toEqual(disabledAt);
+      expect(disabled.isDisabled).toBe(true);
+      expect(disabled.toSnapshot().disabledAt).toEqual(disabledAt);
+      // Restoring the snapshot keeps the flag: a disabled account cannot sign in.
+      expect(Merchant.restore(disabled.toSnapshot()).isDisabled).toBe(true);
+    });
+
+    it('keeps the legacy store id of a restored reviewer so the migration can copy it', () => {
+      const legacy = Merchant.restore({
+        id: merchantId('merchant-legacy-reviewer'),
+        name: 'Revisor',
+        email: 'revisor@example.com',
+        password,
+        role: 'reviewer',
+        storeId: storeId('store-demo'),
+        createdAt: now,
+      });
+      // `storeId` is typed as a StoreId; the cast above only proves the field is still read.
+      expect(legacy.toSnapshot().storeId).toBe('store-demo');
+      expect(legacy.employerId).toBeNull();
+    });
+
+    it('restores a legacy reviewer with no employer, no disabledAt and no store', () => {
+      const restored = Merchant.restore({
+        id: merchantId('merchant-reviewer'),
+        name: 'Revisor',
+        email: 'revisor@example.com',
+        password,
+        role: 'reviewer',
+        createdAt: now,
+      });
+      expect(restored.role).toBe('reviewer');
+      expect(restored.employerId).toBeNull();
+      expect(restored.storeId).toBeNull();
+      expect(restored.disabledAt).toBeNull();
+    });
+
+    it('drops the reviewer-only fields from a restored role that is not a reviewer', () => {
+      const restored = Merchant.restore({
+        id: merchantId('merchant-seller'),
+        name: 'Katia Pérez',
+        email: 'katia@example.com',
+        password,
+        role: 'seller',
+        storeId: null,
+        employerId: merchantId('merchant-owner'),
+        disabledAt: new Date('2026-12-02T09:00:00.000Z'),
+        createdAt: now,
+      });
+      expect(restored.employerId).toBeNull();
+      expect(restored.disabledAt).toBeNull();
+    });
+
+    it('restores an unknown stored role as a seller and drops any store id it carried', () => {
+      const restored = Merchant.restore({
+        id: merchantId('merchant-unknown'),
+        name: 'Cuenta antigua',
+        email: 'antigua@example.com',
+        password,
+        role: 'owner' as AccountRole,
+        storeId: storeId('store-demo'),
+        createdAt: now,
+      });
+      expect(restored.role).toBe('seller');
+      expect(restored.storeId).toBeNull();
+    });
   });
 
   it('restores an account written before roles existed as a seller', () => {
@@ -152,63 +258,11 @@ describe('Merchant', () => {
     });
     expect(restored.role).toBe('seller');
     expect(restored.storeId).toBeNull();
+    expect(restored.employerId).toBeNull();
   });
 
-  it('drops a store id from a restored account whose role is not reviewer', () => {
-    // A row written by an older/buggy caller: a seller with a store id must not keep it, exactly
-    // like `register` refuses to persist one.
-    const restored = Merchant.restore({
-      id: merchantId('merchant-seller'),
-      name: 'Katia Pérez',
-      email: 'katia@example.com',
-      password,
-      role: 'seller',
-      storeId: storeId('store-demo'),
-      createdAt: now,
-    });
-    expect(restored.role).toBe('seller');
-    expect(restored.storeId).toBeNull();
-    expect(restored.toSnapshot().storeId).toBeNull();
-  });
-
-  it('keeps the store of a restored reviewer and leaves one without a store scoped to null', () => {
-    const reviewer = Merchant.restore({
-      id: merchantId('merchant-reviewer'),
-      name: 'Revisor',
-      email: 'revisor@example.com',
-      password,
-      role: 'reviewer',
-      storeId: storeId('store-demo'),
-      createdAt: now,
-    });
-    expect(reviewer.role).toBe('reviewer');
-    expect(reviewer.storeId).toBe('store-demo');
-
-    // Fails closed: the staff authenticator rejects a reviewer without a store, so a corrupted
-    // row cannot verify against an arbitrary one.
-    const unscoped = Merchant.restore({
-      id: merchantId('merchant-reviewer'),
-      name: 'Revisor',
-      email: 'revisor@example.com',
-      password,
-      role: 'reviewer',
-      createdAt: now,
-    });
-    expect(unscoped.storeId).toBeNull();
-  });
-
-  it('restores an unknown stored role as a seller and drops any store id it carried', () => {
-    const restored = Merchant.restore({
-      id: merchantId('merchant-unknown'),
-      name: 'Cuenta antigua',
-      email: 'antigua@example.com',
-      password,
-      role: 'owner' as AccountRole,
-      storeId: storeId('store-demo'),
-      createdAt: now,
-    });
-    expect(restored.role).toBe('seller');
-    expect(restored.storeId).toBeNull();
+  it('refuses an unknown role', () => {
+    expect(register({ role: 'owner' as AccountRole })).toEqual({ ok: false, error: 'invalid-role' });
   });
 
   it('normalizes and validates emails the same way everywhere', () => {

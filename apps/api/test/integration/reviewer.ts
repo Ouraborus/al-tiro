@@ -36,17 +36,25 @@ export async function signUpReviewer(server: TestServer, at = 'store-demo'): Pro
   const session = response.body as { token: string; merchant: { id: string } };
   const stored = await server.repositories.merchants.findById(merchantId(session.merchant.id));
   if (stored === null) throw new Error(`account ${session.merchant.id} was not persisted`);
+  const employerId = merchantId('merchant-staff-employer');
   const updated = Merchant.register({
     id: stored.id,
     name: stored.name,
     email: stored.email,
     password: stored.password,
     role: 'reviewer',
-    storeId: storeId(at),
+    employerId,
     now: stored.createdAt,
   });
   if (!updated.ok) throw new Error(`could not provision the reviewer: ${updated.error}`);
   await server.repositories.merchants.save(updated.value);
+  // #336: the reviewer's stores are assignments, not a field on the account.
+  await server.repositories.reviewerAssignments.replace(
+    updated.value.id,
+    [storeId(at)],
+    employerId,
+    stored.createdAt,
+  );
   return { token: session.token, merchantId: session.merchant.id };
 }
 

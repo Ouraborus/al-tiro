@@ -44,6 +44,7 @@ const withCheck = (required: boolean): InMemoryStaffApi =>
             totalCentavos: 4_200,
           },
         ],
+        storeName: 'Súper Al Tiro Demo',
         totalCentavos: 6_850,
         subtotalCentavos: 6_850,
         discounts: [],
@@ -81,6 +82,7 @@ const reusedReceipt = (
       totalCentavos: 4_200,
     },
   ],
+  storeName: 'Súper Al Tiro Demo',
   totalCentavos: 6_850,
   subtotalCentavos: 6_850,
   discounts: [],
@@ -102,7 +104,7 @@ const mount = (options: TestServicesOptions = {}, signedIn = true) => {
   const setup = testServices(true, 'granted', null, options);
   if (signedIn) {
     setup.services.staffSession.save({
-      store: { id: 'store-demo', name: 'Súper Al Tiro Demo' },
+      stores: [{ id: 'store-demo', name: 'Súper Al Tiro Demo' }],
     });
   }
   const navigate = vi.fn(() => Promise.resolve());
@@ -144,6 +146,29 @@ describe('staff verify screen', () => {
     expect(view.querySelector('video')).toBeNull();
   });
 
+  it('hides the scanner when the account has no store to verify (#339)', async () => {
+    const setup = testServices(true, 'granted');
+    setup.services.staffSession.save({ stores: [] });
+    const view = document.createElement('at-staff-verify-pass') as VerifyPassView;
+    view.context = {
+      params: {},
+      query: new URLSearchParams(),
+      strings: esMX,
+      services: setup.services,
+      navigate: vi.fn(() => Promise.resolve()),
+    };
+    document.body.replaceChildren(view);
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.staff-verify__panel-body')?.textContent).toContain(
+        esMX.staff.home.noStores.body,
+      ),
+    );
+    // Nothing to verify without a store, so the camera is never requested.
+    expect(setup.fakeQr?.starts ?? 0).toBe(0);
+    expect(view.querySelector('video')).toBeNull();
+  });
+
   it('clears the stale session and sends a revoked reviewer to the login', async () => {
     const { view, fakeQr, services } = mount({
       staffApi: new InMemoryStaffApi({ verifyFail: 'unauthorized' }),
@@ -180,6 +205,7 @@ describe('staff verify screen', () => {
         verdict: 'valid',
         receipt: {
           receiptId: 'r-demo',
+          storeName: 'Súper Al Tiro Demo',
           lines: [
             {
               kind: 'unit',
@@ -271,6 +297,36 @@ describe('staff verify screen', () => {
 
     await vi.waitFor(() => expect(staffRecorder?.checkOutcomes).toEqual(['r-demo:mismatch']));
     expect(view.textContent).toContain(copy.check.mismatchHelp);
+  });
+
+  it('shows the receipt store on the verdict, so the door sees whose pass it is (#339)', async () => {
+    const { view, fakeQr } = mount({ staffApi: withCheck(true) });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.check.title));
+    expect(view.querySelector('.staff-verify__store')?.textContent).toBe('Súper Al Tiro Demo');
+
+    // The plain pass keeps it too: whichever verdict, the store is never a guess.
+    view.querySelector<HTMLButtonElement>('.at-button--primary')?.click();
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.pass.title));
+    expect(view.querySelector('.staff-verify__store')?.textContent).toBe('Súper Al Tiro Demo');
+  });
+
+  it('says a receipt from a store the account does not serve is not theirs (#339)', async () => {
+    const otherStore: VerificationDto = {
+      verdict: 'other-store',
+      receipt: null,
+      check: null,
+    } as VerificationDto;
+    const { view, fakeQr } = mount({ staffApi: new InMemoryStaffApi({ verification: otherStore }) });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.other-store-token');
+
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.verdicts['other-store'].title));
+    expect(view.textContent).toContain('Este comprobante es de una tienda que no tienes asignada.');
   });
 
   describe('a reused pass', () => {
@@ -399,7 +455,7 @@ describe('staff verify screen', () => {
   it('asks for the camera permission when it was denied', async () => {
     const setup = testServices(true, 'denied', null, { qr: new FakeQrScanner('denied') });
     setup.services.staffSession.save({
-      store: { id: 'store-demo', name: 'Súper Al Tiro Demo' },
+      stores: [{ id: 'store-demo', name: 'Súper Al Tiro Demo' }],
     });
     const view = document.createElement('at-staff-verify-pass') as VerifyPassView;
     view.context = {

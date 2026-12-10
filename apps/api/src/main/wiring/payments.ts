@@ -1,6 +1,5 @@
 import { createPublicKey } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { defaultSecretRef, paymentAccountSecretRefs } from '@al-tiro/domain';
 import { Ed25519ReceiptSigner } from '../../adapters/crypto/ed25519-receipt-signer.js';
 import { HmacReceiptSigner } from '../../adapters/crypto/hmac-receipt-signer.js';
 import { FakePaymentAccountVerifier } from '../../adapters/payments/fake-payment-account-verifier.js';
@@ -16,17 +15,15 @@ import { PeyPaymentAccountVerifier } from '../../adapters/payments/pey-payment-a
 import { PeyPaymentAccountWebhookParsers } from '../../adapters/payments/pey-payment-account-webhook-parsers.js';
 import { StoreAwarePaymentGatewayResolver } from '../../adapters/payments/store-aware-payment-gateway-resolver.js';
 import { PeyWebhookAccountHint } from '../../adapters/payments/webhook-account-hints.js';
-import { EnvSecretStore } from '../../adapters/secrets/env-secret-store.js';
 import { EncryptedSecretStore } from '../../adapters/secrets/encrypted-secret-store.js';
 import { InMemorySecretStore } from '../../adapters/secrets/in-memory-secret-store.js';
-import { LayeredSecretReader } from '../../adapters/secrets/layered-secret-reader.js';
 import { InMemorySecretRecords } from '../../adapters/secrets/secret-records.js';
 import { SqliteSecretRecords } from '../../adapters/secrets/sqlite-secret-records.js';
 import type { LivePaymentsPolicy } from '../../application/ports/live-payments-policy.js';
 import type { PaymentAccountVerifier } from '../../application/ports/payment-account-verifier.js';
 import type { PaymentAccountWebhookParsers } from '../../application/ports/payment-account-webhook.js';
 import type { ReceiptSigner } from '../../application/ports/receipt-signer.js';
-import type { SecretReader, SecretStore } from '../../application/ports/secret-store.js';
+import type { SecretStore } from '../../application/ports/secret-store.js';
 import { PaymentSettlement } from '../../application/services/payment-settlement.js';
 import { ReceiptQrService } from '../../application/services/receipt-qr-service.js';
 import { webhookSecretStatus, type WebhookSecretStatus } from '../../application/services/webhook-secret.js';
@@ -35,7 +32,6 @@ import { HandlePaymentWebhook } from '../../application/use-cases/payments/handl
 import { HandleProviderWebhook } from '../../application/use-cases/payments/handle-provider-webhook.js';
 import { EnforceLivePaymentsPolicy } from '../../application/use-cases/payments/enforce-live-payments-policy.js';
 import { ReconcilePayments } from '../../application/use-cases/payments/reconcile-payments.js';
-import { KATIA_STORE } from '../demo-store.js';
 import type { AppConfig, ReceiptSigningConfig } from '../config.js';
 import type { Persistence } from './persistence.js';
 import type { Runtime } from './runtime.js';
@@ -92,15 +88,14 @@ export function wirePayments({ config, overrides, runtime, persistence }: Paymen
   });
   if (config.pey !== null && config.secrets === null) {
     logger.warn('SECRETS_MASTER_KEY is not set: merchant pey credentials cannot be stored durably', {
-      hint: 'only the seeded katia store (environment credentials) can charge; see docs/OPERATIONS.md',
+      hint: 'no store can connect its own pey account until it is set; see docs/OPERATIONS.md',
     });
   }
-  // Each live store charges with its own credentials. The seeded `katia` store's come from the
-  // deployment's environment; every other store's from the (encrypted) secret store. The same
-  // reader authenticates each store's account-lifecycle webhook (its webhook secret is there too).
-  const secretReader = new LayeredSecretReader(
-    config.pey === null ? [secrets] : [fixtureSecrets(config.pey), secrets],
-  );
+  // Each live store charges with its own credentials, read from the (encrypted) secret store. The
+  // same reader authenticates each store's account-lifecycle webhook (its webhook secret is there
+  // too). Since #340 the team's store is registered at `/alta`, like any merchant's: there are no
+  // deployment-level credentials to fall back to.
+  const secretReader = secrets;
   const gateways = new StoreAwarePaymentGatewayResolver({
     stores: persistence.repositories.stores,
     live:
@@ -223,15 +218,6 @@ function receiptSigner(config: ReceiptSigningConfig): ReceiptSigner {
       ...config.previousPublicKeys,
     ],
     config.keyId,
-  );
-}
-
-/** `katia`'s credentials, read from the deployment's configuration under its account's refs. */
-function fixtureSecrets(pey: NonNullable<AppConfig['pey']>): SecretReader {
-  const refs = paymentAccountSecretRefs({ secretRef: defaultSecretRef(KATIA_STORE.id) });
-  return new EnvSecretStore(
-    { PEY_API_KEY: pey.apiKey, PEY_WEBHOOK_SECRET: pey.webhookSecret },
-    { [refs.apiKey]: 'PEY_API_KEY', [refs.webhookSecret]: 'PEY_WEBHOOK_SECRET' },
   );
 }
 

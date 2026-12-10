@@ -4,7 +4,7 @@
  *
  * - `buyer`: shops in a store (scan, cart, CoDi payment, receipt).
  * - `seller`: owns stores, manages catalog, payments and the sales dashboard.
- * - `reviewer`: verifies exit passes at the counter of one store.
+ * - `reviewer`: staff of a seller; verifies exit passes in the stores assigned to it (#336).
  * - `admin`: reads the platform-wide picture (every store and its numbers), never changes it.
  *
  * The list is ordered from the widest audience to the narrowest so screens can group it without
@@ -25,9 +25,4 @@ export function isAccountRole(value: unknown): value is AccountRole {
 
 export function isSelfSignupRole(value: unknown): value is SelfSignupRole {
   return typeof value === 'string' && (SELF_SIGNUP_ROLES as readonly string[]).includes(value);
-}
-
-/** Only a reviewer needs a store to verify at; every other role is store-independent. */
-export function roleRequiresStore(role: AccountRole): boolean {
-  return role === 'reviewer';
 }

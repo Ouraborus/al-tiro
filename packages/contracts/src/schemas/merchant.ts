@@ -27,9 +27,9 @@ export const MerchantDto = z.object({
 export type MerchantDto = z.infer<typeof MerchantDto>;
 
 /**
- * The password minimum of the sign-up form. Operator-provisioned reviewer accounts (#291) read the
- * same constant, so a configured `OPERATOR_REVIEWER_PASSWORD` can never be weaker than the
- * password a person can choose at `/alta`.
+ * The password minimum of the sign-up form. A seller creating a reviewer (#336) reads the same
+ * constant, so the temporary password it hands out can never be weaker than the password a person
+ * can choose at `/alta`.
  */
 export const MIN_MERCHANT_PASSWORD_LENGTH = 10;
 
@@ -227,3 +227,46 @@ export const PaymentAccountDto = z.object({
   previousWebhookSecretExpiresAt: z.nullable(Instant),
 });
 export type PaymentAccountDto = z.infer<typeof PaymentAccountDto>;
+
+/**
+ * One store of the seller's staff list (#336): the reviewer may verify receipts in it.
+ */
+export const MerchantStaffStoreDto = z.object({ id: Id, name: z.string() });
+export type MerchantStaffStoreDto = z.infer<typeof MerchantStaffStoreDto>;
+
+/**
+ * One reviewer the seller created (#336). `checksInWindow` is how many exit checks it recorded
+ * inside the audit window; the store list is always filtered to stores this seller owns.
+ */
+export const MerchantStaffReviewerDto = z.object({
+  id: Id,
+  name: z.string(),
+  email: z.string(),
+  stores: z.array(MerchantStaffStoreDto),
+  checksInWindow: z.number(),
+  createdAt: Instant,
+});
+export type MerchantStaffReviewerDto = z.infer<typeof MerchantStaffReviewerDto>;
+
+/** `GET /v1/merchant/staff`: the seller's active reviewers, oldest first. */
+export const MerchantStaffResponse = z.object({ reviewers: z.array(MerchantStaffReviewerDto) });
+export type MerchantStaffResponse = z.infer<typeof MerchantStaffResponse>;
+
+/**
+ * `POST /v1/merchant/staff`: the seller creates a reviewer. `storeIds` may be empty (a reviewer
+ * with no store cannot verify anything yet); every id must be a store the seller owns.
+ */
+export const CreateReviewerRequest = z.object({
+  name: z.string().check(z.minLength(2), z.maxLength(80)),
+  email: z.string().check(z.minLength(5), z.maxLength(254)),
+  temporaryPassword: z.string().check(z.minLength(MIN_MERCHANT_PASSWORD_LENGTH), z.maxLength(200)),
+  storeIds: z.array(Id),
+});
+export type CreateReviewerRequest = z.infer<typeof CreateReviewerRequest>;
+
+/**
+ * `PUT /v1/merchant/staff/{reviewerId}/stores`: replaces the reviewer's assignment in this
+ * seller's stores; assignments to stores the seller does not own are left untouched (#336).
+ */
+export const AssignReviewerStoresRequest = z.object({ storeIds: z.array(Id) });
+export type AssignReviewerStoresRequest = z.infer<typeof AssignReviewerStoresRequest>;

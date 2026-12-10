@@ -5,10 +5,10 @@ import { AllowAllLivePayments, AllowlistLivePayments } from './live-payments-pol
 
 describe('LivePaymentsPolicy adapters', () => {
   it('lets only the listed stores charge real money', () => {
-    const policy: LivePaymentsPolicy = new AllowlistLivePayments([storeId('store-katia')]);
-    expect(policy.allowsLive(storeId('store-katia'))).toBe(true);
+    const policy: LivePaymentsPolicy = new AllowlistLivePayments([storeId('store-ejemplo')]);
+    expect(policy.allowsLive(storeId('store-ejemplo'))).toBe(true);
     expect(policy.allowsLive(storeId('store-ajena'))).toBe(false);
-    expect(new AllowlistLivePayments([]).allowsLive(storeId('store-katia'))).toBe(false);
+    expect(new AllowlistLivePayments([]).allowsLive(storeId('store-ejemplo'))).toBe(false);
   });
 
   it('lets every store charge when the restriction is lifted', () => {

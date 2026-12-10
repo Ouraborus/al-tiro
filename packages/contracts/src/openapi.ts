@@ -15,6 +15,8 @@ const STATUS_BY_ERROR: Partial<Record<string, number>> = {
   'account-requires-password': 409,
   'entry-code-taken': 409,
   'email-taken': 409,
+  'email-in-use': 409,
+  'store-required': 400,
   'invalid-entry-code': 422,
   'invalid-webhook': 401,
   'store-not-found': 404,
@@ -117,7 +119,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
 
     const responses: Record<string, unknown> = {};
     if (endpoint.response) {
-      responses['200'] = {
+      responses[String(endpoint.successStatus ?? 200)] = {
         description: 'OK',
         content: { 'application/json': { schema: schema(endpoint.response) } },
       };

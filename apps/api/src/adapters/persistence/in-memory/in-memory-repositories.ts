@@ -12,6 +12,7 @@ import { InMemoryMetricsRepository } from './in-memory-metrics-repository.js';
 import { InMemoryProviderEventStore } from './in-memory-provider-event-store.js';
 import { InMemoryPurchaseData } from './in-memory-purchase-data.js';
 import { InMemoryReceiptRepository } from './in-memory-receipt-repository.js';
+import { InMemoryReviewerAssignmentRepository } from './in-memory-reviewer-assignment-repository.js';
 import { InMemoryStoreRepository } from './in-memory-store-repository.js';
 import { InMemorySessionRepository } from './in-memory-session-repository.js';
 
@@ -34,6 +35,7 @@ export function inMemoryRepositories(): Repositories {
     merchants: new InMemoryMerchantRepository(),
     merchantIdentities: new InMemoryMerchantIdentityRepository(),
     merchantSessions: new InMemoryMerchantSessionRepository(),
+    reviewerAssignments: new InMemoryReviewerAssignmentRepository(),
     authAttempts: new InMemoryAuthAttemptStore(),
     // Reads the same instances the receipt and check use cases write through.
     metrics: new InMemoryMetricsRepository({ receipts, auditChecks }),

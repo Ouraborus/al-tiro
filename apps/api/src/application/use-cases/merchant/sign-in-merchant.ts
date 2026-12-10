@@ -43,7 +43,9 @@ export class SignInMerchant {
   async execute(input: SignInMerchantInput): Promise<Result<OpenedMerchantSession, SignInMerchantError>> {
     const merchant = await this.deps.merchants.findByEmail(normalizeMerchantEmail(input.email));
     const valid = await this.deps.passwords.verify(input.password, merchant?.password ?? DUMMY_CREDENTIAL);
-    if (!merchant || !valid) return err('invalid-credentials');
+    // A removed reviewer answers exactly like a wrong password, and only after the hash was
+    // verified, so the timing does not reveal that the account exists but is disabled (#336).
+    if (!merchant || !valid || merchant.isDisabled) return err('invalid-credentials');
     return ok(await openMerchantSession(this.deps, merchant));
   }
 }

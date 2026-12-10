@@ -30,7 +30,7 @@ import {
 } from '../../../src/application/use-cases/invoicing/issue-global-invoices.js';
 
 const OWNER = merchantId('merchant-katia');
-const STORE = storeId('store-katia');
+const STORE = storeId('store-ejemplo');
 const NEIGHBOUR = storeId('store-vecina');
 const ISSUER = { rfc: 'EKU9003173C9', name: 'ESCUELA KEMPER URGATE', regime: '601', postalCode: '42501' };
 const NEIGHBOUR_ISSUER = { ...ISSUER, rfc: 'GODE561231GR8', name: 'DEMO GOMEZ' };

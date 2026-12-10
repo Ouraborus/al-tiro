@@ -432,9 +432,68 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
   },
   {
+    version: 22,
+    name: 'reviewer store assignments',
+    // #336: a reviewer is the seller's staff and may verify receipts in several stores, so the
+    // single `storeId` on the account is retired. Assignments live in their own table (the pair
+    // is the identity); `assigned_by` is NULL only for rows copied from the legacy field, where
+    // the seller is unknown. The copy turns every existing reviewer's store into one assignment,
+    // so the accounts the retired OPERATOR_REVIEWERS provisioning created keep working.
+    sql: `
+      CREATE TABLE reviewer_store_assignments (
+        reviewer_account_id TEXT NOT NULL,
+        store_id            TEXT NOT NULL,
+        assigned_by         TEXT,
+        assigned_at         TEXT NOT NULL,
+        PRIMARY KEY (reviewer_account_id, store_id)
+      ) STRICT;
+      CREATE INDEX reviewer_store_assignments_store ON reviewer_store_assignments (store_id);
+
+      INSERT INTO reviewer_store_assignments (reviewer_account_id, store_id, assigned_by, assigned_at)
+      SELECT id,
+             json_extract(data, '$.storeId'),
+             NULL,
+             COALESCE(json_extract(data, '$.createdAt."$date"'), '1970-01-01T00:00:00.000Z')
+      FROM merchants
+      WHERE json_extract(data, '$.role') = 'reviewer'
+        AND json_extract(data, '$.storeId') IS NOT NULL
+      ON CONFLICT (reviewer_account_id, store_id) DO NOTHING;
+    `,
+  },
+  {
+    version: 23,
+    name: 'retire the store-katia fixture',
+    // #340: the team's store is registered at `/alta` like any merchant's, so the seeded
+    // `store-katia` row is retired without deleting it: production charges, receipts and audit
+    // rows are evidence (`docs/evidence/production-test.md`) and stay byte-identical. Only an
+    // ownerless row is archived (suspended, entry code `katia-archivo`, simulated payments and its
+    // pey identifiers dropped so the team can connect the same key to the new store); a row #332
+    // already gave an owner is left untouched. The team then registers `katia` at `/alta` and the
+    // old QR stops starting visits. Idempotent: a second run sets the same values again.
+    sql: `
+      UPDATE stores
+      SET entry_code = 'katia-archivo',
+          api_key_id = NULL,
+          bank_account_id = NULL,
+          data = CASE
+            WHEN json_type(data, '$.paymentAccount') = 'object' THEN
+              json_set(
+                data,
+                '$.entryCode', 'katia-archivo',
+                '$.paymentMode', 'demo',
+                '$.paymentAccount.suspendedAt', json('{"$date":"2026-12-09T00:00:00.000Z"}'),
+                '$.paymentAccount.suspensionReason', 'merchant',
+                '$.paymentAccount.apiKeyId', NULL,
+                '$.paymentAccount.bankAccountId', NULL
+              )
+            ELSE
+              json_set(data, '$.entryCode', 'katia-archivo', '$.paymentMode', 'demo')
+          END
+      WHERE id = 'store-katia' AND merchant_id IS NULL;
+    `,
+  },
+  {
     version: 24,
-    // Numbered 24 on purpose: 22 is reserved by the open #336 PR and 23 by the open #340 PR, so
-    // this branch takes the next free number instead of colliding with either when they merge.
     name: 'buyer purchase history',
     // #342: the buyer can read their paid purchases after the shopping session (and its cart) are
     // swept by retention (#105). The account id is copied from the visit when the checkout is

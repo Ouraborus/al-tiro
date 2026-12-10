@@ -62,7 +62,7 @@ const anAccount = (id: string, role: AccountRole, email = `${id}@example.com`) =
     email,
     password: null,
     role,
-    ...(role === 'reviewer' ? { storeId: STORE_A } : {}),
+    ...(role === 'reviewer' ? { employerId: merchantId('seller-1') } : {}),
     now: new Date(0),
   });
   if (!account.ok) throw new Error(`fixture: ${account.error}`);

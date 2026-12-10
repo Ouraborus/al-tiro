@@ -1,6 +1,6 @@
 import { err, ok, type Result } from '../shared/result.js';
 import type { MerchantId, StoreId } from '../shared/ids.js';
-import { isAccountRole, roleRequiresStore, type AccountRole } from './account-role.js';
+import { isAccountRole, type AccountRole } from './account-role.js';
 
 /** An account's display name: shown in the console and in greetings, never to other shoppers. */
 export const MIN_MERCHANT_NAME = 2;
@@ -9,7 +9,7 @@ export const MAX_MERCHANT_NAME = 80;
 export const MAX_EMAIL_LENGTH = 254;
 
 export type MerchantError =
-  'invalid-name' | 'invalid-email' | 'invalid-password' | 'invalid-role' | 'invalid-store';
+  'invalid-name' | 'invalid-email' | 'invalid-password' | 'invalid-role' | 'invalid-employer';
 
 /** The single role an account is created with (ADR-0020); `seller` is the historical default. */
 const DEFAULT_ROLE: AccountRole = 'seller';
@@ -43,10 +43,22 @@ export interface MerchantSnapshot {
    */
   readonly role?: AccountRole;
   /**
-   * The single store a reviewer verifies at. `null` for every other role: buyers, sellers (they
-   * own stores through `Store.merchantId`) and admins are not tied to one store.
+   * Retired (#336): assignments live in `reviewer_store_assignments`, so this field is kept only
+   * so `Merchant.restore` can read a legacy reviewer row while the migration copies it. New
+   * accounts never carry one and nothing authorizes on it.
    */
   readonly storeId?: StoreId | null;
+  /**
+   * The seller who created a reviewer (#336). Required for a reviewer created now; `null` only
+   * for legacy rows (the seeded demonstration reviewer and the retired `OPERATOR_REVIEWERS`
+   * accounts) whose owner cannot be recovered.
+   */
+  readonly employerId?: MerchantId | null;
+  /**
+   * When the seller removed the reviewer (#336). A disabled account cannot sign in and no
+   * authenticator returns it.
+   */
+  readonly disabledAt?: Date | null;
   readonly createdAt: Date;
 }
 
@@ -71,8 +83,9 @@ export function isValidMerchantEmail(raw: string): boolean {
  *
  * The class keeps its historical name because every existing account, store, session and Google
  * identity is already keyed by it; the role is what generalizes it from "a store owner" to
- * "a person using Al Tiro". Sellers own stores (`Store.merchantId`); a reviewer points at the one
- * store where they verify; buyers and admins own no store.
+ * "a person using Al Tiro". Sellers own stores (`Store.merchantId`); a reviewer is staff of the
+ * seller who created it (`employerId`) and verifies receipts in the stores assigned to it
+ * (`reviewer_store_assignments`, #336); buyers and admins own no store.
  *
  * An account is created either with email + password (ADR-0008) or through a verified external
  * identity such as Google (ADR-0012). The password is therefore optional: a passwordless
@@ -86,15 +99,16 @@ export class Merchant {
     // Accounts stored before roles existed were all sellers; an unknown stored value is
     // treated the same way instead of granting a role the database never granted.
     const role = isAccountRole(snapshot.role) ? snapshot.role : DEFAULT_ROLE;
+    const isReviewer = role === 'reviewer';
     return new Merchant({
       ...snapshot,
       email: normalizeMerchantEmail(snapshot.email),
       role,
-      // Stored rows must satisfy the same invariant `register` enforces: only a reviewer is
-      // scoped to a store. A store id on any other role is dropped (never a permission), and a
-      // reviewer without one stays `null`, which fails closed downstream instead of verifying
-      // against an arbitrary store.
-      storeId: roleRequiresStore(role) ? (snapshot.storeId ?? null) : null,
+      // Only a reviewer keeps the legacy store id (the migration copies it) and the reviewer
+      // fields. A value on any other role is dropped: it was never a permission (#336).
+      storeId: isReviewer ? (snapshot.storeId ?? null) : null,
+      employerId: isReviewer ? (snapshot.employerId ?? null) : null,
+      disabledAt: isReviewer ? (snapshot.disabledAt ?? null) : null,
     });
   }
 
@@ -106,8 +120,11 @@ export class Merchant {
     readonly password: MerchantPassword | null;
     /** Defaults to `seller`, the account every pre-role caller created. */
     readonly role?: AccountRole;
-    /** Required for `reviewer`, ignored for every other role. */
-    readonly storeId?: StoreId | null;
+    /**
+     * The seller who employs a new reviewer (#336). Required for `reviewer`, ignored for every
+     * other role.
+     */
+    readonly employerId?: MerchantId | null;
     readonly now: Date;
   }): Result<Merchant, MerchantError> {
     const name = props.name.trim().replace(/\s+/g, ' ');
@@ -122,7 +139,9 @@ export class Merchant {
 
     const role = props.role ?? DEFAULT_ROLE;
     if (!isAccountRole(role)) return err('invalid-role');
-    if (roleRequiresStore(role) && !props.storeId) return err('invalid-store');
+    // A reviewer is always the seller's staff: without an employer it could exist but nobody
+    // could manage it, so it is refused instead of persisted half-owned (#336).
+    if (role === 'reviewer' && !props.employerId) return err('invalid-employer');
 
     return ok(
       new Merchant({
@@ -131,9 +150,10 @@ export class Merchant {
         email,
         password: props.password === null ? null : { hash: props.password.hash, salt: props.password.salt },
         role,
-        // Only a reviewer is scoped to a store; a store id on any other role is a bug, not a
-        // permission, so it is dropped instead of persisted.
-        storeId: roleRequiresStore(role) ? (props.storeId ?? null) : null,
+        // A new account has no legacy store: a reviewer's stores are assignments (#336).
+        storeId: null,
+        employerId: role === 'reviewer' ? (props.employerId ?? null) : null,
+        disabledAt: null,
         createdAt: props.now,
       }),
     );
@@ -152,9 +172,25 @@ export class Merchant {
   get role(): AccountRole {
     return this.state.role ?? DEFAULT_ROLE;
   }
-  /** The reviewer's store; `null` for every other role. */
+  /** The legacy single store of a restored reviewer, read only so the migration can copy it. */
   get storeId(): StoreId | null {
     return this.state.storeId ?? null;
+  }
+  /** The seller who created this reviewer (#336); `null` for every other role and legacy rows. */
+  get employerId(): MerchantId | null {
+    return this.state.employerId ?? null;
+  }
+  /** When the seller removed the reviewer (#336); `null` while it can sign in. */
+  get disabledAt(): Date | null {
+    return this.state.disabledAt ?? null;
+  }
+  /** Whether this account is a reviewer (staff) rather than a seller, buyer or admin. */
+  get isReviewer(): boolean {
+    return this.role === 'reviewer';
+  }
+  /** A disabled reviewer cannot sign in and no authenticator returns it (#336). */
+  get isDisabled(): boolean {
+    return this.disabledAt !== null;
   }
   /** Whether the account may own and manage stores. */
   get isSeller(): boolean {
@@ -166,6 +202,11 @@ export class Merchant {
   }
   get createdAt(): Date {
     return this.state.createdAt;
+  }
+
+  /** Ends a reviewer's access (#336): the seller removed it. */
+  disable(now: Date): Merchant {
+    return new Merchant({ ...this.state, disabledAt: now });
   }
 
   toSnapshot(): MerchantSnapshot {

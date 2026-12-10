@@ -46,6 +46,8 @@ export const PATHS = {
    * dashboard yet; the screen resolves the store from the API list (and the device preference).
    */
   merchantProductsHome: '/panel/productos',
+  /** The seller's review staff: create reviewers and choose the stores they may verify in (#338). */
+  merchantStaff: '/alta/equipo',
   /** Read-only platform overview, admin role only (ADR-0020). */
   admin: '/admin',
   /**

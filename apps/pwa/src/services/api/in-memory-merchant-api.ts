@@ -1,6 +1,7 @@
 import type {
   CatalogTemplateDto,
   CodiStatusDto,
+  CreateReviewerRequest,
   GoogleSignInRequest,
   HourlySalesDto,
   MerchantDto,
@@ -8,6 +9,8 @@ import type {
   MerchantSignedOutResponse,
   MerchantProductDto,
   MerchantProductListDto,
+  MerchantStaffResponse,
+  MerchantStaffReviewerDto,
   MerchantStoreDto,
   MerchantStoresResponse,
   MexicanTimeZoneDto,
@@ -17,6 +20,7 @@ import type {
   StoreProfileDto,
   SuspensionReasonDto,
 } from '@al-tiro/contracts';
+import { MIN_MERCHANT_PASSWORD_LENGTH } from '@al-tiro/contracts';
 import { Barcode } from '@al-tiro/domain';
 import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
 import type {
@@ -99,6 +103,8 @@ export interface InMemoryMerchantApiOptions {
   readonly googleAccounts?: Readonly<Record<string, InMemoryGoogleAccount>>;
   /** When true, Google sign-in answers 503 `identity-provider-unavailable` (JWKS unreachable). */
   readonly googleUnavailable?: boolean;
+  /** What the fake reports as a reviewer's exit checks in the audit window (#338, `0` default). */
+  readonly staffChecksInWindow?: number;
   readonly now?: () => Date;
 }
 
@@ -106,6 +112,18 @@ interface Account {
   readonly merchant: MerchantDto;
   /** `null` for a merchant created through Google: password login can never match (ADR-0012). */
   readonly password: string | null;
+}
+
+/** One reviewer the fake seller created (#338): an account plus its store assignments. */
+interface ReviewerRecord {
+  readonly id: string;
+  readonly sellerId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly storeIds: readonly string[];
+  /** What the fake audit checks report inside the window (`staffChecksInWindow`). */
+  readonly checksInWindow: number;
+  readonly createdAt: string;
 }
 
 const SESSION_HOURS = 12;
@@ -149,6 +167,12 @@ export class InMemoryMerchantApi implements MerchantApi {
   readonly metricsRequests: MetricsWindowInput[] = [];
   /** Every product save the screen made, so a test can assert the exact body and status. */
   readonly productSaves: { storeId: string; barcode: string; input: SaveProductByBarcodeRequest }[] = [];
+  readonly createStaffRequests: CreateReviewerRequest[] = [];
+  readonly assignStaffRequests: {
+    readonly reviewerId: string;
+    readonly storeIds: readonly string[];
+  }[] = [];
+  readonly removeStaffRequests: string[] = [];
 
   private readonly accounts = new Map<string, Account>();
   /** The scripted Google identities: ID token → verified account. */
@@ -161,9 +185,12 @@ export class InMemoryMerchantApi implements MerchantApi {
   private readonly paymentAccounts = new Map<string, PaymentAccountDto>();
   /** Each store's catalog, keyed by store id: the fake equivalent of the API's product table. */
   private readonly products = new Map<string, readonly MerchantProductDto[]>();
+  /** The reviewers the fake sellers created (#338), oldest first. */
+  private readonly reviewers: ReviewerRecord[] = [];
   private readonly now: () => Date;
   private merchantCount = 0;
   private storeCount = 0;
+  private reviewerCount = 0;
   private sessionCount = 0;
 
   constructor(private readonly options: InMemoryMerchantApiOptions = {}) {
@@ -585,6 +612,128 @@ export class InMemoryMerchantApi implements MerchantApi {
         200,
       ),
     );
+  }
+
+  listStaff(): Promise<ApiResult<MerchantStaffResponse>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    const seller = this.activeSeller();
+    if (!seller) return Promise.resolve(failure(this.activeSession() ? 'forbidden' : 'unauthorized', 403));
+    const reviewers = this.reviewers
+      .filter((reviewer) => reviewer.sellerId === seller.id)
+      .map((reviewer) => this.reviewerDto(reviewer));
+    return Promise.resolve(success({ reviewers }, 200));
+  }
+
+  createStaff(input: CreateReviewerRequest): Promise<ApiResult<MerchantStaffReviewerDto>> {
+    this.createStaffRequests.push(input);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    const seller = this.activeSeller();
+    if (!seller) {
+      return Promise.resolve(
+        failure(this.activeSession() ? 'forbidden' : 'unauthorized', this.activeSession() ? 403 : 401),
+      );
+    }
+
+    const name = input.name.trim();
+    const email = input.email.trim().toLowerCase();
+    if (name.length < 2 || name.length > 80) return Promise.resolve(failure('validation-failed', 400));
+    if (email.length < 5 || email.length > 254) return Promise.resolve(failure('validation-failed', 400));
+    if (input.temporaryPassword.length < MIN_MERCHANT_PASSWORD_LENGTH) {
+      return Promise.resolve(failure('validation-failed', 400));
+    }
+    if (this.accounts.has(email)) return Promise.resolve(failure('email-in-use', 409));
+    if (input.storeIds.some((storeId) => !this.ownedStore(storeId))) {
+      return Promise.resolve(failure('store-not-found', 404));
+    }
+
+    const merchant: MerchantDto = {
+      id: `merchant-${++this.merchantCount}`,
+      name,
+      email,
+      role: 'reviewer',
+      storeId: input.storeIds[0] ?? null,
+    };
+    this.accounts.set(email, { merchant, password: input.temporaryPassword });
+    const reviewer: ReviewerRecord = {
+      id: merchant.id,
+      sellerId: seller.id,
+      name,
+      email,
+      storeIds: [...input.storeIds],
+      checksInWindow: this.options.staffChecksInWindow ?? 0,
+      createdAt: this.now().toISOString(),
+    };
+    this.reviewers.push(reviewer);
+    return Promise.resolve(success(this.reviewerDto(reviewer), 201));
+  }
+
+  assignStaffStores(
+    reviewerId: string,
+    storeIds: readonly string[],
+  ): Promise<ApiResult<MerchantStaffReviewerDto>> {
+    this.assignStaffRequests.push({ reviewerId, storeIds: [...storeIds] });
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    const seller = this.activeSeller();
+    if (!seller) {
+      return Promise.resolve(
+        failure(this.activeSession() ? 'forbidden' : 'unauthorized', this.activeSession() ? 403 : 401),
+      );
+    }
+    const reviewer = this.reviewers.find(
+      (record) => record.id === reviewerId && record.sellerId === seller.id,
+    );
+    if (!reviewer) return Promise.resolve(failure('not-found', 404));
+    if (storeIds.some((storeId) => !this.ownedStore(storeId))) {
+      return Promise.resolve(failure('store-not-found', 404));
+    }
+    const next: ReviewerRecord = { ...reviewer, storeIds: [...storeIds] };
+    this.replaceReviewer(next);
+    return Promise.resolve(success(this.reviewerDto(next), 200));
+  }
+
+  removeStaff(reviewerId: string): Promise<ApiResult<{ readonly removed: true }>> {
+    this.removeStaffRequests.push(reviewerId);
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    const seller = this.activeSeller();
+    if (!seller) {
+      return Promise.resolve(
+        failure(this.activeSession() ? 'forbidden' : 'unauthorized', this.activeSession() ? 403 : 401),
+      );
+    }
+    const reviewer = this.reviewers.find(
+      (record) => record.id === reviewerId && record.sellerId === seller.id,
+    );
+    if (!reviewer) return Promise.resolve(failure('not-found', 404));
+    this.reviewers.splice(this.reviewers.indexOf(reviewer), 1);
+    // Removing a reviewer disables the account: its credential stops working at once.
+    this.accounts.delete(reviewer.email);
+    return Promise.resolve(success({ removed: true as const }, 204));
+  }
+
+  /** The signed-in seller, or `null` when there is no session or the role is not a seller. */
+  private activeSeller(): MerchantDto | null {
+    const session = this.activeSession();
+    return session?.merchant.role === 'seller' ? session.merchant : null;
+  }
+
+  private replaceReviewer(next: ReviewerRecord): void {
+    const index = this.reviewers.findIndex((record) => record.id === next.id);
+    if (index >= 0) this.reviewers[index] = next;
+  }
+
+  /** One reviewer as the staff screen reads it: stores filtered to this seller's own stores. */
+  private reviewerDto(reviewer: ReviewerRecord): MerchantStaffReviewerDto {
+    return {
+      id: reviewer.id,
+      name: reviewer.name,
+      email: reviewer.email,
+      stores: reviewer.storeIds
+        .map((storeId) => this.stores.get(storeId))
+        .filter((store): store is StoreProfileDto => store !== undefined)
+        .map((store) => ({ id: store.id, name: store.name })),
+      checksInWindow: reviewer.checksInWindow,
+      createdAt: reviewer.createdAt,
+    };
   }
 
   /**
