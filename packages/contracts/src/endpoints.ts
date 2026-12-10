@@ -1,6 +1,7 @@
 import type * as z from 'zod/mini';
 import { CartDto, ScanItemRequest, UpdateQuantityRequest } from './schemas/cart.js';
 import { CheckoutDto, CheckoutEventDto, CreateCheckoutRequest } from './schemas/checkout.js';
+import { BuyerPurchaseDetailDto, BuyerPurchasesDto, BuyerPurchasesQuery } from './schemas/buyer.js';
 import type { ErrorCode } from './schemas/errors.js';
 import {
   AuditSummaryDto,
@@ -45,7 +46,11 @@ import {
 } from './schemas/invoicing.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-export type Audience = 'shopper' | 'staff' | 'provider' | 'merchant' | 'admin';
+/**
+ * Who a route is for. `shopper` is the anonymous visit (the session id is the credential);
+ * `buyer` is the signed-in shopper's account surface (a buyer account session is required).
+ */
+export type Audience = 'shopper' | 'buyer' | 'staff' | 'provider' | 'merchant' | 'admin';
 
 export interface Endpoint {
   readonly method: HttpMethod;
@@ -191,6 +196,23 @@ export const ENDPOINTS = {
     audience: 'shopper',
     response: DemoStoresResponse,
     errors: [],
+  },
+  listBuyerPurchases: {
+    method: 'GET',
+    path: '/v1/buyer/purchases',
+    summary: "List the signed-in buyer's paid purchases, newest first, one page of 20",
+    audience: 'buyer',
+    query: BuyerPurchasesQuery,
+    response: BuyerPurchasesDto,
+    errors: ['validation-failed', 'unauthorized', 'forbidden'],
+  },
+  getBuyerPurchase: {
+    method: 'GET',
+    path: '/v1/buyer/purchases/{checkoutId}',
+    summary: 'Read one paid purchase of the signed-in buyer, with the lines that were paid',
+    audience: 'buyer',
+    response: BuyerPurchaseDetailDto,
+    errors: ['unauthorized', 'forbidden', 'not-found'],
   },
   merchantSignUp: {
     method: 'POST',

@@ -1,6 +1,8 @@
 import type {
   AdminOverviewDto,
   AdminStoreDto,
+  BuyerPurchaseDetailDto,
+  BuyerPurchaseDto,
   CartDto,
   InvoicingSetupDto,
   NeedsReviewPaymentsDto,
@@ -39,6 +41,10 @@ import type { RecentDifferences } from '../../application/use-cases/audit/read-r
 import type { NeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import type { VerifyReceiptOutput } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 import type { PlatformOverview } from '../../application/use-cases/admin/read-platform-overview.js';
+import type {
+  BuyerPurchaseDetail,
+  BuyerPurchaseSummary,
+} from '../../application/use-cases/shopping/list-buyer-purchases.js';
 
 /** Domain → public DTOs. The only place that knows both shapes. */
 
@@ -343,4 +349,24 @@ export const needsReviewPaymentsToDto = (result: NeedsReviewPayments): NeedsRevi
     detectedAt: payment.detectedAt.toISOString(),
     ageMinutes: payment.ageMinutes,
   })),
+});
+
+/**
+ * One purchase of the buyer's history (#342): the store, the instant it was paid, integer centavos,
+ * the item count and the exit-pass state. No shopper identifier exists in the model, so none can
+ * leak here.
+ */
+export const buyerPurchaseToDto = (purchase: BuyerPurchaseSummary): BuyerPurchaseDto => ({
+  checkoutId: purchase.checkoutId,
+  storeName: purchase.storeName,
+  paidAt: purchase.paidAt.toISOString(),
+  totalCentavos: purchase.totalCentavos,
+  itemCount: purchase.itemCount,
+  receiptStatus: purchase.receiptStatus,
+});
+
+/** The purchase detail: the same summary plus the basket lines that were paid (#342). */
+export const buyerPurchaseDetailToDto = (purchase: BuyerPurchaseDetail): BuyerPurchaseDetailDto => ({
+  ...buyerPurchaseToDto(purchase),
+  lines: purchase.lines.map(lineToDto),
 });

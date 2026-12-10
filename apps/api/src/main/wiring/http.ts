@@ -18,7 +18,7 @@ import { merchantRouter, storeRouter } from './merchant.js';
 import type { Payments } from './payments.js';
 import type { Persistence } from './persistence.js';
 import type { Runtime } from './runtime.js';
-import { shopperRouter, staffRouter } from './shopper.js';
+import { shopperRouter, staffRouter, buyerRouter } from './shopper.js';
 import type { CompositionOverrides } from './types.js';
 
 export interface HttpDeps {
@@ -73,6 +73,7 @@ export function wireHttp({
     rawRouters: [webhookRoutes({ handleWebhook: payments.handleWebhook })],
     routers: [
       shopperRouter({ config, overrides, runtime, persistence, payments, auth, fixtures, discounts }),
+      buyerRouter({ runtime, persistence, auth }),
       staffRouter({ config, runtime, persistence, payments, auth }),
       devRoutes(simulation.simulatePayment, simulation.simulateSessionPayment),
       merchantRouter({

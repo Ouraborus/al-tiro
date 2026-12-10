@@ -77,18 +77,21 @@ function queryParameters(query: z.ZodMiniType): Record<string, unknown>[] {
 export function buildOpenApiDocument(): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const [name, endpoint] of Object.entries(ENDPOINTS) as [string, Endpoint][]) {
-    // Merchant, admin and staff endpoints accept either transport: the HttpOnly account cookie
-    // used by the browser or the bearer token used by API clients, tests and the MCP server.
+    // Merchant, buyer, admin and staff endpoints accept either transport: the HttpOnly account
+    // cookie used by the browser or the bearer token used by API clients, tests and the MCP server.
     // Anonymous operations (sign-up, sign-in) are how a credential is obtained: no security.
     const authenticated =
       !endpoint.anonymous &&
-      (endpoint.audience === 'merchant' || endpoint.audience === 'admin' || endpoint.audience === 'staff');
+      (endpoint.audience === 'merchant' ||
+        endpoint.audience === 'buyer' ||
+        endpoint.audience === 'admin' ||
+        endpoint.audience === 'staff');
     // A cookie-authenticated mutation must prove it is not a cross-site form (§ merchant session
     // transport): same-origin clients send the header, bearer clients do not need it. Anonymous
     // operations have no cookie to protect.
     const csrfProtected =
       !endpoint.anonymous &&
-      (endpoint.audience === 'merchant' || endpoint.audience === 'staff') &&
+      (endpoint.audience === 'merchant' || endpoint.audience === 'buyer' || endpoint.audience === 'staff') &&
       endpoint.method !== 'GET';
     const parameters = [
       ...[...endpoint.path.matchAll(/\{(\w+)\}/g)].map(([, param]) => ({
@@ -167,6 +170,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     },
     tags: [
       { name: 'shopper', description: 'Used by the shopper PWA; the session id is the credential' },
+      {
+        name: 'buyer',
+        description:
+          'Used by the signed-in shopper; accepts the same cookie or bearer session as the merchant surface, but only a buyer account answers',
+      },
       { name: 'staff', description: 'Used by store staff' },
       { name: 'provider', description: 'Called by the payment provider' },
       {

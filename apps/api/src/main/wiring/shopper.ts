@@ -1,5 +1,6 @@
 import type { Router } from 'express';
 import { AccountStaffAuthenticator } from '../../adapters/auth/account-staff-authenticator.js';
+import { buyerRoutes } from '../../adapters/http/buyer-routes.js';
 import { shopperRoutes } from '../../adapters/http/shopper-routes.js';
 import { staffRoutes } from '../../adapters/http/staff-routes.js';
 import { RecordAuditCheck } from '../../application/use-cases/audit/record-audit-check.js';
@@ -9,6 +10,8 @@ import { ReadStaffReceipt } from '../../application/use-cases/audit/read-staff-r
 import { ListNeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import { ShopperReceipt } from '../../application/use-cases/receipts/shopper-receipt.js';
 import { CreateCheckout } from '../../application/use-cases/shopping/create-checkout.js';
+import { ListBuyerPurchases } from '../../application/use-cases/shopping/list-buyer-purchases.js';
+import { ReadBuyerPurchase } from '../../application/use-cases/shopping/read-buyer-purchase.js';
 import { ShopperCart } from '../../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../../application/use-cases/shopping/start-session.js';
 import { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
@@ -116,5 +119,28 @@ export function staffRouter({
     }),
     readStaffReceipt: new ReadStaffReceipt({ receipts: repos.receipts }),
     listNeedsReviewPayments: new ListNeedsReviewPayments({ checkouts: repos.checkouts, clock }),
+  });
+}
+
+/**
+ * The signed-in shopper's purchase history (#342). A buyer account session (cookie or bearer) is
+ * the credential; the same session a shopper signs in with at `/entrar`, so no new transport.
+ */
+export function buyerRouter({
+  runtime,
+  persistence,
+  auth,
+}: Pick<ShopperRouterDeps, 'runtime' | 'persistence' | 'auth'>): Router {
+  const repos = persistence.repositories;
+  const purchases = {
+    checkouts: repos.checkouts,
+    stores: persistence.directory,
+    receipts: repos.receipts,
+    clock: runtime.clock,
+  };
+  return buyerRoutes({
+    accounts: auth.merchantAuth,
+    listPurchases: new ListBuyerPurchases(purchases),
+    readPurchase: new ReadBuyerPurchase(purchases),
   });
 }
