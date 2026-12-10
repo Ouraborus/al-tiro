@@ -131,6 +131,8 @@ describe('staff shell zero-store reviewer (#339)', () => {
     expect(view.querySelector('.staff-shell__differences')).toBeNull();
     expect(view.querySelector('at-error-state')).toBeNull();
     expect(navigate).not.toHaveBeenCalled();
+    // The empty assignment is real state, not a transient failure: a reload keeps it.
+    expect(setup.services.staffSession.load()).toEqual({ stores: [] });
   });
 });
 

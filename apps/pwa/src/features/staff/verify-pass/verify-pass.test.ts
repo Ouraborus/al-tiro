@@ -325,9 +325,7 @@ describe('staff verify screen', () => {
     qr.read('AT1.other-store-token');
 
     await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.verdicts['other-store'].title));
-    expect(copy.verdicts['other-store'].body).toContain(
-      'Este comprobante es de una tienda que no tienes asignada.',
-    );
+    expect(view.textContent).toContain('Este comprobante es de una tienda que no tienes asignada.');
   });
 
   describe('a reused pass', () => {
