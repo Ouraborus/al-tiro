@@ -44,7 +44,8 @@ On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 
 - **One login for every role:** `/entrar` with the same email and password
   (`al-tiro-demo` for all four demo accounts):
-  - **Comprador** `comprador@al-tiro.mx` → shopper home; scanning a store QR first returns there.
+  - **Comprador** `comprador@al-tiro.mx` → shopper home with the store list; opening a store's
+    QR goes straight to the scanner.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` and `/panel`; its week of sales is fictional and
     labelled "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, linked to the demo store.

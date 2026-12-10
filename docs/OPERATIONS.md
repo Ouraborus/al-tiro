@@ -39,10 +39,14 @@ per-store URL (`/v1/webhooks/payments/{storeId}`) keeps working.
 > `"webhook":"ok"` when the secret parses, not when the URL is right.
 
 Two demonstration stores are seeded at boot: `katia` (real CoDi into its own account when
-`PEY_API_KEY` is set) and `demo` (always the simulated bank). The `/` landing page lists both,
-so a judge can try the real and the simulated path without a QR. A store registered at `/alta`
-is not listed and always starts simulated. On every boot their payment mode is reconciled with
-the fixture, so a database written before this split stops charging real money in `demo`.
+`PEY_API_KEY` is set) and `demo` (always the simulated bank). The `/` landing page lists every
+non-suspended store, seed or merchant-registered (at most 200, sorted by name; `GET
+/v1/stores/directory`, #341), so a judge can try the real and the simulated path without a QR,
+and a store registered at `/alta` is enterable from that list. A signed-in buyer who opens a
+store's QR (`/s/<entryCode>`) lands straight in scan mode; the entry screen only appears when a
+decision is needed (an open cart in another store, or a paid visit) or the store cannot be
+opened. On every boot a seeded store's payment mode is reconciled with the fixture, so a
+database written before this split stops charging real money in `demo`.
 With `SEED_DEMO_SALES` on, the `demo` store also belongs to the published demo merchant (below),
 so a judge can open its dashboard; shoppers still enter it with the same `demo` code.
 
