@@ -6,12 +6,12 @@ import type {
   CartDto,
   CartLineDto,
   CheckoutDto,
-  DemoStoreDto,
-  DemoStoresResponse,
   PaymentChannelDto,
   ReceiptDto,
   ReceiptQrDto,
   SessionDto,
+  StoreDirectoryEntryDto,
+  StoreDirectoryResponse,
 } from '@al-tiro/contracts';
 import {
   Barcode,
@@ -94,14 +94,14 @@ export class InMemoryShopperApi implements ShopperApi {
   constructor(
     private readonly store: InMemoryStore,
     private readonly now: () => Date = () => new Date(),
-    /** What the landing page offers; one store by default, so a screen test sees itself. */
-    private readonly demoStores: readonly DemoStoreDto[] = [
+    /** The buyer directory the home lists; this store by default, so a screen test sees itself. */
+    private readonly directory: readonly StoreDirectoryEntryDto[] = [
       { name: store.name, entryCode: store.entryCode, paymentMode: store.paymentMode ?? 'demo' },
     ],
   ) {}
 
-  async listDemoStores(): Promise<ApiResult<DemoStoresResponse>> {
-    return success({ stores: [...this.demoStores] });
+  async listStoreDirectory(): Promise<ApiResult<StoreDirectoryResponse>> {
+    return success({ stores: [...this.directory] });
   }
 
   async startSession(storeCode: string): Promise<ApiResult<SessionDto>> {

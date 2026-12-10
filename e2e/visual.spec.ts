@@ -36,15 +36,14 @@ for (const theme of THEMES) {
     await expect(page.locator('.home__store').first()).toBeVisible();
     await shoot(page, `home-${theme}`);
 
-    // 1. Store entry, first visit: the door QR explains the flow before asking for the camera.
+    // 1. Store QR: a signed-in buyer lands straight in scan mode (#341).
     await enterStore(page, 'demo');
-    await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeFocused();
-    await expect(page.getByText('Súper Al Tiro Demo')).toBeVisible();
-    await shoot(page, `store-entry-${theme}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Escanea tus productos' })).toBeFocused();
+    // The live region also announces the store (#341), so target the visible scanner chip.
+    await expect(page.locator('.scanner__chip')).toHaveText('Súper Al Tiro Demo');
+    await shoot(page, `scanner-entry-${theme}`);
 
     // 2. Cart with two products.
-    await page.getByRole('button', { name: 'Empezar a escanear' }).click();
-    await expect(page).toHaveURL(/\/escanear$/);
     await scanByTyping(page, ALPURA);
     await scanByTyping(page, SANTA_CLARA);
     await page.getByRole('link', { name: 'Ver carrito' }).click();

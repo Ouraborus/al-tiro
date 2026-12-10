@@ -1,4 +1,4 @@
-import type { DemoStoreDto, MerchantSessionDto } from '@al-tiro/contracts';
+import type { MerchantSessionDto, StoreDirectoryEntryDto } from '@al-tiro/contracts';
 import { Barcode, Money, createProduct, productId, storeId } from '@al-tiro/domain';
 import { InMemoryShopperApi } from '../services/api/in-memory-shopper-api';
 import { InMemoryMerchantApi } from '../services/api/in-memory-merchant-api';
@@ -20,8 +20,8 @@ import { createAppServices } from './composition-root';
 export interface TestServicesOptions {
   /** Payment mode of the store the in-memory API serves (`demo` by default). */
   readonly paymentMode?: 'live' | 'demo';
-  /** What the landing page lists; the store itself by default. */
-  readonly demoStores?: readonly DemoStoreDto[];
+  /** The buyer directory the home lists; the store itself by default. */
+  readonly storeDirectory?: readonly StoreDirectoryEntryDto[];
   readonly staffApi?: StaffApi;
   readonly qr?: QrScanner;
   readonly merchantApi?: MerchantApi;
@@ -78,7 +78,7 @@ export function testServices(
       products: [milk],
     },
     undefined,
-    options.demoStores,
+    options.storeDirectory,
   );
   const store = new MemoryStore();
   const staffApi = options.staffApi ?? new InMemoryStaffApi();

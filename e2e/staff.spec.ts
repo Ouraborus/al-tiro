@@ -22,8 +22,9 @@ const ONE_STORE_HEADING = 'Verificas en Súper Al Tiro Demo';
 /** The whole shopper journey up to the receipt, on the demo store (fake payment adapters). */
 async function payAndShowReceipt(page: Page): Promise<void> {
   await signInBuyer(page);
+  // The store QR opens scan mode directly (#341).
   await page.goto('/s/demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
+  await expect(page).toHaveURL(/\/escanear$/);
   await page.getByRole('button', { name: 'Escribir código' }).first().click();
   await page.getByLabel('Número del código de barras').fill('7501055901425');
   await page.getByRole('button', { name: 'Agregar producto' }).click();

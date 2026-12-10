@@ -44,8 +44,8 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 
 - **Un solo login para todos los roles:** `/entrar` con el mismo correo y contraseña
   (`al-tiro-demo` para las cuatro cuentas de demostración):
-  - **Comprador** `comprador@al-tiro.mx` → inicio del comprador y `/compras`; si escaneó un QR de
-    tienda, vuelve ahí después de entrar.
+  - **Comprador** `comprador@al-tiro.mx` → inicio del comprador con la lista de tiendas, y
+    `/compras`; al abrir el QR de una tienda entra directo al escáner.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` y `/panel`; su semana de ventas es ficticia y está
     etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, asignado por el vendedor de demostración a la tienda de demostración.
@@ -63,8 +63,8 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 
 ## Cómo funciona
 
-1. El comprador entra una vez en `/entrar` y escanea el QR de entrada de la tienda → empieza una
-   sesión de compra ligada a su cuenta.
+1. El comprador entra una vez en `/entrar` y escanea el QR de entrada de la tienda → la app lo
+   lleva directo al escáner, con una sesión de compra ligada a su cuenta.
 2. Escanea productos con la cámara del teléfono (PWA, no hay nada que instalar). Frutas y verduras
    se pesan y el personal pega una etiqueta de precio que el comprador escanea.
 3. Paga con una **solicitud de cobro CoDi** generada a través de la API de pey.

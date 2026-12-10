@@ -55,9 +55,9 @@ test('a buyer reaches the shopper destinations from the menu, from any screen', 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeFocused();
 
-  // The store entry is not a dead end: the menu goes home.
+  // The store QR is not a dead end: it opens the scanner, where the menu goes home.
   await enterStore(page, 'demo');
-  await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea tus productos' })).toBeVisible();
   await openMenu(page);
   await menu(page)
     .getByRole('link', { name: /Inicio/ })
@@ -151,14 +151,9 @@ test('shoppers can leave the scanning journey from the menu without losing what 
 }) => {
   const errors = watchErrors(page);
 
-  /** Opens the store door and gets to the scanner, resuming the open visit when there is one. */
+  /** Opens the store door: the QR drops a signed-in buyer straight into the scanner (#341). */
   const reachScanner = async () => {
     await enterStore(page, 'demo');
-    const start = page.getByRole('button', { name: 'Empezar a escanear' });
-    const resume = page.getByRole('link', { name: 'Seguir comprando' });
-    await expect(start.or(resume).first()).toBeVisible();
-    if (await start.count()) await start.click();
-    else await resume.click();
     await expect(page).toHaveURL(/\/escanear$/);
   };
 

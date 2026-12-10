@@ -4,7 +4,6 @@ import {
   CartDto,
   CheckoutDto,
   CheckoutEventDto,
-  DemoStoresResponse,
   ENDPOINTS,
   ErrorDto,
   MERCHANT_CSRF_HEADER,
@@ -12,6 +11,7 @@ import {
   ReceiptDto,
   ReceiptQrDto,
   SessionDto,
+  StoreDirectoryResponse,
   type Endpoint,
   type PaymentChannelDto,
 } from '@al-tiro/contracts';
@@ -47,8 +47,8 @@ export class HttpShopperApi implements ShopperApi {
     this.timeoutMs = options.timeoutMs ?? 15_000;
   }
 
-  listDemoStores() {
-    return this.call(ENDPOINTS.listDemoStores, {}, DemoStoresResponse);
+  listStoreDirectory() {
+    return this.call(ENDPOINTS.listStoreDirectory, {}, StoreDirectoryResponse);
   }
 
   startSession(storeCode: string) {

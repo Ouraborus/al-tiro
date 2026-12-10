@@ -3,17 +3,22 @@
  */
 import { pricing } from './pricing';
 
-/** Landing page (`/`): scan the store's QR, or walk into one of the demonstration stores. */
+/**
+ * Landing page (`/`): scan the store's QR, or walk into a store from the buyer's directory
+ * (#341).
+ */
 export const home = {
   title: 'Escanea el QR de la entrada',
   body: 'Está en la entrada de la tienda. Ábrelo con la cámara de tu teléfono para empezar a comprar.',
-  storesTitle: 'Tiendas de demostración',
-  storesLede: 'Puedes probar aquí mismo. Una tienda cobra de verdad con CoDi y la otra simula el pago.',
+  storesTitle: 'Tiendas',
+  storesLede: 'Si no tienes el QR a la mano, entra a una tienda de la lista.',
   /** The list could not be read; the screen keeps working, this is the way back. */
-  storesError:
-    'No pudimos cargar las tiendas de demostración. Escanea el QR de la entrada o inténtalo de nuevo.',
+  storesError: 'No pudimos cargar las tiendas. Escanea el QR de la entrada o inténtalo de nuevo.',
   storesRetry: 'Intentar de nuevo',
-  simulated: 'Pagos simulados',
+  /** The directory is empty: no store has been registered or seeded here yet. */
+  storesEmpty: 'Todavía no hay tiendas.',
+  /** Badge on a store that only simulates the payment. */
+  demonstration: 'Demostración',
   live: 'Pagos reales con CoDi',
   privacyLink: 'Aviso de privacidad',
 } as const;
@@ -51,6 +56,13 @@ export const storeEntry = {
     items: (items: number) => (items === 0 ? 'Vacío' : items === 1 ? '1 producto' : `${items} productos`),
     continue: 'Seguir comprando',
     startOver: 'Empezar una compra nueva',
+    /** The QR was scanned again after paying: keep the receipt or start another purchase. */
+    paid: {
+      heading: 'Esta compra ya está pagada',
+      lede: 'Tu comprobante sigue disponible. Para comprar algo más, empieza una compra nueva.',
+      receipt: 'Ver comprobante',
+      startOver: 'Empezar otra compra',
+    },
   },
   errors: {
     notFound: {
@@ -75,6 +87,8 @@ export const storeEntry = {
 export const scanner = {
   title: 'Escanear',
   heading: 'Escanea tus productos',
+  /** Announced when the store QR drops the buyer into scan mode, so the jump is not disorienting. */
+  arrived: (store: string) => `Estás en ${store}`,
   hint: 'Apunta al código de barras',
   starting: 'Encendiendo la cámara',
   torch: 'Linterna',

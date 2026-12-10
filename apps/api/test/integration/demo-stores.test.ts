@@ -1,36 +1,13 @@
-import { DemoStoresResponse } from '@al-tiro/contracts';
 import { Store, merchantId, storeId } from '@al-tiro/domain';
 import { describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { composeApp } from '../../src/main/composition-root.js';
 import { loadConfig } from '../../src/main/config.js';
-import { authorization, client, listen, signUpMerchant, startTestServer } from './support.js';
 
-const PRODUCTION_ENV = {
-  ADAPTERS: 'production',
-  APP_ENV: 'debug',
-  RECEIPT_HMAC_SECRET: 'x'.repeat(40),
-  PEY_API_KEY: 'key',
-  PEY_WEBHOOK_SECRET: 'whsec_test',
-  // Production boots only with the encrypted merchant-secret store (#177).
-  SECRETS_MASTER_KEY: Buffer.alloc(32, 3).toString('base64'),
-};
-
-const DEMO = { name: 'Súper Al Tiro Demo', entryCode: 'demo', paymentMode: 'demo' } as const;
-
-describe('demo store directory', () => {
-  it('lists only the simulated demo store in fake mode (#340)', async () => {
-    const server = await startTestServer();
-    try {
-      const { status, body } = await client(server.baseUrl).get('/v1/demo/stores');
-      expect(status).toBe(200);
-      expect(DemoStoresResponse.parse(body)).toEqual({ stores: [DEMO] });
-    } finally {
-      await server.stop();
-    }
-  });
-
+// The buyer-facing list is `GET /v1/stores/directory` (#341, store-directory.test.ts); these
+// tests cover only what boot seeds and how it treats a legacy `store-katia` row (#340).
+describe('seeded demo store', () => {
   it('brings a durable database from before the split up to date', async () => {
     const repos = inMemoryRepositories();
     // A database written when the fictional store was the one charging real money.
@@ -54,32 +31,6 @@ describe('demo store directory', () => {
     expect((await repos.stores.findById(storeId('store-demo')))?.paymentMode).toBe('demo');
     // #340: the seeded fixture set is the demo store only.
     expect((await repos.stores.list()).map((store) => store.id)).toEqual(['store-demo']);
-  });
-
-  it('lists only the demo store in the production composition too, and never a merchant store', async () => {
-    const { app, ready } = composeApp(loadConfig(PRODUCTION_ENV), {
-      logger: new MemoryLogger(),
-      repositories: inMemoryRepositories(),
-    });
-    await ready;
-
-    const { baseUrl, stop } = await listen(app);
-    const http = client(baseUrl);
-    try {
-      const listed = DemoStoresResponse.parse((await http.get('/v1/demo/stores')).body);
-      expect(listed.stores).toEqual([DEMO]);
-
-      // A merchant's own store is never part of the demo directory.
-      const merchant = await signUpMerchant(http);
-      expect(
-        (await http.post('/v1/stores', { name: 'Abarrotes La Esquina' }, authorization(merchant.token)))
-          .status,
-      ).toBe(200);
-      const after = DemoStoresResponse.parse((await http.get('/v1/demo/stores')).body);
-      expect(after.stores.map((store) => store.entryCode)).toEqual(['demo']);
-    } finally {
-      await stop();
-    }
   });
 
   it('leaves an owned store-katia row untouched and warns, so #332 adopters keep working', async () => {

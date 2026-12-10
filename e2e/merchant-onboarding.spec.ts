@@ -20,8 +20,17 @@ test('a merchant signs up, registers a store and gets an entry QR that works for
   // demonstration buyer walks in with the code the store just got.
   await signOut(page);
   await signInBuyer(page);
+
+  // #341: the buyer's home lists every non-suspended store, including a merchant-registered one,
+  // and its row links to the store QR the shopper would have scanned.
+  const storeLink = page.getByRole('link', { name: /Abarrotes E2E qr/ });
+  await expect(storeLink).toHaveAttribute('href', `/s/${code}`);
+  await expect(storeLink).toContainText('Demostración');
+
+  // Scanning that store's QR goes straight into scan mode, no intermediate screen.
   await page.goto(`/s/${code}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeVisible();
+  await expect(page).toHaveURL(/\/escanear$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea tus productos' })).toBeFocused();
 });
 
 test('step 1 links to connecting the pey account', async ({ page }) => {
@@ -44,7 +53,7 @@ test("the store entry does not offer a buyer another role's screen", async ({ pa
   // One account, one role (ADR-0020): the shopper UI must not render a seller CTA that the guard
   // would bounce. The buyer's way in is the scanner and the app menu, nothing else.
   await expect(page.getByRole('link', { name: 'Da de alta tu tienda en Al Tiro' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1, name: 'Compra sin hacer fila' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea tus productos' })).toBeVisible();
 });
 
 test('the account screen has no Google UI when the build has no client id', async ({ page }) => {

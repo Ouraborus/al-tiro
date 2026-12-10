@@ -42,6 +42,16 @@ export class InMemoryStoreRepository implements StoreRepository {
     return [...this.stores.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }
 
+  async listActive(limit: number): Promise<readonly Store[]> {
+    return (
+      [...this.stores.values()]
+        // A suspended store cannot charge, so it never offers itself to a new buyer (#341).
+        .filter((store) => !store.isSuspended)
+        .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+        .slice(0, limit)
+    );
+  }
+
   async save(store: Store): Promise<void> {
     const apiKeyId = store.paymentAccount?.apiKeyId ?? null;
     const owner = apiKeyId === null ? null : await this.findByApiKeyId(apiKeyId);

@@ -16,7 +16,6 @@ import { ShopperCart } from '../../application/use-cases/shopping/shopper-cart.j
 import { StartSession } from '../../application/use-cases/shopping/start-session.js';
 import { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 import { RiskBasedAuditPolicy, type DiscountPolicy } from '@al-tiro/domain';
-import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { AppConfig } from '../config.js';
 import type { Auth } from './auth.js';
 import type { Payments } from './payments.js';
@@ -31,7 +30,6 @@ export interface ShopperRouterDeps {
   readonly persistence: Persistence;
   readonly payments: Payments;
   readonly auth: Auth;
-  readonly fixtures: readonly StoreProfile[];
   /** The deployment's discount policy (#330), injected by the composition root. */
   readonly discounts: DiscountPolicy;
 }
@@ -43,7 +41,6 @@ export function shopperRouter({
   persistence,
   payments,
   auth,
-  fixtures,
   discounts,
 }: ShopperRouterDeps): Router {
   const { clock, ids, events } = runtime;
@@ -66,11 +63,6 @@ export function shopperRouter({
     }),
     receipts: new ShopperReceipt({ repos, qr: payments.qr, clock }),
     events,
-    demoStores: fixtures.map(({ name, entryCode, paymentMode }) => ({
-      name,
-      entryCode,
-      paymentMode,
-    })),
     ...(overrides.sseHeartbeatMs ? { sseHeartbeatMs: overrides.sseHeartbeatMs } : {}),
     sseClients: runtime.sseClients,
   });

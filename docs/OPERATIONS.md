@@ -39,14 +39,17 @@ per-store URL (`/v1/webhooks/payments/{storeId}`) keeps working.
 > reports `"webhook":"ok"` when the deployment secret parses, not when a store's URL is right.
 
 One demonstration store is seeded at boot: `demo` (always the simulated bank). The `/` landing
-page lists it, so a judge can try the whole flow without a QR. A store registered at `/alta` is
-not listed and starts simulated; the team's real store is one of those, named in
-`LIVE_PAYMENT_STORES` (#340). The boot reconciles the demo fixture's payment mode, so a database
-written before the real/demo split stops charging real money in `demo`. The legacy `store-katia`
-row is never deleted (#340): migration 23 archives an ownerless one (suspended, entry code
-`katia-archivo`, simulated) and leaves one that #332 already gave an owner untouched, logging a
-warning. Its charges, receipts and audit rows stay as evidence
-([`docs/evidence/production-test.md`](evidence/production-test.md)).
+page lists every non-suspended store, the demo store and every store registered at `/alta` (at
+most 200, sorted by name; `GET /v1/stores/directory`, #341), so a judge can try the whole flow
+without a QR. A store registered at `/alta` starts simulated; the team's real store is one of
+those, named in `LIVE_PAYMENT_STORES` (#340). A signed-in buyer who opens a store's QR
+(`/s/<entryCode>`) lands straight in scan mode; the entry screen only appears when a decision is
+needed (an open cart in another store, or a paid visit) or the store cannot be opened. The boot
+reconciles the demo fixture's payment mode, so a database written before the real/demo split
+stops charging real money in `demo`. The legacy `store-katia` row is never deleted (#340):
+migration 23 archives an ownerless one (suspended, entry code `katia-archivo`, simulated) and
+leaves one that #332 already gave an owner untouched, logging a warning. Its charges, receipts and
+audit rows stay as evidence ([`docs/evidence/production-test.md`](evidence/production-test.md)).
 With `SEED_DEMO_SALES` on, the `demo` store also belongs to the published demo merchant (below),
 so a judge can open its dashboard; shoppers still enter it with the same `demo` code.
 

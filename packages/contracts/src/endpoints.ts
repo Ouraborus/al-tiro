@@ -34,7 +34,7 @@ import {
   PaymentAccountDto,
   RotatePaymentAccountRequest,
 } from './schemas/merchant.js';
-import { CreateStoreRequest, DemoStoresResponse, StoreProfileDto } from './schemas/store.js';
+import { CreateStoreRequest, StoreDirectoryResponse, StoreProfileDto } from './schemas/store.js';
 import { MerchantMetricsQuery, StoreMetricsDto } from './schemas/metrics.js';
 import {
   ConfirmProductTaxRequest,
@@ -195,12 +195,12 @@ export const ENDPOINTS = {
     response: ReceiptQrDto,
     errors: ['session-not-found', 'receipt-not-ready', 'receipt-expired'],
   },
-  listDemoStores: {
+  listStoreDirectory: {
     method: 'GET',
-    path: '/v1/demo/stores',
-    summary: 'List the stores seeded for the public demo (never merchant-created stores)',
+    path: '/v1/stores/directory',
+    summary: 'List every non-suspended store a buyer can enter, sorted by name (at most 200)',
     audience: 'shopper',
-    response: DemoStoresResponse,
+    response: StoreDirectoryResponse,
     errors: [],
   },
   listBuyerPurchases: {

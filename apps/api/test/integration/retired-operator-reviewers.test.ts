@@ -23,7 +23,7 @@ describe('retired OPERATOR_REVIEWERS configuration (#336)', () => {
     expect(warnings).toHaveLength(1);
 
     // The API is up and the retired configuration created no account.
-    const response = await client(server.baseUrl).get('/v1/demo/stores');
+    const response = await client(server.baseUrl).get('/v1/stores/directory');
     expect(response.status).toBe(200);
     expect(await server.repositories.merchants.findByEmail('caja.revisores@example.com')).toBeNull();
   });
