@@ -49,8 +49,9 @@ On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
   - **Vendedor** `demo@al-tiro.mx` → `/alta` and `/panel`; its week of sales is fictional and
     labelled "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, assigned by the demo seller to the demo store.
-  - **Admin** `admin@al-tiro.mx` → `/admin`, a read-only platform overview and the account
-    directory that lists every seller with its stores and every reviewer with its employer (#344).
+  - **Admin** `admin@al-tiro.mx` → `/admin`, the read-only platform view and account directory.
+    It is the one admin, created by an operator command (never seeded, ADR-0026), and it shows
+    real sellers and reviewers masked (`v•••@example.com`) because its password is public.
 - **Demo data is opt-in:** the public demo runs as the debug environment (`APP_ENV=debug`,
   ADR-0021). A production deployment (`APP_ENV=production`) starts empty and never seeds the
   demonstration store or those accounts.

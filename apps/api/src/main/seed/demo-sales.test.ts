@@ -47,10 +47,13 @@ const fixtureStore = (overrides: { merchantId?: string; paymentMode?: 'demo' | '
     ...(overrides.merchantId === undefined ? {} : { merchantId: merchantId(overrides.merchantId) }),
   });
 
+// Local development and E2E (`ADAPTERS=fake`) seed the demo admin too; a deployment never does
+// (#359, covered below).
 const seedDeps = (repos: ReturnType<typeof inMemoryRepositories>, fixedClock: FixedClock = clock) => ({
   repos,
   passwords,
   clock: fixedClock,
+  includeAdmin: true,
 });
 
 /** The seven local days `/panel` opens by default, counted exactly as the metrics query does. */
@@ -225,6 +228,17 @@ describe('demo sales seed (#108)', () => {
     const local = plannedDemoSales(new Date(NOW))[0];
     // 6 local days before 2026-12-04 12:00 is 2026-11-28 09:10 in America/Mexico_City.
     expect(local?.paidAt.toISOString()).toBe('2026-11-28T15:10:00.000Z');
+  });
+
+  it('never seeds an admin with the published password outside local development (#359)', async () => {
+    const repos = inMemoryRepositories();
+    await repos.stores.save(fixtureStore());
+
+    await seedDemoSales({ ...seedDeps(repos), includeAdmin: false });
+
+    expect(await repos.merchants.findByEmail('admin@al-tiro.mx')).toBeNull();
+    expect((await repos.merchants.list()).some((account) => account.role === 'admin')).toBe(false);
+    expect((await repos.merchants.findByEmail('revisor@al-tiro.mx'))?.role).toBe('reviewer');
   });
 
   it('creates the buyer, reviewer and admin demonstrations with their stored roles', async () => {

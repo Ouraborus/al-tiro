@@ -31,6 +31,8 @@ export function adminRouter({ runtime, persistence, auth }: AdminRouterDeps): Ro
       merchants: repos.merchants,
       stores: repos.stores,
       reviewerAssignments: repos.reviewerAssignments,
+      // The admin password is public for the judges (#359): real contacts are masked here too.
+      demoAccountIds: DEMO_ACCOUNTS.map((account) => account.id),
     }),
     clock: runtime.clock,
   });

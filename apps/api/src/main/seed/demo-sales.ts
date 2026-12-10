@@ -380,6 +380,12 @@ export interface DemoSalesSeedDependencies {
   readonly repos: Repositories;
   readonly passwords: PasswordHasher;
   readonly clock: Clock;
+  /**
+   * Seed the published demo admin too. Only with `ADAPTERS=fake` (local development and E2E):
+   * a deployment never gets an admin with a public password, the real one is provisioned with the
+   * admin command (#359).
+   */
+  readonly includeAdmin?: boolean;
 }
 
 /**
@@ -484,6 +490,7 @@ export async function seedDemoSales(deps: DemoSalesSeedDependencies): Promise<De
 async function ensureDemoAccounts(deps: DemoSalesSeedDependencies): Promise<void> {
   for (const account of DEMO_ACCOUNTS) {
     if (account.role === 'seller') continue;
+    if (account.role === 'admin' && deps.includeAdmin !== true) continue;
     let stored = await deps.repos.merchants.findById(account.id);
     if (stored === null) {
       const email = normalizeMerchantEmail(account.email);

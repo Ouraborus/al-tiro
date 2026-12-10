@@ -92,8 +92,12 @@ en cero y no muestran el aviso.
 1. Abre **https://al-tiro.onrender.com/entrar**.
 2. Entra con **`admin@al-tiro.mx`** / **`al-tiro-demo`**.
 3. Verás **`/admin`**: todas las tiendas con su dueño, código de entrada, modo de cobro, ventas y
-   revisiones de los últimos 30 días, más las cuentas por rol. Es **solo lectura**: no cambia
-   tiendas, cuentas ni pagos.
+   revisiones de los últimos 30 días, y el directorio de cuentas (cada vendedor con sus tiendas y
+   cada revisor con su vendedor y tiendas asignadas). Es **solo lectura**: no cambia tiendas,
+   cuentas ni pagos.
+4. Las cuentas de demostración se ven completas. Las cuentas reales se ven ocultas
+   (`Katia R.`, `k•••@gmail.com`): la contraseña de esta cuenta es pública y no debe abrir datos
+   personales.
 
 ## 5. Qué observar mientras pruebas
 

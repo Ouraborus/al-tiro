@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 /**
  * Executable rule: the API has one composition root, and everything that looks like product
  * surface must be reachable from the process entry points: `server.ts` and the composition root
- * it imports. Seeding every file under `main/` would make each wiring module (and the adapters it
+ * it imports, plus the operator's admin command (`admin-cli.ts`, #359), a separate process with its
+ * own minimal wiring. Seeding every file under `main/` would make each wiring module (and the adapters it
  * constructs) its own root, so an orphaned module would go unnoticed (#184, #189).
  *
  * A use case or adapter that nothing wires is dead code presented as a feature: a reader cannot
@@ -53,7 +54,11 @@ function reachable(files: readonly string[]): Set<string> {
 }
 
 const mainDir = resolve(root, 'apps/api/src/main');
-const wired = reachable([join(mainDir, 'server.ts'), join(mainDir, 'composition-root.ts')]);
+const wired = reachable([
+  join(mainDir, 'server.ts'),
+  join(mainDir, 'composition-root.ts'),
+  join(mainDir, 'admin-cli.ts'),
+]);
 const unreachableIn = (dir: string): string[] =>
   typescriptFiles(resolve(root, dir))
     .filter((file) => !wired.has(file))

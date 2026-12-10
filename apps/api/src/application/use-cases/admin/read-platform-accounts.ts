@@ -2,6 +2,7 @@ import type { Merchant, MerchantId, Store, StoreId } from '@al-tiro/domain';
 import type { MerchantRepository } from '../../ports/repositories/merchant-repository.js';
 import type { ReviewerAssignmentRepository } from '../../ports/repositories/reviewer-assignment-repository.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
+import { maskEmail, maskName } from './read-platform-overview.js';
 
 /** A seller account: the contact support needs and every store it owns. */
 export interface PlatformSellerAccount {
@@ -48,6 +49,12 @@ export interface PlatformReviewerAccount {
 export class ReadPlatformAccounts {
   constructor(private readonly deps: ReadPlatformAccountsDependencies) {}
 
+  /** Full name and email for a demo account; first name, initial and masked email otherwise. */
+  private contact(account: Merchant): { readonly name: string; readonly email: string } {
+    if (this.deps.demoAccountIds.includes(account.id)) return { name: account.name, email: account.email };
+    return { name: maskName(account.name), email: maskEmail(account.email) };
+  }
+
   async execute(): Promise<PlatformAccounts> {
     const [merchants, stores] = await Promise.all([this.deps.merchants.list(), this.deps.stores.list()]);
     const storesById = new Map<StoreId, Store>(stores.map((store) => [store.id, store]));
@@ -57,8 +64,7 @@ export class ReadPlatformAccounts {
       .sort(byAccountName)
       .map((seller): PlatformSellerAccount => ({
         id: seller.id,
-        name: seller.name,
-        email: seller.email,
+        ...this.contact(seller),
         createdAt: seller.createdAt,
         stores: stores.filter((store) => store.merchantId === seller.id).sort(byStoreName),
       }));
@@ -71,8 +77,7 @@ export class ReadPlatformAccounts {
           const assigned = await this.deps.reviewerAssignments.storesOf(reviewer.id);
           return {
             id: reviewer.id,
-            name: reviewer.name,
-            email: reviewer.email,
+            ...this.contact(reviewer),
             employerId: reviewer.employerId,
             disabled: reviewer.isDisabled,
             stores: assigned
@@ -96,6 +101,11 @@ export interface ReadPlatformAccountsDependencies {
   readonly merchants: MerchantRepository;
   readonly stores: StoreRepository;
   readonly reviewerAssignments: ReviewerAssignmentRepository;
+  /**
+   * The fictional demo accounts, the only names and emails shown in full. The admin password is
+   * published for the judges (#359), so every real account is masked like the overview (#300).
+   */
+  readonly demoAccountIds: readonly MerchantId[];
 }
 
 /** The account directory, split by the two roles support works with (#344). */

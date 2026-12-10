@@ -49,8 +49,10 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
   - **Vendedor** `demo@al-tiro.mx` → `/alta` y `/panel`; su semana de ventas es ficticia y está
     etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, asignado por el vendedor de demostración a la tienda de demostración.
-  - **Admin** `admin@al-tiro.mx` → `/admin`, una vista de plataforma de solo lectura y el
-    directorio de cuentas con cada vendedor y sus tiendas y cada revisor con su vendedor (#344).
+  - **Admin** `admin@al-tiro.mx` → `/admin`, la vista de plataforma y el directorio de cuentas, de
+    solo lectura. Es el único admin y se crea con un comando del operador (no se siembra,
+    ADR-0026); como su contraseña es pública, los vendedores y revisores reales se ven ocultos
+    (`v•••@example.com`).
 - **Los datos de demostración son opt-in:** el demo público corre como entorno de depuración
   (`APP_ENV=debug`, ADR-0021). Un despliegue de producción (`APP_ENV=production`) arranca vacío y
   nunca siembra la tienda de demostración ni esas cuentas.

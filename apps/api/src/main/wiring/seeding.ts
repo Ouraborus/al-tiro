@@ -60,7 +60,12 @@ export async function seedDeployment({
   // to `store-demo` and inserts only what is missing, so a restart never duplicates a row; the
   // maintenance job keeps the window rolling during the day (#293).
   if (!config.seedDemoSales) return;
-  const demo = await seedDemoSales({ repos: persistence.repositories, passwords, clock });
+  const demo = await seedDemoSales({
+    repos: persistence.repositories,
+    passwords,
+    clock,
+    includeAdmin: config.adapters === 'fake',
+  });
   if (demo.skipped !== null) {
     logger.warn('demo sales seed skipped (test data)', {
       storeId: demo.storeId,
