@@ -377,9 +377,9 @@ name and real price. `PUT /v1/merchant/stores/{storeId}/products/by-barcode/{bar
 that already exists; `GET` on the same path returns the product, or `404 product-not-found` when
 nobody loaded that code yet (the seller screen then opens the create form).
 
-The PUT is idempotent by barcode: the product id is `<storeId>-bc-<barcode>`, and a second load
-with a new price updates the same product, keeping its confirmed tax data (and who/when confirmed
-it) and its `requiresCheck` flag. Names are 1–80 characters after trimming; prices are integer
+The PUT is idempotent by barcode: a newly loaded product gets the id `<storeId>-bc-<barcode>`, and
+a second load with a new price updates the same product, keeping its id, its confirmed tax data
+(and who/when confirmed it) and its `requiresCheck` flag. Names are 1–80 characters after trimming; prices are integer
 centavos above zero and at most MXN 99,999.99. No tax data is invented, so a new product appears in
 the `missingTax` list until the merchant confirms it. An invalid code answers `invalid-barcode`
 (422). Carts that already hold the product keep their line prices — cart lines are snapshots —

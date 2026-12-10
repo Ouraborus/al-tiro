@@ -110,6 +110,9 @@ describe('products by barcode', () => {
     );
     const savedTax = await repos.catalog.save(withTax);
     if (!savedTax.ok) throw new Error(savedTax.error);
+    // This product is worth a manual count at the exit; a price change must not clear the flag.
+    const savedCheck = await repos.catalog.save({ ...withTax, requiresCheck: true });
+    if (!savedCheck.ok) throw new Error(savedCheck.error);
 
     const repriced = await save.execute(input({ name: 'Leche entera 1 L (nueva)', price: Money.of(2_990) }));
     if (!repriced.ok) throw new Error(repriced.error);
@@ -119,6 +122,7 @@ describe('products by barcode', () => {
       id: PRODUCT_ID,
       name: 'Leche entera 1 L (nueva)',
       pricing: { kind: 'unit', price: { centavos: 2_990 } },
+      requiresCheck: true,
     });
     // The confirmed tax data (and who/when confirmed it) survives a price change.
     expect(repriced.value.product.tax).toEqual(tax.value);
