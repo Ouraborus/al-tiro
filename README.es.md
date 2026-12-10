@@ -48,13 +48,15 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
     vuelve ahí después de entrar.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` y `/panel`; su semana de ventas es ficticia y está
     etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
-  - **Revisor** `revisor@al-tiro.mx` → `/staff`, ligado a la tienda de demostración.
+  - **Revisor** `revisor@al-tiro.mx` → `/staff`, asignado por el vendedor de demostración a la tienda de demostración.
   - **Admin** `admin@al-tiro.mx` → `/admin`, una vista de plataforma de solo lectura.
 - **Los datos de demostración son opt-in:** el demo público corre como entorno de depuración
   (`APP_ENV=debug`, ADR-0021). Un despliegue de producción (`APP_ENV=production`) arranca vacío y
   nunca siembra las tiendas de demostración ni esas cuentas.
 - **Una sola credencial en el mostrador:** el personal verifica con la cuenta de revisor en
-  `/staff`; no hay código de tienda ni PIN (ADR-0022).
+  `/staff`; no hay código de tienda ni PIN (ADR-0022). Cada vendedor crea a sus revisores en
+  `/alta` y les asigna sus propias tiendas; un revisor verifica las tiendas que tiene asignadas y
+  ninguna otra (ADR-0025).
 - **Catálogo de prueba:** [`docs/demo/barcodes.html`](docs/demo/barcodes.html) es imprimible.
 - **En local:** `cp .env.example .env && npm install && npm run dev` (API en `:3000`, PWA en
   `:5173`). Instalación, comandos y pruebas: [guía de desarrollo](docs/DEVELOPMENT.md).

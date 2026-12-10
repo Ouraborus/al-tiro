@@ -148,8 +148,6 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `RETENTION_SESSION_CART_HOURS` | No | — | Hours a shopping session and its cart are kept after the session expiry (#105): the hourly maintenance deletes older rows in store-scoped batches. Default 24; between 1 and 8760. A cart cannot outlive its session, so both windows are the same. |
 | `RETENTION_UNPAID_CHECKOUT_DAYS` | No | — | Days a checkout that never produced a receipt is kept (#105). Default 7; between 1 and 3650. A paid checkout referenced by a receipt is never deleted by this sweep: it leaves with its receipt after `RETENTION_RECEIPT_DAYS`. |
 | `RETENTION_RECEIPT_DAYS` | No | — | Days a receipt is kept (#105). Default 366; between 366 and 3650. The floor is the dashboard’s largest window (366 days); a shorter value would delete receipts it can still request and silently truncate the numbers. The receipt and its paid checkout are deleted together, never one without the other. |
-| `OPERATOR_REVIEWERS` | No | — | Reviewer accounts provisioned from configuration at boot (#291), as comma-separated storeId=email pairs (for example store-katia=caja.katia@al-tiro.mx). Each pair becomes a reviewer account bound to that store; the run is idempotent, an unknown store or an email that already belongs to another account is logged as a warning and skipped, and never converted. Empty = none: only the seeded demo reviewer (debug environments) can verify receipts. Pairs are handled by ProvisionReviewers and the password is required with them. |
-| `OPERATOR_REVIEWER_PASSWORD` | Yes (OPERATOR_REVIEWERS is set) | — | Password for every account in OPERATOR_REVIEWERS; at least 10 characters (the sign-up minimum, shared with `MIN_MERCHANT_PASSWORD_LENGTH`). Required when OPERATOR_REVIEWERS is set. Rotating it rewrites the provisioned hashes on the next boot. The value is never logged, stored in the repository or returned by the API. Secret: never commit or log it. |
 | `SECRETS_MASTER_KEY` | Yes (ADAPTERS=production) | — | Master key (32 bytes base64, `openssl rand -base64 32`) that encrypts per-store secrets at rest (ADR-0006). Required with ADAPTERS=production (#177); losing it makes every stored secret unreadable. Secret: never commit or log it. |
 | `SECRETS_MASTER_KEY_ID` | No | `k1` | Id stored with every encrypted value; change it when rotating the master key. |
 | `SECRETS_PREVIOUS_MASTER_KEYS` | No | — | Retired master keys still accepted for decryption after a rotation, as kid=base64;kid=base64. Secret: never commit or log it. |
@@ -173,9 +171,9 @@ single-origin setup the browser does not need CORS headers.
 2. Fill the `sync: false` secrets (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `SECRETS_MASTER_KEY`).
    Generate the master key with `openssl rand -base64 32`, set `SECRETS_MASTER_KEY_ID=k1`, and keep
    a copy outside Render: without it every stored merchant secret is unreadable. Staff do not need
-   a secret: a reviewer signs in at `/entrar` with its account (ADR-0020, ADR-0022). A deployment
-   that must verify receipts of a real store also sets `OPERATOR_REVIEWERS` and
-   `OPERATOR_REVIEWER_PASSWORD` (see [Provisioning a reviewer for the real store](#provisioning-a-reviewer-for-the-real-store-291)).
+   a secret: a reviewer signs in at `/entrar` with its account (ADR-0020, ADR-0022, ADR-0025).
+   The seller creates its reviewers at `/alta` and assigns them its own stores (see
+   [Sellers create their reviewers](#sellers-create-their-reviewers-336)).
 3. Plan and disk (ADR-0007): the service must be on **`0.5c-512mb`** (the $7/month Starter
    instance type; Free cannot attach disks) with a **1 GB disk mounted at `/var/data`** and
    `DATABASE_PATH=/var/data/al-tiro.db`. Apply it from the dashboard or a blueprint sync after
@@ -868,55 +866,61 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
   account session (cookie in the browser, account bearer token for API clients), and signing the
   account out revokes it like any other (ADR-0022).
 
-## Staff access (reviewer accounts, ADR-0022)
+## Staff access (reviewer accounts, ADR-0022, ADR-0025)
 
-The counter has no separate credential. A store's reviewer signs in at `/entrar` like every other
-role; the account's `role: 'reviewer'` and `storeId` decide which store the staff calls may read
-and write.
+The counter has no separate credential. A reviewer signs in at `/entrar` like every other role;
+the account's `role: 'reviewer'` and its store assignments (`reviewer_store_assignments`, #336)
+decide which stores the staff calls may read and write.
 
 - **Authentication**: `POST /v1/merchant/sessions` returns the session token for API clients; the
   PWA uses the HttpOnly cookie. `/v1/staff/*` accepts either one and never a store code, PIN or
   staff bearer token: those were removed by ADR-0022.
-- **Store scope**: always the account's `storeId`, never a request parameter. A seller or buyer
-  account answers `401 unauthorized` on the staff routes, never a staff screen.
+- **Store scope**: the stores assigned to the reviewer, never a store the caller names at will. The
+  receipt's signed claims pick the store of a scan, and a receipt from a store the reviewer is not
+  assigned answers `other-store` without details. Store-scoped reads (`/v1/staff/checks`,
+  `/v1/staff/checks/recent`, `/v1/staff/payments/needs-review`, `/v1/staff/receipts/{id}`) accept
+  `?storeId=`: when the reviewer has one store it may be omitted; with several it is required
+  (`400 store-required`); a store the reviewer is not assigned answers `403 forbidden`. A seller
+  or buyer account answers `401 unauthorized` on the staff routes, never a staff screen.
+- **Removal**: the seller's `DELETE /v1/merchant/staff/{reviewerId}` disables the account, clears
+  its assignments and deletes its sessions, so the reviewer's next staff request is `401`.
 - **Revocation**: signing the account out (`POST /v1/merchant/sessions/sign-out`) revokes its
-  session; a role or store change takes effect on the next request because the role is re-read
-  from the account.
+  session; a role or assignment change takes effect on the next request because the role and the
+  assignments are re-read from storage.
 - **Audit trail**: every check stores the store, the outcome and the **reviewer account id**
   (`audit_checks.reviewer_account_id`, migration 20), so support can identify who verified a
   receipt without a second credential. The historical `staff_token_id` stays `NULL` for every new
   check; the retired token tables remain in the migration history only and nothing reads or
   writes them.
 
-### Provisioning a reviewer for the real store (#291)
+### Sellers create their reviewers (#336)
 
-The demo seed publishes one reviewer bound to `demo`, and `VerifyReceipt` refuses a receipt from
-another store. Without an account bound to `store-katia`, nothing can verify a real charge, which
-is why the submission instructions leave `katia` receipts to the team. The team provisions that
-account from configuration, so no shell access to the Render service is needed:
+There is no operator list anymore. The seller signs in at `/alta` and manages its review staff
+through the merchant API:
 
-1. Render → the service → **Environment** → add `OPERATOR_REVIEWERS` as
-   `store-katia=<email>` (comma-separate several `storeId=email` pairs) and
-   `OPERATOR_REVIEWER_PASSWORD` (at least 10 characters, the sign-up minimum). Both are
-   `sync: false` in `render.yaml`, so a blueprint sync never overwrites the dashboard values.
-2. Deploy. At boot, after the fixture stores exist and whatever `SEED_DEMO_SALES` says,
-   `ProvisionReviewers` (`apps/api/src/application/use-cases/merchant/provision-reviewers.ts`)
-   creates one `reviewer` account per pair, bound to that store. The log line
-   `operator reviewers provisioned` reports `{ created, updated, skipped }`.
-3. Sign in at `/entrar` with that email and password: `/staff` verifies that store's receipts and
-   `GET /v1/staff/session` reports the store. The demo reviewer still only verifies `demo`
-   receipts, on purpose.
+- `GET /v1/merchant/staff` lists the active reviewers with their assigned stores and the checks
+  each recorded inside the audit window.
+- `POST /v1/merchant/staff` creates a reviewer with a name, email, temporary password and zero or
+  more of the seller's stores (an empty list is valid; that reviewer cannot verify anything yet).
+- `PUT /v1/merchant/staff/{reviewerId}/stores` replaces the reviewer's assignment in this
+  seller's stores; assignments to stores the seller does not own are left untouched.
+- `DELETE /v1/merchant/staff/{reviewerId}` removes the reviewer: the account is disabled (the
+  audit history stays readable), assignments are cleared and sessions end.
 
-The run is idempotent and conservative: a second boot changes nothing; rotating
-`OPERATOR_REVIEWER_PASSWORD` re-hashes the provisioned accounts on the next boot; an unknown store
-(a tenant registers it after the first boot) or an email already used by another account is
-skipped with a `warn` line and never converted. The plaintext password never appears in a log
-line, the repository or the client bundle; emails may appear in the warnings so an operator can
-fix the setup.
+Every store id must belong to the signed-in seller; another seller's store answers
+`404 store-not-found`, exactly like an unknown one. The temporary password is hashed with the
+sign-up hasher, is never logged or returned, and is held to the sign-up minimum
+(`MIN_MERCHANT_PASSWORD_LENGTH`). The reviewer then signs in at `/entrar`; `/staff` verifies the
+receipts of every assigned store and refuses any other store with `other-store`.
 
-**Do not publish the `katia` reviewer password.** It can consume real customers' passes, so the
-submission instructions state that a `katia` receipt is verified by the team during the
-evaluation.
+**The old `OPERATOR_REVIEWERS` / `OPERATOR_REVIEWER_PASSWORD` are retired.** A deployment that
+still carries either variable logs one warning at boot (`OPERATOR_REVIEWERS is no longer read;
+sellers manage reviewers at /alta`) and keeps booting, so a running Render service is never taken
+down by the renaming. Accounts the old provisioning created keep working: migration 22 copied
+their legacy `storeId` into an assignment, with `employerId` left `null`.
+
+The demo seed still publishes `revisor@al-tiro.mx` (password `al-tiro-demo`): it is staff of the
+demo seller and verifies `store-demo` through one assignment.
 
 ## Sign in with Google (optional, #117)
 
