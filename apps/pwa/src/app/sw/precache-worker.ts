@@ -119,6 +119,8 @@ export function createWorkerHandlers(scope: WorkerScopeLike, options: WorkerOpti
     if (request.method !== 'GET') return false;
     const url = new URL(request.url);
     if (url.origin !== scope.location.origin) return false;
+    // Video is fetched in byte ranges (seeking, Safari on iPhone) and never cached (#362).
+    if (/\.(mp4|webm)$/i.test(url.pathname)) return false;
     return !passThrough.some((prefix) => url.pathname.startsWith(prefix));
   };
 

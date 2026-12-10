@@ -60,6 +60,12 @@ function inlineEntryCss(): Plugin {
   };
 }
 
+/**
+ * Video is never part of the offline shell: the landing loop (#362) streams on demand, so a
+ * shopper installing the app on a weak connection does not download it.
+ */
+const NOT_PRECACHED = /\.(mp4|webm)$/i;
+
 /** Files from `public/` that belong to the app shell (manifest, icons, favicon). */
 function publicFiles(dir: string): string[] {
   const walk = (current: string): string[] =>
@@ -68,7 +74,9 @@ function publicFiles(dir: string): string[] {
       return statSync(path).isDirectory() ? walk(path) : [path];
     });
   try {
-    return walk(dir).map((path) => relative(dir, path).split(sep).join('/'));
+    return walk(dir)
+      .map((path) => relative(dir, path).split(sep).join('/'))
+      .filter((file) => !NOT_PRECACHED.test(file));
   } catch {
     return [];
   }

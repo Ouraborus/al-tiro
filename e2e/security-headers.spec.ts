@@ -114,7 +114,9 @@ test('the inlined entry stylesheet applies under the CSP without a blocking styl
   expect(html).toContain('<style>');
   expect(html).not.toMatch(/<link\b[^>]*\brel="stylesheet"/);
   // The first screen for a visitor is the public presentation page (#362).
-  await expect(page.getByRole('heading', { level: 1, name: 'Al Tiro' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Escanea, paga con CoDi y sal sin hacer fila' }),
+  ).toBeVisible();
 
   // Verify the inlined tokens and base styles actually applied (not unstyled).
   const styled = await page.evaluate(() => {

@@ -8,8 +8,25 @@ import { DEMO_ACCOUNTS, DEMO_PASSWORD, type DemoAccountRole } from './demo-accou
 type Copy = ViewContext['strings']['landing'];
 type VideosCopy = Copy['videos'];
 
-/** One icon per step of "Cómo funciona", in the order the page tells the story. */
-const STEP_ICONS = ['qr-code', 'scan', 'receipt'] as const;
+/**
+ * One low poly illustration per step of "Cómo funciona", in the order the page tells the story.
+ * Rendered from the video studio's models (person, QR stand, cart, exit gate) with a transparent
+ * background, so each sits on its own tile colour. Decorative: the step text says the same.
+ */
+const STEP_ART = [
+  { src: '/landing/scan.webp', width: 360, height: 320 },
+  { src: '/landing/cart.webp', width: 360, height: 370 },
+  { src: '/landing/exit.webp', width: 360, height: 348 },
+] as const;
+
+/** The hero loop: a shopper celebrating a paid purchase with confetti (2 s, seamless). */
+const LOOP = {
+  webm: '/landing/celebrate.webm',
+  mp4: '/landing/celebrate.mp4',
+  poster: '/landing/celebrate-poster.webp',
+  width: 560,
+  height: 606,
+} as const;
 
 /** One icon per demo role, so the four accounts read at a glance. */
 const ROLE_ICONS: Readonly<Record<DemoAccountRole, string>> = {
@@ -65,12 +82,6 @@ export class LandingView extends HTMLElement implements FeatureView {
 
   private render(context: ViewContext): void {
     const copy = context.strings.landing;
-
-    const header = el('header', 'landing__top');
-    const top = el('div', 'landing__top-inner');
-    top.append(createWordmark(context.strings.app.name));
-    header.append(top);
-
     const main = el('main', 'landing__main');
     main.append(
       this.heroSection(context),
@@ -80,48 +91,103 @@ export class LandingView extends HTMLElement implements FeatureView {
       this.demoSection(copy),
       this.finalSection(context),
     );
+    this.replaceChildren(main, this.footer(copy));
+  }
 
-    this.replaceChildren(header, main, this.footer(copy));
+  /** Top row inside the band: the wordmark and a compact way into the platform. */
+  private topBar(context: ViewContext): HTMLElement {
+    const header = el('header', 'landing__top');
+    const top = el('div', 'landing__top-inner');
+    top.append(
+      createWordmark(context.strings.app.name),
+      this.primaryAction(context, context.strings.landing.hero.cta, 'landing__top-cta'),
+    );
+    header.append(top);
+    return header;
   }
 
   private heroSection(context: ViewContext): HTMLElement {
     const copy = context.strings.landing.hero;
-    const section = el('section', 'landing__hero');
+    // The monte band of every shopper screen (DESIGN.md), here as the whole first viewport.
+    const section = el('section', 'at-band landing__hero');
     section.setAttribute('aria-labelledby', 'landing-hero-title');
-
-    const media = el('figure', 'landing__phone');
-    const img = document.createElement('img');
-    img.className = 'landing__phone-image';
-    img.src = '/landing/hero-receipt.webp';
-    // Explicit dimensions reserve the box, so the LCP image never shifts the text around it.
-    img.width = 262;
-    img.height = 570;
-    img.alt = copy.imageAlt;
-    img.fetchPriority = 'high';
-    img.decoding = 'async';
-    media.append(img);
 
     const text = el('div', 'landing__hero-copy');
     const title = el('h1', 'landing__title', copy.title);
     title.tabIndex = -1;
     title.id = 'landing-hero-title';
-    const cta = this.primaryAction(
-      context,
-      copy.cta,
-      'at-button at-button--primary at-button--block landing__cta',
-    );
     text.append(
       title,
       el('p', 'landing__line', copy.line),
-      el('p', 'landing__support', copy.support),
-      cta,
+      this.primaryAction(context, copy.cta, 'at-button at-button--primary landing__cta'),
       el('p', 'landing__qr-hint', copy.qrHint),
     );
 
-    // The phone screenshot sits beside the copy on desktop and under it on a phone, so the
-    // primary action stays inside the first 360×780 viewport either way.
-    section.append(text, media);
+    const grid = el('div', 'landing__hero-grid');
+    grid.append(text, this.stage());
+    section.append(this.topBar(context), grid);
     return section;
+  }
+
+  /**
+   * The paid moment: a looping low poly shopper celebrating with confetti. The loop is decorative
+   * (muted, no controls, hidden from assistive tech); with reduced motion it never starts and the
+   * poster (same frame, same stage colour) stays.
+   */
+  private stage(): HTMLElement {
+    const stage = el('div', 'landing__stage');
+
+    const loop = document.createElement('video');
+    loop.className = 'landing__loop';
+    loop.muted = true;
+    loop.loop = true;
+    loop.playsInline = true;
+    loop.setAttribute('playsinline', '');
+    loop.setAttribute('aria-hidden', 'true');
+    loop.preload = 'auto';
+    loop.setAttribute('poster', LOOP.poster);
+    loop.width = LOOP.width;
+    loop.height = LOOP.height;
+    for (const [src, type] of [
+      [LOOP.webm, 'video/webm'],
+      [LOOP.mp4, 'video/mp4'],
+    ] as const) {
+      const source = document.createElement('source');
+      source.src = src;
+      source.type = type;
+      loop.append(source);
+    }
+    this.playWhenVisible(loop);
+
+    stage.append(loop);
+    return stage;
+  }
+
+  /**
+   * Plays the loop only while it is on screen and only when motion is welcome, so it costs no
+   * battery below the fold and never moves for someone who asked the system for less motion.
+   */
+  private playWhenVisible(video: HTMLVideoElement): void {
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) return;
+    const play = (): void => {
+      void video.play()?.catch(() => undefined);
+    };
+    if (typeof IntersectionObserver !== 'function') {
+      play();
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!video.isConnected) {
+        observer.disconnect();
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.isIntersecting) play();
+        else video.pause();
+      }
+    });
+    observer.observe(video);
   }
 
   /** Placeholder the videos land into; stays empty (and invisible) when the API has no media. */
@@ -202,11 +268,21 @@ export class LandingView extends HTMLElement implements FeatureView {
     const list = el('ol', 'landing__steps');
     copy.how.steps.forEach((step, index) => {
       const item = el('li', 'landing__step');
-      const marker = el('span', 'landing__step-marker');
-      marker.append(icon(STEP_ICONS[index] ?? 'check'));
+      const art = STEP_ART[index];
+      if (art) {
+        const img = document.createElement('img');
+        img.className = 'landing__step-art';
+        img.src = art.src;
+        img.width = art.width;
+        img.height = art.height;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        item.append(img);
+      }
       const body = el('div', 'landing__step-body');
       body.append(el('h3', 'landing__step-title', step.title), el('p', 'landing__step-text', step.body));
-      item.append(marker, body);
+      item.append(body);
       list.append(item);
     });
     section.append(heading, list);

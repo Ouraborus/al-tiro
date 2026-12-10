@@ -1,142 +1,170 @@
-/* Public presentation screen (`/`, #362). Tokens and primitives only (DESIGN.md):
- * one brand colour, one attention colour, pills for everything pressable, concentric radii and
- * the same monte / papel palette as the rest of the app. */
+/* Public presentation screen (`/`, #362, redesigned). Tokens and primitives only (DESIGN.md):
+ * the monte band opens the page, verde Al Tiro is the one accent, pressables are pills and nested
+ * radii stay concentric. Low poly art comes from the video studio (transparent WebP, one looping
+ * clip on a fixed mint stage). Display type is Bricolage at a heavier weight than inside the app,
+ * because here it has to sell the idea in one line, not label a screen. */
 .landing {
+  --landing-max: 72rem;
+  /* The loop is encoded on this exact colour (celebrate.mp4/webm), so it never flips with the
+     theme: it is an illustration card, like the camera stage. */
+  --landing-stage: #dcf0e3;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: 1fr auto;
   min-block-size: 100dvh;
   background: var(--color-canvas);
   color: var(--color-ink);
 }
 
-/* ---------- Top bar ---------- */
-.landing__top {
-  padding: calc(var(--safe-top) + var(--space-4)) var(--page-gutter) var(--space-2);
-}
-
-.landing__top-inner {
-  display: flex;
-  align-items: center;
-  max-inline-size: 68rem;
-  margin-inline: auto;
-}
-
-.landing__top .at-wordmark {
-  --wordmark-size: 1.375rem;
-}
-
-/* ---------- Shared section rhythm ---------- */
 .landing__main {
   display: grid;
   min-inline-size: 0;
 }
 
-.landing__section,
-.landing__hero,
-.landing__final {
+.landing__section {
   inline-size: 100%;
-  max-inline-size: 68rem;
+  max-inline-size: calc(var(--landing-max) + 2 * var(--page-gutter));
   margin-inline: auto;
   padding-inline: var(--page-gutter);
 }
 
 .landing__section {
   display: grid;
-  gap: var(--space-4);
-  padding-block: var(--space-12);
+  gap: var(--space-6);
+  padding-block: var(--space-12) var(--space-4);
 }
 
 .landing__section-title {
+  margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-title-1);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-title);
-  line-height: var(--leading-snug);
+  font-size: clamp(1.875rem, 1.4rem + 2vw, 2.75rem);
+  font-weight: 760;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
   text-wrap: balance;
 }
 
 .landing__section-lede {
   max-inline-size: 52ch;
-  margin: 0;
+  margin: calc(var(--space-2) * -1) 0 0;
   color: var(--color-ink-muted);
   line-height: var(--leading-body);
   text-wrap: pretty;
 }
 
-/* ---------- Hero ---------- */
+/* ---------- Hero: the monte band as the first viewport ---------- */
 .landing__hero {
+  display: block;
+  padding: calc(var(--safe-top) + var(--space-3)) var(--page-gutter) var(--space-12);
+}
+
+.landing__top-inner,
+.landing__hero-grid {
+  max-inline-size: var(--landing-max);
+  margin-inline: auto;
+}
+
+.landing__top-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.landing__top .at-wordmark {
+  --wordmark-size: 1.375rem;
+}
+
+.landing__top-cta {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-5);
+  border: 1px solid color-mix(in oklab, var(--color-on-band) 38%, transparent);
+  border-radius: var(--radius-pill);
+  color: var(--color-on-band);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.landing__top-cta:hover {
+  background: color-mix(in oklab, var(--color-on-band) 12%, transparent);
+}
+
+.landing__hero-grid {
   display: grid;
-  gap: var(--space-8);
-  padding-block: var(--space-6) var(--space-10);
+  gap: var(--space-10);
+  padding-block-start: var(--space-8);
 }
 
 .landing__hero-copy {
   display: grid;
   align-content: start;
-  gap: var(--space-3);
-  min-inline-size: 0;
+  justify-items: start;
 }
 
 .landing__title {
+  max-inline-size: 13ch;
   margin: 0;
+  color: var(--color-on-band);
   font-family: var(--font-display);
-  font-size: clamp(2.75rem, 2rem + 4vw, 4.25rem);
-  font-weight: var(--weight-display);
-  letter-spacing: -0.035em;
-  line-height: 1;
+  font-size: clamp(2.5rem, 1.5rem + 4.4vw, 4.75rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
   text-wrap: balance;
-  /* Focus moves here programmatically after navigation; it is not a keyboard stop, so no ring
-   * (same rule as every screen heading, e.g. `.home__title`). */
+}
+
+.landing__title:focus {
   outline: none;
 }
 
 .landing__line {
-  max-inline-size: 24ch;
-  margin: var(--space-1) 0 0;
-  font-family: var(--font-display);
-  font-size: var(--text-title-2);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-title);
-  line-height: var(--leading-snug);
-  text-wrap: balance;
-}
-
-.landing__support {
-  max-inline-size: 44ch;
-  margin: 0;
-  color: var(--color-ink-muted);
-  line-height: var(--leading-body);
+  max-inline-size: 34ch;
+  margin: var(--space-5) 0 0;
+  color: var(--color-on-band-muted);
+  font-size: 1.125rem;
+  line-height: 1.5;
   text-wrap: pretty;
 }
 
-.landing__cta {
-  margin-block-start: var(--space-3);
+/* On the band the brand green would sink into the monte; the band's own bright green carries
+   the action instead, with the band colour as text (5.5:1, DESIGN.md band-brand pair). */
+.landing__hero .landing__cta {
+  margin-block-start: var(--space-8);
+  min-inline-size: 12rem;
+  background: var(--color-band-brand);
+  color: var(--color-band);
+}
+
+.landing__hero .landing__cta:active {
+  background: color-mix(in oklab, var(--color-band-brand) 82%, var(--color-on-band));
 }
 
 .landing__qr-hint {
-  max-inline-size: 42ch;
-  margin: 0;
-  color: var(--color-ink-subtle);
+  max-inline-size: 36ch;
+  margin: var(--space-4) 0 0;
+  color: var(--color-on-band-muted);
   font-size: var(--text-small);
-  line-height: 1.45;
 }
 
-/* The product itself, in a concentric bezel: 40 px outer, 30 px core for the screenshot. */
-.landing__phone {
+/* The paid moment: the confetti loop on its mint stage. */
+.landing__stage {
+  position: relative;
+  inline-size: min(100%, 24rem);
   justify-self: center;
-  inline-size: min(15rem, 62vw);
-  margin: 0;
-  padding: 0.625rem;
   border-radius: var(--radius-xl);
-  background: var(--color-band);
-  box-shadow: var(--highlight-inset), var(--shadow-3);
+  background: var(--landing-stage);
+  box-shadow: var(--shadow-3);
 }
 
-.landing__phone-image {
+.landing__loop {
   display: block;
   inline-size: 100%;
   block-size: auto;
-  border-radius: calc(var(--radius-xl) - 0.625rem);
+  aspect-ratio: 560 / 606;
+  border-radius: inherit;
+  background: var(--landing-stage);
 }
 
 /* ---------- Videos ---------- */
@@ -205,10 +233,10 @@
   font-size: var(--text-small);
 }
 
-/* ---------- Cómo funciona ---------- */
+/* ---------- Cómo funciona: three tiles, three grounds ---------- */
 .landing__steps {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -216,76 +244,95 @@
 
 .landing__step {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-4);
-  align-items: start;
+  align-content: start;
+  padding: var(--space-6);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
 }
 
-.landing__step-marker {
-  display: grid;
-  place-items: center;
-  inline-size: var(--tap-min);
-  block-size: var(--tap-min);
-  border-radius: var(--radius-control);
+.landing__step:nth-child(1) {
   background: var(--color-brand-soft);
-  color: var(--color-brand-text);
-  --icon-size: 1.375rem;
+}
+
+.landing__step:nth-child(2) {
+  background: var(--color-surface);
+  box-shadow: var(--highlight-inset), var(--shadow-1);
+}
+
+.landing__step:nth-child(3) {
+  background: var(--color-band);
+  color: var(--color-on-band);
+}
+
+.landing__step-art {
+  inline-size: min(100%, 13rem);
+  block-size: auto;
+  justify-self: center;
 }
 
 .landing__step-title {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-title-3);
-  font-weight: var(--weight-semibold);
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-title);
   line-height: var(--leading-snug);
 }
 
 .landing__step-text {
+  max-inline-size: 38ch;
   margin: 0;
   color: var(--color-ink-muted);
-  font-size: var(--text-small);
   line-height: var(--leading-body);
   text-wrap: pretty;
 }
 
-/* ---------- Para quién ---------- */
+.landing__step:nth-child(3) .landing__step-text {
+  color: var(--color-on-band-muted);
+}
+
+/* ---------- Para quién es: two statements, one rule between them ---------- */
 .landing__audience-grid {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-8);
 }
 
 .landing__audience-card {
   display: grid;
   align-content: start;
-  gap: var(--space-2);
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--highlight-inset), var(--shadow-1);
+  gap: var(--space-3);
+}
+
+.landing__audience-card + .landing__audience-card {
+  padding-block-start: var(--space-8);
+  border-block-start: 1px solid var(--color-line);
 }
 
 .landing__audience-icon {
   display: grid;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  margin-block-end: var(--space-1);
+  inline-size: 3.25rem;
+  block-size: 3.25rem;
   border-radius: var(--radius-row);
   background: var(--color-brand-soft);
   color: var(--color-brand-text);
-  --icon-size: 1.375rem;
+  --icon-size: 1.5rem;
 }
 
 .landing__audience-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-title-2);
+  font-size: var(--text-title-1);
   font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-title);
 }
 
 .landing__audience-body {
+  max-inline-size: 44ch;
   margin: 0;
   color: var(--color-ink-muted);
+  font-size: 1.0625rem;
   line-height: var(--leading-body);
   text-wrap: pretty;
 }
@@ -389,23 +436,25 @@
 /* ---------- Final call ---------- */
 .landing__final {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-6);
   justify-items: start;
-  margin-block: var(--space-8) var(--space-12);
-  padding-block: var(--space-8);
-  padding-inline: max(var(--page-gutter), var(--space-6));
+  /* A card inside the page gutter, its edge on the same line as the sections above. */
+  margin-block: var(--space-12);
+  margin-inline: max(var(--page-gutter), (100% - var(--landing-max)) / 2);
+  padding-block: var(--space-10);
+  padding-inline: max(var(--page-gutter), var(--space-8));
   border-radius: var(--radius-xl);
   background: var(--color-brand-soft);
 }
 
 .landing__final-title {
-  max-inline-size: 20ch;
+  max-inline-size: 16ch;
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-title-1);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-title);
-  line-height: var(--leading-snug);
+  font-size: clamp(1.875rem, 1.4rem + 2vw, 2.75rem);
+  font-weight: 760;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
   text-wrap: balance;
 }
 
@@ -416,7 +465,8 @@
   gap: var(--space-3) var(--space-5);
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-6) var(--page-gutter) calc(var(--safe-bottom) + var(--space-6));
+  padding: var(--space-6) max(var(--page-gutter), (100% - var(--landing-max)) / 2)
+    calc(var(--safe-bottom) + var(--space-6));
   border-block-start: 1px solid var(--color-line);
   color: var(--color-ink-subtle);
   font-size: var(--text-small);
@@ -439,51 +489,109 @@
   color: var(--color-brand-text);
 }
 
-/* ---------- Desktop: two columns from 900 px, generous but scannable ---------- */
-@media (min-width: 900px) {
-  .landing__hero {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-12);
-    padding-block: var(--space-8) var(--space-12);
+/* ---------- Motion: arrival only, never for show ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* The hero arrives in reading order: headline, line, action. */
+  .landing__hero-copy > * {
+    animation: landing-rise var(--duration-slow) var(--ease-out) both;
   }
 
-  .landing__phone {
-    inline-size: 17rem;
+  .landing__hero-copy > :nth-child(2) {
+    animation-delay: 60ms;
+  }
+
+  .landing__hero-copy > :nth-child(3),
+  .landing__hero-copy > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+
+  .landing__stage {
+    animation: landing-rise 600ms var(--ease-out) 140ms both;
+  }
+
+  /* Further down, each tile rises as it enters (scroll-driven where supported; elsewhere it is
+     simply there). */
+  @supports (animation-timeline: view()) {
+    .landing__step,
+    .landing__audience-card,
+    .landing__demo-card,
+    .landing__final {
+      animation: landing-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
+/* ---------- Desktop ---------- */
+@media (min-width: 900px) {
+  .landing__hero {
+    padding-block-end: var(--space-16);
+  }
+
+  .landing__hero-grid {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    align-items: center;
+    gap: var(--space-12);
+    padding-block-start: var(--space-12);
+  }
+
+  .landing__stage {
+    inline-size: min(100%, 28rem);
     justify-self: end;
   }
 
-  /* The thumb-zone full-width pill is a phone rule; on desktop it reads as a banner. */
-  .landing__hero .landing__cta {
-    inline-size: fit-content;
-    min-inline-size: 14rem;
-  }
-
+  /* Bento of exactly three: the entrance tall on the left, the cart and the exit stacked. */
   .landing__steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-8);
-    margin-block-start: var(--space-2);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-rows: auto auto;
+    gap: var(--space-5);
   }
 
-  .landing__step {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-    padding-block-start: var(--space-5);
-    border-block-start: 2px solid var(--color-brand-soft);
+  .landing__step:nth-child(1) {
+    grid-row: span 2;
+    align-content: space-between;
+    padding: var(--space-8);
+  }
+
+  .landing__step:nth-child(1) .landing__step-art {
+    inline-size: min(100%, 19rem);
+  }
+
+  .landing__step:nth-child(2),
+  .landing__step:nth-child(3) {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-6);
+  }
+
+  .landing__step:nth-child(2) .landing__step-art,
+  .landing__step:nth-child(3) .landing__step-art {
+    inline-size: 100%;
   }
 
   .landing__audience-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-6);
+    gap: var(--space-12);
   }
 
-  .landing__demo-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+  .landing__audience-card + .landing__audience-card {
+    padding-block-start: 0;
+    padding-inline-start: var(--space-12);
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--color-line);
   }
 
-  .landing__demo-shows {
-    grid-column: auto;
-    justify-self: end;
+  .landing__demo-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-8);
   }
 
   .landing__final {
