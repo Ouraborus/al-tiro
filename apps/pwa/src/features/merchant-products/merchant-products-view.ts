@@ -95,6 +95,10 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
 
   // The camera and its last read, so one code counts once while it stays in view.
   private camera: ScannerSession | null = null;
+  /** A start is waiting on getUserMedia/detector: one request at a time, never two streams. */
+  private cameraStarting = false;
+  /** Invalidates a start that resolves after the sheet closed or another start took over. */
+  private cameraGeneration = 0;
   private lastFrameCode: string | null = null;
   private lookupBusy = false;
 
@@ -288,7 +292,10 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
     title.id = `merchant-products-camera-${this.instanceId}`;
     const copy = this.strings?.merchantProducts.camera;
     title.textContent = copy?.heading ?? '';
-    head.append(title, iconButton('close', copy?.close ?? '', 'merchant-products__camera-close'));
+    head.append(
+      title,
+      iconButton('close', copy?.close ?? '', 'at-icon-button merchant-products__camera-close'),
+    );
     head.append(el('p', 'merchant-products__camera-hint', copy?.hint ?? ''));
 
     this.cameraMessage = el('div', 'merchant-products__camera-message');
@@ -503,17 +510,26 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
       this.contentHost.append(this.noAccessBody(copy));
       return;
     }
-    if (this.selected === null) return;
+    // Loading and error are rendered before the "no store yet" guard: a failed store-list read
+    // must still show its error and a retry, even though no store was selected yet.
     if (this.state.kind === 'loading') {
       this.contentHost.append(this.loadingBody(copy));
       return;
     }
     if (this.state.kind === 'error') {
       const error = el('div', 'merchant-products__error');
-      error.append(this.errorPanel(this.state.error, { onRetry: () => void this.loadProducts() }));
+      error.append(
+        this.errorPanel(this.state.error, {
+          onRetry: () => {
+            if (this.selected) void this.loadProducts();
+            else void this.start();
+          },
+        }),
+      );
       this.contentHost.append(error);
       return;
     }
+    if (this.selected === null) return;
     const body = el('div', 'merchant-products__content');
     body.append(this.recentSection(copy));
     if (this.missingTax > 0) {
@@ -674,15 +690,19 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
     const body = el('span', 'at-row__body');
     const price =
       product.pricing === 'weighted'
-        ? `${priceLabel(product.priceCentavos)} por kg`
+        ? `${priceLabel(product.priceCentavos)} ${copy.perKilo}`
         : priceLabel(product.priceCentavos);
     body.append(el('span', 'at-row__title', product.name), el('span', 'at-row__meta', price));
     const trail = el('span', 'at-row__trail');
     trail.append(icon(editable ? 'caret-right' : 'info'));
     row.append(lead, body, trail);
     item.append(row);
-    // The list row's accessible name is the product and its price, which is what the seller taps.
-    row.setAttribute('aria-label', kind === 'recent' ? `${product.name}. ${copy.recent.edit}` : product.name);
+    // The accessible name repeats the visible name and price (WCAG 2.5.3); the recent row also
+    // says what tapping does.
+    row.setAttribute(
+      'aria-label',
+      kind === 'recent' ? `${product.name}, ${price}. ${copy.recent.edit}` : `${product.name}, ${price}`,
+    );
     return item;
   }
 
@@ -697,27 +717,53 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
 
   private async startCamera(): Promise<void> {
     const context = this.context;
-    if (!context || this.camera) return;
+    if (!context || this.camera || this.cameraStarting) return;
+    const generation = ++this.cameraGeneration;
+    this.cameraStarting = true;
+    this.setScanBusy(true);
     this.cameraStage.dataset['camera'] = 'starting';
-    const result = await context.services.scanner.start(this.video, (code) => this.onFrame(code));
-    if (!this.isConnected) {
-      if (result.ok) result.value.stop();
-      return;
+    try {
+      const result = await context.services.scanner.start(this.video, (code) => this.onFrame(code));
+      // The sheet closed, the view unmounted or a newer start replaced this one while the camera
+      // was opening: the resolved stream belongs to nobody and must be released.
+      const stale = !this.isConnected || generation !== this.cameraGeneration || !this.cameraDialog.open;
+      if (stale) {
+        if (result.ok) result.value.stop();
+        return;
+      }
+      if (!result.ok) {
+        this.cameraStage.dataset['camera'] = 'error';
+        this.showCameraProblem(result.error);
+        return;
+      }
+      this.camera = result.value;
+      this.cameraStage.dataset['camera'] = 'live';
+      this.syncCamera();
+    } finally {
+      if (generation === this.cameraGeneration) {
+        this.cameraStarting = false;
+        this.setScanBusy(false);
+      }
     }
-    if (!result.ok) {
-      this.cameraStage.dataset['camera'] = 'error';
-      this.showCameraProblem(result.error);
-      return;
-    }
-    this.camera = result.value;
-    this.cameraStage.dataset['camera'] = 'live';
-    this.syncCamera();
+  }
+
+  /** One camera request at a time: the scan button says so and ignores taps while opening. */
+  private setScanBusy(busy: boolean): void {
+    const scan = this.actionsHost.querySelector<HTMLButtonElement>('.merchant-products__scan');
+    if (!scan) return;
+    scan.disabled = busy;
+    if (busy) scan.setAttribute('aria-busy', 'true');
+    else scan.removeAttribute('aria-busy');
   }
 
   private stopCamera(): void {
+    // Invalidates any start still waiting: its resolved session is stopped, never adopted.
+    this.cameraGeneration += 1;
+    this.cameraStarting = false;
     this.camera?.stop();
     this.camera = null;
     this.lastFrameCode = null;
+    this.setScanBusy(false);
   }
 
   /** Pauses decoding while the product sheet covers the camera, never closes the stream. */
@@ -774,9 +820,12 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
         this.manualCode.focus();
         break;
       case 'failed':
-        this.manualProblem.replaceChildren(
-          this.errorPanel(outcome.failure, { onRetry: () => void this.submitManualCode() }),
-        );
+        if (isAccessLost(outcome.failure)) this.showAccessLost('manual');
+        else {
+          this.manualProblem.replaceChildren(
+            this.errorPanel(outcome.failure, { onRetry: () => void this.submitManualCode() }),
+          );
+        }
         break;
       case 'ignored':
         break;
@@ -825,9 +874,12 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
           break;
         case 'failed':
           this.cameraMessage.hidden = false;
-          this.cameraMessage.replaceChildren(
-            this.errorPanel(outcome.failure, { onRetry: () => void this.readFromCamera(code) }),
-          );
+          if (isAccessLost(outcome.failure)) this.showAccessLost('camera');
+          else {
+            this.cameraMessage.replaceChildren(
+              this.errorPanel(outcome.failure, { onRetry: () => void this.readFromCamera(code) }),
+            );
+          }
           break;
         case 'ignored':
           break;
@@ -835,6 +887,23 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
     } finally {
       this.lookupBusy = false;
     }
+  }
+
+  /** A lookup on a store the account no longer owns: say it inline with a link to the stores. */
+  private showAccessLost(source: CodeSource): void {
+    const copy = this.strings?.merchantProducts;
+    if (!copy) return;
+    if (source === 'manual') {
+      this.manualError.textContent = copy.noAccess.short;
+      return;
+    }
+    this.cameraMessage.hidden = false;
+    const message = el('p', 'merchant-products__camera-error', copy.noAccess.short);
+    message.setAttribute('role', 'alert');
+    const back = el('a', 'at-button at-button--primary at-button--block', copy.noAccess.action);
+    back.href = PATHS.merchantMetrics;
+    this.cameraMessage.replaceChildren(message, back);
+    announce(this.announcerRegion, copy.noAccess.short);
   }
 
   private showInvalidCode(source: CodeSource): void {
@@ -888,6 +957,9 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
   private openProductSheet(product: MerchantProductDto | null, barcode: string): void {
     const copy = this.strings?.merchantProducts;
     if (!copy) return;
+    // A read that worked clears the last "invalid code" / camera problem message.
+    this.cameraMessage.hidden = true;
+    this.cameraMessage.replaceChildren();
     this.editing = product;
     this.editingBarcode = barcode;
     this.nameInput.value = product?.name ?? '';
@@ -967,9 +1039,20 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
       void context.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
       return;
     }
-    // Network or server failure: the form keeps everything typed and offers the retry.
+    // Network or server failure: the form keeps everything typed and offers the retry. A store
+    // the account no longer owns says so, and offers the store list instead of a retry.
+    const accessLost = isAccessLost(result.failure);
     this.sheetProblem.replaceChildren(
-      this.errorPanel(result.failure, { onRetry: () => void this.submitProduct() }),
+      this.errorPanel(result.failure, {
+        onRetry: () => void this.submitProduct(),
+        ...(accessLost
+          ? {
+              wording: { title: copy.noAccess.heading, body: copy.noAccess.body } as ErrorCopy,
+              icon: 'store' as ErrorIcon,
+              stores: true,
+            }
+          : { wording: copy.errors.save as ErrorCopy }),
+      }),
     );
   }
 
@@ -1013,30 +1096,64 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
 
   // ---------------------------------------------------------------- errors
 
-  /** One error through the shared primitive: copy, tone, reference and the retry (ADR-0015). */
-  private errorPanel(error: AppError, options: { readonly onRetry: () => void }): AtErrorState {
+  /**
+   * One error through the shared primitive (ADR-0015). The wording depends on what failed: a
+   * failed load, a failed save (the form is still filled) or a store the account no longer owns
+   * (the way out is the store list, never a blind retry).
+   */
+  private errorPanel(
+    error: AppError,
+    options: {
+      readonly onRetry?: () => void;
+      /** Wording override: a save failure is not a load failure. */
+      readonly wording?: ErrorCopy;
+      readonly icon?: ErrorIcon;
+      /** Access lost: the action goes back to the store list instead of retrying. */
+      readonly stores?: boolean;
+    } = {},
+  ): AtErrorState {
     const context = this.context;
     const copy = context?.strings.merchantProducts;
     if (!context || !copy) return el('div') as unknown as AtErrorState;
     const offline = error.kind === 'offline';
+    const stores = options.stores === true;
+    const wording = options.wording ?? (offline ? copy.errors.offline : copy.errors.unavailable);
+    const icon = options.icon ?? (offline ? 'offline' : 'warning');
+    const actions: ErrorAction[] = stores
+      ? [
+          {
+            label: copy.noAccess.action,
+            recovery: { kind: 'navigate', path: PATHS.merchantMetrics },
+            primary: true,
+          },
+        ]
+      : [{ label: copy.retry, recovery: { kind: 'retry' }, primary: true }];
     const presentation = presentError(error, {
       strings: context.strings,
       route: typeof location === 'undefined' ? PATHS.merchantProductsHome : location.pathname,
       at: new Date(),
       online: context.services.connectivity.online,
       userAgent: navigator.userAgent,
-      copy: (offline ? copy.errors.offline : copy.errors.unavailable) as ErrorCopy,
-      icon: (offline ? 'offline' : 'warning') as ErrorIcon,
-      actions: [{ label: copy.retry, recovery: { kind: 'retry' }, primary: true } as ErrorAction],
+      copy: wording,
+      icon,
+      actions,
     });
     const panel = renderErrorState(
       presentation,
-      { onRetry: options.onRetry, onNavigate: (path) => void context.navigate(path) },
-      { headingLevel: 3, retryOnOnline: offline, showSupport: !offline },
+      {
+        ...(options.onRetry ? { onRetry: options.onRetry } : {}),
+        onNavigate: (path) => void context.navigate(path),
+      },
+      { headingLevel: 3, retryOnOnline: offline && !stores, showSupport: !offline && !stores },
     );
     panel.classList.add('merchant-products__error-panel');
     return panel;
   }
+}
+
+/** The store is not in the account any more: retrying would fail the same way. */
+function isAccessLost(error: AppError): boolean {
+  return error.code === 'forbidden' || error.code === 'store-not-found';
 }
 
 /** The inline price message for each way a typed price is unusable. */

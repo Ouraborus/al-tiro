@@ -457,7 +457,8 @@ export const merchantProducts = {
     hint: 'Los números de abajo del código, sin espacios.',
     submit: 'Buscar producto',
     submitting: 'Buscando',
-    close: 'Cerrar',
+    /** Names what it closes: a bare "Cerrar" is ambiguous when sheets can stack. */
+    close: 'Cerrar el código',
   },
   camera: {
     heading: 'Escanea el código',
@@ -523,8 +524,12 @@ export const merchantProducts = {
     heading: 'No tienes acceso a esta tienda',
     body: 'Esa tienda no está en tu cuenta. Elige una de tus tiendas e inténtalo de nuevo.',
     action: 'Volver a mis tiendas',
+    /** Inline version for the code/manual sheet, where there is no room for the full state. */
+    short: 'No tienes acceso a esta tienda. Vuelve a tus tiendas y elige otra.',
   },
-  retry: 'Reintentar',
+  /** `printer` label of a weighed product's price line. */
+  perKilo: 'por kg',
+  retry: 'Intentar de nuevo',
   /** Load and save failures, rendered by the shared error state (ADR-0015). */
   errors: {
     offline: {
@@ -534,6 +539,11 @@ export const merchantProducts = {
     unavailable: {
       title: 'No pudimos cargar tus productos',
       body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+    },
+    /** A failed save is not a failed load: the name, price and code are still in the sheet. */
+    save: {
+      title: 'No pudimos guardar el cambio',
+      body: 'Revisa tu conexión y vuelve a intentarlo. Lo que escribiste sigue en la pantalla.',
     },
   },
 } as const;

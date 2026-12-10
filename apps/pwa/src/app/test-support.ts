@@ -6,7 +6,7 @@ import { InMemoryStaffApi } from '../services/api/in-memory-staff-api';
 import { FakeCameraPermission, type CameraAccess } from '../services/camera-permission';
 import { InMemoryDemoBank } from '../services/demo-bank';
 import { ManualConnectivity } from '../services/connectivity';
-import type { ScannerFailure } from '../services/scanner/barcode-scanner';
+import type { BarcodeScanner, ScannerFailure } from '../services/scanner/barcode-scanner';
 import { FakeBarcodeScanner } from '../services/scanner/fake-barcode-scanner';
 import { FakeQrScanner } from '../services/scanner/fake-qr-scanner';
 import { MemoryStore } from '../services/storage/key-value-store';
@@ -26,6 +26,11 @@ export interface TestServicesOptions {
   readonly qr?: QrScanner;
   readonly merchantApi?: MerchantApi;
   readonly googleSignIn?: GoogleSignIn;
+  /**
+   * A camera adapter to inject instead of the default scripted fake, for tests that need to
+   * control when `start()` resolves. Default: `FakeBarcodeScanner`.
+   */
+  readonly barcodeScanner?: BarcodeScanner;
 }
 import {
   defineView,
@@ -63,7 +68,7 @@ export function testServices(
 ) {
   const connectivity = new ManualConnectivity(online);
   const camera = new FakeCameraPermission(cameraAccess);
-  const scanner = new FakeBarcodeScanner(scannerFailure);
+  const scanner = options.barcodeScanner ?? new FakeBarcodeScanner(scannerFailure);
   const api = new InMemoryShopperApi(
     {
       id: 'store-demo',
@@ -98,7 +103,20 @@ export function testServices(
       qr,
     },
   );
-  return { services, connectivity, api, store, camera, scanner, staffApi, staffRecorder, qr, fakeQr };
+  // `scanner` is the default fake unless a test injected another adapter; the scripted-read tests
+  // are the only callers that need the fake's narrower type.
+  return {
+    services,
+    connectivity,
+    api,
+    store,
+    camera,
+    scanner: scanner as FakeBarcodeScanner,
+    staffApi,
+    staffRecorder,
+    qr,
+    fakeQr,
+  };
 }
 
 /** A minimal screen that renders its params, for router tests. */

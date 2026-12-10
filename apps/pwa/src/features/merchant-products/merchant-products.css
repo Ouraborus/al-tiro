@@ -363,6 +363,14 @@
   display: none;
 }
 
+/* The camera fades and the viewfinder appear are decoration: reduced motion turns them off. */
+@media (prefers-reduced-motion: reduce) {
+  .merchant-products__video,
+  .merchant-products__camera-stage::before {
+    transition: none;
+  }
+}
+
 @media (width >= 30rem) {
   .merchant-products__content,
   .merchant-products__actions {

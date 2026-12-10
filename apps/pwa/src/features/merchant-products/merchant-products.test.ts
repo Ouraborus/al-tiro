@@ -1,5 +1,6 @@
 import type { MerchantProductDto } from '@al-tiro/contracts';
 import { BARCODES } from '@al-tiro/testing';
+import type { BarcodeScanner, ScannerFailure, ScannerSession } from '../../services/scanner/barcode-scanner';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppServices } from '../../app/composition-root';
 import type { ViewContext } from '../../app/feature';
@@ -43,9 +44,15 @@ const aProduct = (overrides: Partial<MerchantProductDto> = {}): MerchantProductD
 });
 
 /** The merchant API with a signed-in seller and one owned store. */
-const signedInWithStore = async (options: ConstructorParameters<typeof InMemoryMerchantApi>[0] = {}) => {
+const signedInWithStore = async (
+  options: ConstructorParameters<typeof InMemoryMerchantApi>[0] = {},
+  barcodeScanner?: BarcodeScanner,
+) => {
   const merchantApi = new InMemoryMerchantApi(options);
-  const setup = testServices(true, 'granted', null, { merchantApi });
+  const setup = testServices(true, 'granted', null, {
+    merchantApi,
+    ...(barcodeScanner ? { barcodeScanner } : {}),
+  });
   await signInTestMerchant(merchantApi, setup.services);
   const created = await merchantApi.createStore({ name: 'Abarrotes de Katia' });
   if (!created.ok) throw new Error(`store creation failed: ${created.error}`);
@@ -122,6 +129,44 @@ const submitSheet = (view: HTMLElement) => {
   if (!dialog) throw new Error('the product sheet did not open');
   dialog.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
 };
+
+/** A camera whose `start()` resolves only when the test says so (the race the screen must win). */
+class DeferredSession implements ScannerSession {
+  readonly torch = null;
+  stopped = false;
+  paused = false;
+
+  pause(): void {
+    this.paused = true;
+  }
+  resume(): void {
+    this.paused = false;
+  }
+  stop(): void {
+    this.stopped = true;
+  }
+}
+
+class DeferredScanner implements BarcodeScanner {
+  starts = 0;
+  readonly sessions: DeferredSession[] = [];
+  private readonly pending: ((result: { ok: true; value: ScannerSession }) => void)[] = [];
+
+  start(): Promise<{ ok: true; value: ScannerSession } | { ok: false; error: ScannerFailure }> {
+    this.starts += 1;
+    return new Promise((resolve) => {
+      this.pending.push(resolve as (result: { ok: true; value: ScannerSession }) => void);
+    });
+  }
+
+  /** Resolves the oldest pending start with a running session, and returns it. */
+  resolveNext(): DeferredSession {
+    const session = new DeferredSession();
+    this.sessions.push(session);
+    this.pending.shift()?.({ ok: true, value: session });
+    return session;
+  }
+}
 
 describe('merchant products state', () => {
   it('parses a price only through Money, accepting a comma as the decimal separator', () => {
@@ -248,9 +293,13 @@ describe('merchant products service', () => {
 
 describe('merchant products view', () => {
   const mount = async (
-    options: { readonly products?: readonly MerchantProductDto[]; readonly query?: string } = {},
+    options: {
+      readonly products?: readonly MerchantProductDto[];
+      readonly query?: string;
+      readonly barcodeScanner?: BarcodeScanner;
+    } = {},
   ) => {
-    const setup = await signedInWithStore();
+    const setup = await signedInWithStore({}, options.barcodeScanner);
     if (options.products) setup.merchantApi.seedProducts(setup.store.id, options.products);
     const toast = vi.fn();
     const mounted = mountView(setup.services, {
@@ -478,5 +527,109 @@ describe('merchant products view', () => {
     const { view } = mountView(setup.services);
     await settle(view);
     expect(view.querySelector('.merchant-products__empty')?.textContent).toContain(copy.noStore.heading);
+  });
+
+  /* ---------- Review-fix regressions ---------- */
+
+  it('renders the error and retries the whole start when the first store-list read fails', async () => {
+    const setup = await signedInWithStore();
+    setup.merchantApi.fail = 'internal-error';
+    const { view } = mountView(setup.services);
+    // A failed listStores used to leave a blank content area: it must show the error and a retry.
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-products__error at-error-state')).not.toBeNull(),
+    );
+    expect(view.querySelector('.merchant-products__content')).toBeNull();
+
+    setup.merchantApi.fail = null;
+    const retry = view.querySelector<HTMLButtonElement>('.at-error__actions button');
+    expect(retry?.textContent).toBe(copy.retry);
+    retry?.click();
+    // The retry starts over (listStores first), because no store was selected yet.
+    await vi.waitFor(() => expect(view.querySelector('.merchant-products__content')).not.toBeNull());
+    expect(view.querySelector('.merchant-products__recent-empty')?.textContent).toBe(copy.recent.empty);
+  });
+
+  it('starts the camera once on a double tap and ignores taps while opening', async () => {
+    const deferred = new DeferredScanner();
+    const { view } = await mount({ barcodeScanner: deferred });
+    const scan = view.querySelector<HTMLButtonElement>('.merchant-products__scan');
+    scan?.click();
+    scan?.click();
+    await vi.waitFor(() => expect(deferred.starts).toBe(1));
+    expect(scan?.disabled).toBe(true);
+
+    scan?.click();
+    expect(deferred.starts).toBe(1);
+    deferred.resolveNext();
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-products__camera-stage')?.getAttribute('data-camera')).toBe(
+        'live',
+      ),
+    );
+    expect(deferred.starts).toBe(1);
+    expect(scan?.disabled).toBe(false);
+  });
+
+  it('stops the camera session when the sheet closes while it is still opening', async () => {
+    const deferred = new DeferredScanner();
+    const { view } = await mount({ barcodeScanner: deferred });
+    view.querySelector<HTMLButtonElement>('.merchant-products__scan')?.click();
+    await vi.waitFor(() => expect(deferred.starts).toBe(1));
+
+    // The seller gives up before getUserMedia/detector finished: the resolved stream is released.
+    view.querySelector<HTMLButtonElement>('.merchant-products__camera-close')?.click();
+    await vi.waitFor(() =>
+      expect(view.querySelector<HTMLDialogElement>('.merchant-products__camera-dialog')?.open).toBe(false),
+    );
+    const session = deferred.resolveNext();
+    await vi.waitFor(() => expect(session.stopped).toBe(true));
+    expect(view.querySelector('.merchant-products__camera-stage')?.getAttribute('data-camera')).not.toBe(
+      'live',
+    );
+  });
+
+  it('says "no access" when a lookup is refused (403/404)', async () => {
+    const { view, merchantApi } = await mount();
+    merchantApi.fail = 'forbidden';
+    await typeCode(view, UNKNOWN);
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-products__manual-error')?.textContent).toBe(copy.noAccess.short),
+    );
+    expect(sheetDialog(view)?.open).toBe(false);
+  });
+
+  it('says "no access" with the store-list action when a save is refused', async () => {
+    const { view, merchantApi } = await mount();
+    await typeCode(view, UNKNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    merchantApi.fail = 'forbidden';
+    fillSheet(view, { name: 'Pan de caja', price: '34.50' });
+    submitSheet(view);
+
+    await vi.waitFor(() => expect(sheetDialog(view)?.querySelector('at-error-state')).not.toBeNull());
+    const panel = sheetDialog(view)?.querySelector('at-error-state');
+    expect(panel?.getAttribute('heading')).toBe(copy.noAccess.heading);
+    const action = panel?.querySelector<HTMLAnchorElement>('.at-error__actions a');
+    expect(action?.getAttribute('href')).toBe(PATHS.merchantMetrics);
+    expect(action?.textContent).toBe(copy.noAccess.action);
+  });
+
+  it('shows weighed prices per kilogram with copy and an accessible name that keeps the price', async () => {
+    const weighted = aProduct({
+      id: 'p-jitomate',
+      name: 'Jitomate saladet',
+      pricing: 'weighted',
+      barcode: null,
+      priceCentavos: 3_290,
+    });
+    const { view } = await mount({ products: [aProduct(), weighted] });
+    const rows = [...view.querySelectorAll<HTMLElement>('.merchant-products__list-row')];
+    const weighed = rows.find((row) => row.textContent?.includes('Jitomate saladet'));
+    const unit = rows.find((row) => row.textContent?.includes('Leche entera 1 L'));
+    expect(weighed?.textContent).toContain(`$32.90 ${copy.perKilo}`);
+    expect(unit?.getAttribute('aria-label')).toBe('Leche entera 1 L, $26.50');
+    // Weighed products have no barcode: shown, not tappable.
+    expect(weighed?.tagName).toBe('DIV');
   });
 });
