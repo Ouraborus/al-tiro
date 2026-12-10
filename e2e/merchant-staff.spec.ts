@@ -62,7 +62,7 @@ test('a seller adds a reviewer who then signs in to the staff screen of the demo
 
   await expect(page).toHaveURL(/\/staff$/);
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Personal de apoyo · Súper Al Tiro Demo' }),
+    page.getByRole('heading', { level: 1, name: 'Verificas en Súper Al Tiro Demo' }),
   ).toBeFocused();
 });
 
