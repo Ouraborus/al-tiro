@@ -12,8 +12,9 @@ const PHONE = '5512345678';
 
 /** Door QR → scan one product → cart → pay screen → CoDi request → demo bank approves. */
 async function buyInDemo(page: Page): Promise<void> {
+  // The store QR opens scan mode directly (#341).
   await enterStore(page, 'demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
+  await expect(page).toHaveURL(/\/escanear$/);
   await page.getByRole('button', { name: 'Escribir código' }).first().click();
   await page.getByLabel('Número del código de barras').fill(ALPURA.code);
   await page.getByRole('button', { name: 'Agregar producto' }).click();
