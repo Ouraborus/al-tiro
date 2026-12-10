@@ -92,7 +92,7 @@ export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
     if (!id) return;
     const result = await deps.cart.get(id);
     if (!result.ok) return sendError(res, result.error);
-    res.json(cartToDto(result.value.cart));
+    res.json(cartToDto(result.value.cart, result.value.basket));
   });
 
   router.post(route(ENDPOINTS.scanItem), async (req, res) => {
@@ -101,7 +101,7 @@ export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
     if (!id || !input) return;
     const result = await deps.cart.scan(id, input.barcode, input.scanId);
     if (!result.ok) return sendError(res, result.error);
-    res.json(cartToDto(result.value));
+    res.json(cartToDto(result.value.cart, result.value.basket));
   });
 
   router.patch(route(ENDPOINTS.updateQuantity), async (req, res) => {
@@ -110,7 +110,7 @@ export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
     if (!id || !input) return;
     const result = await deps.cart.setQuantity(id, String(req.params['lineKey']), input.quantity);
     if (!result.ok) return sendError(res, result.error);
-    res.json(cartToDto(result.value));
+    res.json(cartToDto(result.value.cart, result.value.basket));
   });
 
   router.delete(route(ENDPOINTS.removeItem), async (req, res) => {
@@ -118,7 +118,7 @@ export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
     if (!id) return;
     const result = await deps.cart.remove(id, String(req.params['lineKey']));
     if (!result.ok) return sendError(res, result.error);
-    res.json(cartToDto(result.value));
+    res.json(cartToDto(result.value.cart, result.value.basket));
   });
 
   router.post(route(ENDPOINTS.createCheckout), async (req, res) => {

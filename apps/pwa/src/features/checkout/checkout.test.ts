@@ -37,6 +37,8 @@ const base: CheckoutDto = {
   id: 'c1',
   status: 'requested',
   totalCentavos: 100,
+  subtotalCentavos: 100,
+  discounts: [],
   paymentRequest: null,
   receiptId: null,
   failureReason: null,

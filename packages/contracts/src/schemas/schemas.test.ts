@@ -8,6 +8,7 @@ import {
   RECENT_DIFFERENCES_MAX_LIMIT,
   RecentDifferencesDto,
   RecentDifferencesQuery,
+  ReceiptDto,
   ReceiptQrDto,
   StaffReceiptDto,
   VerificationDto,
@@ -41,6 +42,8 @@ const cart = {
   ],
   itemCount: 3,
   totalCentavos: 6945,
+  discounts: [],
+  payableCentavos: 6945,
 };
 
 describe('request schemas', () => {
@@ -130,6 +133,8 @@ describe('response schemas', () => {
         id: 'co-1',
         status: 'requested',
         totalCentavos: 6945,
+        subtotalCentavos: 6945,
+        discounts: [],
         paymentRequest: {
           channel: 'push',
           expiresAt: '2026-12-01T12:05:00.000Z',
@@ -158,6 +163,75 @@ describe('response schemas', () => {
   it('rejects floats for money and unknown error codes', () => {
     expect(CartDto.safeParse({ ...cart, totalCentavos: 69.45 }).success).toBe(false);
     expect(ErrorDto.safeParse({ error: { code: 'oops', message: '' } }).success).toBe(false);
+  });
+});
+
+describe('pricing contract (#330)', () => {
+  const discount = { code: 'demo', amountCentavos: 6_849 } as const;
+
+  it('carries the real subtotal, the discounts and the payable amount without touching the lines', () => {
+    const discountedCart = {
+      ...cart,
+      discounts: [discount],
+      payableCentavos: 96,
+      // The line prices are the store's real ones: a discount is not a fake "before" price.
+      lines: cart.lines,
+    };
+    expect(CartDto.safeParse(discountedCart).success).toBe(true);
+    expect(
+      CheckoutDto.safeParse({
+        id: 'co-1',
+        status: 'requested',
+        totalCentavos: 96,
+        subtotalCentavos: 6_945,
+        discounts: [discount],
+        paymentRequest: null,
+        receiptId: null,
+        failureReason: null,
+      }).success,
+    ).toBe(true);
+    const receipt = {
+      id: 'r-1',
+      storeId: 'store-demo',
+      lines: cart.lines,
+      totalCentavos: 96,
+      subtotalCentavos: 6_945,
+      discounts: [discount],
+      paidAt: '2026-12-01T12:01:00.000Z',
+      paymentReference: null,
+      issuedAt: '2026-12-01T12:01:00.000Z',
+      expiresAt: '2026-12-01T12:31:00.000Z',
+    };
+    expect(ReceiptDto.safeParse(receipt).success).toBe(true);
+    expect(
+      StaffReceiptDto.safeParse({
+        receiptId: 'r-1',
+        lines: cart.lines,
+        totalCentavos: 96,
+        subtotalCentavos: 6_945,
+        discounts: [discount],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects an unknown discount code, a non-integer amount and missing fields', () => {
+    expect(
+      CartDto.safeParse({ ...cart, discounts: [{ code: 'employee', amountCentavos: 100 }] }).success,
+    ).toBe(false);
+    expect(CartDto.safeParse({ ...cart, discounts: [{ code: 'demo', amountCentavos: 68.49 }] }).success).toBe(
+      false,
+    );
+    // A client written before #330 does not validate against the new cart: the fields are required
+    // because the API always sends them (the server never relies on client defaults).
+    expect(
+      CartDto.safeParse({
+        id: 'cart-1',
+        status: 'open',
+        lines: cart.lines,
+        itemCount: 3,
+        totalCentavos: 6_945,
+      }).success,
+    ).toBe(false);
   });
 });
 
@@ -237,6 +311,8 @@ describe('recent differences contract (#85)', () => {
       StaffReceiptDto.safeParse({
         receiptId: 'r-1',
         totalCentavos: 2_650,
+        subtotalCentavos: 2_650,
+        discounts: [],
         lines: [
           {
             kind: 'unit',

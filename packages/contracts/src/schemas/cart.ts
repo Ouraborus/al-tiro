@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { DiscountDto } from './pricing.js';
 import { Centavos, Id } from './primitives.js';
 
 export const CartLineDto = z.discriminatedUnion('kind', [
@@ -28,7 +29,12 @@ export const CartDto = z.object({
   status: z.enum(['open', 'locked']),
   lines: z.array(CartLineDto),
   itemCount: z.int().check(z.nonnegative()),
+  /** Σ line totals at the store's real prices: what the goods are worth, never what is charged. */
   totalCentavos: Centavos,
+  /** Discounts the deployment applies to this basket (#330). Empty in a production deployment. */
+  discounts: z.array(DiscountDto),
+  /** What `/pagar` will charge: `totalCentavos − Σ discounts` (#330). */
+  payableCentavos: Centavos,
 });
 export type CartDto = z.infer<typeof CartDto>;
 

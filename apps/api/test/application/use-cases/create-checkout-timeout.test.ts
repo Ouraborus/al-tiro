@@ -1,4 +1,12 @@
-import { EntryCode, ShoppingSession, Store, err, sessionId, type StoreId } from '@al-tiro/domain';
+import {
+  EntryCode,
+  ShoppingSession,
+  Store,
+  err,
+  noDiscounts,
+  sessionId,
+  type StoreId,
+} from '@al-tiro/domain';
 import {
   DEMO_STORE,
   FixedClock,
@@ -81,6 +89,7 @@ describe('CreateCheckout when the provider times out (#294)', () => {
       events: new RecordingEventPublisher(),
       logger,
       counters,
+      discounts: noDiscounts,
     });
 
   beforeEach(() => {

@@ -24,6 +24,9 @@ const cartOf = (lines: CartDto['lines'], status: CartDto['status'] = 'open'): Ca
   lines,
   itemCount: lines.reduce((n, l) => n + (l.kind === 'unit' ? l.quantity : 1), 0),
   totalCentavos: lines.reduce((n, l) => n + l.totalCentavos, 0),
+  // The in-memory deployment never discounts; the discount has its own screen tests (#330/#331).
+  discounts: [],
+  payableCentavos: lines.reduce((n, l) => n + l.totalCentavos, 0),
 });
 const milkLine = {
   kind: 'unit',

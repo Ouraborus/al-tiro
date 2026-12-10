@@ -97,6 +97,8 @@ describe('operator reviewer accounts (#291)', () => {
     // configuration, which is what a deployment without shell access can set.
     server = await startTestServer({
       SEED_DEMO_SALES: 'true',
+      // The real store's amounts are asserted below; the demo discount has its own suite (#330).
+      DEMO_DISCOUNT: 'false',
       OPERATOR_REVIEWERS: `store-katia=${REVIEWER_EMAIL}`,
       OPERATOR_REVIEWER_PASSWORD: REVIEWER_PASSWORD,
     });

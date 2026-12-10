@@ -95,7 +95,7 @@ Nothing inside `domain` or `application` imports an adapter.
 | `Merchant`, `Store` | aggregates | tenant root; each store links its own pey payment account |
 | `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count and the first scan's idempotency key; carries the checkout's `subtotal` and `discounts`, and `netLineTotals` spreads the discount so an invoice adds up to what was paid |
 | `AuditPolicy` | strategy | decides random audits (risk-weighted by history) |
-| `DiscountPolicy` | strategy | pure pricing: `priceBasket` prices a basket and `demoDiscount` charges a fixed amount (wired only in debug deployments, #330); `noDiscounts` is the default (#329) |
+| `DiscountPolicy` | strategy | pure pricing: `priceBasket` prices a basket and `demoDiscount` charges a fixed amount (wired only in debug deployments, [ADR-0024](adr/0024-demo-discount-in-debug.md), #330); `noDiscounts` is the default (#329) |
 
 Domain events are in-process only: the SSE stream consumes the checkout events
 (`CheckoutRequested`, `PaymentConfirmed`, `PaymentExpired`, `PaymentFailed`), and the receipt events

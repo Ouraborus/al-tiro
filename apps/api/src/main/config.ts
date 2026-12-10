@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { MIN_MERCHANT_PASSWORD_LENGTH } from '@al-tiro/contracts';
 import {
+  Money,
   WEBHOOK_SECRET_OVERLAP_MS,
   isValidMerchantEmail,
   isValidPaymentAccountId,
@@ -322,6 +323,8 @@ const RawConfigSchema = z.object({
   ),
   SEED_DEMO_CATALOG: yesNo('SEED_DEMO_CATALOG'),
   SEED_DEMO_SALES: yesNo('SEED_DEMO_SALES'),
+  DEMO_DISCOUNT: yesNo('DEMO_DISCOUNT'),
+  DEMO_DISCOUNT_CHARGE: text(),
   OPERATOR_REVIEWERS: text(),
   OPERATOR_REVIEWER_PASSWORD: text(),
   PWA_DIST_PATH: optionalText(),
@@ -368,6 +371,8 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'AUTH_THROTTLE_SHOPPER_SESSION_HOURLY_MAX',
   'SEED_DEMO_CATALOG',
   'SEED_DEMO_SALES',
+  'DEMO_DISCOUNT',
+  'DEMO_DISCOUNT_CHARGE',
   'OPERATOR_REVIEWERS',
   'OPERATOR_REVIEWER_PASSWORD',
   'PWA_DIST_PATH',
@@ -403,6 +408,12 @@ interface Config {
    * turns it on. It never touches a merchant's store and the seeded store stays simulated.
    */
   readonly seedDemoSales: boolean;
+  /**
+   * The fixed amount the demo discount charges in this deployment (ADR-0024, #330), or `null` when
+   * the discount is off. Built only in `APP_ENV=debug`; a production deployment always gets `null`,
+   * so no store on it can be charged a demonstration amount.
+   */
+  readonly demoDiscountCharge: Money | null;
   /**
    * Reviewer accounts provisioned from configuration on every boot (#291), as
    * `OPERATOR_REVIEWERS` pairs. Empty when unset: only the seeded demo accounts (debug
@@ -472,6 +483,15 @@ function buildConfig(env: RawConfig): Config {
 
   const operator = operatorReviewers(env.OPERATOR_REVIEWERS, env.OPERATOR_REVIEWER_PASSWORD);
 
+  /**
+   * The demo discount (ADR-0024, #330) follows the same gate as the demonstration data: on by
+   * default in debug, never in production, and turning it on in production fails the boot. The
+   * charge is validated only while the discount is on: with it off the setting has no effect.
+   */
+  const demoDiscount =
+    env.DEMO_DISCOUNT === SEED_DEFAULT ? debug : demoSeed('DEMO_DISCOUNT', env.DEMO_DISCOUNT);
+  const demoDiscountCharge = demoDiscount ? demoDiscountChargeSetting(env.DEMO_DISCOUNT_CHARGE) : null;
+
   return {
     port: env.PORT,
     adapters: env.ADAPTERS,
@@ -526,6 +546,7 @@ function buildConfig(env: RawConfig): Config {
         : demoSeed('SEED_DEMO_CATALOG', env.SEED_DEMO_CATALOG),
     // Off by default in every adapter mode: demonstration sales are opt-in, even in debug mode.
     seedDemoSales: demoSeed('SEED_DEMO_SALES', env.SEED_DEMO_SALES === true),
+    demoDiscountCharge,
     operatorReviewers: operator.reviewers,
     operatorReviewerPassword: operator.password,
     pwaDistPath: env.PWA_DIST_PATH,
@@ -601,6 +622,20 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     description:
       'What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for `katia`).',
     example: 'debug',
+  },
+  {
+    name: 'DEMO_DISCOUNT',
+    group: 'Adapters and deployment',
+    description:
+      'Demo discount (ADR-0024, #330): every basket is charged DEMO_DISCOUNT_CHARGE instead of its real total, and the shopper sees the real prices plus "Descuento de demostración". On by default in APP_ENV=debug and always off in production: `true` with APP_ENV=production stops the boot. It is a real, tiny charge (the money path exercises pey end to end), never a simulated one. A payer\u2019s bank may refuse MXN 0.01 (a Banamex payer answered code 0264 on 2026-12-01 while MXN 1.00 settled), so DEMO_DISCOUNT_CHARGE is a setting and not a constant.',
+    example: '',
+  },
+  {
+    name: 'DEMO_DISCOUNT_CHARGE',
+    group: 'Adapters and deployment',
+    description:
+      'Amount charged for every basket while the demo discount is on (ADR-0024, #330), in pesos with at most two decimals and at least 0.01, parsed with Money.parseDecimal. Default 0.01. Ignored (and allowed unset) when DEMO_DISCOUNT is off. The public demo keeps it editable in the Render dashboard because a payer\u2019s bank may refuse MXN 0.01 (Banamex code 0264 on 2026-12-01, while MXN 1.00 settled): switching to 1.00 needs no code deploy.',
+    example: '0.01',
   },
   {
     name: 'PORT',
@@ -890,6 +925,30 @@ function AUTH_THROTTLE_VARIABLES(): EnvVariableDoc[] {
 // Cross-field / format parsers. They run on already-trimmed, schema-validated strings and name the
 // variable in every error; secret values are never included.
 // ---------------------------------------------------------------------------------------------
+
+/** The demo discount charge when `DEMO_DISCOUNT_CHARGE` is unset: MXN 0.01 (ADR-0024). */
+export const DEFAULT_DEMO_DISCOUNT_CHARGE = '0.01';
+
+/**
+ * `DEMO_DISCOUNT_CHARGE` (ADR-0024, #330): a peso amount with at most two decimals, at least one
+ * centavo, parsed by `Money.parseDecimal` (never a float). The minimum exists because a CoDi
+ * request for zero cannot be paid; the setting exists because a payer's bank refused MXN 0.01.
+ */
+function demoDiscountChargeSetting(raw: string): Money {
+  const value = raw.trim() || DEFAULT_DEMO_DISCOUNT_CHARGE;
+  const parsed = Money.parseDecimal(value);
+  if (!parsed.ok) {
+    throw new Error(
+      'Invalid DEMO_DISCOUNT_CHARGE: expected a peso amount with at most two decimals, for example 0.01 or 1.00',
+    );
+  }
+  if (parsed.value.isZero()) {
+    throw new Error(
+      'Invalid DEMO_DISCOUNT_CHARGE: expected at least MXN 0.01; a CoDi payment request cannot charge zero',
+    );
+  }
+  return parsed.value;
+}
 
 function invoicingProvider(raw: InvoicingProvider, adapters: AdapterMode): InvoicingProvider {
   if (raw === 'fake' && adapters !== 'fake') {

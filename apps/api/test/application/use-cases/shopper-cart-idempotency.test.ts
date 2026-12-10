@@ -1,4 +1,4 @@
-import { EntryCode, ShoppingSession, Store, sessionId, type Cart } from '@al-tiro/domain';
+import { EntryCode, ShoppingSession, Store, noDiscounts, sessionId, type Cart } from '@al-tiro/domain';
 import { BARCODES, DEMO_STORE, FixedClock, aUnitProduct, anOpenCart } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
@@ -45,6 +45,7 @@ describe('ShopperCart scan retries (#183)', () => {
       repos,
       stores: new RepositoryStoreDirectory(repos.stores),
       clock,
+      discounts: noDiscounts,
     });
   });
 
@@ -57,12 +58,12 @@ describe('ShopperCart scan retries (#183)', () => {
   it('returns the already-applied cart when the same scan is retried', async () => {
     const first = await scan(BARCODES.ean13, SCAN_MILK);
     if (!first.ok) throw new Error(first.error);
-    expect(first.value.itemCount).toBe(1);
+    expect(first.value.cart.itemCount).toBe(1);
 
     // The response was lost: the client retries the same scanId.
     const retry = await scan(BARCODES.ean13, SCAN_MILK);
     if (!retry.ok) throw new Error(retry.error);
-    expect(retry.value.itemCount).toBe(1);
+    expect(retry.value.cart.itemCount).toBe(1);
     expect((await storedCart()).itemCount).toBe(1);
   });
 
@@ -70,7 +71,7 @@ describe('ShopperCart scan retries (#183)', () => {
     const first = await scan(BARCODES.ean13, SCAN_MILK);
     const second = await scan(BARCODES.ean13, SCAN_MILK_AGAIN);
     if (!first.ok || !second.ok) throw new Error('setup');
-    expect(second.value.itemCount).toBe(2);
+    expect(second.value.cart.itemCount).toBe(2);
     expect((await storedCart()).itemCount).toBe(2);
   });
 
@@ -81,7 +82,7 @@ describe('ShopperCart scan retries (#183)', () => {
     const retry = await scan(BARCODES.ean13, SCAN_MILK);
     if (!retry.ok) throw new Error(retry.error);
     // The retry must not add a third unit; it answers with the current cart.
-    expect(retry.value.itemCount).toBe(2);
+    expect(retry.value.cart.itemCount).toBe(2);
     expect((await storedCart()).itemCount).toBe(2);
   });
 
@@ -89,7 +90,7 @@ describe('ShopperCart scan retries (#183)', () => {
     const first = await scan(BARCODES.ean13);
     const second = await scan(BARCODES.ean13);
     if (!first.ok || !second.ok) throw new Error('setup');
-    expect(second.value.itemCount).toBe(2);
+    expect(second.value.cart.itemCount).toBe(2);
   });
 
   it('does not remember a rejected scan, so it is evaluated again on retry', async () => {
@@ -100,6 +101,6 @@ describe('ShopperCart scan retries (#183)', () => {
     await repos.catalog.save(aUnitProduct({ barcode: BARCODES.upcA }));
     const retry = await scan(BARCODES.upcA, SCAN_MILK);
     if (!retry.ok) throw new Error(retry.error);
-    expect(retry.value.itemCount).toBe(1);
+    expect(retry.value.cart.itemCount).toBe(1);
   });
 });

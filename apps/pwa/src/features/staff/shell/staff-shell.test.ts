@@ -230,6 +230,8 @@ describe('recent differences panel (#85)', () => {
     'r-2': {
       receiptId: 'r-2',
       totalCentavos: 4_200,
+      subtotalCentavos: 4_200,
+      discounts: [],
       lines: [
         {
           kind: 'unit' as const,
@@ -334,6 +336,8 @@ describe('verify pass decision', () => {
       receiptId: 'r-1',
       lines: [],
       totalCentavos: 6_850,
+      subtotalCentavos: 6_850,
+      discounts: [],
       paidAt: '2026-12-01T12:01:00.000Z',
       paymentReference: null,
       verificationCount: 0,

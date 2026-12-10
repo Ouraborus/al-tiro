@@ -38,6 +38,9 @@ const receipt: ReceiptDto = {
   storeId: 'store-demo',
   lines: [],
   totalCentavos: 100,
+  // The in-memory deployment never discounts (#330); discount screens are tested explicitly.
+  subtotalCentavos: 100,
+  discounts: [],
   paidAt: '2026-12-01T18:00:00.000Z',
   paymentReference: null,
   issuedAt: '2026-12-01T18:00:00.000Z',
@@ -50,6 +53,8 @@ const receiptExpiringIn = (ms: number, overrides: Partial<ReceiptDto> = {}): Rec
   storeId: 'store-demo',
   lines: [],
   totalCentavos: 2_650,
+  subtotalCentavos: 2_650,
+  discounts: [],
   paidAt: new Date().toISOString(),
   paymentReference: null,
   issuedAt: new Date().toISOString(),

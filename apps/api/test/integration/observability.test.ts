@@ -96,7 +96,9 @@ describe('operational visibility (#187)', () => {
   });
 
   it('counts a webhook the checkout state cannot accept as a needs-review settlement', async () => {
-    server = await startTestServer();
+    // Real amounts: the delivered webhook below must differ from the charge (#330 turns charges
+    // into MXN 0.01 in debug, where a 1-centavo delivery would match instead of mismatch).
+    server = await startTestServer({ DEMO_DISCOUNT: 'false' });
     const api = client(server.baseUrl);
     const session = SessionDto.parse((await api.post('/v1/sessions', { storeCode: 'demo' })).body);
     const base = `/v1/sessions/${session.sessionId}`;

@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { ShopperSessionStore } from './shopper-session-store';
 import { MemoryStore } from './storage/key-value-store';
 
-const cart = { id: 'cart-1', status: 'open' as const, lines: [], itemCount: 0, totalCentavos: 0 };
+const cart = {
+  id: 'cart-1',
+  status: 'open' as const,
+  lines: [],
+  itemCount: 0,
+  totalCentavos: 0,
+  discounts: [],
+  payableCentavos: 0,
+};
 const session = {
   sessionId: 'abcdefghijklmnopqrstuv',
   expiresAt: '2026-12-01T13:30:00.000Z',

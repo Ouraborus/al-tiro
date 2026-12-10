@@ -1,4 +1,12 @@
-import { EntryCode, ShoppingSession, Store, paymentAccount, sessionId, type StoreId } from '@al-tiro/domain';
+import {
+  EntryCode,
+  ShoppingSession,
+  Store,
+  noDiscounts,
+  paymentAccount,
+  sessionId,
+  type StoreId,
+} from '@al-tiro/domain';
 import {
   DEMO_STORE,
   FixedClock,
@@ -91,6 +99,7 @@ describe('CreateCheckout and suspended payment accounts', () => {
       events: new RecordingEventPublisher(),
       logger,
       counters: new InMemoryOperationCounters(),
+      discounts: noDiscounts,
     });
 
   beforeEach(() => {

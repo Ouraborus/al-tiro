@@ -12,7 +12,7 @@ import { CreateCheckout } from '../../application/use-cases/shopping/create-chec
 import { ShopperCart } from '../../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../../application/use-cases/shopping/start-session.js';
 import { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
-import { RiskBasedAuditPolicy } from '@al-tiro/domain';
+import { RiskBasedAuditPolicy, type DiscountPolicy } from '@al-tiro/domain';
 import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { AppConfig } from '../config.js';
 import type { Auth } from './auth.js';
@@ -29,6 +29,8 @@ export interface ShopperRouterDeps {
   readonly payments: Payments;
   readonly auth: Auth;
   readonly fixtures: readonly StoreProfile[];
+  /** The deployment's discount policy (#330), injected by the composition root. */
+  readonly discounts: DiscountPolicy;
 }
 
 /** The anonymous shopper journey: enter store, scan and cart, check out, read the receipt, exit pass. */
@@ -39,6 +41,7 @@ export function shopperRouter({
   payments,
   auth,
   fixtures,
+  discounts,
 }: ShopperRouterDeps): Router {
   const { clock, ids, events } = runtime;
   const repos = persistence.repositories;
@@ -46,7 +49,7 @@ export function shopperRouter({
     startSession: new StartSession({ repos, stores: persistence.directory, clock, secureIds: ids }),
     accounts: auth.merchantAuth,
     throttle: auth.throttle,
-    cart: new ShopperCart({ repos, stores: persistence.directory, clock }),
+    cart: new ShopperCart({ repos, stores: persistence.directory, clock, discounts }),
     createCheckout: new CreateCheckout({
       repos,
       stores: persistence.directory,
@@ -56,6 +59,7 @@ export function shopperRouter({
       events,
       logger: runtime.logger,
       counters: runtime.counters,
+      discounts,
     }),
     receipts: new ShopperReceipt({ repos, qr: payments.qr, clock }),
     events,

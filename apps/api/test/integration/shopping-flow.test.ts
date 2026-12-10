@@ -36,7 +36,8 @@ describe('shopping flow over HTTP (fake payment provider)', () => {
   let api: ReturnType<typeof client>;
 
   beforeEach(async () => {
-    server = await startTestServer();
+    // This journey checks the real prices and amounts; the demo discount has its own suite (#330).
+    server = await startTestServer({ DEMO_DISCOUNT: 'false' });
     api = client(server.baseUrl);
   });
 

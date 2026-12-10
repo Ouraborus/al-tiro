@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import type { StoreId } from '@al-tiro/domain';
+import type { DiscountPolicy, StoreId } from '@al-tiro/domain';
 import type { Express } from 'express';
 import { createHttpApp } from '../../adapters/http/create-http-app.js';
 import {
@@ -32,6 +32,8 @@ export interface HttpDeps {
   readonly fixtures: readonly StoreProfile[];
   /** Catalog templates `/alta` may copy into a new store (#296); empty in production. */
   readonly catalogTemplateStoreIds: readonly StoreId[];
+  /** The deployment's discount policy (#330): the demo discount in debug, nothing in production. */
+  readonly discounts: DiscountPolicy;
 }
 
 /**
@@ -48,6 +50,7 @@ export function wireHttp({
   invoicing,
   fixtures,
   catalogTemplateStoreIds,
+  discounts,
 }: HttpDeps): Express {
   const { clock, logger, counters } = runtime;
   const simulation = paymentSimulation(persistence, payments);
@@ -69,7 +72,7 @@ export function wireHttp({
     ...(pwa ? { pwa } : {}),
     rawRouters: [webhookRoutes({ handleWebhook: payments.handleWebhook })],
     routers: [
-      shopperRouter({ config, overrides, runtime, persistence, payments, auth, fixtures }),
+      shopperRouter({ config, overrides, runtime, persistence, payments, auth, fixtures, discounts }),
       staffRouter({ config, runtime, persistence, payments, auth }),
       devRoutes(simulation.simulatePayment, simulation.simulateSessionPayment),
       merchantRouter({
