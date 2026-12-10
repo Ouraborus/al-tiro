@@ -88,14 +88,16 @@ reconciliation tools **are** admitted.
   account; sales go straight to the merchant. Al Tiro never holds, routes or splits
   sales and never charges per CoDi request.
 - Al Tiro earns a flat software subscription from merchants, billed separately.
-- During the hackathon real charges happen only in the seeded `katia` store: it is a team
-  member's own store and the money lands in her own account, with her written consent. The
-  seeded `demo` store is fictional and always simulated. **No third-party credentials are used
-  with pey at all (§8.1)**: a store registered at `/alta` runs in demo mode, where the merchant
-  can try the whole connection but the key is checked by the simulated verifier only, never sent
-  to pey, stored or logged, and shoppers pay with the simulated bank. `LIVE_PAYMENT_STORES`
-  (default: only `store-katia`) decides which stores may use a pey account, enforced in the use
-  cases, the gateway resolver and at boot (#31). <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
+- During the hackathon real charges happen only in the team's own store (entry code `katia`,
+  registered at `/alta` like any merchant's, #340): it is a team member's own store and the money
+  lands in her own account, with her written consent. The seeded `demo` store is fictional and
+  always simulated. **No third-party credentials are used with pey at all (§8.1)**: a store
+  registered at `/alta` runs in demo mode, where the merchant can try the whole connection but
+  the key is checked by the simulated verifier only, never sent to pey, stored or logged, and
+  shoppers pay with the simulated bank. `LIVE_PAYMENT_STORES` (unset: no store may charge; set it
+  to the team's registered store id with the runbook in `docs/OPERATIONS.md`) decides which
+  stores may use a pey account, enforced in the use cases, the gateway resolver and at boot
+  (#31). <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 - **The demo discount is real and visible (#330, ADR-0024).** On the public demo
   (`APP_ENV=debug`) every basket is charged `DEMO_DISCOUNT_CHARGE` (default MXN 0.01) instead of
   the shelf total, through the merchant's own pey account. The charge is real money and the
