@@ -120,11 +120,17 @@ describe('GET /v1/admin/accounts (#344)', () => {
       const accounts = AdminAccountsDto.parse(response.body);
 
       const seller = accounts.sellers.find((account) => account.id === sellerSession.merchant.id);
+      // The admin password is public for the judges (#359): a real contact is masked, never shown.
+      expect(seller).toMatchObject({ name: 'Vendedora R.', email: 'v•••@example.com' });
+      expect(JSON.stringify(accounts)).not.toContain('vendedora-real@example.com');
+      expect(JSON.stringify(accounts)).not.toContain('revisor-real@example.com');
       expect(seller?.stores).toEqual([
         expect.objectContaining({ id: store.id, name: 'Abarrotes de la Vendedora' }),
       ]);
       const listedReviewer = accounts.reviewers.find((account) => account.id === reviewer.id);
       expect(listedReviewer).toMatchObject({
+        name: 'Revisor D.',
+        email: 'r•••@example.com',
         employerId: sellerSession.merchant.id,
         disabled: false,
         stores: [{ id: store.id, name: 'Abarrotes de la Vendedora' }],

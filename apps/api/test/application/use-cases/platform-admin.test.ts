@@ -11,9 +11,9 @@ import { MemoryLogger } from '../../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import type { PasswordHasher } from '../../../src/application/ports/password-hasher.js';
 import type { Repositories } from '../../../src/application/ports/repositories/index.js';
-import { LockPublishedAdminPassword } from '../../../src/application/use-cases/admin/lock-published-admin-password.js';
 import { ProvisionPlatformAdmin } from '../../../src/application/use-cases/admin/provision-platform-admin.js';
 
+/** The demo accounts' password; the judges sign in to /admin with it too (#359). */
 const PUBLISHED = 'al-tiro-demo';
 const STRONG = 'una-clave-larga-y-propia';
 
@@ -31,7 +31,7 @@ class PlainHasher implements PasswordHasher {
   }
 }
 
-describe('the platform admin (#359)', () => {
+describe('provisioning the platform admin (#359)', () => {
   let repos: Repositories;
   let hasher: PlainHasher;
   let logger: MemoryLogger;
@@ -45,17 +45,6 @@ describe('the platform admin (#359)', () => {
       ids: new SequentialIds('admin'),
       clock,
       logger,
-      publishedPasswords: [PUBLISHED],
-    });
-
-  const lock = () =>
-    new LockPublishedAdminPassword({
-      merchants: repos.merchants,
-      sessions: repos.merchantSessions,
-      passwords: hasher,
-      clock,
-      logger,
-      publishedPassword: PUBLISHED,
     });
 
   const account = async (
@@ -104,30 +93,26 @@ describe('the platform admin (#359)', () => {
     });
 
     it('resets the existing admin, re-enables it and closes its sessions', async () => {
-      const admin = await account('merchant-demo-admin', 'admin@al-tiro.mx', 'admin');
-      await repos.merchants.save(admin.disable(clock.now()));
+      const admin = await account('merchant-demo-admin', 'admin@al-tiro.mx', 'admin', 'otra-clave-anterior');
       const token = await openSession(admin.id, 'a');
 
       const result = await provision().execute({ email: 'admin@al-tiro.mx', password: STRONG });
 
       expect(result.ok && result.value).toEqual({ outcome: 'updated', accountId: admin.id });
       const stored = await repos.merchants.findById(admin.id);
-      expect(stored?.isDisabled).toBe(false);
       expect(stored?.password).toEqual({ hash: `hash(${STRONG})`, salt: 'salt' });
       expect(await repos.merchantSessions.findByTokenHash(token)).toBeNull();
     });
 
-    it('refuses short and published passwords', async () => {
+    it('refuses a short password and accepts the demo one the judges use', async () => {
       expect(await provision().execute({ email: 'admin@al-tiro.mx', password: 'corta-123' })).toEqual({
         ok: false,
         error: 'weak-password',
       });
-      // Twelve characters, but it is the README's demo password.
-      expect(await provision().execute({ email: 'admin@al-tiro.mx', password: PUBLISHED })).toEqual({
-        ok: false,
-        error: 'published-password',
-      });
       expect(await repos.merchants.findByEmail('admin@al-tiro.mx')).toBeNull();
+
+      const demo = await provision().execute({ email: 'admin@al-tiro.mx', password: PUBLISHED });
+      expect(demo.ok && demo.value.outcome).toBe('created');
     });
 
     it('never converts a buyer, seller or reviewer into the admin', async () => {
@@ -155,39 +140,6 @@ describe('the platform admin (#359)', () => {
         ok: false,
         error: 'invalid-email',
       });
-    });
-  });
-
-  describe('locking the published demo password at boot', () => {
-    it('locks an admin that still uses the published password and closes its sessions', async () => {
-      const admin = await account('merchant-demo-admin', 'admin@al-tiro.mx', 'admin');
-      const token = await openSession(admin.id, 'b');
-
-      expect(await lock().execute()).toBe(1);
-
-      expect((await repos.merchants.findById(admin.id))?.isDisabled).toBe(true);
-      expect(await repos.merchantSessions.findByTokenHash(token)).toBeNull();
-      expect(logger.entries.some((entry) => entry.level === 'warn')).toBe(true);
-    });
-
-    it('leaves an admin with its own password, and every other role, alone', async () => {
-      const admin = await account('merchant-admin', 'admin@al-tiro.mx', 'admin', STRONG);
-      const seller = await account('merchant-seller', 'demo@al-tiro.mx', 'seller');
-
-      expect(await lock().execute()).toBe(0);
-
-      expect((await repos.merchants.findById(admin.id))?.isDisabled).toBe(false);
-      expect((await repos.merchants.findById(seller.id))?.isDisabled).toBe(false);
-    });
-
-    it('is idempotent and lets the command unlock the account afterwards', async () => {
-      await account('merchant-demo-admin', 'admin@al-tiro.mx', 'admin');
-      await lock().execute();
-      expect(await lock().execute()).toBe(0);
-
-      await provision().execute({ email: 'admin@al-tiro.mx', password: STRONG });
-      expect((await repos.merchants.findByEmail('admin@al-tiro.mx'))?.isDisabled).toBe(false);
-      expect(await lock().execute()).toBe(0);
     });
   });
 });

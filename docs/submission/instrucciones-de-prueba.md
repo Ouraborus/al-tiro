@@ -11,7 +11,7 @@ mover dinero. La pantalla de inicio (https://al-tiro.onrender.com) enlaza a las 
 | URL | https://al-tiro.onrender.com |
 | Navegador | Chrome o Safari en móvil; cámara con permiso |
 | Primera carga | El servicio queda despierto (plan Starter): no hay arranque en frío |
-| Credenciales | Un solo login en `/entrar`, contraseña `al-tiro-demo` para las tres cuentas demo: `comprador@`, `demo@` (vendedor) y `revisor@al-tiro.mx`. |
+| Credenciales | Un solo login en `/entrar`, contraseña `al-tiro-demo` para las cuatro cuentas demo: `comprador@`, `demo@` (vendedor), `revisor@` y `admin@al-tiro.mx`. |
 
 Si algo no responde, recarga una vez y avísanos: el servicio no duerme.
 
@@ -87,11 +87,17 @@ Esa semana es **ficticia**: muestra el panel sin cobrar nada y no es evidencia d
 tienda de demostración nunca cobra dinero real. Las métricas de una tienda nueva en `/alta` empiezan
 en cero y no muestran el aviso.
 
-## 4-bis. Vista de administración
+## 4-bis. Vista de administración (≈1 minuto)
 
-`/admin` es la cuenta del equipo de Al Tiro: muestra el correo de cada vendedor y revisor, por eso
-no publicamos su contraseña. Es solo lectura; su diseño está en
-[ADR-0026](../adr/0026-one-platform-admin.md) y en `apps/pwa/src/features/admin/`.
+1. Abre **https://al-tiro.onrender.com/entrar**.
+2. Entra con **`admin@al-tiro.mx`** / **`al-tiro-demo`**.
+3. Verás **`/admin`**: todas las tiendas con su dueño, código de entrada, modo de cobro, ventas y
+   revisiones de los últimos 30 días, y el directorio de cuentas (cada vendedor con sus tiendas y
+   cada revisor con su vendedor y tiendas asignadas). Es **solo lectura**: no cambia tiendas,
+   cuentas ni pagos.
+4. Las cuentas de demostración se ven completas. Las cuentas reales se ven ocultas
+   (`Katia R.`, `k•••@gmail.com`): la contraseña de esta cuenta es pública y no debe abrir datos
+   personales.
 
 ## 5. Qué observar mientras pruebas
 

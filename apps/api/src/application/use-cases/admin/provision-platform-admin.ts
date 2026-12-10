@@ -16,8 +16,9 @@ import type { MerchantRepository } from '../../ports/repositories/merchant-repos
 import type { MerchantSessionRepository } from '../../ports/repositories/merchant-session-repository.js';
 
 /**
- * Longer than the sign-up minimum on purpose: this account reads every store and every seller's
- * and reviewer's email (#344), so it gets a stronger floor than a shopper account.
+ * Longer than the sign-up minimum. The demo password `al-tiro-demo` (12) is accepted on purpose:
+ * the judges sign in with it (#359), and `/admin` masks every real contact, so the public password
+ * opens no personal data.
  */
 export const MIN_PLATFORM_ADMIN_PASSWORD_LENGTH = 12;
 
@@ -25,11 +26,7 @@ export const MIN_PLATFORM_ADMIN_PASSWORD_LENGTH = 12;
 export const PLATFORM_ADMIN_NAME = 'Administración Al Tiro';
 
 export type ProvisionPlatformAdminError =
-  | 'invalid-email'
-  | 'weak-password'
-  | 'published-password'
-  | 'email-belongs-to-another-role'
-  | 'another-admin-exists';
+  'invalid-email' | 'weak-password' | 'email-belongs-to-another-role' | 'another-admin-exists';
 
 export interface ProvisionPlatformAdminInput {
   readonly email: string;
@@ -49,8 +46,6 @@ export interface ProvisionPlatformAdminDependencies {
   readonly ids: IdGenerator;
   readonly clock: Clock;
   readonly logger: Logger;
-  /** Passwords that were ever published (the demo accounts' one): never accepted here. */
-  readonly publishedPasswords: readonly string[];
 }
 
 /**
@@ -59,10 +54,9 @@ export interface ProvisionPlatformAdminDependencies {
  * (ADR-0020), and the deployment's configuration does not carry it either.
  *
  * - No account has the email → a new `admin` account.
- * - The email is the admin → new password hash, re-enabled (the boot locks an admin that still
- *   used the published demo password) and every open session closed, so a leaked session dies.
+ * - The email is the admin → new password hash and every open session closed.
  * - The email belongs to a buyer, seller or reviewer → refused: a role is never converted.
- * - Another enabled admin exists → refused: for now the platform has exactly one admin.
+ * - Another admin exists → refused: for now the platform has exactly one admin.
  */
 export class ProvisionPlatformAdmin {
   constructor(private readonly deps: ProvisionPlatformAdminDependencies) {}
@@ -73,12 +67,9 @@ export class ProvisionPlatformAdmin {
     const email = normalizeMerchantEmail(input.email);
     if (!isValidMerchantEmail(email)) return err('invalid-email');
     if (input.password.length < MIN_PLATFORM_ADMIN_PASSWORD_LENGTH) return err('weak-password');
-    if (this.deps.publishedPasswords.includes(input.password)) return err('published-password');
 
     const accounts = await this.deps.merchants.list();
-    const otherAdmin = accounts.find(
-      (account) => account.role === 'admin' && account.email !== email && !account.isDisabled,
-    );
+    const otherAdmin = accounts.find((account) => account.role === 'admin' && account.email !== email);
     if (otherAdmin) return err('another-admin-exists');
 
     const password = await this.deps.passwords.hash(input.password);
@@ -86,7 +77,7 @@ export class ProvisionPlatformAdmin {
 
     if (existing !== null) {
       if (existing.role !== 'admin') return err('email-belongs-to-another-role');
-      const updated = Merchant.restore({ ...existing.toSnapshot(), password, disabledAt: null });
+      const updated = Merchant.restore({ ...existing.toSnapshot(), password });
       await this.deps.merchants.save(updated);
       await this.deps.sessions.deleteByMerchantId(existing.id);
       this.deps.logger.info('platform admin provisioned', { accountId: existing.id, outcome: 'updated' });

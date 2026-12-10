@@ -43,14 +43,15 @@ On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Simulated bank: no money moves |
 
 - **One login for every role:** `/entrar` with the same email and password
-  (`al-tiro-demo` for the three demo accounts):
+  (`al-tiro-demo` for all four demo accounts):
   - **Comprador** `comprador@al-tiro.mx` → shopper home with the store list, and `/compras`;
     opening a store's QR goes straight to the scanner.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` and `/panel`; its week of sales is fictional and
     labelled "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, assigned by the demo seller to the demo store.
-  - **Admin** → `/admin` is the Al Tiro team's account only: it reads every seller's and
-    reviewer's email, so its password is never published (#359, ADR-0026).
+  - **Admin** `admin@al-tiro.mx` → `/admin`, the read-only platform view and account directory.
+    It is the one admin, created by an operator command (never seeded, ADR-0026), and it shows
+    real sellers and reviewers masked (`v•••@example.com`) because its password is public.
 - **Demo data is opt-in:** the public demo runs as the debug environment (`APP_ENV=debug`,
   ADR-0021). A production deployment (`APP_ENV=production`) starts empty and never seeds the
   demonstration store or those accounts.

@@ -11,7 +11,6 @@ import {
   ProvisionPlatformAdmin,
   type ProvisionPlatformAdminError,
 } from '../application/use-cases/admin/provision-platform-admin.js';
-import { DEMO_ACCOUNT_PASSWORD } from './seed/demo-sales.js';
 
 /**
  * The operator command that creates the one platform admin or resets its password (#359):
@@ -27,7 +26,6 @@ import { DEMO_ACCOUNT_PASSWORD } from './seed/demo-sales.js';
 const MESSAGES: Record<ProvisionPlatformAdminError, string> = {
   'invalid-email': 'That is not a valid email address.',
   'weak-password': `The password needs at least ${MIN_PLATFORM_ADMIN_PASSWORD_LENGTH} characters.`,
-  'published-password': 'That password was published in the README. Choose another one.',
   'email-belongs-to-another-role':
     'That email already belongs to a buyer, seller or reviewer account. Use another email.',
   'another-admin-exists': 'Another admin account exists. For now the platform has exactly one admin (#359).',
@@ -92,7 +90,6 @@ async function main(): Promise<number> {
       ids: new SecureIds(),
       clock: new SystemClock(),
       logger: new JsonLogger({ service: 'al-tiro-admin-cli' }),
-      publishedPasswords: [DEMO_ACCOUNT_PASSWORD],
     }).execute({ email, password });
     if (!result.ok) {
       process.stderr.write(`${MESSAGES[result.error]} Nothing changed.\n`);

@@ -1,4 +1,3 @@
-import { Merchant, merchantId } from '@al-tiro/domain';
 import { describe, expect, it } from 'vitest';
 import { ScryptPasswordHasher } from '../../src/adapters/crypto/scrypt-password-hasher.js';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
@@ -22,54 +21,38 @@ const PUBLIC_DEMO_ENV = {
 };
 
 const ADMIN_EMAIL = 'admin@al-tiro.mx';
-const OWN_PASSWORD = 'una-clave-larga-y-propia';
 
 describe('the platform admin on the public demo (#359)', () => {
-  it('locks the published admin password on deploy, and the admin command opens it again', async () => {
+  it('is never seeded: the operator command creates it, and the judges sign in with the demo password', async () => {
     const repos = inMemoryRepositories();
-    const passwords = new ScryptPasswordHasher();
-    // The account the demo seed created before #359, with the README's password.
-    const legacy = Merchant.register({
-      id: merchantId('merchant-demo-admin'),
-      name: 'Administración de demostración',
-      email: ADMIN_EMAIL,
-      password: await passwords.hash(DEMO_ACCOUNT_PASSWORD),
-      role: 'admin',
-      now: new Date('2026-12-08T12:00:00.000Z'),
-    });
-    if (!legacy.ok) throw new Error(legacy.error);
-    await repos.merchants.save(legacy.value);
-
     const logger = new MemoryLogger();
     const { app, ready } = composeApp(loadConfig(PUBLIC_DEMO_ENV), { logger, repositories: repos });
     await ready;
     const { baseUrl, stop } = await listen(app);
     const http = client(baseUrl);
     try {
-      // The published credentials no longer open the platform view.
-      const published = await http.post('/v1/merchant/sessions', {
+      // The demo seed publishes the buyer, seller and reviewer, never an admin on a deployment.
+      expect((await repos.merchants.list()).some((account) => account.role === 'admin')).toBe(false);
+      const before = await http.post('/v1/merchant/sessions', {
         email: ADMIN_EMAIL,
         password: DEMO_ACCOUNT_PASSWORD,
       });
-      expect(published.status).toBe(401);
-      // The seed did not bring back an admin with the published password either.
-      expect((await repos.merchants.list()).filter((account) => account.role === 'admin')).toHaveLength(1);
+      expect(before.status).toBe(401);
 
-      // The operator runs the command (same use case the CLI composes).
+      // The operator runs the command (the same use case the CLI composes).
       const result = await new ProvisionPlatformAdmin({
         merchants: repos.merchants,
         sessions: repos.merchantSessions,
-        passwords,
+        passwords: new ScryptPasswordHasher(),
         ids: new SequentialIds('admin'),
         clock: new FixedClock('2026-12-10T16:00:00.000Z'),
         logger,
-        publishedPasswords: [DEMO_ACCOUNT_PASSWORD],
-      }).execute({ email: ADMIN_EMAIL, password: OWN_PASSWORD });
-      expect(result.ok && result.value.outcome).toBe('updated');
+      }).execute({ email: ADMIN_EMAIL, password: DEMO_ACCOUNT_PASSWORD });
+      expect(result.ok && result.value.outcome).toBe('created');
 
       const signedIn = await http.post('/v1/merchant/sessions', {
         email: ADMIN_EMAIL,
-        password: OWN_PASSWORD,
+        password: DEMO_ACCOUNT_PASSWORD,
       });
       expect(signedIn.status).toBe(200);
       expect((signedIn.body as { merchant: { role: string } }).merchant.role).toBe('admin');

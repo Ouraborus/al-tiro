@@ -60,14 +60,14 @@ starts empty, and refuses to boot if `SEED_DEMO_CATALOG` or `SEED_DEMO_SALES` is
 
 ### Demonstration data for the dashboard (#108)
 
-The public demo (`APP_ENV=debug`) sets `SEED_DEMO_SALES=true`. On boot the API publishes three
+The public demo (`APP_ENV=debug`) sets `SEED_DEMO_SALES=true`. On boot the API seeds three
 accounts, all with the password **`al-tiro-demo`** (ADR-0020): seller **`demo@al-tiro.mx`** (owns
 only the fictional `demo` store), buyer **`comprador@al-tiro.mx`** and reviewer
 **`revisor@al-tiro.mx`** (assigned to `demo`). Every role signs in at `/entrar`; the stored role
-decides the home and the menu. The **admin is never seeded on a deployment** (#359): it reads every
-seller's and reviewer's email at `/admin`, so it is the team's own account, created with the admin
-command (see [Platform admin account](#platform-admin-account-359)). Only local development and E2E
-(`ADAPTERS=fake`) also seed `admin@al-tiro.mx` with the demo password. The seed also writes a labelled week of paid checkouts with their receipts and
+decides the home and the menu. The **admin is never seeded on a deployment** (#359): the operator
+creates `admin@al-tiro.mx` with the admin command, with the same published password so the judges
+can sign in (see [Platform admin account](#platform-admin-account-359)). Only local development
+and E2E (`ADAPTERS=fake`) seed it too. The seed also writes a labelled week of paid checkouts with their receipts and
 exit checks (matched and mismatch). Identifiers are prefixed `demo-sales-` and keyed by the sale's
 local date plus its slot, so the seed recognises its own rows. A judge signs in with that
 credential and opens `/panel`: the week is labelled **"Datos de demostración"**.
@@ -902,28 +902,28 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 
 ## Platform admin account (#359)
 
-The platform has **one** admin, the Al Tiro team's `admin@al-tiro.mx` ([ADR-0026](adr/0026-one-platform-admin.md)).
-Nobody can choose the admin role at sign-up and no environment variable creates it: an operator
-runs the admin command once, in the Render shell (service → **Shell**):
+The platform has **one** admin, `admin@al-tiro.mx` ([ADR-0026](adr/0026-one-platform-admin.md)).
+Nobody can choose the admin role at sign-up, no environment variable names it and the demo seed
+never creates it on a deployment: an operator runs the admin command once, in the Render shell
+(service → **Shell**):
 
 ```bash
 node apps/api/dist/main/admin-cli.js admin@al-tiro.mx
 ```
 
-It reads `DATABASE_PATH` from the service environment, asks for the password twice without
-echoing it (at least 12 characters, never the published demo password) and prints
-`Admin account created…` or `Password reset…`. Then sign in at `/entrar`. Run the same command to
-reset the password; it closes the admin's open sessions. Locally: `npm run admin:provision --
-<email>` with `DATABASE_PATH` pointing at your database file.
+It reads `DATABASE_PATH` from the service environment, asks for the password twice without echoing
+it (at least 12 characters) and prints `Admin account created…` or `Password reset…`. For the
+hackathon the password is the published demo one, **`al-tiro-demo`**, so the judges sign in with
+it. Run the same command again to change the password; it closes the admin's open sessions.
+Locally: `npm run admin:provision -- <email>` with `DATABASE_PATH` pointing at your database file.
 
 The command refuses, and changes nothing, when the email belongs to a buyer, seller or reviewer (a
-role is never converted) or when another enabled admin exists.
+role is never converted) or when another admin exists.
 
-Before #359 the demo seed created `admin@al-tiro.mx` with the published password. On every boot
-outside fake mode, an admin whose password still verifies the published one is **disabled** and
-signed out (`warn` line `platform admin locked: it still used the published demo password`) until
-the command sets its own password. It is disabled rather than left passwordless, because a
-passwordless account could be claimed with a Google sign-in for the same address (ADR-0012).
+Because the password is public, `/admin` shows real accounts **masked**: first name and surname
+initial, and the email as `v•••@example.com`, in the store overview (`GET /v1/admin/overview`,
+#300) and in the account directory (`GET /v1/admin/accounts`, #344). Only the fictional demo
+accounts appear in full.
 
 ## Staff access (reviewer and seller accounts, ADR-0022, ADR-0025)
 

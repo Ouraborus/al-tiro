@@ -140,24 +140,6 @@ describe('Merchant', () => {
     expect(registerOk().storeId).toBeNull();
   });
 
-  describe('platform admin (#359)', () => {
-    it('keeps a locked admin locked after a restore', () => {
-      const admin = register({ role: 'admin' });
-      if (!admin.ok) throw new Error(`fixture: ${admin.error}`);
-      const locked = admin.value.disable(new Date('2026-12-10T16:00:00.000Z'));
-      expect(Merchant.restore(locked.toSnapshot()).isDisabled).toBe(true);
-    });
-
-    it('drops a disabled flag stored on a seller or a buyer: it was never a permission', () => {
-      for (const role of ['seller', 'buyer'] as const) {
-        const account = register({ role });
-        if (!account.ok) throw new Error(`fixture: ${account.error}`);
-        const snapshot = { ...account.value.toSnapshot(), disabledAt: new Date(0) };
-        expect(Merchant.restore(snapshot).isDisabled).toBe(false);
-      }
-    });
-  });
-
   describe('reviewer accounts (#336)', () => {
     it('registers a reviewer owned by the seller that created it, with no store of its own', () => {
       const created = reviewer();
