@@ -185,9 +185,9 @@ describe('merchant products state', () => {
   });
 
   it('prefills the price with the exact decimal text, never a rounded float', () => {
-    expect(formatPriceInput(3_450)).toBe('34,50');
-    expect(formatPriceInput(2_650)).toBe('26,50');
-    expect(formatPriceInput(99_999_99)).toBe('99999,99');
+    expect(formatPriceInput(3_450)).toBe('34.50');
+    expect(formatPriceInput(2_650)).toBe('26.50');
+    expect(formatPriceInput(99_999_99)).toBe('99999.99');
   });
 
   it('filters the list by name or barcode, case-insensitively', () => {
@@ -353,7 +353,7 @@ describe('merchant products view', () => {
     expect(dialog?.querySelector<HTMLInputElement>('.merchant-products__name')?.value).toBe(
       'Leche entera 1 L',
     );
-    expect(dialog?.querySelector<HTMLInputElement>('.merchant-products__price')?.value).toBe('26,50');
+    expect(dialog?.querySelector<HTMLInputElement>('.merchant-products__price')?.value).toBe('26.50');
     expect(dialog?.querySelector('.merchant-products__submit')?.textContent).toBe(copy.sheet.saveEdit);
   });
 
@@ -371,7 +371,7 @@ describe('merchant products view', () => {
     const { view, toast } = await mount();
     await typeCode(view, UNKNOWN);
     await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
-    fillSheet(view, { name: 'Pan de caja', price: '42,50' });
+    fillSheet(view, { name: 'Pan de caja', price: '42.50' });
     submitSheet(view);
 
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Listo: Pan de caja a $42.50'));

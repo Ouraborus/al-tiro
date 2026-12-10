@@ -19,9 +19,9 @@ export type ParsedPrice =
   { readonly ok: true; readonly centavos: number } | { readonly ok: false; readonly reason: PriceError };
 
 /**
- * MXN price typed by the seller, parsed only through `Money` (AGENTS.md §2.6): a comma is accepted
- * as the decimal separator (`34,50`), there are at most two decimals, and the result is integer
- * centavos. `null` is never "zero": zero is its own message.
+ * MXN price typed by the seller, parsed only through `Money` (AGENTS.md §2.6): a period is the
+ * decimal separator (`34.50`), a comma typed by habit is accepted too (`34,50`), there are at most
+ * two decimals, and the result is integer centavos. `null` is never "zero": zero is its own message.
  */
 export function parsePriceInput(raw: string): ParsedPrice {
   const text = raw.trim().replace(',', '.');
@@ -36,9 +36,9 @@ export function parsePriceInput(raw: string): ParsedPrice {
   return { ok: true, centavos };
 }
 
-/** `3450` → `"34,50"`: exact es-MX decimal text for the input, never a rounded float. */
+/** `3450` → `"34.50"`: exact es-MX decimal text for the input (a period), never a rounded float. */
 export function formatPriceInput(centavos: number): string {
-  return Money.of(centavos).toDecimal().replace('.', ',');
+  return Money.of(centavos).toDecimal();
 }
 
 /** `3450` → `"$34.50"`: the price as the seller and the shopper read it. */
