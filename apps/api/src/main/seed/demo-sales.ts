@@ -68,7 +68,10 @@ export interface DemoAccount {
   readonly name: string;
   readonly email: string;
   readonly role: AccountRole;
-  readonly storeId?: StoreId;
+  /** The seller who employs a reviewer (#336): the demo seller for the demo reviewer. */
+  readonly employerId?: MerchantId;
+  /** The stores a reviewer may verify in (#336). */
+  readonly storeIds?: readonly StoreId[];
 }
 
 export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
@@ -89,7 +92,8 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
     name: 'Revisor de demostración',
     email: 'revisor@al-tiro.mx',
     role: 'reviewer',
-    storeId: DEMO_SALES_STORE_ID,
+    employerId: DEMO_MERCHANT_ID,
+    storeIds: [DEMO_SALES_STORE_ID],
   },
   {
     id: merchantId('merchant-demo-admin'),
@@ -473,25 +477,45 @@ export async function seedDemoSales(deps: DemoSalesSeedDependencies): Promise<De
  * Creates the buyer, reviewer and admin demonstrations if they are missing. The seller is the
  * demo merchant `ensureDemoMerchant` already creates. Idempotent by id: a durable database keeps
  * the accounts it has, and an email that belongs to a real account is never touched.
+ *
+ * The reviewer is staff of the demo seller and verifies at `store-demo` through an assignment
+ * (#336), so it has no store on the account.
  */
 async function ensureDemoAccounts(deps: DemoSalesSeedDependencies): Promise<void> {
   for (const account of DEMO_ACCOUNTS) {
     if (account.role === 'seller') continue;
-    if ((await deps.repos.merchants.findById(account.id)) !== null) continue;
-    const email = normalizeMerchantEmail(account.email);
-    if ((await deps.repos.merchants.findByEmail(email)) !== null) continue;
-    const password: MerchantPassword = await deps.passwords.hash(DEMO_ACCOUNT_PASSWORD);
-    const created = Merchant.register({
-      id: account.id,
-      name: account.name,
-      email,
-      password,
-      role: account.role,
-      ...(account.storeId === undefined ? {} : { storeId: account.storeId }),
-      now: deps.clock.now(),
-    });
-    if (!created.ok) throw new Error(`Demo sales: demo account is invalid (${created.error})`);
-    await deps.repos.merchants.save(created.value);
+    let stored = await deps.repos.merchants.findById(account.id);
+    if (stored === null) {
+      const email = normalizeMerchantEmail(account.email);
+      if ((await deps.repos.merchants.findByEmail(email)) !== null) continue;
+      const password: MerchantPassword = await deps.passwords.hash(DEMO_ACCOUNT_PASSWORD);
+      const created = Merchant.register({
+        id: account.id,
+        name: account.name,
+        email,
+        password,
+        role: account.role,
+        ...(account.employerId === undefined ? {} : { employerId: account.employerId }),
+        now: deps.clock.now(),
+      });
+      if (!created.ok) throw new Error(`Demo sales: demo account is invalid (${created.error})`);
+      await deps.repos.merchants.save(created.value);
+      stored = created.value;
+    }
+    if (account.role === 'reviewer' && account.storeIds !== undefined) {
+      const current = await deps.repos.reviewerAssignments.storesOf(stored.id);
+      const unchanged =
+        current.length === account.storeIds.length &&
+        account.storeIds.every((store) => current.includes(store));
+      if (!unchanged) {
+        await deps.repos.reviewerAssignments.replace(
+          stored.id,
+          account.storeIds,
+          account.employerId ?? DEMO_MERCHANT_ID,
+          deps.clock.now(),
+        );
+      }
+    }
   }
 }
 

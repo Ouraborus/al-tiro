@@ -24,6 +24,10 @@ import { SignInMerchant } from '../../application/use-cases/merchant/sign-in-mer
 import { SignInMerchantWithGoogle } from '../../application/use-cases/merchant/sign-in-merchant-with-google.js';
 import { SignOutMerchant } from '../../application/use-cases/merchant/sign-out-merchant.js';
 import { SignUpMerchant } from '../../application/use-cases/merchant/sign-up-merchant.js';
+import { AssignReviewerStores } from '../../application/use-cases/merchant/staff/assign-reviewer-stores.js';
+import { CreateReviewer } from '../../application/use-cases/merchant/staff/create-reviewer.js';
+import { ListStaff } from '../../application/use-cases/merchant/staff/list-staff.js';
+import { RemoveReviewer } from '../../application/use-cases/merchant/staff/remove-reviewer.js';
 import { ListStoreDirectory } from '../../application/use-cases/shopping/list-store-directory.js';
 import { GetMerchantMetrics } from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type { AppConfig } from '../config.js';
@@ -109,6 +113,37 @@ export function merchantRouter({
       catalog: repos.catalog,
     }),
     listMerchantStores: new ListMerchantStores({ stores: repos.stores, catalogTemplateStoreIds }),
+    listStaff: new ListStaff({
+      merchants: repos.merchants,
+      reviewerAssignments: repos.reviewerAssignments,
+      stores: repos.stores,
+      auditChecks: repos.auditChecks,
+      clock,
+    }),
+    createReviewer: new CreateReviewer({
+      merchants: repos.merchants,
+      reviewerAssignments: repos.reviewerAssignments,
+      stores: repos.stores,
+      passwords: auth.passwords,
+      ids: runtime.ids,
+      clock,
+      logger: runtime.logger,
+    }),
+    assignReviewerStores: new AssignReviewerStores({
+      merchants: repos.merchants,
+      reviewerAssignments: repos.reviewerAssignments,
+      stores: repos.stores,
+      auditChecks: repos.auditChecks,
+      clock,
+      logger: runtime.logger,
+    }),
+    removeReviewer: new RemoveReviewer({
+      merchants: repos.merchants,
+      reviewerAssignments: repos.reviewerAssignments,
+      merchantSessions: repos.merchantSessions,
+      clock,
+      logger: runtime.logger,
+    }),
     connectPaymentAccount: new ConnectPaymentAccount({
       stores: repos.stores,
       secrets,

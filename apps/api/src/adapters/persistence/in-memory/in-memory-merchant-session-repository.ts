@@ -1,4 +1,4 @@
-import type { MerchantSession } from '@al-tiro/domain';
+import type { MerchantId, MerchantSession } from '@al-tiro/domain';
 import type { MerchantSessionRepository } from '../../../application/ports/repositories/merchant-session-repository.js';
 import type { SaveOutcome } from '../../../application/ports/repositories/save-result.js';
 
@@ -19,6 +19,12 @@ export class InMemoryMerchantSessionRepository implements MerchantSessionReposit
   async deleteByTokenHash(tokenHash: string): Promise<void> {
     // `Map.delete` answers whether something was there; sign-out deliberately ignores that.
     this.sessions.delete(tokenHash);
+  }
+
+  async deleteByMerchantId(merchantId: MerchantId): Promise<void> {
+    for (const [tokenHash, session] of this.sessions) {
+      if (session.merchantId === merchantId) this.sessions.delete(tokenHash);
+    }
   }
 
   async deleteExpired(now: Date): Promise<number> {

@@ -1,3 +1,4 @@
+import type { AccountRoleDto } from '@al-tiro/contracts';
 import type { Strings } from '../i18n/es-MX';
 import type { AppServices } from './composition-root';
 import type { FeatureDefinition, FeatureView, NavigateOptions, ViewContext } from './feature';
@@ -244,7 +245,9 @@ export class Router {
       return `${PATHS.access}?volver=${encodeURIComponent(back)}`;
     }
     if (access === 'account') return null;
-    if (hint.merchant.role === access) return null;
+    // A screen may belong to several roles (the staff screens: a reviewer and a seller, #339).
+    const roles: readonly AccountRoleDto[] = Array.isArray(access) ? access : [access];
+    if (roles.includes(hint.merchant.role)) return null;
     return roleHome(hint.merchant.role);
   }
 

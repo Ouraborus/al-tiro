@@ -27,6 +27,9 @@ export class SessionMerchantAuthenticator implements MerchantAuthenticator {
     const tokenHash = await this.deps.tokens.digest(credential);
     const session = await this.deps.sessions.findByTokenHash(tokenHash);
     if (!session || session.isExpired(this.deps.clock.now())) return null;
-    return this.deps.merchants.findById(session.merchantId);
+    const merchant = await this.deps.merchants.findById(session.merchantId);
+    // A disabled account is never returned by an authenticator (#336): even a session that
+    // somehow outlived the removal does not authenticate anything.
+    return merchant?.isDisabled ? null : merchant;
   }
 }

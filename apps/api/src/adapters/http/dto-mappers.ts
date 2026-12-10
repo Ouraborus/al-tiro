@@ -1,6 +1,8 @@
 import type {
   AdminOverviewDto,
   AdminStoreDto,
+  BuyerPurchaseDetailDto,
+  BuyerPurchaseDto,
   CartDto,
   InvoicingSetupDto,
   NeedsReviewPaymentsDto,
@@ -9,6 +11,8 @@ import type {
   DiscountDto,
   MerchantDto,
   MerchantProductDto,
+  MerchantStaffResponse,
+  MerchantStaffReviewerDto,
   MerchantStoreDto,
   PaymentAccountDto,
   ReceiptDto,
@@ -39,6 +43,11 @@ import type { RecentDifferences } from '../../application/use-cases/audit/read-r
 import type { NeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import type { VerifyReceiptOutput } from '../../application/use-cases/verify-receipt/verify-receipt.js';
 import type { PlatformOverview } from '../../application/use-cases/admin/read-platform-overview.js';
+import type {
+  BuyerPurchaseDetail,
+  BuyerPurchaseSummary,
+} from '../../application/use-cases/shopping/list-buyer-purchases.js';
+import type { ReviewerView } from '../../application/use-cases/merchant/staff/reviewer-view.js';
 
 /** Domain → public DTOs. The only place that knows both shapes. */
 
@@ -48,6 +57,21 @@ export const merchantToDto = (merchant: Merchant): MerchantDto => ({
   email: merchant.email,
   role: merchant.role,
   storeId: merchant.storeId,
+});
+
+/** One reviewer of the seller's staff list (#336): ids, name and stores, never credentials. */
+export const merchantStaffToDto = (reviewer: ReviewerView): MerchantStaffReviewerDto => ({
+  id: reviewer.id,
+  name: reviewer.name,
+  email: reviewer.email,
+  stores: reviewer.stores.map(({ id, name }) => ({ id, name })),
+  checksInWindow: reviewer.checksInWindow,
+  createdAt: reviewer.createdAt.toISOString(),
+});
+
+/** `GET /v1/merchant/staff`: the seller's active reviewers, oldest first. */
+export const merchantStaffListToDto = (reviewers: readonly ReviewerView[]): MerchantStaffResponse => ({
+  reviewers: reviewers.map(merchantStaffToDto),
 });
 
 /**
@@ -227,10 +251,19 @@ export const receiptToDto = (receipt: Receipt, checkout: Checkout): ReceiptDto =
   expiresAt: receipt.expiresAt.toISOString(),
 });
 
-export const verificationToDto = (verification: VerifyReceiptOutput): VerificationDto => ({
+/**
+ * The verdict the staff screen shows (#339). `storeName` comes from the store that issued the
+ * receipt, so the person at the door sees which store the pass belongs to; it is `null` for a
+ * verdict without purchase details.
+ */
+export const verificationToDto = (
+  verification: VerifyReceiptOutput,
+  storeName: string | null,
+): VerificationDto => ({
   verdict: verification.verdict,
   receipt: verification.receipt && {
     receiptId: verification.receipt.receiptId,
+    storeName: storeName ?? '',
     lines: verification.receipt.lines.map(lineToDto),
     totalCentavos: verification.receipt.total.centavos,
     subtotalCentavos: verification.receipt.subtotal.centavos,
@@ -343,4 +376,24 @@ export const needsReviewPaymentsToDto = (result: NeedsReviewPayments): NeedsRevi
     detectedAt: payment.detectedAt.toISOString(),
     ageMinutes: payment.ageMinutes,
   })),
+});
+
+/**
+ * One purchase of the buyer's history (#342): the store, the instant it was paid, integer centavos,
+ * the item count and the exit-pass state. No shopper identifier exists in the model, so none can
+ * leak here.
+ */
+export const buyerPurchaseToDto = (purchase: BuyerPurchaseSummary): BuyerPurchaseDto => ({
+  checkoutId: purchase.checkoutId,
+  storeName: purchase.storeName,
+  paidAt: purchase.paidAt.toISOString(),
+  totalCentavos: purchase.totalCentavos,
+  itemCount: purchase.itemCount,
+  receiptStatus: purchase.receiptStatus,
+});
+
+/** The purchase detail: the same summary plus the basket lines that were paid (#342). */
+export const buyerPurchaseDetailToDto = (purchase: BuyerPurchaseDetail): BuyerPurchaseDetailDto => ({
+  ...buyerPurchaseToDto(purchase),
+  lines: purchase.lines.map(lineToDto),
 });

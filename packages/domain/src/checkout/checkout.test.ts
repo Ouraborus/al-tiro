@@ -2,7 +2,7 @@ import { PAYMENT_REQUEST, aLockedCart, aRequestedCheckout, aUnitProduct, anOpenC
 import { describe, expect, it } from 'vitest';
 import { Money } from '../money/money.js';
 import { demoDiscount, noDiscounts } from '../pricing/discount.js';
-import { checkoutId, paymentRequestId } from '../shared/ids.js';
+import { checkoutId, merchantId, paymentRequestId } from '../shared/ids.js';
 import type { Result } from '../shared/result.js';
 import { Checkout, type PaymentConfirmation } from './checkout.js';
 
@@ -49,6 +49,39 @@ describe('Checkout.open', () => {
       ok: false,
       error: 'empty-cart',
     });
+  });
+
+  it('copies the visit buyer onto the checkout, and an anonymous visit stays unowned (#342)', () => {
+    const cart = aLockedCart();
+    const owned = value(
+      Checkout.open({
+        id: checkoutId('co-owned'),
+        cart,
+        now: t0,
+        discounts: noDiscounts,
+        buyerAccountId: merchantId('buyer-1'),
+      }),
+    );
+    expect(owned.buyerAccountId).toBe('buyer-1');
+
+    const anonymous = value(
+      Checkout.open({ id: checkoutId('co-anonymous'), cart, now: t0, discounts: noDiscounts }),
+    );
+    expect(anonymous.buyerAccountId).toBeNull();
+
+    // Snapshots written before the field existed restore as unowned.
+    const legacy = owned.toSnapshot() as unknown as Record<string, unknown>;
+    delete legacy['buyerAccountId'];
+    expect(Checkout.restore(legacy as never).buyerAccountId).toBeNull();
+  });
+
+  it('counts items like the cart it was opened from (#342)', () => {
+    const cart = aLockedCart();
+    const checkout = value(
+      Checkout.open({ id: checkoutId('co-count'), cart, now: t0, discounts: noDiscounts }),
+    );
+    expect(checkout.itemCount).toBe(cart.itemCount);
+    expect(checkout.itemCount).toBe(2);
   });
 });
 

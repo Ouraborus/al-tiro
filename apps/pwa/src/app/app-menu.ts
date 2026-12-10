@@ -25,7 +25,17 @@ export interface AppMenu {
 
 /** Where a destination can be reached from: the address and how to tell it is current. */
 type Destination =
-  'home' | 'impact' | 'merchant' | 'panel' | 'products' | 'staff' | 'admin' | 'access' | 'receipt';
+  | 'home'
+  | 'purchases'
+  | 'impact'
+  | 'merchant'
+  | 'panel'
+  | 'products'
+  | 'team'
+  | 'staff'
+  | 'admin'
+  | 'access'
+  | 'receipt';
 
 interface MenuEntry {
   readonly destination: Destination;
@@ -39,6 +49,8 @@ interface MenuEntry {
 function destinationOf(pathname: string): Destination | null {
   if (pathname === '/') return 'home';
   if (pathname === PATHS.impactCalculator) return 'impact';
+  // The team screen lives under `/alta`; check it before the onboarding prefix claims it.
+  if (pathname === PATHS.merchantStaff) return 'team';
   if (pathname === PATHS.merchantOnboarding || pathname.startsWith(`${PATHS.merchantOnboarding}/`)) {
     return 'merchant';
   }
@@ -48,6 +60,7 @@ function destinationOf(pathname: string): Destination | null {
   if (pathname === PATHS.admin) return 'admin';
   if (pathname === PATHS.access) return 'access';
   if (pathname === PATHS.receipt) return 'receipt';
+  if (pathname === PATHS.purchases || pathname.startsWith(`${PATHS.purchases}/`)) return 'purchases';
   return null;
 }
 
@@ -60,6 +73,13 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
       icon: 'house',
       label: copy.home,
       hint: copy.homeHint,
+    },
+    purchases: {
+      destination: 'purchases',
+      href: PATHS.purchases,
+      icon: 'receipt',
+      label: copy.purchases,
+      hint: copy.purchasesHint,
     },
     impact: {
       destination: 'impact',
@@ -88,6 +108,13 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
       icon: 'basket',
       label: copy.products,
       hint: copy.productsHint,
+    },
+    team: {
+      destination: 'team',
+      href: PATHS.merchantStaff,
+      icon: 'user',
+      label: copy.team,
+      hint: copy.teamHint,
     },
     staff: {
       destination: 'staff',
@@ -121,17 +148,28 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
 }
 
 const ROLE_DESTINATIONS: Partial<Record<AccountRoleDto, readonly Destination[]>> = {
-  buyer: ['home', 'impact'],
-  seller: ['panel', 'products', 'merchant', 'impact'],
+  buyer: ['home', 'purchases', 'impact'],
+  // The team follows the stores (#338); a seller verifies the exit at their own stores (#339).
+  seller: ['panel', 'products', 'merchant', 'team', 'staff', 'impact'],
   reviewer: ['staff', 'impact'],
   admin: ['admin', 'impact'],
 };
 
 /** The destinations a role can reach; a visitor without a session gets the public way in. */
-function entriesFor(all: Record<Destination, MenuEntry>, role: AccountRoleDto | null): readonly MenuEntry[] {
+function entriesFor(
+  all: Record<Destination, MenuEntry>,
+  role: AccountRoleDto | null,
+  copy: Strings['shell']['menu'],
+): readonly MenuEntry[] {
   const fallback: readonly Destination[] = ['home', 'impact', 'access'];
   const destinations = role === null ? fallback : (ROLE_DESTINATIONS[role] ?? fallback);
-  return destinations.map((destination) => all[destination]);
+  return destinations.map((destination) => {
+    const entry = all[destination];
+    // The reviewer's list entry says what they do all day; a seller gets the exit action (#339).
+    return role === 'seller' && destination === 'staff'
+      ? { ...entry, label: copy.verifyExit, hint: copy.verifyExitHint }
+      : entry;
+  });
 }
 
 /**
@@ -161,7 +199,7 @@ export function createAppMenu({ strings, services, navigate, win = window }: App
   /** Every destination the app knows, before the role decides which ones this account gets. */
   const all = allMenuEntries(copy);
   const entries = (): readonly MenuEntry[] => {
-    const destinations = entriesFor(all, services.merchantSession.load()?.merchant.role ?? null);
+    const destinations = entriesFor(all, services.merchantSession.load()?.merchant.role ?? null, copy);
     // A paid receipt stays reachable from here until it expires (#292), whoever the account is:
     // the purchase belongs to the phone, and the receipt is the shopper's proof to leave.
     return services.session.lastReceipt() === null ? destinations : [...destinations, all.receipt];

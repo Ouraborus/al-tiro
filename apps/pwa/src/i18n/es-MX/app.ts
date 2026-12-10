@@ -148,6 +148,8 @@ export const shell = {
     close: 'Cerrar el menú',
     home: 'Inicio',
     homeHint: 'Ver las tiendas y empezar una compra',
+    purchases: 'Mis compras',
+    purchasesHint: 'Revisa tus compras y sus comprobantes',
     impact: 'Impacto',
     impactHint: 'Calcula el ahorro de tu tienda',
     merchant: 'Mis tiendas',
@@ -156,8 +158,13 @@ export const shell = {
     panelHint: 'Ventas, horas pico y revisiones',
     products: 'Productos',
     productsHint: 'Carga precios escaneando el código de barras',
+    team: 'Equipo',
+    teamHint: 'Las personas que revisan tus comprobantes',
     staff: 'Revisiones de salida',
     staffHint: 'Verifica los comprobantes en la salida',
+    /** The seller's own exit-verification entry: the same screen with the seller's wording (#339). */
+    verifyExit: 'Verificar salida',
+    verifyExitHint: 'Escanea el comprobante en la salida de tus tiendas',
     admin: 'Administración',
     adminHint: 'Todas las tiendas y sus números',
     /** The paid receipt kept on the device after a new purchase starts (#292). */

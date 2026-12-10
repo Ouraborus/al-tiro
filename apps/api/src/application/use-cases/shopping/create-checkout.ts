@@ -75,7 +75,7 @@ export class CreateCheckout {
   async execute(sessionId: SessionId, channel: PaymentChannelDto): Promise<AppResult<Checkout>> {
     const context = await loadShopperContext(this.deps, sessionId);
     if (!context.ok) return context;
-    const { store, cart } = context.value;
+    const { session, store, cart } = context.value;
 
     // A suspended account has no usable credentials: refuse before touching the provider (and
     // before locking the cart), instead of failing a charge that cannot be paid.
@@ -100,6 +100,9 @@ export class CreateCheckout {
       cart: lockedCart.value,
       now,
       discounts: this.deps.discounts,
+      // The purchase keeps the visit's owner (#342): the shopping session is swept by retention,
+      // so the checkout is the durable place the buyer's history is read from.
+      buyerAccountId: session.buyerAccountId,
     });
     if (!opened.ok) return err('empty-cart');
     const openedSave = await this.deps.repos.checkouts.save(opened.value);

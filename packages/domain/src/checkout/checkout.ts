@@ -2,7 +2,7 @@ import type { Cart, CartLine } from '../cart/cart.js';
 import type { Money } from '../money/money.js';
 import { priceBasket, type Discount, type DiscountPolicy } from '../pricing/discount.js';
 import type { DomainEvent } from '../events/events.js';
-import type { CartId, CheckoutId, PaymentRequestId, SessionId, StoreId } from '../shared/ids.js';
+import type { CartId, CheckoutId, MerchantId, PaymentRequestId, SessionId, StoreId } from '../shared/ids.js';
 import { err, ok, type Result } from '../shared/result.js';
 
 /**
@@ -82,6 +82,12 @@ export interface CheckoutSnapshot {
    * normal checkout and for snapshots written before the mark existed (#180).
    */
   readonly needsReview: CheckoutNeedsReview | null;
+  /**
+   * The buyer account that made the purchase (#342): copied from the visit when the checkout is
+   * opened, so paid purchases stay readable after the shopping session is swept. `null` for an
+   * anonymous visit (an API client) and for snapshots written before the field existed.
+   */
+  readonly buyerAccountId?: MerchantId | null;
   /** Monotonic write version (#175): a save must state the version it loaded. */
   readonly version?: number;
 }
@@ -92,12 +98,14 @@ export class Checkout {
   /** Rebuilds a checkout from persistence. Trusts the snapshot (written by `toSnapshot`). */
   static restore(snapshot: CheckoutSnapshot): Checkout {
     // Snapshots written before #329 have no subtotal/discounts: default them; no data migration.
-    // Snapshots written before #180/#175 have no mark/version: default them too.
+    // Snapshots written before #180/#175/#342 have no mark/version/buyer: default them too; no
+    // data migration.
     return new Checkout({
       ...snapshot,
       subtotal: snapshot.subtotal ?? snapshot.amount,
       discounts: snapshot.discounts ?? [],
       needsReview: snapshot.needsReview ?? null,
+      buyerAccountId: snapshot.buyerAccountId ?? null,
       version: snapshot.version ?? 0,
     });
   }
@@ -116,6 +124,8 @@ export class Checkout {
     cart: Cart;
     now: Date;
     discounts: DiscountPolicy;
+    /** The signed-in buyer that owns the visit; absent for an anonymous API client (#342). */
+    buyerAccountId?: MerchantId | null;
   }): Result<Checkout, CheckoutError> {
     const { cart } = props;
     if (cart.isEmpty) return err('empty-cart');
@@ -137,6 +147,7 @@ export class Checkout {
         payment: null,
         failureReason: null,
         needsReview: null,
+        buyerAccountId: props.buyerAccountId ?? null,
         version: 0,
       }),
     );
@@ -156,6 +167,13 @@ export class Checkout {
   }
   get lines(): readonly CartLine[] {
     return this.state.lines;
+  }
+  /**
+   * Items in the purchase, counted like the cart's own `itemCount` (#342): each unit of a unit
+   * line adds one, and a weighed line counts once whatever its grams.
+   */
+  get itemCount(): number {
+    return this.state.lines.reduce((count, line) => count + (line.kind === 'unit' ? line.quantity : 1), 0);
   }
   /** What the goods are worth, before discounts. */
   get subtotal(): Money {
@@ -183,6 +201,11 @@ export class Checkout {
   }
   get failureReason(): string | null {
     return this.state.failureReason;
+  }
+
+  /** The buyer account that made this purchase, or `null` for an anonymous visit (#342). */
+  get buyerAccountId(): MerchantId | null {
+    return this.state.buyerAccountId ?? null;
   }
 
   /** The unresolved provider inconsistency, or `null` when there is nothing to reconcile (#180). */

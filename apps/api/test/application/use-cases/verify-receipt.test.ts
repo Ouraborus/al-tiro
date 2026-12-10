@@ -12,6 +12,7 @@ import {
   sessionId,
   type AuditDecision,
   type AuditPolicy,
+  type StoreId,
 } from '@al-tiro/domain';
 import { ScriptedRandom } from '@al-tiro/testing';
 import {
@@ -83,9 +84,9 @@ describe('VerifyReceipt', () => {
 
   const scan = (
     token = qr.issue(receipt, clock.now()).token,
-    staffStoreId = DEMO_STORE,
+    staffStoreIds: readonly StoreId[] = [DEMO_STORE],
     scanId = `scan-${(scanCounter += 1)}`,
-  ) => verify.execute({ qrToken: token, staffStoreId, scanId });
+  ) => verify.execute({ qrToken: token, staffStoreIds, scanId });
 
   it('valid: genuine, paid, same store, first scan → shows the purchase', async () => {
     clock.advance(5_000);
@@ -164,7 +165,7 @@ describe('VerifyReceipt', () => {
     const verifying = build(policy);
     const result = await verifying.execute({
       qrToken: qr.issue(discounted, clock.now()).token,
-      staffStoreId: DEMO_STORE,
+      staffStoreIds: [DEMO_STORE],
       scanId: 'scan-subtotal',
     });
 
@@ -186,7 +187,7 @@ describe('VerifyReceipt', () => {
     const decide = vi.fn((): AuditDecision => ({ check: true, reason: 'high-value' }));
     const retrying = build({ decide });
     const token = qr.issue(receipt, clock.now()).token;
-    const input = { qrToken: token, staffStoreId: DEMO_STORE, scanId: 'scan-retried' };
+    const input = { qrToken: token, staffStoreIds: [DEMO_STORE], scanId: 'scan-retried' };
 
     const first = await retrying.execute(input);
     // The response was lost and staff tapped "Reintentar": same scanId, same body.
@@ -206,8 +207,8 @@ describe('VerifyReceipt', () => {
     const token = qr.issue(receipt, clock.now()).token;
 
     const [left, right] = await Promise.all([
-      verify.execute({ qrToken: token, staffStoreId: DEMO_STORE, scanId: 'scan-left' }),
-      verify.execute({ qrToken: token, staffStoreId: DEMO_STORE, scanId: 'scan-right' }),
+      verify.execute({ qrToken: token, staffStoreIds: [DEMO_STORE], scanId: 'scan-left' }),
+      verify.execute({ qrToken: token, staffStoreIds: [DEMO_STORE], scanId: 'scan-right' }),
     ]);
 
     expect([left.verdict, right.verdict].sort()).toEqual(['already-verified', 'valid']);
@@ -234,7 +235,7 @@ describe('VerifyReceipt', () => {
   });
 
   it('other-store: no purchase details are disclosed', async () => {
-    expect(await scan(undefined, OTHER_STORE)).toEqual({
+    expect(await scan(undefined, [OTHER_STORE])).toEqual({
       verdict: 'other-store',
       receipt: null,
       check: null,

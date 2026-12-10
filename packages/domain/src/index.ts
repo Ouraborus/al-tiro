@@ -25,6 +25,7 @@ export * from './merchant/store.js';
 export * from './merchant/invoicing-setup.js';
 export * from './merchant/account-role.js';
 export * from './merchant/merchant.js';
+export * from './merchant/reviewer-assignment.js';
 export * from './merchant/merchant-identity.js';
 export * from './merchant/merchant-session.js';
 export * from './invoicing/fiscal-identity.js';

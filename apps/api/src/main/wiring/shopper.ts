@@ -1,5 +1,6 @@
 import type { Router } from 'express';
 import { AccountStaffAuthenticator } from '../../adapters/auth/account-staff-authenticator.js';
+import { buyerRoutes } from '../../adapters/http/buyer-routes.js';
 import { shopperRoutes } from '../../adapters/http/shopper-routes.js';
 import { staffRoutes } from '../../adapters/http/staff-routes.js';
 import { RecordAuditCheck } from '../../application/use-cases/audit/record-audit-check.js';
@@ -9,6 +10,8 @@ import { ReadStaffReceipt } from '../../application/use-cases/audit/read-staff-r
 import { ListNeedsReviewPayments } from '../../application/use-cases/payments/list-needs-review-payments.js';
 import { ShopperReceipt } from '../../application/use-cases/receipts/shopper-receipt.js';
 import { CreateCheckout } from '../../application/use-cases/shopping/create-checkout.js';
+import { ListBuyerPurchases } from '../../application/use-cases/shopping/list-buyer-purchases.js';
+import { ReadBuyerPurchase } from '../../application/use-cases/shopping/read-buyer-purchase.js';
 import { ShopperCart } from '../../application/use-cases/shopping/shopper-cart.js';
 import { StartSession } from '../../application/use-cases/shopping/start-session.js';
 import { VerifyReceipt } from '../../application/use-cases/verify-receipt/verify-receipt.js';
@@ -66,9 +69,9 @@ export function shopperRouter({
 }
 
 /**
- * Staff verification: the reviewer's account session authenticates the store; the scan either
- * produces an exit pass or a recorded audit check, and operations see the checkouts waiting for a
- * human (#180).
+ * Staff verification: the signed-in account's session authenticates the store, whether it is a
+ * reviewer's or the seller that owns it (#337); the scan either produces an exit pass or a recorded
+ * audit check, and operations see the checkouts waiting for a human (#180).
  */
 export function staffRouter({
   config,
@@ -80,10 +83,11 @@ export function staffRouter({
   const { clock, ids, events, random } = runtime;
   const repos = persistence.repositories;
   return staffRoutes({
-    // The unified reviewer account session (ADR-0020) is the only staff credential: a seller's or
-    // a buyer's session is a valid account but never resolves here.
-    auth: new AccountStaffAuthenticator(auth.merchantAuth),
+    // The unified account session (ADR-0020) is the only staff credential: a reviewer resolves to
+    // its assignments and a seller to every store it owns (#337); buyers and admins never resolve.
+    auth: new AccountStaffAuthenticator(auth.merchantAuth, repos.reviewerAssignments, repos.stores),
     stores: repos.stores,
+    receipts: repos.receipts,
     verifyReceipt: new VerifyReceipt({
       qr: payments.qr,
       receipts: repos.receipts,
@@ -108,5 +112,28 @@ export function staffRouter({
     }),
     readStaffReceipt: new ReadStaffReceipt({ receipts: repos.receipts }),
     listNeedsReviewPayments: new ListNeedsReviewPayments({ checkouts: repos.checkouts, clock }),
+  });
+}
+
+/**
+ * The signed-in shopper's purchase history (#342). A buyer account session (cookie or bearer) is
+ * the credential; the same session a shopper signs in with at `/entrar`, so no new transport.
+ */
+export function buyerRouter({
+  runtime,
+  persistence,
+  auth,
+}: Pick<ShopperRouterDeps, 'runtime' | 'persistence' | 'auth'>): Router {
+  const repos = persistence.repositories;
+  const purchases = {
+    checkouts: repos.checkouts,
+    stores: persistence.directory,
+    receipts: repos.receipts,
+    clock: runtime.clock,
+  };
+  return buyerRoutes({
+    accounts: auth.merchantAuth,
+    listPurchases: new ListBuyerPurchases(purchases),
+    readPurchase: new ReadBuyerPurchase(purchases),
   });
 }

@@ -3,7 +3,7 @@ import type {
   RecentDifferenceDto,
   RecentDifferencesDto,
   StaffReceiptDto,
-  StaffStoreDto,
+  StaffStoresDto,
   VerificationDto,
 } from '@al-tiro/contracts';
 import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
@@ -11,6 +11,8 @@ import type { StaffApi } from './staff-api';
 
 export interface InMemoryStaffApiOptions {
   readonly store?: { readonly id: string; readonly name: string };
+  /** Overrides the reviewer's stores; `[]` scripts a reviewer with no assignment (#336). */
+  readonly stores?: readonly { readonly id: string; readonly name: string }[];
   /** What verification answers. Defaults to a valid, paid receipt of two products. */
   readonly verification?: VerificationDto | ((qrToken: string) => VerificationDto);
   /** When set, the reviewer's account-session read fails with this API code (ADR-0020). */
@@ -34,6 +36,7 @@ const VALID_RECEIPT: VerificationDto = {
   verdict: 'valid',
   receipt: {
     receiptId: 'r-demo',
+    storeName: 'Súper Al Tiro Demo',
     lines: [
       {
         kind: 'unit',
@@ -75,10 +78,15 @@ export class InMemoryStaffApi implements StaffApi {
   readonly checkOutcomes: string[] = [];
   checks = 0;
   mismatches = 0;
-  /** The `limit` each recent-differences request asked for, in order (#85). */
+  /** The store each summary request asked about, in order (#339). */
+  readonly summaryStoreIds: (string | undefined)[] = [];
+  /** The store and `limit` each recent-differences request asked for, in order (#85, #339). */
+  readonly recentDifferencesStoreIds: (string | undefined)[] = [];
   readonly recentDifferencesLimits: (number | undefined)[] = [];
   /** The receipt ids each open request asked for, in order (#85). */
   readonly receiptRequests: string[] = [];
+  /** The store each open request asked about, in order (#339). */
+  readonly receiptStoreIds: (string | undefined)[] = [];
 
   private readonly verifyFailuresLeft: ApiErrorCode[];
 
@@ -86,11 +94,14 @@ export class InMemoryStaffApi implements StaffApi {
     this.verifyFailuresLeft = [...(options.verifyFailures ?? [])];
   }
 
-  /** The reviewer's store, as the cookie call answers it (ADR-0020). */
-  async me(): Promise<ApiResult<StaffStoreDto>> {
+  /** The reviewer's stores, as the cookie call answers them (ADR-0020, #336). */
+  async me(): Promise<ApiResult<StaffStoresDto>> {
     const fail = this.options.meFail ?? null;
     if (fail !== null) return failure(fail, fail === 'unauthorized' ? 401 : 500);
-    return success({ store: this.options.store ?? { id: 'store-demo', name: 'Súper Al Tiro Demo' } }, 200);
+    const stores = (
+      this.options.stores ?? [this.options.store ?? { id: 'store-demo', name: 'Súper Al Tiro Demo' }]
+    ).map((store) => ({ id: store.id, name: store.name }));
+    return success({ stores }, 200);
   }
 
   async recordCheck(receiptId: string, outcome: 'matched' | 'mismatch'): Promise<ApiResult<AuditSummaryDto>> {
@@ -100,25 +111,28 @@ export class InMemoryStaffApi implements StaffApi {
     return success({ checks: this.checks, mismatches: this.mismatches }, 200);
   }
 
-  async getAuditSummary(): Promise<ApiResult<AuditSummaryDto>> {
+  async getAuditSummary(storeId?: string): Promise<ApiResult<AuditSummaryDto>> {
+    this.summaryStoreIds.push(storeId);
     return success({ checks: this.checks, mismatches: this.mismatches }, 200);
   }
 
-  async getRecentDifferences(limit = 20): Promise<ApiResult<RecentDifferencesDto>> {
+  async getRecentDifferences(storeId?: string, limit = 20): Promise<ApiResult<RecentDifferencesDto>> {
+    this.recentDifferencesStoreIds.push(storeId);
     this.recentDifferencesLimits.push(limit);
     const fail = this.options.differencesFail ?? null;
     if (fail !== null) return failure(fail, statusFor(fail));
     return success(
       {
-        storeId: this.options.store?.id ?? 'store-demo',
+        storeId: storeId ?? this.options.store?.id ?? 'store-demo',
         differences: (this.options.differences ?? []).slice(0, limit),
       },
       200,
     );
   }
 
-  async getReceipt(receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
+  async getReceipt(receiptId: string, storeId?: string): Promise<ApiResult<StaffReceiptDto>> {
     this.receiptRequests.push(receiptId);
+    this.receiptStoreIds.push(storeId);
     const fail = this.options.differencesFail ?? null;
     if (fail !== null) return failure(fail, statusFor(fail));
     const receipt = this.options.receipts?.[receiptId];

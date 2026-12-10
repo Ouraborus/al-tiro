@@ -43,7 +43,7 @@ services:
       # unset (production) and must never enable SEED_DEMO_SALES/SEED_DEMO_CATALOG.
       - key: APP_ENV
         value: debug
-      # Both seeded stores (simulated `demo` and real `katia`) get the fictional test catalog.
+      # The seeded demonstration store (`demo`) gets the fictional test catalog.
       - key: SEED_DEMO_CATALOG
         value: 'true'
       # Demonstration sales (#108): a deterministic labelled week for the fictional `demo` store,
@@ -73,10 +73,9 @@ services:
       # other than the demo reviewer (which stays bound to `demo`). `sync: false`: the pair and its
       # password are set by hand in the Render dashboard, never stored here. Do not publish the
       # `katia` password: it can consume real customers' passes.
-      - key: OPERATOR_REVIEWERS
-        sync: false
-      - key: OPERATOR_REVIEWER_PASSWORD
-        sync: false
+      # Operator reviewer provisioning was retired by #336: sellers create their reviewers through
+      # the API (/alta) and assign them their own stores. Remove the old variables from the
+      # dashboard; if they are still set, the API logs one warning and keeps booting.
       - key: PWA_DIST_PATH
         value: apps/pwa/dist
       # SQLite file on the persistent disk. Without it the API falls back to :memory:.
@@ -91,8 +90,14 @@ services:
         sync: false
       - key: PEY_WEBHOOK_SECRET
         sync: false
-      # apiKeyId of the key above (not a secret): routes its webhooks to the katia store.
+      # apiKeyId of the key above (not a secret). Kept for the dashboard history; webhooks route
+      # by the account each store saves from the app (#340).
       - key: PEY_API_KEY_ID
+        sync: false
+      # Stores allowed to charge real money (#31). Unset: every store is simulated. After
+      # registering the team's store at /alta (docs/OPERATIONS.md → Registering the team's real
+      # store), set it to that store id and redeploy.
+      - key: LIVE_PAYMENT_STORES
         sync: false
       # Sign in with Google (#117, ADR-0012): the public Web OAuth client id. Optional; without it
       # the PWA hides the button and the API disables the endpoint. No secret is involved.

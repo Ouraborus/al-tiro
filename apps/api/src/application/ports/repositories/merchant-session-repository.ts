@@ -1,4 +1,4 @@
-import type { MerchantSession } from '@al-tiro/domain';
+import type { MerchantId, MerchantSession } from '@al-tiro/domain';
 import type { SaveOutcome } from './save-result.js';
 
 /**
@@ -21,6 +21,11 @@ export interface MerchantSessionRepository {
    * already hashed the presented token, so a raw token never reaches persistence.
    */
   deleteByTokenHash(tokenHash: string): Promise<void>;
+  /**
+   * Revokes every session of one account (#336): removing a reviewer signs it out on the **next
+   * request**, without needing the token. Idempotent.
+   */
+  deleteByMerchantId(merchantId: MerchantId): Promise<void>;
   /** Removes sessions whose expiry is at or before `now`; returns how many were deleted. */
   deleteExpired(now: Date): Promise<number>;
 }

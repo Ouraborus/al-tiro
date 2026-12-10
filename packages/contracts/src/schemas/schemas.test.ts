@@ -150,6 +150,37 @@ describe('response schemas', () => {
       true,
     );
     expect(VerificationDto.safeParse({ verdict: 'forged', receipt: null, check: null }).success).toBe(true);
+    // The verdict names the receipt's store so the door can see whose pass it is (#339).
+    const verified = {
+      receiptId: 'r-1',
+      storeName: 'Súper Al Tiro Demo',
+      lines: [
+        {
+          kind: 'unit',
+          key: 'p-leche',
+          productId: 'p-leche',
+          name: 'Leche entera 1 L',
+          unitPriceCentavos: 2_650,
+          quantity: 1,
+          totalCentavos: 2_650,
+        },
+      ],
+      totalCentavos: 2_650,
+      subtotalCentavos: 2_650,
+      discounts: [],
+      paidAt: '2026-12-01T12:01:00.000Z',
+      paymentReference: null,
+      verificationCount: 0,
+      firstVerifiedAt: null,
+    };
+    expect(VerificationDto.safeParse({ verdict: 'valid', receipt: verified, check: null }).success).toBe(
+      true,
+    );
+    // Omitted storeName is a staff receipt shape this client cannot label: reject it.
+    const withoutStore = Object.fromEntries(Object.entries(verified).filter(([key]) => key !== 'storeName'));
+    expect(VerificationDto.safeParse({ verdict: 'valid', receipt: withoutStore, check: null }).success).toBe(
+      false,
+    );
     expect(ErrorDto.safeParse({ error: { code: 'cart-locked', message: 'Cart is locked' } }).success).toBe(
       true,
     );
@@ -238,7 +269,7 @@ describe('pricing contract (#330)', () => {
 
 describe('merchant metrics schemas', () => {
   const metrics = {
-    storeId: 'store-katia',
+    storeId: 'store-ejemplo',
     storeName: 'Abarrotes de Katia',
     from: '2026-12-02T06:00:00.000Z',
     to: '2026-12-03T06:00:00.000Z',
@@ -260,12 +291,12 @@ describe('merchant metrics schemas', () => {
     expect(StoreMetricsDto.safeParse(metrics).success).toBe(true);
     expect(
       MerchantMetricsQuery.safeParse({
-        storeId: 'store-katia',
+        storeId: 'store-ejemplo',
         from: '2026-12-02T06:00:00.000Z',
         to: '2026-12-03T06:00:00.000Z',
       }).success,
     ).toBe(true);
-    expect(MerchantMetricsQuery.safeParse({ storeId: 'store-katia' }).success).toBe(false);
+    expect(MerchantMetricsQuery.safeParse({ storeId: 'store-ejemplo' }).success).toBe(false);
     expect(
       MerchantMetricsQuery.safeParse({ storeId: 'store kátia', from: metrics.from, to: metrics.to }).success,
     ).toBe(false);

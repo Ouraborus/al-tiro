@@ -547,3 +547,95 @@ export const merchantProducts = {
     },
   },
 } as const;
+
+/**
+ * The seller's review staff (`/alta/equipo`, #338): list the reviewers, create one, change the
+ * stores they may verify in and remove them. The temporary password lives only in the create
+ * sheet; once the reviewer is created the screen shows the email to copy, never the password.
+ */
+export const merchantStaff = {
+  title: 'Equipo',
+  heading: 'Tu equipo',
+  lede: 'Quién revisa los comprobantes en la salida de tus tiendas.',
+  back: 'Volver a mis tiendas',
+  loading: 'Cargando tu equipo',
+  empty: {
+    heading: 'Aún no tienes revisores',
+    body: 'Agrega a la persona que revisa los comprobantes en la salida de tu tienda.',
+  },
+  add: 'Agregar revisor',
+  /**
+   * How many exit checks one reviewer recorded in the audit window. The API uses a seven-day
+   * window (`AUDIT_WINDOW_DAYS`); the number is the count it reports, not a local computation.
+   */
+  checks: (count: number) =>
+    count === 1
+      ? '1 verificación en los últimos 7 días'
+      : `${count.toLocaleString('es-MX')} verificaciones en los últimos 7 días`,
+  stores: {
+    label: 'Tiendas asignadas',
+    none: 'Sin tiendas asignadas',
+    edit: 'Tiendas',
+    editLabel: (name: string) => `Cambiar las tiendas de ${name}`,
+  },
+  remove: {
+    action: 'Quitar acceso',
+    label: (name: string) => `Quitar el acceso a ${name}`,
+    title: (name: string) => `¿Quitar a ${name}?`,
+    body: 'Su sesión se cierra de inmediato. Su historial de verificaciones se conserva.',
+    confirm: 'Quitar acceso',
+    cancel: 'Cancelar',
+  },
+  addSheet: {
+    title: 'Agregar revisor',
+    lede: 'Crea su cuenta y elige en qué tiendas puede revisar.',
+    name: 'Nombre',
+    email: 'Correo electrónico',
+    password: 'Contraseña temporal',
+    passwordHint: 'Al menos 10 caracteres. Compártela solo con tu revisor.',
+    showPassword: 'Mostrar la contraseña',
+    hidePassword: 'Ocultar la contraseña',
+    stores: 'Tiendas donde puede revisar',
+    storesHint: 'Si no eliges ninguna, podrá entrar pero no revisar comprobantes todavía.',
+    submit: 'Crear revisor',
+    submitting: 'Creando revisor',
+    cancel: 'Cancelar',
+  },
+  notice: {
+    heading: 'Comparte estos datos con tu revisor',
+    body: 'Comparte este correo y la contraseña temporal con tu revisor. Inicia sesión en /entrar.',
+    copyEmail: 'Copiar el correo',
+    copied: 'Correo copiado',
+    copyFailed: 'No pudimos copiar el correo. Escribe el correo a mano.',
+    dismiss: 'Cerrar el aviso',
+  },
+  editSheet: {
+    title: (name: string) => `Tiendas de ${name}`,
+    lede: 'Elige en qué tiendas puede revisar.',
+    submit: 'Guardar tiendas',
+    submitting: 'Guardando tiendas',
+    cancel: 'Cancelar',
+  },
+  /** Inline form errors and the shared error state of the list read (ADR-0015). */
+  errors: {
+    name: 'Escribe su nombre (al menos 2 caracteres).',
+    email: 'Escribe un correo como nombre@dominio.com.',
+    password: (minimum: number) => `La contraseña temporal necesita al menos ${minimum} caracteres.`,
+    emailInUse: 'Este correo ya tiene una cuenta en Al Tiro. Usa otro.',
+    offline: {
+      title: 'Sin conexión',
+      body: 'Revisa tu señal y vuelve a intentarlo. No perdimos nada de lo que ya cargamos.',
+    },
+    unavailable: {
+      title: 'No pudimos cargar tu equipo',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo; si sigue, copia el código de referencia y escríbenos a soporte.',
+    },
+  },
+  retry: 'Intentar de nuevo',
+  /** Polite live-region announcements after a list change. */
+  announce: {
+    created: (name: string) => `Creamos la cuenta de ${name}.`,
+    stores: (name: string) => `Actualizamos las tiendas de ${name}.`,
+    removed: (name: string) => `${name} ya no tiene acceso a tus tiendas.`,
+  },
+} as const;

@@ -172,7 +172,7 @@ the list when the wiring split landed (#184), and the payments view left it in #
 | `PaymentAccountVerifier` (is this pey key valid? what is the CoDi status?) | `PeyPaymentAccountVerifier` (`GET /transaction/api-key`, `GET /bank-account/{id}`) | `FakePaymentAccountVerifier` (PENDING by default, scriptable) |
 | `PaymentAccountWebhookParser` / `PaymentAccountWebhookParsers` (`bank.account.updated`: authenticate with the store's own webhook secret, then read the CoDi status) | `PeyBankAccountUpdatedParser` (Standard Webhooks, per-store `whsec_…`) | `FakeBankAccountUpdatedParser` (the simulated provider's HMAC) |
 | `BankAccountWebhookHint` (pre-verification `apiKeyId`/`bankAccountId` claim: only selects whose secret authenticates the delivery) | `BankAccountUpdatedHint` (pey's documented payload) | same adapter: the simulated provider answers with pey's shape |
-| `MerchantRepository`, `MerchantSessionRepository` (merchant accounts and opaque sessions) | SQLite ([ADR-0008](adr/0008-merchant-auth.md)) | in-memory |
+| `MerchantRepository`, `MerchantSessionRepository` (merchant accounts and opaque sessions), `ReviewerAssignmentRepository` (which stores each reviewer may verify in, [ADR-0025](adr/0025-sellers-manage-reviewers.md)) | SQLite ([ADR-0008](adr/0008-merchant-auth.md)) | in-memory |
 | `MerchantIdentityRepository` (external identities: provider + subject → merchant) | SQLite ([ADR-0012](adr/0012-google-sign-in.md)) | in-memory |
 | `GoogleIdentityVerifier` (verify a Google ID token against Google's JWKS) | `GoogleJwksIdentityVerifier` (`node:crypto` + cached JWKS fetch), configured by `GOOGLE_CLIENT_ID` | `FakeGoogleIdentityVerifier` (scriptable, ADAPTERS=fake) |
 | `InvoicingGateway` (CFDI 4.0 through an authorized PAC with the merchant's CSD: register issuer, issue, cancel, status) | Pending provider choice (#132) | `FakeInvoicingGateway` (in-memory PAC, SAT cancellation rules, `INVOICING_PROVIDER=fake` with ADAPTERS=fake only) ([ADR-0016](adr/0016-cfdi-invoicing-through-a-pac.md)) |
@@ -185,7 +185,7 @@ the list when the wiring split landed (#184), and the payments view left it in #
 | PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
 | PWA `StaffApi`, `MerchantApi` | HTTP, validated against the shared contracts | in-memory scripted |
 | PWA `QrScanner` | rear camera with a QR-only detector | scripted reads |
-| PWA `KeyValueStore` (session, offline scan queue) | `localStorage` | in memory |
+| PWA `KeyValueStore` (session, cart snapshot, offline scan queue) | `localStorage` | in memory |
 | PWA `Connectivity` | `online` / `offline` events | manual switch |
 | PWA `CameraPermission` | Permissions API + `getUserMedia` | scripted answer |
 | PWA `DemoBank` | development route, only with the simulated provider | in-memory settle |
@@ -506,11 +506,15 @@ timings only, never personal data; they reset on restart, which `startedAt` make
 
 Accounts are `Merchant` aggregates with email + password (scrypt) and opaque 12 h sessions,
 described in [ADR-0008](adr/0008-merchant-auth.md). Since [ADR-0020](adr/0020-roles-and-unified-login.md)
-each account also stores exactly one **role** — `buyer`, `seller`, `reviewer` or `admin` — and a
-reviewer also stores the one `storeId` where they verify; accounts written before roles restore as
+each account also stores exactly one **role** — `buyer`, `seller`, `reviewer` or `admin`; a
+reviewer is staff of the seller who created it (`employerId`) and verifies in the stores assigned to
+it in `reviewer_store_assignments`, not in a single `storeId`
+([ADR-0025](adr/0025-sellers-manage-reviewers.md)); accounts written before roles restore as
 `seller`. Every role signs in at the same `/entrar` screen; the PWA picks the home and the menu from
 the role, and the API re-checks the stored role on every privileged route (seller routes answer
-`403` for other roles, `/v1/admin/*` only answers `admin`). The browser authenticates with an **HttpOnly session cookie** (`al_tiro_merchant`,
+`403` for other roles, `/v1/admin/*` only answers `admin`). A buyer's paid purchases are served
+only to that account (`GET /v1/buyer/purchases` and its detail, #342) and read by `Mis compras`
+(`/compras`, #343); the open cart never leaves the device except as the session it belongs to. The browser authenticates with an **HttpOnly session cookie** (`al_tiro_merchant`,
 `SameSite=Lax`, `Secure` over HTTPS) so JavaScript cannot read the credential; cookie-authenticated
 mutations must also send `x-al-tiro-csrf: 1`, while API clients keep using
 `Authorization: Bearer <token>` ([ADR-0011](adr/0011-merchant-session-cookie.md)). Sign-out is a

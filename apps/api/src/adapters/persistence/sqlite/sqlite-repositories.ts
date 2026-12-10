@@ -9,7 +9,9 @@ import {
   ShoppingSession,
   Store,
   err,
+  merchantId,
   ok,
+  storeId,
   type Barcode,
   type CartId,
   type CartSnapshot,
@@ -49,6 +51,7 @@ import {
   type MerchantIdentityRepository,
   type MerchantRepository,
   type MerchantSessionRepository,
+  type ReviewerAssignmentRepository,
 } from '../../../application/ports/repositories/index.js';
 import {
   ApiKeyInUseError,
@@ -62,6 +65,7 @@ import type {
   RecentChecksQuery,
 } from '../../../application/ports/repositories/audit-check-repository.js';
 import type {
+  BuyerPurchaseQuery,
   CartRepository,
   CatalogRepository,
   CatalogSaveError,
@@ -270,6 +274,28 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
     return rows.map((r) => Checkout.restore(decode<CheckoutSnapshot>(r.data)));
   }
 
+  /**
+   * #342: `checkouts_buyer_paid` serves `(buyer_account_id, paid_at)`; ISO instants compare
+   * correctly as text, so the exclusive cursor is a plain `paid_at < ?` and `id` keeps ties
+   * deterministic. Only `paid` rows with an owner are purchases.
+   */
+  async listPaidByBuyer(
+    buyerId: MerchantId,
+    { before, limit }: BuyerPurchaseQuery,
+  ): Promise<readonly Checkout[]> {
+    const cursor = before?.toISOString() ?? null;
+    const rows = this.db
+      .prepare(
+        `SELECT data FROM checkouts
+         WHERE status = 'paid' AND buyer_account_id = ? AND paid_at IS NOT NULL
+           AND (? IS NULL OR paid_at < ?)
+         ORDER BY paid_at DESC, id DESC
+         LIMIT ?`,
+      )
+      .all(buyerId, cursor, cursor, limit) as { data: string }[];
+    return rows.map((r) => Checkout.restore(decode<CheckoutSnapshot>(r.data)));
+  }
+
   /** The deadline lives inside the snapshot, so the window is applied after decoding. */
   async listExpiredSince(since: Date): Promise<readonly Checkout[]> {
     const rows = this.db
@@ -343,9 +369,10 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
     try {
       const result = this.db
         .prepare(
-          `INSERT INTO checkouts (id, store_id, session_id, created_at, paid_at, payment_request_id, status, needs_review_at, version, data)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO checkouts (id, store_id, session_id, buyer_account_id, created_at, paid_at, payment_request_id, status, needs_review_at, version, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
+             buyer_account_id = excluded.buyer_account_id,
              status = excluded.status, paid_at = excluded.paid_at,
              needs_review_at = excluded.needs_review_at, version = excluded.version, data = excluded.data
            -- A paid checkout is terminal (#174) and a versioned write only lands on the version it
@@ -356,6 +383,7 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
           checkout.id,
           checkout.storeId,
           checkout.sessionId,
+          checkout.buyerAccountId,
           checkout.createdAt.toISOString(),
           checkout.payment?.paidAt.toISOString() ?? null,
           checkout.paymentRequest?.id ?? null,
@@ -524,6 +552,17 @@ export class SqliteMerchantRepository implements MerchantRepository {
     return rows.map((row) => Merchant.restore(decode<MerchantSnapshot>(row.data)));
   }
 
+  async listByEmployer(employerId: MerchantId): Promise<readonly Merchant[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT data FROM merchants
+         WHERE json_extract(data, '$.employerId') = ?
+         ORDER BY created_at ASC, id ASC`,
+      )
+      .all(employerId) as { data: string }[];
+    return rows.map((row) => Merchant.restore(decode<MerchantSnapshot>(row.data)));
+  }
+
   async save(merchant: Merchant): Promise<void> {
     // Same answer as the in-memory adapter instead of a raw constraint error from the index.
     const owner = this.db.prepare('SELECT id FROM merchants WHERE email = ?').get(merchant.email) as
@@ -622,6 +661,10 @@ export class SqliteMerchantSessionRepository implements MerchantSessionRepositor
     this.db.prepare('DELETE FROM merchant_sessions WHERE token_hash = ?').run(tokenHash);
   }
 
+  async deleteByMerchantId(merchantId: MerchantId): Promise<void> {
+    this.db.prepare('DELETE FROM merchant_sessions WHERE merchant_id = ?').run(merchantId);
+  }
+
   async deleteExpired(now: Date): Promise<number> {
     const result = this.db
       .prepare('DELETE FROM merchant_sessions WHERE expires_at <= ?')
@@ -671,6 +714,58 @@ export class SqliteAuthAttemptStore implements AuthAttemptStore {
   }
 }
 
+/**
+ * Reviewer store assignments (#336) in `reviewer_store_assignments`. The pair is the primary key,
+ * so a store is never assigned twice to the same reviewer; `replace` runs in one transaction, so
+ * a faulty write leaves the reviewer's previous set untouched.
+ */
+export class SqliteReviewerAssignmentRepository implements ReviewerAssignmentRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async storesOf(reviewerId: MerchantId): Promise<readonly StoreId[]> {
+    const rows = this.db
+      .prepare(
+        'SELECT store_id FROM reviewer_store_assignments WHERE reviewer_account_id = ? ORDER BY store_id ASC',
+      )
+      .all(reviewerId) as { store_id: string }[];
+    return rows.map((row) => storeId(row.store_id));
+  }
+
+  async reviewersOf(store: StoreId): Promise<readonly MerchantId[]> {
+    const rows = this.db
+      .prepare(
+        'SELECT reviewer_account_id FROM reviewer_store_assignments WHERE store_id = ? ORDER BY reviewer_account_id ASC',
+      )
+      .all(store) as { reviewer_account_id: string }[];
+    return rows.map((row) => merchantId(row.reviewer_account_id));
+  }
+
+  async replace(
+    reviewerId: MerchantId,
+    storeIds: readonly StoreId[],
+    assignedBy: MerchantId,
+    now: Date,
+  ): Promise<void> {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare('DELETE FROM reviewer_store_assignments WHERE reviewer_account_id = ?').run(reviewerId);
+      const insert = this.db.prepare(
+        `INSERT INTO reviewer_store_assignments (reviewer_account_id, store_id, assigned_by, assigned_at)
+         VALUES (?, ?, ?, ?)`,
+      );
+      for (const id of storeIds) insert.run(reviewerId, id, assignedBy, now.toISOString());
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  async removeAll(reviewerId: MerchantId): Promise<void> {
+    this.db.prepare('DELETE FROM reviewer_store_assignments WHERE reviewer_account_id = ?').run(reviewerId);
+  }
+}
+
 /** All SQLite repositories over one database connection. */
 export function sqliteRepositories(db: DatabaseSync): Repositories {
   return {
@@ -684,6 +779,7 @@ export function sqliteRepositories(db: DatabaseSync): Repositories {
     merchants: new SqliteMerchantRepository(db),
     merchantIdentities: new SqliteMerchantIdentityRepository(db),
     merchantSessions: new SqliteMerchantSessionRepository(db),
+    reviewerAssignments: new SqliteReviewerAssignmentRepository(db),
     authAttempts: new SqliteAuthAttemptStore(db),
     metrics: new SqliteMetricsRepository(db),
     globalInvoices: new SqliteGlobalInvoiceRepository(db),
@@ -936,6 +1032,25 @@ export class SqliteAuditCheckRepository implements AuditCheckRepository {
       outcome: row.outcome,
       checkedAt: new Date(row.checked_at),
     }));
+  }
+
+  async countByReviewer(
+    reviewerAccountIds: readonly MerchantId[],
+    since: Date,
+  ): Promise<ReadonlyMap<MerchantId, number>> {
+    const counts = new Map<MerchantId, number>(reviewerAccountIds.map((id) => [id, 0]));
+    if (reviewerAccountIds.length === 0) return counts;
+    const placeholders = reviewerAccountIds.map(() => '?').join(', ');
+    const rows = this.db
+      .prepare(
+        `SELECT reviewer_account_id AS reviewer, COUNT(*) AS checks
+         FROM audit_checks
+         WHERE reviewer_account_id IN (${placeholders}) AND checked_at >= ?
+         GROUP BY reviewer_account_id`,
+      )
+      .all(...reviewerAccountIds, since.toISOString()) as { reviewer: MerchantId; checks: number }[];
+    for (const row of rows) counts.set(row.reviewer, Number(row.checks));
+    return counts;
   }
 
   async deleteOlderThan(cutoff: Date): Promise<number> {

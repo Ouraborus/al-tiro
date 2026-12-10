@@ -7,11 +7,11 @@ import { startTestServer } from './support.js';
  * never seed the demo stores, the demo catalog or the published demo accounts by accident.
  */
 describe('deployment environment (ADR-0021)', () => {
-  it('seeds the demonstration stores in the debug environment', async () => {
+  it('seeds only the demo store in the debug environment (#340)', async () => {
     const server = await startTestServer({ APP_ENV: 'debug' });
     try {
       const stores = await server.repositories.stores.list();
-      expect(stores.map((store) => store.id)).toEqual(expect.arrayContaining(['store-demo', 'store-katia']));
+      expect(stores.map((store) => store.id)).toEqual(['store-demo']);
       // No demonstration sales requested: the demo accounts are only created with the sales seed.
       expect(await server.repositories.merchants.list()).toEqual([]);
     } finally {
@@ -30,7 +30,11 @@ describe('deployment environment (ADR-0021)', () => {
         'seller',
       ]);
       const reviewer = merchants.find((merchant) => merchant.role === 'reviewer');
-      expect(reviewer?.storeId).toBe('store-demo');
+      // #336: the reviewer is staff of the demo seller and its store is an assignment.
+      expect(reviewer?.employerId).toBe('merchant-demo');
+      expect(reviewer?.storeId).toBeNull();
+      if (!reviewer) throw new Error('fixture: the demo reviewer was not seeded');
+      expect(await server.repositories.reviewerAssignments.storesOf(reviewer.id)).toEqual(['store-demo']);
     } finally {
       await server.stop();
     }

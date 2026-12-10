@@ -6,7 +6,7 @@ import { authorization, client, signUpMerchant, startTestServer } from './suppor
 const TENANT_ONLY_FIELDS = ['id', 'merchantId', 'paymentAccount', 'owner', 'email'];
 
 describe('buyer store directory (#341)', () => {
-  it('lists the seeded demo stores and the store a merchant registered at /alta', async () => {
+  it('lists the seeded demo store and the store a merchant registered at /alta', async () => {
     const server = await startTestServer();
     try {
       const http = client(server.baseUrl);
@@ -23,9 +23,7 @@ describe('buyer store directory (#341)', () => {
       expect(status).toBe(200);
 
       const stores = (body as { stores: { name: string; entryCode: string; paymentMode: string }[] }).stores;
-      expect(stores.map((store) => store.entryCode)).toEqual(
-        expect.arrayContaining(['demo', 'katia', entryCode]),
-      );
+      expect(stores.map((store) => store.entryCode)).toEqual(expect.arrayContaining(['demo', entryCode]));
       // Sorted by name, the way the PWA renders it.
       expect(stores.map((store) => store.name)).toEqual(
         [...stores.map((store) => store.name)].sort((a, b) => a.localeCompare(b, 'es')),

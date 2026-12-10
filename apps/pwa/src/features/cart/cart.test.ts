@@ -6,7 +6,7 @@ import { PATHS } from '../../app/paths';
 import { compileRoute } from '../../app/route-pattern';
 import { testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
-import { success, type ShopperApi } from '../../services/api/shopper-api';
+import { success, type ApiResult, type ShopperApi } from '../../services/api/shopper-api';
 import { defineElements, type AtQuantityStepper } from '../../ui';
 import { cartFeature } from './index';
 import { formatWeight, payBlock, withoutLine, withQuantity } from './cart-state';
@@ -129,6 +129,8 @@ describe('cart service', () => {
       kind: 'paid',
       cart: { status: 'locked', itemCount: 1 },
     });
+    // The cart on the device was paid: it is history now, read from "Mis compras" (#343).
+    expect(setup.services.session.cartSnapshot()).toBeNull();
   });
 
   it('changes quantities and removes lines, with clear problems', async () => {
@@ -329,6 +331,40 @@ describe('cart screen', () => {
     setup.services.bus.emit('connectivity-changed', { online: true });
     await vi.waitFor(() => expect(pay(view)?.hasAttribute('aria-disabled')).toBe(false));
     expect(view.querySelector('.cart__notice')).toBeNull();
+  });
+
+  it('paints the saved cart at once, says it is updating, then lets the server answer win', async () => {
+    const setup = await withVisit(1);
+    let resolveCart: ((result: ApiResult<CartDto>) => void) | undefined;
+    vi.spyOn(setup.api, 'getCart').mockReturnValue(
+      new Promise<ApiResult<CartDto>>((resolve) => {
+        resolveCart = resolve;
+      }),
+    );
+    const { view } = mount(setup.services);
+
+    // The snapshot on the device is readable before the server answers.
+    expect(view.querySelectorAll('.cart-line')).toHaveLength(1);
+    expect(view.querySelector('.cart__total at-price')?.getAttribute('centavos')).toBe('2650');
+    expect(text(view, '.cart__updating')).toBe(copy.updating);
+
+    resolveCart?.(success(cartOf([milkLine, tomatoLine])));
+    await vi.waitFor(() => expect(view.querySelectorAll('.cart-line')).toHaveLength(2));
+    // The server's copy wins over the snapshot, and the screen stops saying it is updating.
+    expect(view.querySelector('.cart__total at-price')?.getAttribute('centavos')).toBe('7751');
+    expect(view.querySelector('.cart__updating')).toBeNull();
+  });
+
+  it('does not let the cart change while a scan is still queued (#317)', async () => {
+    const setup = await withVisit(2, false);
+    await setup.services.scans.scan(setup.sessionId, BARCODES.ean13);
+    const { view } = mount(setup.services);
+
+    // The price could still change when the queued scan arrives: editing waits for it.
+    expect(view.querySelector('at-quantity-stepper')?.hasAttribute('inert')).toBe(true);
+    expect(view.querySelector<HTMLButtonElement>('.cart-line__remove')?.disabled).toBe(true);
+    // The reason is on screen, not only in the disabled state.
+    expect(view.textContent).toContain(copy.payPending(1));
   });
 
   it('keeps a failed change on screen with retry, instead of a card that disappears', async () => {

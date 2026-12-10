@@ -22,6 +22,14 @@ export class CartService {
     return this.services.session.load();
   }
 
+  /**
+   * The cart kept on the device, for an instant paint before the API answers (#343). The server's
+   * copy always replaces it in `refresh`; prices are never computed from it.
+   */
+  savedCart(): CartDto | null {
+    return this.services.session.cartSnapshot()?.cart ?? this.session()?.cart ?? null;
+  }
+
   entryCode(): string | null {
     return this.services.session.entryCode();
   }
@@ -58,8 +66,10 @@ export class CartService {
     }
     const error = apiError(result.error, result.status, result);
     if (error.kind === 'visit-paid') {
-      // The visit is paid, not gone: keep the cart it left and show its receipt (#292).
+      // The visit is paid, not gone: keep the cart it left and show its receipt (#292). The paid
+      // cart stops being a snapshot: its history is read from "Mis compras" (#343).
       this.services.scans.discard(session.sessionId);
+      this.services.session.markCheckoutPaid();
       return { kind: 'paid', cart: session.cart };
     }
     if (error.kind === 'expired-visit') {

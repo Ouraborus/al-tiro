@@ -1,8 +1,8 @@
 # Al Tiro — instrucciones de prueba
 
-Todo se puede probar desde un teléfono. La demo pública tiene dos tiendas: **`katia`** cobra **CoDi
-real** a la cuenta de la tienda (del equipo) y **`demo`** simula el banco, sin mover dinero. La
-pantalla de inicio (https://al-tiro.onrender.com) enlaza a las dos.
+Todo se prueba desde un teléfono. La demo pública tiene dos tiendas: **`katia`**, la tienda del
+equipo registrada en `/alta`, cobra **CoDi real** a su cuenta, y **`demo`** simula el banco, sin
+mover dinero. La pantalla de inicio (https://al-tiro.onrender.com) enlaza a las dos.
 
 ## 0. Antes de empezar
 
@@ -18,7 +18,7 @@ Si algo no responde, recarga una vez y avísanos: el servicio no duerme.
 ## 1. Flujo del cliente (≈5 minutos)
 
 1. Abre **https://al-tiro.onrender.com/s/katia** para el cobro real, o **/s/demo** sin mover
-   dinero (o escanea el QR de la entrada). Te manda a **`/entrar`**: entra con
+   dinero (o escanea su QR). Te manda a **`/entrar`**: entra con
    **`comprador@al-tiro.mx`** / **`al-tiro-demo`** y vuelves a esa tienda.
 2. Pulsa **“Empezar a escanear”** y permite la cámara; o elige **“Escribir código”** y teclea el
    código de barras.
@@ -49,15 +49,14 @@ Si algo no responde, recarga una vez y avísanos: el servicio no duerme.
 2. Entra en **`/entrar`** con **`revisor@al-tiro.mx`** / **`al-tiro-demo`** (ligado a la tienda
    `demo`). Es la única credencial del mostrador: no hay código de tienda ni PIN.
 3. Esta cuenta verifica **solo comprobantes de `demo`**: si escaneas uno de `katia` responde
-   **“Este comprobante es de otra tienda”**. El comprobante de un cobro real en `katia` lo verifica
-   el equipo durante la evaluación (su cuenta no se publica porque puede consumir pases reales de
-   clientes).
+   **“Este comprobante es de otra tienda”**. El comprobante de un cobro real en `katia` lo
+   verifica el equipo durante la evaluación (su cuenta no se publica).
 4. Pulsa **“Verificar comprobante”** y apunta la cámara al QR del comprobante del cliente.
 5. El servidor responde con uno de estos resultados:
    - **“Comprobante válido”**: puede pasar.
    - **“Revisión rápida”**: muestra la lista de productos y el total para contar la bolsa; elige
      **“Todo coincide”** o **“No coincide”** (queda registrado para las métricas).
-   - **“Este comprobante ya se escaneó”**: el mismo QR no se puede reutilizar, ni con una captura.
+   - **“Este comprobante ya se escaneó”**: el mismo QR no se reutiliza, ni con una captura.
 6. Vuelve a escanear el mismo QR: verás el aviso de reutilización, que impide compartir un
    comprobante.
 
@@ -68,7 +67,7 @@ Si algo no responde, recarga una vez y avísanos: el servicio no duerme.
 2. Crea tu cuenta (nombre, correo y una contraseña de al menos 10 caracteres) y elige
    **“Vendo en mi tienda”**, o entra si ya la tienes.
 3. Escribe el nombre del negocio y, si quieres, la sucursal.
-4. Pulsa **“Crear mi tienda”**: obtienes el **QR de entrada**, el **código** y la liga para abrirla.
+4. Pulsa **“Crear mi tienda”**: obtienes el **QR**, el **código** y la liga para abrirla.
 5. Pulsa **“Conectar mis cobros con pey”** si tienes llaves de pey: la pantalla te da la URL exacta
    del webhook y pide tu API key y el secreto `whsec_…`. Sin llaves puedes omitirlo: la tienda
    funciona en **modo demostración**.
@@ -79,11 +78,10 @@ Si algo no responde, recarga una vez y avísanos: el servicio no duerme.
 
 1. Abre **https://al-tiro.onrender.com/entrar**.
 2. Entra con el comercio publicado: correo **`demo@al-tiro.mx`**, contraseña **`al-tiro-demo`**; te
-   lleva al alta de tienda y desde ahí a **`/panel`**.
+   lleva a **`/panel`**.
 3. Verás la tienda **`demo`** con una semana de ventas, comprobantes y revisiones de salida, y
    arriba el aviso **“Datos de demostración”**.
-4. Prueba los periodos **Hoy**, **7 días** y **30 días**, el gráfico por hora y la tabla
-   **“Ver los datos por hora”**.
+4. Prueba los periodos **Hoy**, **7 días** y **30 días**, el gráfico y la tabla por hora.
 
 Esa semana es **ficticia**: muestra el panel sin cobrar nada y no es evidencia de uso real. La
 tienda de demostración nunca cobra dinero real. Las métricas de una tienda nueva en `/alta` empiezan
@@ -102,8 +100,7 @@ en cero y no muestran el aviso.
 - El **QR del comprobante cambia cada 15 segundos**: una foto deja de servir.
 - El pago **solo** aparece cuando el webhook firmado confirma; no hay botón de “marcar como pagado”
   en el flujo del cliente.
-- La salida decide con **reglas de riesgo** (productos marcados, monto, azar) y registra lo que
-  encuentra.
+- La salida decide con **reglas de riesgo** (productos marcados, monto, azar).
 - `https://al-tiro.onrender.com/health` muestra el modo de adaptadores y el estado del webhook.
 
 ## 6. Correr todo en local, sin dinero
@@ -115,7 +112,7 @@ npm run dev               # API en :3000, PWA en :5173
 ```
 
 Abre **http://localhost:5173**: el inicio lista las dos tiendas. En este modo el checkout muestra
-**“Aprobar pago”**: simula la respuesta del banco y permite recorrer el flujo completo (pago, recibo,
+**“Aprobar pago”**: simula al banco y permite recorrer todo el flujo (pago, recibo,
 verificación) sin CoDi.
 
 En local, sin `DATABASE_PATH`, la API usa la base **en memoria**: los datos se pierden al reiniciar.

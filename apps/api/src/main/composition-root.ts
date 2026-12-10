@@ -7,6 +7,7 @@ import { wireInvoicing } from './wiring/invoicing.js';
 import { wireMaintenance } from './wiring/maintenance.js';
 import { wirePayments } from './wiring/payments.js';
 import { wirePersistence } from './wiring/persistence.js';
+import { warnRetiredEnv } from './wiring/retired-env.js';
 import { wireRuntime } from './wiring/runtime.js';
 import { seedDeployment } from './wiring/seeding.js';
 import type { ComposedApp, CompositionOverrides } from './wiring/types.js';
@@ -30,6 +31,8 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   }
 
   const runtime = wireRuntime(overrides);
+  // Retired deployment configuration (#336) is only a warning: the service must keep booting.
+  warnRetiredEnv(runtime.logger, overrides.env ?? process.env);
   const persistence = wirePersistence(config, overrides);
   const payments = wirePayments({ config, overrides, runtime, persistence });
   const invoicing = wireInvoicing({ config, runtime, persistence });
@@ -44,16 +47,15 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     passwords: auth.passwords,
   });
   /**
-   * The two demonstration stores, offered on the landing page and seeded at boot. They are demo
-   * data, so they only exist in the debug environment (ADR-0021): a production tenant deployment
-   * starts empty and registers its own store.
+   * The demonstration store, offered on the landing page and seeded at boot. It is demo data, so
+   * it only exists in the debug environment (ADR-0021): a production tenant deployment starts
+   * empty and registers its own store. The team's real store is registered at `/alta` (#340).
    */
-  const fixtures = config.appEnv === 'debug' ? fixtureStores({ realPayments: config.pey !== null }) : [];
+  const fixtures = config.appEnv === 'debug' ? fixtureStores() : [];
   /**
    * The catalogs `/alta` may copy into a new store (#296): only the fictional `demo` fixture and
    * only in the debug environment (ADR-0021). A production tenant deployment offers none, so a
-   * registered store starts with an empty catalog; the team's real-money store is never a
-   * template.
+   * registered store starts with an empty catalog; a merchant's store is never a template.
    */
   const catalogTemplateStoreIds: readonly StoreId[] =
     config.appEnv === 'debug'

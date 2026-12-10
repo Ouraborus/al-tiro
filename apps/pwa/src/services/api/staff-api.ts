@@ -6,7 +6,7 @@ import {
   MERCHANT_CSRF_HEADER_VALUE,
   RecentDifferencesDto,
   StaffReceiptDto,
-  StaffStoreDto,
+  StaffStoresDto,
   VerificationDto,
   type AuditOutcomeDto,
   type Endpoint,
@@ -24,10 +24,10 @@ import { failure, responseMeta, success, type ApiResult } from './shopper-api';
  */
 export interface StaffApi {
   /**
-   * The store of the signed-in reviewer. This is a cookie call: the unified session proves the
-   * role, and the response names the store for the staff home.
+   * The stores of the signed-in reviewer (#336). This is a cookie call: the unified session proves
+   * the role, and the response names the stores the staff screens may show.
    */
-  me(): Promise<ApiResult<StaffStoreDto>>;
+  me(): Promise<ApiResult<StaffStoresDto>>;
   /**
    * Asks the server whether a scanned receipt QR is genuine and paid. `scanId` (#298) is the
    * client-generated id of one physical scan: a retry after a lost response reuses it so the
@@ -36,15 +36,19 @@ export interface StaffApi {
   verifyReceipt(qrToken: string, scanId: string): Promise<ApiResult<VerificationDto>>;
   /** Records what the quick check found; returns the store's recent numbers. */
   recordCheck(receiptId: string, outcome: AuditOutcomeDto): Promise<ApiResult<AuditSummaryDto>>;
-  /** Checks performed recently at the store, for the staff panel. */
-  getAuditSummary(): Promise<ApiResult<AuditSummaryDto>>;
+  /**
+   * Checks performed recently at one of the account's stores (#85). `storeId` is the store the
+   * staff member chose (#339); omitted means the account's only store.
+   */
+  getAuditSummary(storeId?: string): Promise<ApiResult<AuditSummaryDto>>;
   /**
    * The store's last differences, newest first (#85): receipt id, amount and time only, no
-   * shopper data. `limit` defaults to the contract's 20 on the server.
+   * shopper data. `storeId` scopes the list to the store the staff member chose (#339) and
+   * `limit` defaults to the contract's 20 on the server.
    */
-  getRecentDifferences(limit?: number): Promise<ApiResult<RecentDifferencesDto>>;
+  getRecentDifferences(storeId?: string, limit?: number): Promise<ApiResult<RecentDifferencesDto>>;
   /** The basket lines behind one difference, so the panel opens the same receipt the check saw. */
-  getReceipt(receiptId: string): Promise<ApiResult<StaffReceiptDto>>;
+  getReceipt(receiptId: string, storeId?: string): Promise<ApiResult<StaffReceiptDto>>;
 }
 
 export interface HttpStaffApiOptions {
@@ -55,6 +59,16 @@ export interface HttpStaffApiOptions {
 }
 
 const TIMEOUT_MS = 15_000;
+
+/** `?storeId=…&limit=…`, leaving out what the caller did not send. */
+function queryString(params: Readonly<Record<string, string | number | undefined>>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') search.set(key, String(value));
+  }
+  const encoded = search.toString();
+  return encoded === '' ? '' : `?${encoded}`;
+}
 
 /**
  * The part of a zod schema this client needs. It is structural on purpose: the PWA depends on
@@ -76,8 +90,8 @@ export class HttpStaffApi implements StaffApi {
     this.timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   }
 
-  me(): Promise<ApiResult<StaffStoreDto>> {
-    return this.send(ENDPOINTS.staffMe, StaffStoreDto);
+  me(): Promise<ApiResult<StaffStoresDto>> {
+    return this.send(ENDPOINTS.staffMe, StaffStoresDto);
   }
 
   async verifyReceipt(qrToken: string, scanId: string): Promise<ApiResult<VerificationDto>> {
@@ -115,17 +129,23 @@ export class HttpStaffApi implements StaffApi {
     return this.send(ENDPOINTS.recordAuditCheck, AuditSummaryDto, { receiptId, outcome });
   }
 
-  async getAuditSummary(): Promise<ApiResult<AuditSummaryDto>> {
-    return this.send(ENDPOINTS.getAuditSummary, AuditSummaryDto);
+  async getAuditSummary(storeId?: string): Promise<ApiResult<AuditSummaryDto>> {
+    return this.send(ENDPOINTS.getAuditSummary, AuditSummaryDto, undefined, queryString({ storeId }));
   }
 
-  async getRecentDifferences(limit?: number): Promise<ApiResult<RecentDifferencesDto>> {
-    const search = limit === undefined ? '' : `?limit=${encodeURIComponent(String(limit))}`;
-    return this.send(ENDPOINTS.getRecentDifferences, RecentDifferencesDto, undefined, search);
+  async getRecentDifferences(storeId?: string, limit?: number): Promise<ApiResult<RecentDifferencesDto>> {
+    return this.send(
+      ENDPOINTS.getRecentDifferences,
+      RecentDifferencesDto,
+      undefined,
+      queryString({ storeId, limit }),
+    );
   }
 
-  async getReceipt(receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
-    return this.send(ENDPOINTS.getStaffReceipt, StaffReceiptDto, undefined, '', { receiptId });
+  async getReceipt(receiptId: string, storeId?: string): Promise<ApiResult<StaffReceiptDto>> {
+    return this.send(ENDPOINTS.getStaffReceipt, StaffReceiptDto, undefined, queryString({ storeId }), {
+      receiptId,
+    });
   }
 
   /**

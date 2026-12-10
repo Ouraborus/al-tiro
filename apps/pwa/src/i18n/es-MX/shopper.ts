@@ -221,6 +221,8 @@ export const cart = {
     body: 'Pésala en el área de empaque antes de pagar. El personal de apoyo le pone la etiqueta con el precio.',
   },
   savedCopy: 'Sin conexión. Este es tu carrito guardado en el teléfono.',
+  /** The device snapshot is on screen while the API confirms prices and totals (#343). */
+  updating: 'Actualizando…',
   locked: {
     title: 'Tienes un pago en curso',
     body: 'Para cambiar tu carrito, termina el pago o espera a que venza.',
@@ -416,5 +418,80 @@ export const exitPass = {
     title: 'Primero entra a la tienda',
     body: 'Escanea el QR de la entrada para empezar a comprar.',
     action: 'Ir al inicio',
+  },
+} as const;
+
+/**
+ * Buyer surface: the paid purchases kept by the server (`/compras`, `/compras/:checkoutId`). The
+ * cart lives on the device; the history is the account's, so it survives the visit (#343).
+ */
+export const purchases = {
+  title: 'Mis compras',
+  heading: 'Mis compras',
+  loading: 'Cargando tus compras',
+  /** The next page of the history; the cursor is the API's, never a page number on the device. */
+  more: 'Ver más',
+  loadingMore: 'Cargando más compras',
+  /** Store, when it was paid and how many items, on one line that never truncates. */
+  whenItems: (when: string, items: number) =>
+    `${when} · ${items === 1 ? '1 producto' : `${items} productos`}`,
+  total: 'Total',
+  statusLabel: 'Estado del comprobante',
+  status: {
+    valid: 'Vigente',
+    used: 'Usado',
+    expired: 'Vencido',
+  },
+  empty: {
+    title: 'Aún no tienes compras.',
+    body: 'Cuando pagues una compra, aquí verás su detalle y su comprobante.',
+    action: 'Ir a las tiendas',
+  },
+  /** A history that could not be read. The shared error state adds the support reference. */
+  errors: {
+    offline: {
+      title: 'No pudimos cargar tus compras',
+      body: 'Estás sin conexión. Vuelve a intentarlo cuando recuperes la señal.',
+      action: 'Intentar de nuevo',
+    },
+    unavailable: {
+      title: 'No pudimos cargar tus compras',
+      body: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
+      action: 'Intentar de nuevo',
+    },
+  },
+  detail: {
+    title: 'Tu compra',
+    heading: 'Tu compra',
+    back: 'Volver a mis compras',
+    loading: 'Cargando tu compra',
+    paidAt: (when: string) => `Pagada el ${when}`,
+    receipt: 'Ver comprobante',
+    itemsHeading: 'Lo que compraste',
+    /** A unit line: the quantity was paid; the price is the server's. */
+    unitLine: (quantity: number, price: string) => `${quantity} × ${price}`,
+    weighed: (weight: string) => weight,
+    errors: {
+      offline: {
+        title: 'No pudimos cargar tu compra',
+        body: 'Estás sin conexión. Vuelve a intentarlo cuando recuperes la señal.',
+        action: 'Intentar de nuevo',
+      },
+      unavailable: {
+        title: 'No pudimos cargar tu compra',
+        body: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
+        action: 'Intentar de nuevo',
+      },
+      notFound: {
+        title: 'No encontramos esta compra',
+        body: 'Puede que ya no esté disponible. Vuelve a tu historial de compras.',
+        action: 'Ir a mis compras',
+      },
+    },
+  },
+  /** Polite announcements: a page arrived, or a newer page was appended. */
+  announcer: {
+    loaded: (count: number) => (count === 1 ? '1 compra cargada' : `${count} compras cargadas`),
+    more: (count: number) => (count === 1 ? '1 compra más' : `${count} compras más`),
   },
 } as const;
