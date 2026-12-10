@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
 import { enterStore, signInBuyer } from './support/roles';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
@@ -14,7 +15,6 @@ test("the buyer's home lists the stores and a signed-in buyer lands in the scann
   const demo = page.getByRole('link', { name: /Súper Al Tiro Demo/ });
   await expect(demo).toHaveAttribute('href', '/s/demo');
   await expect(demo).toContainText('Demostración');
-  await expect(page.getByRole('link', { name: /Tienda de Katia/ })).toHaveAttribute('href', '/s/katia');
 
   // The acceptance journey: buyer signs in -> opens /s/demo -> lands on /escanear.
   await enterStore(page, 'demo');
@@ -38,6 +38,13 @@ test('the same store QR keeps the open visit and returns to the scanner', async 
 });
 
 test('a visit open in another store asks before replacing it', async ({ page }) => {
+  // A second store registered the way any merchant does, so the shopper really has another store
+  // to go to and the test does not depend on a seeded fixture (#341, #340).
+  const suffix = uniqueSuffix();
+  await signUpMerchant(page, `dueno-${suffix}@ejemplo.mx`);
+  const otherCode = await createStore(page, `Abarrotes ${suffix}`, null);
+  await signInBuyer(page);
+
   await enterStore(page, 'demo');
   // One product in the demo store's cart, as if the buyer had been scanning there.
   await page.getByRole('button', { name: 'Escribir código' }).first().click();
@@ -46,7 +53,7 @@ test('a visit open in another store asks before replacing it', async ({ page }) 
   await expect(page.getByRole('navigation', { name: 'Ver carrito' })).toContainText('1 producto');
 
   // The buyer now scans another store's QR: the open cart is a decision, not something to drop.
-  await page.goto('/s/katia');
+  await page.goto(`/s/${otherCode}`);
   await expect(heading(page, 'Tu compra sigue abierta')).toBeFocused();
   await expect(page.getByText('Súper Al Tiro Demo')).toBeVisible();
   await expect(page.getByText('1 producto')).toBeVisible();
@@ -56,7 +63,7 @@ test('a visit open in another store asks before replacing it', async ({ page }) 
   // Starting over opens the scanned store and lands in its scanner.
   await page.getByRole('button', { name: 'Empezar una compra nueva' }).click();
   await expect(page).toHaveURL(/\/escanear$/);
-  await expect(page.locator('.scanner__chip')).toHaveText(/Tienda de Katia/);
+  await expect(page.locator('.scanner__chip')).toHaveText(new RegExp(`Abarrotes ${suffix}`));
 });
 
 test('unknown store: says so and offers the way home', async ({ page }) => {
