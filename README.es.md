@@ -44,8 +44,8 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 
 - **Un solo login para todos los roles:** `/entrar` con el mismo correo y contraseña
   (`al-tiro-demo` para las cuatro cuentas de demostración):
-  - **Comprador** `comprador@al-tiro.mx` → inicio del comprador; si escaneó un QR de tienda,
-    vuelve ahí después de entrar.
+  - **Comprador** `comprador@al-tiro.mx` → inicio del comprador y `/compras`; si escaneó un QR de
+    tienda, vuelve ahí después de entrar.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` y `/panel`; su semana de ventas es ficticia y está
     etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, ligado a la tienda de demostración.
