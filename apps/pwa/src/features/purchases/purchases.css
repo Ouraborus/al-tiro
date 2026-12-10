@@ -80,6 +80,15 @@
   padding-block: var(--space-8);
 }
 
+/*
+ * This feature toggles `hidden` on elements whose class sets a display (`grid` for the skeletons
+ * and the empty state, `flex` for the buttons): the class would beat the user agent's `[hidden]`
+ * rule, so the attribute is honoured explicitly for every state element here.
+ */
+.purchases [hidden] {
+  display: none;
+}
+
 /* ---------- Detail ---------- */
 
 .purchase-detail__summary {
