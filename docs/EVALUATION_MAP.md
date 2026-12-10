@@ -2,7 +2,7 @@
 
 Where a reviewer can verify each criterion, and what is still missing. Every row points to
 files or links that exist **today**; rows marked *pending* or *partial* say what is not there yet,
-on purpose. Last reviewed: 2026-12-10, source tree `981acd5c56a9`.
+on purpose. Last reviewed: 2026-12-10, source tree `0ef367c3d7ad`.
 
 ## Use of CoDi and the pey API — 30%
 

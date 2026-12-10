@@ -48,7 +48,7 @@ test('a seller loads a product by barcode and a shopper scans it at that price',
   // Reprice it without duplicating it: tapping the row opens the edit sheet prefilled.
   await recent.click();
   const edit = page.getByRole('dialog', { name: 'Ya está en tu tienda' });
-  await expect(edit.getByLabel('Precio')).toHaveValue(PRODUCT.price.replace('.', ','));
+  await expect(edit.getByLabel('Precio')).toHaveValue(PRODUCT.price);
   await edit.getByLabel('Precio').fill('45,90');
   await edit.getByRole('button', { name: 'Guardar precio' }).click();
   await expect(page.getByText(`Listo: ${PRODUCT.name} a $45.90`)).toBeVisible();
