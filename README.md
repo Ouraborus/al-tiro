@@ -116,7 +116,7 @@ source.
 |---|---|
 | [`docs/EVALUATION_MAP.md`](docs/EVALUATION_MAP.md) | Every evaluation criterion with checkable evidence |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Hexagonal architecture, ports and adapters, flows |
-| [`docs/IMPACT.md`](docs/IMPACT.md) | The sourced problem and the modelled merchant value |
+| [`docs/IMPACT.md`](docs/IMPACT.md) | The sourced problem and the public Tiendas 3B case study |
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | How Al Tiro sustains itself without touching merchant money |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Measured performance and accessibility |
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring |

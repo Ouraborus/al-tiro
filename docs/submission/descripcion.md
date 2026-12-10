@@ -51,9 +51,9 @@ pago se confirmó **27 segundos** después, por la vía del webhook.
 
 ## Impacto
 
-Con los promedios publicados de Tiendas 3B (3,346 tiendas, ticket de MXN 94.9) y el salario mínimo
-2026, liberar 0.9 minutos por canasta equivale a **~10 horas por tienda al día** contra una
-suscripción de MXN 499 al mes. Supuestos y pendientes en `docs/IMPACT.md`.
+El 85 % de las compras de hasta MXN 500 se pagaron en efectivo (ENIF 2024); CoDi tiene 22.1 millones
+de cuentas y solo 1,081 comercios inscritos (Banxico, 2025). Al Tiro no publica estimaciones de
+ahorro: solo muestra las ventas de la tienda en `/panel`.
 
 ## Enlaces
 

@@ -202,7 +202,7 @@ reconciliation tools **are** admitted.
       absent from `apps/pwa/dist`)
 - [x] No pey/Banxico/3B branding implying an official product or partnership (notice in
       `README.md`)
-- [x] Every number in our materials is sourced or labelled as an assumption
-      (`docs/IMPACT.md` §3 and §6; `docs/EVALUATION_MAP.md`)
+- [x] Every number in our materials is sourced (`docs/IMPACT.md` §1 and §4–§8;
+      `docs/EVALUATION_MAP.md`), and we publish no savings estimate of our own
 - [ ] Member list matches the portal
 - [ ] Demo stays online until at least Jan 31, 2027
