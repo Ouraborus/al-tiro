@@ -47,7 +47,7 @@ export const landing = {
     },
     merchants: {
       title: 'Comercios',
-      body: 'Registra tu tienda en /entrar, conecta tu cuenta de pey y recibe el dinero en tu propia cuenta. Puedes asignar a quién revisa la salida.',
+      body: 'Crea tu cuenta de vendedor, registra tu tienda y conecta tu cuenta de pey: el dinero llega a tu propia cuenta. Tú decides quién revisa la salida.',
     },
   },
   demo: {
