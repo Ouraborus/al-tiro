@@ -1,6 +1,16 @@
-import { DEMO_STORE, OTHER_STORE, aPaidCheckout, aRequestedCheckout } from '@al-tiro/testing';
+import {
+  DEMO_STORE,
+  OTHER_STORE,
+  PAYMENT_REQUEST,
+  aLockedCart,
+  aPaidCheckout,
+  aRequestedCheckout,
+} from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
-import { receiptId } from '../shared/ids.js';
+import { Checkout } from '../checkout/checkout.js';
+import { Money } from '../money/money.js';
+import { demoDiscount } from '../pricing/discount.js';
+import { checkoutId, receiptId } from '../shared/ids.js';
 import { DEFAULT_RECEIPT_TTL_MS, Receipt } from './receipt.js';
 
 const issuedAt = new Date('2026-12-01T12:02:00.000Z');
@@ -173,5 +183,106 @@ describe('write versions (#175)', () => {
     });
     expect(verified.receipt.version).toBe(1);
     expect(Receipt.restore(verified.receipt.toSnapshot()).version).toBe(1);
+  });
+});
+
+describe('discounts (#329)', () => {
+  /** The 5 300-centavo cart paid with a demo discount down to one centavo. */
+  const discountedCheckout = () => {
+    const created = Checkout.open({
+      id: checkoutId('co-demo'),
+      cart: aLockedCart(),
+      now: issuedAt,
+      discounts: demoDiscount(Money.of(1)),
+    });
+    if (!created.ok) throw new Error(created.error);
+    const requested = created.value.markRequested(
+      {
+        id: PAYMENT_REQUEST,
+        expiresAt: new Date(issuedAt.getTime() + 300_000),
+        channel: 'push',
+        link: null,
+        qrPayload: null,
+      },
+      issuedAt,
+    );
+    if (!requested.ok) throw new Error(requested.error);
+    const paid = requested.value.checkout.confirmPayment(
+      {
+        paymentRequestId: PAYMENT_REQUEST,
+        amount: Money.of(1),
+        reference: 'SPEI-DEMO-1',
+        paidAt: issuedAt,
+      },
+      issuedAt,
+    );
+    if (!paid.ok) throw new Error(paid.error);
+    return paid.value.checkout;
+  };
+
+  it('copies subtotal, discounts and the charged total from the checkout', () => {
+    const issued = Receipt.issue({ id: receiptId('r-demo'), checkout: discountedCheckout(), now: issuedAt });
+    if (!issued.ok) throw new Error(issued.error);
+    const { receipt } = issued.value;
+    expect(receipt.subtotal.centavos).toBe(5_300);
+    expect(receipt.discounts).toEqual([{ code: 'demo', amount: Money.of(5_299) }]);
+    expect(receipt.total.centavos).toBe(1);
+    expect(receipt.netLineTotals).toEqual([Money.of(1)]);
+    expect(Money.sum(receipt.netLineTotals)).toEqual(receipt.total);
+  });
+
+  it('spreads the discount over several lines without losing a centavo', () => {
+    const twoLines = Receipt.restore({
+      id: receiptId('r-two'),
+      storeId: DEMO_STORE,
+      checkoutId: checkoutId('co-two'),
+      lines: [
+        {
+          kind: 'unit',
+          key: 'p-a',
+          productId: 'p-a' as never,
+          name: 'A',
+          unitPrice: Money.of(5_000),
+          quantity: 1,
+          total: Money.of(5_000),
+        },
+        {
+          kind: 'unit',
+          key: 'p-b',
+          productId: 'p-b' as never,
+          name: 'B',
+          unitPrice: Money.of(3_650),
+          quantity: 1,
+          total: Money.of(3_650),
+        },
+      ],
+      subtotal: Money.of(8_650),
+      discounts: [{ code: 'demo', amount: Money.of(8_649) }],
+      total: Money.of(1),
+      paymentReference: 'SPEI-DEMO-2',
+      issuedAt,
+      expiresAt: new Date(issuedAt.getTime() + DEFAULT_RECEIPT_TTL_MS),
+      verificationCount: 0,
+      firstVerifiedAt: null,
+    });
+    expect(Money.sum(twoLines.netLineTotals)).toEqual(twoLines.total);
+    expect(twoLines.netLineTotals.every((amount) => amount.centavos >= 0)).toBe(true);
+  });
+
+  it('returns the line totals unchanged when there is no discount', () => {
+    const { receipt } = issue();
+    expect(receipt.netLineTotals).toEqual(receipt.lines.map((line) => line.total));
+  });
+
+  it('restores a snapshot written before subtotal and discounts existed', () => {
+    const legacy = issue().receipt.toSnapshot() as unknown as Record<string, unknown>;
+    delete legacy['subtotal'];
+    delete legacy['discounts'];
+    const restored = Receipt.restore(legacy as never);
+    expect(restored.subtotal).toEqual(restored.total);
+    expect(restored.discounts).toEqual([]);
+    expect(restored.netLineTotals).toEqual(restored.lines.map((line) => line.total));
+    expect(restored.toSnapshot().subtotal).toEqual(restored.total);
+    expect(restored.toSnapshot().discounts).toEqual([]);
   });
 });

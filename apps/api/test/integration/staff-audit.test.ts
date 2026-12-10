@@ -21,7 +21,8 @@ describe('staff audit checks over HTTP', () => {
   let STAFF: Record<string, string>;
 
   beforeEach(async () => {
-    server = await startTestServer();
+    // Amounts here are the real prices; the demo discount has its own suite (#330).
+    server = await startTestServer({ DEMO_DISCOUNT: 'false' });
     api = client(server.baseUrl);
     reviewer = await signUpReviewer(server);
     STAFF = reviewerHeaders(reviewer);

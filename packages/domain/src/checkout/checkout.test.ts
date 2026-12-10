@@ -1,6 +1,7 @@
 import { PAYMENT_REQUEST, aLockedCart, aRequestedCheckout, aUnitProduct, anOpenCart } from '@al-tiro/testing';
 import { describe, expect, it } from 'vitest';
 import { Money } from '../money/money.js';
+import { demoDiscount, noDiscounts } from '../pricing/discount.js';
 import { checkoutId, paymentRequestId } from '../shared/ids.js';
 import type { Result } from '../shared/result.js';
 import { Checkout, type PaymentConfirmation } from './checkout.js';
@@ -26,7 +27,7 @@ const confirmation = (
 describe('Checkout.open', () => {
   it('snapshots a locked cart: lines and amount', () => {
     const cart = aLockedCart();
-    const checkout = value(Checkout.open({ id: checkoutId('co-1'), cart, now: t0 }));
+    const checkout = value(Checkout.open({ id: checkoutId('co-1'), cart, now: t0, discounts: noDiscounts }));
     expect(checkout.status).toBe('created');
     expect(checkout.amount.centavos).toBe(5_300);
     expect(checkout.lines).toEqual(cart.lines);
@@ -38,11 +39,13 @@ describe('Checkout.open', () => {
 
   it('refuses an open or empty cart', () => {
     const open = value(anOpenCart().addUnits(aUnitProduct()));
-    expect(Checkout.open({ id: checkoutId('co'), cart: open, now: t0 })).toEqual({
+    expect(Checkout.open({ id: checkoutId('co'), cart: open, now: t0, discounts: noDiscounts })).toEqual({
       ok: false,
       error: 'cart-not-locked',
     });
-    expect(Checkout.open({ id: checkoutId('co'), cart: anOpenCart(), now: t0 })).toEqual({
+    expect(
+      Checkout.open({ id: checkoutId('co'), cart: anOpenCart(), now: t0, discounts: noDiscounts }),
+    ).toEqual({
       ok: false,
       error: 'empty-cart',
     });
@@ -51,7 +54,9 @@ describe('Checkout.open', () => {
 
 describe('payment lifecycle', () => {
   it('created → requested emits CheckoutRequested', () => {
-    const created = value(Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now: t0 }));
+    const created = value(
+      Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now: t0, discounts: noDiscounts }),
+    );
     const { checkout, event } = value(
       created.markRequested(
         { id: PAYMENT_REQUEST, expiresAt: at(300_000), channel: 'push', link: null, qrPayload: null },
@@ -100,7 +105,9 @@ describe('payment lifecycle', () => {
   });
 
   it('cannot be paid before a payment request exists', () => {
-    const created = value(Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now: t0 }));
+    const created = value(
+      Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now: t0, discounts: noDiscounts }),
+    );
     expect(created.confirmPayment(confirmation(created), t0)).toEqual({
       ok: false,
       error: 'invalid-transition',
@@ -210,5 +217,71 @@ describe('write versions (#175)', () => {
     if (!repeat.ok) throw new Error('setup');
     expect(repeat.value.checkout).toBe(paid.value.checkout);
     expect(repeat.value.checkout.version).toBe(2);
+  });
+});
+
+describe('discounts (#329)', () => {
+  const open = (discounts = noDiscounts) =>
+    value(Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now: t0, discounts }));
+
+  it('with no policy keeps today’s snapshot values: subtotal equals amount, no discounts', () => {
+    const checkout = open();
+    expect(checkout.subtotal.centavos).toBe(5_300);
+    expect(checkout.amount.centavos).toBe(5_300);
+    expect(checkout.discounts).toEqual([]);
+    expect(checkout.toSnapshot()).toMatchObject({
+      subtotal: Money.of(5_300),
+      amount: Money.of(5_300),
+      discounts: [],
+    });
+  });
+
+  it('opens a discounted checkout: amount is what is charged, subtotal is what the goods are worth', () => {
+    const checkout = open(demoDiscount(Money.of(1)));
+    expect(checkout.subtotal.centavos).toBe(5_300);
+    expect(checkout.discounts).toEqual([{ code: 'demo', amount: Money.of(5_299) }]);
+    expect(checkout.amount.centavos).toBe(1);
+  });
+
+  it('confirms a payment of the discounted amount and rejects the subtotal', () => {
+    const requested = value(
+      open(demoDiscount(Money.of(1))).markRequested(
+        { id: PAYMENT_REQUEST, expiresAt: at(300_000), channel: 'push', link: null, qrPayload: null },
+        t0,
+      ),
+    ).checkout;
+
+    expect(
+      requested.confirmPayment(confirmation(requested, { amount: Money.of(5_300) }), at(30_000)),
+    ).toEqual({ ok: false, error: 'amount-mismatch' });
+
+    const paid = value(
+      requested.confirmPayment(confirmation(requested, { amount: Money.of(1) }), at(30_000)),
+    );
+    expect(paid.checkout.status).toBe('paid');
+    expect(paid.checkout.payment?.amount).toEqual(Money.of(1));
+    expect(paid.event).toMatchObject({ type: 'PaymentConfirmed', amount: Money.of(1) });
+  });
+
+  it('keeps the charged amount on the requested event', () => {
+    const { event } = value(
+      open(demoDiscount(Money.of(1))).markRequested(
+        { id: PAYMENT_REQUEST, expiresAt: at(300_000), channel: 'push', link: null, qrPayload: null },
+        t0,
+      ),
+    );
+    expect(event).toMatchObject({ type: 'CheckoutRequested', amount: Money.of(1) });
+  });
+
+  it('restores and round-trips a snapshot written before subtotal and discounts existed', () => {
+    const legacy = aRequestedCheckout(t0).toSnapshot() as unknown as Record<string, unknown>;
+    delete legacy['subtotal'];
+    delete legacy['discounts'];
+    const restored = Checkout.restore(legacy as never);
+    expect(restored.subtotal).toEqual(restored.amount);
+    expect(restored.discounts).toEqual([]);
+    const roundTripped = restored.toSnapshot();
+    expect(roundTripped.subtotal).toEqual(restored.amount);
+    expect(roundTripped.discounts).toEqual([]);
   });
 });

@@ -163,6 +163,10 @@ export class InMemoryShopperApi implements ShopperApi {
       id: `checkout-${this.sequence}`,
       status: 'requested',
       totalCentavos: locked.value.total.centavos,
+      // The simulated deployment charges the real total: no discounts (the demo discount is
+      // decided by the API and its debug environment, #330).
+      subtotalCentavos: locked.value.total.centavos,
+      discounts: [],
       paymentRequest: {
         channel: channel.kind,
         expiresAt: new Date(this.now().getTime() + PAYMENT_REQUEST_SECONDS * 1000).toISOString(),
@@ -209,6 +213,8 @@ export class InMemoryShopperApi implements ShopperApi {
         storeId: this.store.id,
         lines: toDto(cart).lines,
         totalCentavos: cart.total.centavos,
+        subtotalCentavos: cart.total.centavos,
+        discounts: [],
         paidAt: now.toISOString(),
         paymentReference: `DEMO${String(this.sequence).padStart(6, '0')}`,
         issuedAt: now.toISOString(),
@@ -309,4 +315,8 @@ const toDto = (cart: Cart): CartDto => ({
   lines: cart.lines.map(lineToDto),
   itemCount: cart.itemCount,
   totalCentavos: cart.total.centavos,
+  // The in-memory deployment never discounts: the demo discount lives in the API's debug
+  // environment (#330), so the fake keeps the payable amount equal to the real total.
+  discounts: [],
+  payableCentavos: cart.total.centavos,
 });

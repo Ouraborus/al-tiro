@@ -367,9 +367,22 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     panel.append(el('p', 'staff-verify__hint', copy.check.body));
 
     // The same renderer the staff panel uses to open the receipt behind a difference (#85).
-    const lineCopy = this.context?.strings.staff.receiptLines;
-    if (lineCopy) panel.append(renderReceiptLines(receipt.lines, lineCopy));
-    panel.append(el('p', 'staff-verify__paid', copy.check.paid(formatMoney(receipt.totalCentavos))));
+    const strings = this.context?.strings;
+    const lineCopy = strings?.staff.receiptLines;
+    if (strings && lineCopy) {
+      panel.append(
+        renderReceiptLines(receipt.lines, lineCopy, {
+          subtotalCentavos: receipt.subtotalCentavos,
+          discounts: receipt.discounts,
+          totalCentavos: receipt.totalCentavos,
+          copy: strings.pricing,
+        }),
+      );
+    }
+    // A discounted receipt gets the summary (which says "Pagado"); a normal one keeps its line.
+    if (receipt.discounts.length === 0) {
+      panel.append(el('p', 'staff-verify__paid', copy.check.paid(formatMoney(receipt.totalCentavos))));
+    }
 
     const good = el('button', 'at-button at-button--primary at-button--block', copy.check.allGood);
     good.type = 'button';

@@ -3,6 +3,7 @@ import type {
   AuditPolicy,
   CartLine,
   Clock,
+  Discount,
   Money,
   Receipt,
   ReceiptId,
@@ -33,7 +34,12 @@ export type VerificationVerdict =
 export interface VerifiedReceiptView {
   readonly receiptId: ReceiptId;
   readonly lines: readonly CartLine[];
+  /** What was paid: `subtotal − Σ discounts`. */
   readonly total: Money;
+  /** What the goods are worth, before discounts (#330); equals `total` on a normal purchase. */
+  readonly subtotal: Money;
+  /** Why the total differs from the subtotal (#330). Empty on a normal purchase. */
+  readonly discounts: readonly Discount[];
   readonly paidAt: Date;
   readonly paymentReference: string | null;
   readonly verificationCount: number;
@@ -126,6 +132,8 @@ export class VerifyReceipt {
         receiptId: viewed.id,
         lines: viewed.lines,
         total: viewed.total,
+        subtotal: viewed.subtotal,
+        discounts: viewed.discounts,
         paidAt: checkout.payment.paidAt,
         paymentReference: viewed.paymentReference,
         verificationCount: viewed.verificationCount,
@@ -163,7 +171,9 @@ export class VerifyReceipt {
     if (scan.verdict === 'valid') {
       check = this.deps.audit.decide({
         basketLines: scan.receipt.lines.length,
-        total: scan.receipt.total,
+        // The audit weighs the value of the goods (#330): a MXN 0.01 charge for a MXN 900 bag is
+        // still a high-value basket, not a small purchase the policy may wave through.
+        total: scan.receipt.subtotal,
         highRiskLines: await this.highRiskLines(scan.receipt.lines),
         recent: await this.deps.auditChecks.summary(scan.receipt.storeId, auditWindowStart(this.deps.clock)),
       });

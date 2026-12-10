@@ -1,12 +1,18 @@
 import * as z from 'zod/mini';
 import { CartLineDto } from './cart.js';
+import { DiscountDto } from './pricing.js';
 import { Centavos, Id, Instant } from './primitives.js';
 
 export const ReceiptDto = z.object({
   id: Id,
   storeId: Id,
   lines: z.array(CartLineDto),
+  /** The amount paid: `subtotalCentavos − Σ discounts` (#329, #330). */
   totalCentavos: Centavos,
+  /** What the goods are worth (Σ line totals), before discounts (#329, #330). */
+  subtotalCentavos: Centavos,
+  /** Why the total differs from the subtotal (#330). Empty on a normal purchase. */
+  discounts: z.array(DiscountDto),
   paidAt: Instant,
   /** SPEI tracking key or provider reference, when available. */
   paymentReference: z.nullable(z.string()),
@@ -100,7 +106,12 @@ export type RecentDifferencesDto = z.infer<typeof RecentDifferencesDto>;
 export const StaffReceiptDto = z.object({
   receiptId: Id,
   lines: z.array(CartLineDto),
+  /** The amount paid: `subtotalCentavos − Σ discounts` (#330). */
   totalCentavos: Centavos,
+  /** What the goods are worth, before discounts (#330), so staff see a demo discount is not an error. */
+  subtotalCentavos: Centavos,
+  /** Why the total differs from the subtotal (#330). Empty on a normal purchase. */
+  discounts: z.array(DiscountDto),
 });
 export type StaffReceiptDto = z.infer<typeof StaffReceiptDto>;
 
@@ -119,7 +130,12 @@ export const VerificationDto = z.object({
     z.object({
       receiptId: Id,
       lines: z.array(CartLineDto),
+      /** The amount paid: `subtotalCentavos − Σ discounts` (#330). */
       totalCentavos: Centavos,
+      /** What the goods are worth, before discounts (#330). */
+      subtotalCentavos: Centavos,
+      /** Why the total differs from the subtotal (#330); empty on a normal purchase. */
+      discounts: z.array(DiscountDto),
       paidAt: Instant,
       paymentReference: z.nullable(z.string()),
       verificationCount: z.int().check(z.nonnegative()),

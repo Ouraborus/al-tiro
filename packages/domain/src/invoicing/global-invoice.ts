@@ -16,6 +16,9 @@ import { isInGlobalPeriod, type GlobalPeriod } from './global-period.js';
  * treatment, both carrying the receipt's id, because every tax of a CFDI concept applies to the
  * concept's whole base. Each concept splits its tax-included amount once (`splitTaxIncluded`), so the
  * rounding difference is at most one centavo per concept (#134 absorbs it in the PAC adapter).
+ * A discounted receipt is split on its *net* line totals (#329), so its concepts add up to what the
+ * shopper paid (`total`), not to the pre-discount `subtotal`; without discounts they are the line
+ * totals, exactly as before.
  *
  * Pure: the caller provides the receipts, which of them were invoiced, and the catalog's tax data.
  * A line's own tax snapshot (taken when it was added to the cart, #141) wins over the catalog, so the
@@ -129,13 +132,13 @@ export function buildGlobalInvoice(
   const concepts: GlobalInvoiceConcept[] = [];
   for (const receipt of receipts) {
     const grossByTreatment = new Map<IvaTreatment, Money>();
-    for (const line of receipt.lines) {
+    const netLineTotals = receipt.netLineTotals;
+    for (const [index, line] of receipt.lines.entries()) {
       const profile = lineTaxProfile(line, input.taxFor);
       if (profile === undefined) throw new Error('unreachable: checked by productsWithoutTaxData');
-      grossByTreatment.set(
-        profile.iva,
-        (grossByTreatment.get(profile.iva) ?? Money.ZERO).add(lineTotal(line)),
-      );
+      const net = netLineTotals[index];
+      if (net === undefined) throw new Error('unreachable: net line totals follow the receipt lines');
+      grossByTreatment.set(profile.iva, (grossByTreatment.get(profile.iva) ?? Money.ZERO).add(net));
     }
     for (const iva of TREATMENT_ORDER) {
       const gross = grossByTreatment.get(iva);
@@ -154,8 +157,9 @@ export function buildGlobalInvoice(
   const taxTotal = Money.sum(concepts.flatMap((concept) => concept.split.taxes.map((tax) => tax.amount)));
   const roundingDifference = concepts.reduce((sum, concept) => sum + concept.split.roundingDifference, 0);
 
-  // Receipt totals are the sum of their lines (Checkout invariant); if that ever breaks, the invoice
-  // would not match what shoppers paid, so fail loudly instead of stamping a wrong CFDI.
+  // Receipt totals are the sum of their net lines (the discount spread over the lines, #329); if
+  // that ever breaks, the invoice would not match what shoppers paid, so fail loudly instead of
+  // stamping a wrong CFDI.
   if (gross.centavos !== subtotal.centavos + taxTotal.centavos + roundingDifference)
     throw new Error('Global invoice concepts do not add up to the receipts paid');
 
@@ -169,10 +173,6 @@ export function buildGlobalInvoice(
     taxTotal,
     roundingDifference,
   });
-}
-
-function lineTotal(line: CartLine): Money {
-  return line.total;
 }
 
 /**

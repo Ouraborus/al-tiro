@@ -1,6 +1,7 @@
 /**
  * shopper copy namespaces (#194). Re-exported by `../es-MX.ts`, the single import surface.
  */
+import { pricing } from './pricing';
 
 /** Landing page (`/`): scan the store's QR, or walk into one of the demonstration stores. */
 export const home = {
@@ -188,8 +189,9 @@ export const cart = {
   undo: 'Deshacer',
   restored: (name: string) => `Regresamos ${name} a tu carrito`,
   /** Read by screen readers after a quantity change. */
+  // The amount is what the shopper will pay, so the announcement never reads the subtotal (#330).
   quantityChanged: (name: string, quantity: number, total: string) =>
-    `${name}: ${quantity}. Total de tu carrito: ${total}.`,
+    `${name}: ${quantity}. ${pricing.totalToPay} ${total}.`,
   total: 'Total',
   /** Visible label of the dock action: the amount sits next to it, so it is not repeated. */
   payAction: 'Pagar',
@@ -364,7 +366,8 @@ export const exitPass = {
   rotation: 'El código cambia cada 15 segundos: una captura de pantalla no sirve.',
   brightness: 'Sube el brillo de tu pantalla para que lo lean más rápido.',
   facts: {
-    paid: 'Pagado',
+    // The summary's amount row already says "Pagado" (#331); this fact is the time it happened.
+    paid: 'Pagado a las',
     reference: 'Referencia',
     validUntil: 'Válido hasta',
   },

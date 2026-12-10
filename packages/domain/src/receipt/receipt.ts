@@ -1,6 +1,8 @@
 import type { CartLine } from '../cart/cart.js';
 import type { Checkout } from '../checkout/checkout.js';
-import type { Money } from '../money/money.js';
+import { Money } from '../money/money.js';
+import { netLineTotals } from '../pricing/discount.js';
+import type { Discount } from '../pricing/discount.js';
 import type { DomainEvent } from '../events/events.js';
 import type { AuditDecision } from '../audit/audit-policy.js';
 import type { CheckoutId, ReceiptId, StoreId } from '../shared/ids.js';
@@ -40,6 +42,11 @@ export interface ReceiptSnapshot {
   readonly storeId: StoreId;
   readonly checkoutId: CheckoutId;
   readonly lines: readonly CartLine[];
+  /** What the goods are worth (Σ line totals), before discounts. */
+  readonly subtotal?: Money;
+  /** The discounts applied to the checkout this receipt came from; absent before #329. */
+  readonly discounts?: readonly Discount[];
+  /** What was paid: `subtotal − Σ discounts`. */
   readonly total: Money;
   readonly paymentReference: string | null;
   readonly issuedAt: Date;
@@ -62,6 +69,8 @@ export class Receipt {
     readonly storeId: StoreId,
     readonly checkoutId: CheckoutId,
     readonly lines: readonly CartLine[],
+    readonly subtotal: Money,
+    readonly discounts: readonly Discount[],
     readonly total: Money,
     readonly paymentReference: string | null,
     readonly issuedAt: Date,
@@ -79,6 +88,9 @@ export class Receipt {
       s.storeId,
       s.checkoutId,
       s.lines,
+      // Snapshots written before #329 have no subtotal/discounts: default them; no data migration.
+      s.subtotal ?? s.total,
+      s.discounts ?? [],
       s.total,
       s.paymentReference,
       s.issuedAt,
@@ -97,6 +109,8 @@ export class Receipt {
       storeId: this.storeId,
       checkoutId: this.checkoutId,
       lines: this.lines,
+      subtotal: this.subtotal,
+      discounts: this.discounts,
       total: this.total,
       paymentReference: this.paymentReference,
       issuedAt: this.issuedAt,
@@ -113,6 +127,17 @@ export class Receipt {
     return this.versionState;
   }
 
+  /**
+   * The receipt lines after spreading the total discount in proportion to their totals, so they add
+   * up to `total` (what was paid) instead of `subtotal` (what the goods were worth, #329).
+   */
+  get netLineTotals(): Money[] {
+    return netLineTotals(
+      this.lines.map((line) => line.total),
+      Money.sum(this.discounts.map((discount) => discount.amount)),
+    );
+  }
+
   static issue(props: {
     id: ReceiptId;
     checkout: Checkout;
@@ -127,6 +152,8 @@ export class Receipt {
       checkout.storeId,
       checkout.id,
       checkout.lines,
+      checkout.subtotal,
+      checkout.discounts,
       checkout.amount,
       checkout.payment.reference,
       now,
@@ -170,6 +197,8 @@ export class Receipt {
           this.storeId,
           this.checkoutId,
           this.lines,
+          this.subtotal,
+          this.discounts,
           this.total,
           this.paymentReference,
           this.issuedAt,
@@ -205,6 +234,8 @@ export class Receipt {
       this.storeId,
       this.checkoutId,
       this.lines,
+      this.subtotal,
+      this.discounts,
       this.total,
       this.paymentReference,
       this.issuedAt,

@@ -7,6 +7,7 @@ import {
   ShoppingSession,
   Store,
   checkoutId,
+  noDiscounts,
   paymentRequestId,
   sessionId,
   type Cart,
@@ -75,7 +76,12 @@ const gatewayStub = () => {
 function requestedFor(cart: Cart, id: string, request: string): Checkout {
   const locked = cart.lock();
   if (!locked.ok) throw new Error(`fixture: ${locked.error}`);
-  const opened = Checkout.open({ id: checkoutId(id), cart: locked.value, now: NOW });
+  const opened = Checkout.open({
+    id: checkoutId(id),
+    cart: locked.value,
+    now: NOW,
+    discounts: noDiscounts,
+  });
   if (!opened.ok) throw new Error(`fixture: ${opened.error}`);
   const requested = opened.value.markRequested(
     {
@@ -165,6 +171,7 @@ describe('CreateCheckout under a concurrent request (#174)', () => {
       events: new RecordingEventPublisher(),
       logger,
       counters: new InMemoryOperationCounters(),
+      discounts: noDiscounts,
     });
 
   it('answers checkout-in-progress, not 500, when another request inserted first', async () => {
@@ -221,6 +228,7 @@ describe('CreateCheckout provider idempotency across instances (#222)', () => {
       events: new RecordingEventPublisher(),
       logger: new MemoryLogger(),
       counters: new InMemoryOperationCounters(),
+      discounts: noDiscounts,
     });
     return { db, repos, createCheckout };
   };

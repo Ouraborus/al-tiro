@@ -96,6 +96,13 @@ reconciliation tools **are** admitted.
   to pey, stored or logged, and shoppers pay with the simulated bank. `LIVE_PAYMENT_STORES`
   (default: only `store-katia`) decides which stores may use a pey account, enforced in the use
   cases, the gateway resolver and at boot (#31). <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
+- **The demo discount is real and visible (#330, ADR-0024).** On the public demo
+  (`APP_ENV=debug`) every basket is charged `DEMO_DISCOUNT_CHARGE` (default MXN 0.01) instead of
+  the shelf total, through the merchant's own pey account. The charge is real money and the
+  shopper sees `Subtotal`, `Descuento de demostración` and `Total a pagar` before paying, so the
+  discount is never hidden and never simulated. The store's real prices, receipts' subtotals and
+  audit checks stay real; only the charged amount is small. In production the feature cannot be
+  built: turning it on stops the boot.
 - The demo store is fictional. Tiendas 3B is a public case study, never presented
   as a partner or customer, and we never charge on their behalf.
 - Demo catalog excludes alcohol, tobacco and pharmacy items.

@@ -230,6 +230,8 @@ describe('recent differences panel (#85)', () => {
     'r-2': {
       receiptId: 'r-2',
       totalCentavos: 4_200,
+      subtotalCentavos: 4_200,
+      discounts: [],
       lines: [
         {
           kind: 'unit' as const,
@@ -290,6 +292,29 @@ describe('recent differences panel (#85)', () => {
     expect(view.querySelector('at-bottom-sheet dialog')?.hasAttribute('open')).toBe(false);
   });
 
+  it('shows the demo discount in the receipt behind a difference (#330)', async () => {
+    const discountedReceipts = {
+      ...receipts,
+      'r-2': {
+        ...receipts['r-2'],
+        totalCentavos: 1,
+        subtotalCentavos: 4_200,
+        discounts: [{ code: 'demo' as const, amountCentavos: 4_199 }],
+      },
+    };
+    const { view } = await openAsReviewer({
+      staffApi: new InMemoryStaffApi({ differences, receipts: discountedReceipts }),
+    });
+    await vi.waitFor(() => expect(view.querySelectorAll('.staff-shell__difference')).toHaveLength(2));
+    view.querySelector<HTMLButtonElement>('.staff-shell__difference')?.click();
+
+    await vi.waitFor(() => expect(view.querySelector('.at-price-summary')).not.toBeNull());
+    const terms = [...view.querySelectorAll('.at-price-summary dt')].map((node) => node.textContent);
+    expect(terms).toEqual(['Subtotal', 'Descuento de demostración', 'Pagado']);
+    // The old single total row would contradict the receipt; the summary is the only total.
+    expect(view.querySelector('.staff-shell__receipt-total')).toBeNull();
+  });
+
   it('shows a neutral empty state when the store has no differences', async () => {
     const { view } = await openAsReviewer();
 
@@ -334,6 +359,8 @@ describe('verify pass decision', () => {
       receiptId: 'r-1',
       lines: [],
       totalCentavos: 6_850,
+      subtotalCentavos: 6_850,
+      discounts: [],
       paidAt: '2026-12-01T12:01:00.000Z',
       paymentReference: null,
       verificationCount: 0,

@@ -30,7 +30,7 @@ async function startMetricsServer() {
   const databasePath = join(dir, 'test.db');
   const clock = new FixedClock('2026-12-01T12:00:00.000Z');
   const logger = new MemoryLogger();
-  const composed = composeApp(loadConfig({ DATABASE_PATH: databasePath }), {
+  const composed = composeApp(loadConfig({ DATABASE_PATH: databasePath, DEMO_DISCOUNT: 'false' }), {
     clock,
     ids: new SequentialIds('m'),
     logger,

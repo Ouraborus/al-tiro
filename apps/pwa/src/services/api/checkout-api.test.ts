@@ -9,6 +9,8 @@ const requested: CheckoutDto = {
   id: 'checkout-1',
   status: 'requested',
   totalCentavos: 2_650,
+  subtotalCentavos: 2_650,
+  discounts: [],
   paymentRequest: { channel: 'push', expiresAt: '2026-12-01T12:05:00.000Z', link: null, qrPayload: null },
   receiptId: null,
   failureReason: null,

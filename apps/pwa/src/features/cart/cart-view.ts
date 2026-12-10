@@ -12,7 +12,15 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { formatMoney, type AtQuantityStepper, el, icon, announce, announcer } from '../../ui';
+import {
+  announce,
+  announcer,
+  createPriceSummary,
+  el,
+  formatMoney,
+  icon,
+  type AtQuantityStepper,
+} from '../../ui';
 import { formatWeight, payBlock, withoutLine, withQuantity, type PayBlock } from './cart-state';
 import { CartService } from './cart.service';
 
@@ -55,6 +63,8 @@ export class CartView extends HTMLElement implements FeatureView {
 
   private notices!: HTMLElement;
   private list!: HTMLUListElement;
+  /** The three-row price breakdown (#330); hidden when the deployment applies no discount. */
+  private priceSummary!: HTMLElement;
   private produce!: HTMLElement;
   private empty!: HTMLElement;
   private undoCard!: HTMLElement;
@@ -165,7 +175,7 @@ export class CartView extends HTMLElement implements FeatureView {
     const copy = this.context?.strings.cart;
     const cart = this.displayed();
     if (copy && cart)
-      announce(this.announcer, copy.quantityChanged(line.name, value, formatMoney(cart.totalCentavos)));
+      announce(this.announcer, copy.quantityChanged(line.name, value, formatMoney(cart.payableCentavos)));
   }
 
   private async saveQuantity(lineKey: string): Promise<void> {
@@ -286,7 +296,8 @@ export class CartView extends HTMLElement implements FeatureView {
     this.empty.hidden = !isEmpty || pending > 0;
     this.produce.hidden = isEmpty || cart.lines.some((line) => line.kind === 'weighed');
 
-    this.total.setAttribute('centavos', String(cart.totalCentavos));
+    this.renderPriceSummary(copy, cart);
+    this.total.setAttribute('centavos', String(cart.payableCentavos));
     this.renderPay(copy, cart, block);
   }
 
@@ -296,7 +307,8 @@ export class CartView extends HTMLElement implements FeatureView {
     // receipt link lives in the notice above (#292).
     this.payButton.hidden = this.paid;
     if (this.paid) return;
-    const total = formatMoney(cart.totalCentavos);
+    // The dock offers the amount that will be charged, not the shelf subtotal (#330).
+    const total = formatMoney(cart.payableCentavos);
     const label = this.payButton.querySelector('.cart__pay-label');
     if (label) label.textContent = copy.payAction;
     // The amount lives in the summary next to the button; the name still says what is paid.
@@ -311,6 +323,30 @@ export class CartView extends HTMLElement implements FeatureView {
       this.payButton.setAttribute('aria-disabled', 'true');
       this.payButton.setAttribute('aria-describedby', 'cart-pay-note');
     }
+  }
+
+  /**
+   * The breakdown above the dock. Production sends no discounts: there is nothing to explain, so
+   * the screen keeps exactly its previous look (#331 acceptance).
+   */
+  private renderPriceSummary(copy: Copy, cart: CartDto): void {
+    if (cart.discounts.length === 0) {
+      this.priceSummary.hidden = true;
+      this.priceSummary.replaceChildren();
+      return;
+    }
+    const strings = this.context?.strings;
+    if (!strings) return;
+    this.priceSummary.hidden = false;
+    this.priceSummary.replaceChildren(
+      createPriceSummary({
+        subtotalCentavos: cart.totalCentavos,
+        discounts: cart.discounts,
+        totalCentavos: cart.payableCentavos,
+        totalLabel: 'toPay',
+        copy: strings.pricing,
+      }),
+    );
   }
 
   private renderNotices(copy: Copy, pending: number, locked: boolean, block: PayBlock): void {
@@ -589,7 +625,9 @@ export class CartView extends HTMLElement implements FeatureView {
       el('p', 'at-empty__body', copy.empty.body),
       scan,
     );
-    content.append(this.notices, this.list, this.produce, this.empty);
+    this.priceSummary = el('div', 'at-surface cart__summary');
+    this.priceSummary.hidden = true;
+    content.append(this.notices, this.list, this.priceSummary, this.produce, this.empty);
 
     this.undoCard = el('div', 'at-surface cart__undo');
     this.undoCard.hidden = true;

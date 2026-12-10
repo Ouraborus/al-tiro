@@ -153,7 +153,15 @@ describe('scanner service', () => {
       quantity: 1,
       totalCentavos: 100,
     };
-    const cart: CartDto = { id: 'c', status: 'open', lines: [line], itemCount: 1, totalCentavos: 100 };
+    const cart: CartDto = {
+      id: 'c',
+      status: 'open',
+      lines: [line],
+      itemCount: 1,
+      totalCentavos: 100,
+      discounts: [],
+      payableCentavos: 100,
+    };
     expect(changedLine(null, cart)).toEqual({ line, previousQuantity: 0 });
     expect(changedLine(cart, { ...cart, lines: [{ ...line, quantity: 2 }] })).toMatchObject({
       previousQuantity: 1,

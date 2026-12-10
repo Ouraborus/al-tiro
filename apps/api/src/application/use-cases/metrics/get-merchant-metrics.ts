@@ -65,6 +65,8 @@ export function metricsWindow(from: Date, to: Date): { from: Date; to: Date } | 
  * in a window. Sources (issue #35):
  *
  * - sales, transactions, by hour: `receipts` (a receipt only exists for a paid purchase);
+ * - revenue is the **charged** amount of each receipt (what the merchant actually received), not
+ *   the value of the goods: a demo discount lowers it on purpose (#330, ADR-0024);
  * - exit checks: `audit_checks` of the same window;
  * - consistency: the same window's paid `checkouts` sum to the receipts (tested at the
  *   repository level), which is why there is no read model to reconcile.

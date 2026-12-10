@@ -12,14 +12,14 @@ async function reachCheckout(page: Page) {
   await page.getByLabel('Número del código de barras').fill(ALPURA);
   await page.getByRole('button', { name: 'Agregar producto' }).click();
   await page.getByRole('link', { name: 'Ver carrito' }).click();
-  await page.getByRole('button', { name: 'Pagar $28.50' }).click();
+  await page.getByRole('button', { name: 'Pagar $0.01' }).click();
   await expect(page).toHaveURL(/\/pagar$/);
   await expect(page.getByLabel('Tu número celular')).toBeVisible();
 }
 
 async function sendRequest(page: Page) {
   await page.getByLabel('Tu número celular').fill(PHONE);
-  await page.getByRole('button', { name: 'Pagar $28.50 con CoDi' }).click();
+  await page.getByRole('button', { name: 'Pagar $0.01 con CoDi' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Acepta el cobro en tu banco' })).toBeFocused();
 }
 
@@ -29,7 +29,8 @@ test('pay with CoDi: guided wait, live confirmation, then the receipt', async ({
   await sendRequest(page);
   await expect(page.getByText('Esperando tu pago')).toBeVisible();
   await expect(page.getByRole('timer')).toContainText('El cobro vence en');
-  await expect(page.getByText('Es de Súper Al Tiro Demo por $28.50.')).toBeVisible();
+  // The CoDi request asks the bank for the demo-discounted amount, not the shelf total (#330).
+  await expect(page.getByText('Es de Súper Al Tiro Demo por $0.01.')).toBeVisible();
 
   // Nothing opens the receipt while the bank has not answered.
   await page.waitForTimeout(1_000);
@@ -98,7 +99,7 @@ test('a provider outage is the charge failing, not a wrong phone number', async 
   });
 
   await page.getByLabel('Tu número celular').fill(PHONE);
-  await page.getByRole('button', { name: 'Pagar $28.50 con CoDi' }).click();
+  await page.getByRole('button', { name: 'Pagar $0.01 con CoDi' }).click();
 
   const panel = page.locator('at-error-state');
   await expect(

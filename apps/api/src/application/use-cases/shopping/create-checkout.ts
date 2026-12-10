@@ -6,6 +6,7 @@ import {
   paymentRequestId,
   type Cart,
   type Clock,
+  type DiscountPolicy,
   type IdGenerator,
   type PaymentRequest,
   type SessionId,
@@ -54,6 +55,11 @@ export interface CreateCheckoutDependencies {
   readonly logger: Logger;
   /** Money-path counters (#187): checkouts created and charges requested. */
   readonly counters: OperationCounters;
+  /**
+   * The deployment's discount policy (#330, ADR-0024): the demo discount in a debug environment,
+   * `noDiscounts` in production. Injected, never imported: a production deployment never builds it.
+   */
+  readonly discounts: DiscountPolicy;
 }
 
 /**
@@ -93,6 +99,7 @@ export class CreateCheckout {
       id: checkoutId(this.deps.ids.next()),
       cart: lockedCart.value,
       now,
+      discounts: this.deps.discounts,
     });
     if (!opened.ok) return err('empty-cart');
     const openedSave = await this.deps.repos.checkouts.save(opened.value);
@@ -108,6 +115,16 @@ export class CreateCheckout {
       return err(openedSave.refusal === 'active-checkout-exists' ? 'checkout-in-progress' : 'internal-error');
     }
     this.deps.counters.increment('checkoutsCreated');
+    // One line per discounted checkout, so operations can prove the demo charged the setting and
+    // not the cart (ADR-0024). No shopper data: ids and integer centavos only.
+    if (opened.value.discounts.length > 0) {
+      this.deps.logger.info('demo discount applied', {
+        storeId: store.id,
+        checkoutId: opened.value.id,
+        subtotalCentavos: opened.value.subtotal.centavos,
+        chargedCentavos: opened.value.amount.centavos,
+      });
+    }
 
     const request = await gateway.value.createRequest({
       storeId: store.id,

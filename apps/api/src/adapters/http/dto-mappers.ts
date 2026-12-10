@@ -6,6 +6,7 @@ import type {
   NeedsReviewPaymentsDto,
   CartLineDto,
   CheckoutDto,
+  DiscountDto,
   MerchantDto,
   MerchantProductDto,
   MerchantStoreDto,
@@ -24,6 +25,8 @@ import {
   type Cart,
   type CartLine,
   type Checkout,
+  type Discount,
+  type PricedBasket,
   type Merchant,
   type Product,
   type Receipt,
@@ -161,12 +164,25 @@ export const lineToDto = (line: CartLine): CartLineDto =>
         totalCentavos: line.total.centavos,
       };
 
-export const cartToDto = (cart: Cart): CartDto => ({
+/**
+ * A discount as it travels to the PWA. The domain's `Money` never crosses the HTTP boundary: only
+ * its integer centavos do.
+ */
+const discountsToDto = (discounts: readonly Discount[]): DiscountDto[] =>
+  discounts.map((discount) => ({ code: discount.code, amountCentavos: discount.amount.centavos }));
+
+/**
+ * The cart with its real line prices (unchanged for existing clients). `basket` adds the priced
+ * view of the same basket (#330): its discounts and what `/pagar` will actually charge.
+ */
+export const cartToDto = (cart: Cart, basket?: PricedBasket): CartDto => ({
   id: cart.id,
   status: cart.status,
   lines: cart.lines.map(lineToDto),
   itemCount: cart.itemCount,
   totalCentavos: cart.total.centavos,
+  discounts: discountsToDto(basket?.discounts ?? []),
+  payableCentavos: basket?.total.centavos ?? cart.total.centavos,
 });
 
 export const sessionToDto = ({ session, store, cart }: ShopperContext): SessionDto => ({
@@ -186,6 +202,8 @@ export const checkoutToDto = (checkout: Checkout, receipt: Receipt | null): Chec
   id: checkout.id,
   status: checkout.status,
   totalCentavos: checkout.amount.centavos,
+  subtotalCentavos: checkout.subtotal.centavos,
+  discounts: discountsToDto(checkout.discounts),
   paymentRequest: checkout.paymentRequest && {
     channel: checkout.paymentRequest.channel,
     expiresAt: checkout.paymentRequest.expiresAt.toISOString(),
@@ -201,6 +219,8 @@ export const receiptToDto = (receipt: Receipt, checkout: Checkout): ReceiptDto =
   storeId: receipt.storeId,
   lines: receipt.lines.map(lineToDto),
   totalCentavos: receipt.total.centavos,
+  subtotalCentavos: receipt.subtotal.centavos,
+  discounts: discountsToDto(receipt.discounts),
   paidAt: (checkout.payment?.paidAt ?? receipt.issuedAt).toISOString(),
   paymentReference: receipt.paymentReference,
   issuedAt: receipt.issuedAt.toISOString(),
@@ -213,6 +233,8 @@ export const verificationToDto = (verification: VerifyReceiptOutput): Verificati
     receiptId: verification.receipt.receiptId,
     lines: verification.receipt.lines.map(lineToDto),
     totalCentavos: verification.receipt.total.centavos,
+    subtotalCentavos: verification.receipt.subtotal.centavos,
+    discounts: discountsToDto(verification.receipt.discounts),
     paidAt: verification.receipt.paidAt.toISOString(),
     paymentReference: verification.receipt.paymentReference,
     verificationCount: verification.receipt.verificationCount,
@@ -243,6 +265,8 @@ export const staffReceiptToDto = (receipt: Receipt): StaffReceiptDto => ({
   receiptId: receipt.id,
   lines: receipt.lines.map(lineToDto),
   totalCentavos: receipt.total.centavos,
+  subtotalCentavos: receipt.subtotal.centavos,
+  discounts: discountsToDto(receipt.discounts),
 });
 
 /** The metrics use case works with Dates; the DTO travels as ISO instants, one level deep. */

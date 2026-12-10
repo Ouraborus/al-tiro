@@ -50,11 +50,11 @@ for (const theme of THEMES) {
     await page.getByRole('link', { name: 'Ver carrito' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Tu carrito' })).toBeFocused();
     await expect(page.getByRole('listitem')).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Pagar $59.50' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Pagar $0.01' })).toBeInViewport();
     await shoot(page, `cart-${theme}`);
 
     // 3. Checkout, with the CoDi request ready to send.
-    await page.getByRole('button', { name: 'Pagar $59.50' }).click();
+    await page.getByRole('button', { name: 'Pagar $0.01' }).click();
     await expect(page).toHaveURL(/\/pagar$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Paga con CoDi' })).toBeVisible();
     await expect(page.getByLabel('Tu número celular')).toBeVisible();
@@ -62,7 +62,7 @@ for (const theme of THEMES) {
 
     // 4. Exit pass: the fake bank approves, and the signed receipt is on screen.
     await page.getByLabel('Tu número celular').fill(PHONE);
-    await page.getByRole('button', { name: 'Pagar $59.50 con CoDi' }).click();
+    await page.getByRole('button', { name: 'Pagar $0.01 con CoDi' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Acepta el cobro en tu banco' })).toBeFocused();
     await page.getByRole('button', { name: 'Aprobar pago' }).click();
     await expect(page).toHaveURL(/\/comprobante$/, { timeout: 5_000 });

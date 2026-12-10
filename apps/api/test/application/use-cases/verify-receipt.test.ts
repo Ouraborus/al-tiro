@@ -1,8 +1,13 @@
 import {
+  Cart,
   Checkout,
+  Money,
   Receipt,
   RiskBasedAuditPolicy,
+  cartId,
   checkoutId,
+  demoDiscount,
+  paymentRequestId,
   receiptId,
   sessionId,
   type AuditDecision,
@@ -16,6 +21,7 @@ import {
   RecordingEventPublisher,
   aPaidCheckout,
   aRequestedCheckout,
+  aUnitProduct,
 } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HmacReceiptSigner } from '../../../src/adapters/crypto/hmac-receipt-signer.js';
@@ -94,6 +100,78 @@ describe('VerifyReceipt', () => {
     expect(result.receipt?.lines).toHaveLength(1);
     expect(events.events.map((e) => e.type)).toEqual(['ReceiptVerified']);
     expect((await receipts.findById(receipt.id))?.verificationCount).toBe(1);
+  });
+
+  it('draws the audit with the value of the goods, not the discounted charge (#330)', async () => {
+    clock.advance(5_000);
+    // A MXN 0.01 charge for MXN 53.00 of goods is still a high-value basket (#330, ADR-0024).
+    // A session holds one active checkout, so this pass uses its own cart/session.
+    const cart = Cart.open({
+      id: cartId('cart-discounted'),
+      storeId: DEMO_STORE,
+      sessionId: sessionId('session-discounted'),
+    });
+    const withMilk = cart.addUnits(aUnitProduct(), 2);
+    if (!withMilk.ok) throw new Error('setup');
+    const locked = withMilk.value.lock();
+    if (!locked.ok) throw new Error('setup');
+    const opened = Checkout.open({
+      id: checkoutId('co-discounted'),
+      cart: locked.value,
+      now: issuedAt,
+      discounts: demoDiscount(Money.of(1)),
+    });
+    if (!opened.ok) throw new Error('setup');
+    const requestId = paymentRequestId('pr-discounted');
+    const requested = opened.value.markRequested(
+      {
+        id: requestId,
+        expiresAt: new Date(issuedAt.getTime() + 60_000),
+        channel: 'push',
+        link: null,
+        qrPayload: null,
+      },
+      issuedAt,
+    );
+    if (!requested.ok) throw new Error('setup');
+    const paid = requested.value.checkout.confirmPayment(
+      {
+        paymentRequestId: requestId,
+        amount: requested.value.checkout.amount,
+        reference: null,
+        paidAt: issuedAt,
+      },
+      issuedAt,
+    );
+    if (!paid.ok) throw new Error('setup');
+    const issued = Receipt.issue({
+      id: receiptId('r-discounted'),
+      checkout: paid.value.checkout,
+      now: issuedAt,
+    });
+    if (!issued.ok) throw new Error('setup');
+    const discounted = issued.value.receipt;
+    await checkouts.save(paid.value.checkout);
+    await receipts.save(discounted);
+
+    const auditTotals: Money[] = [];
+    const policy: AuditPolicy = {
+      decide: (input) => {
+        auditTotals.push(input.total);
+        return { check: true, reason: 'high-value' };
+      },
+    };
+    const verifying = build(policy);
+    const result = await verifying.execute({
+      qrToken: qr.issue(discounted, clock.now()).token,
+      staffStoreId: DEMO_STORE,
+      scanId: 'scan-subtotal',
+    });
+
+    expect(result.verdict).toBe('valid');
+    expect(result.receipt?.subtotal.centavos).toBe(5_300);
+    expect(result.receipt?.total.centavos).toBe(1);
+    expect(auditTotals.map((total) => total.centavos)).toEqual([5_300]);
   });
 
   it('already-verified: a second scan (shared screenshot) still shows details to compare', async () => {
