@@ -157,7 +157,10 @@ describe('sellers manage their reviewers (#336)', () => {
     const qrX = await aReceiptQr(server, api, storeX.entryCode, barcodeX);
     const valid = await verify(api, session.token, qrX);
     expect(valid.verdict).toBe('valid');
-    expect(valid.receipt?.totalCentavos).toBe(2_650);
+    // The debug demo discount charges 1 centavo for the basket (#330); the subtotal keeps the
+    // product's real price. The reviewer check is about the receipt being valid and assigned.
+    expect(valid.receipt?.subtotalCentavos).toBe(2_650);
+    expect(valid.receipt?.totalCentavos).toBe(1);
     expect(valid.check).not.toBeNull();
 
     // `store-katia` is a seeded store this seller does not own: the reviewer was never assigned it.
