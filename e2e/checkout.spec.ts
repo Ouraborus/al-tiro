@@ -29,7 +29,8 @@ test('pay with CoDi: guided wait, live confirmation, then the receipt', async ({
   await sendRequest(page);
   await expect(page.getByText('Esperando tu pago')).toBeVisible();
   await expect(page.getByRole('timer')).toContainText('El cobro vence en');
-  await expect(page.getByText('Es de Súper Al Tiro Demo por $28.50.')).toBeVisible();
+  // The CoDi request asks the bank for the demo-discounted amount, not the shelf total (#330).
+  await expect(page.getByText('Es de Súper Al Tiro Demo por $0.01.')).toBeVisible();
 
   // Nothing opens the receipt while the bank has not answered.
   await page.waitForTimeout(1_000);
