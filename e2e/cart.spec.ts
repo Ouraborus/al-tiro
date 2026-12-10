@@ -14,7 +14,6 @@ async function scanByTyping(page: Page, code: string) {
 /** Door QR → scanner → two products → cart. */
 async function reachCart(page: Page) {
   await enterStore(page, 'demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await scanByTyping(page, ALPURA.code);
   await scanByTyping(page, SANTA_CLARA.code);
   await page.getByRole('link', { name: 'Ver carrito' }).click();

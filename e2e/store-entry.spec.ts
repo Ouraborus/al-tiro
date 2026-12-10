@@ -2,41 +2,61 @@ import { expect, test, type Page } from '@playwright/test';
 import { enterStore, signInBuyer } from './support/roles';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
+const scannerHeading = (page: Page) => heading(page, 'Escanea tus productos');
 
-test('first visit: the QR opens the store, explains the flow and asks for the camera in context', async ({
+test("the buyer's home lists the stores and a signed-in buyer lands in the scanner from the QR", async ({
   page,
 }) => {
-  // The door QR needs the buyer account now (ADR-0020): `enterStore` signs in and comes back.
+  await signInBuyer(page);
+
+  // #341: the directory is the buyer's store list, with the demonstration badge where it applies.
+  await expect(page.getByRole('heading', { level: 2, name: 'Tiendas' })).toBeVisible();
+  const demo = page.getByRole('link', { name: /Súper Al Tiro Demo/ });
+  await expect(demo).toHaveAttribute('href', '/s/demo');
+  await expect(demo).toContainText('Demostración');
+  await expect(page.getByRole('link', { name: /Tienda de Katia/ })).toHaveAttribute('href', '/s/katia');
+
+  // The acceptance journey: buyer signs in -> opens /s/demo -> lands on /escanear.
   await enterStore(page, 'demo');
-  await expect(heading(page, 'Compra sin hacer fila')).toBeFocused();
-  await expect(page).toHaveTitle('Entrada · Al Tiro');
-  await expect(page.getByText('Súper Al Tiro Demo')).toBeVisible();
-  await expect(page.getByRole('list').getByRole('listitem')).toHaveCount(3);
-  const start = page.getByRole('button', { name: 'Empezar a escanear' });
-  await expect(start).toBeInViewport();
-  await expect(start).toHaveAccessibleDescription(/permiso para usar la cámara/);
-  await expect(page.getByText('Te pediremos permiso para usar la cámara')).toBeInViewport();
-  await start.click();
   await expect(page).toHaveURL(/\/escanear$/);
+  await expect(scannerHeading(page)).toBeFocused();
+  // The first scanner screen says which store the buyer is in (#341).
+  await expect(page.getByRole('status').filter({ hasText: 'Estás en Súper Al Tiro Demo' })).toContainText(
+    'Estás en Súper Al Tiro Demo',
+  );
 });
 
-test('return visit: the same QR resumes the open visit, or starts a new one', async ({ page }) => {
+test('the same store QR keeps the open visit and returns to the scanner', async ({ page }) => {
   await enterStore(page, 'demo');
-  await expect(heading(page, 'Compra sin hacer fila')).toBeVisible();
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
-  await expect(page).toHaveURL(/\/escanear$/);
+  await expect(scannerHeading(page)).toBeVisible();
 
   await page.goto('/s/demo');
-  await expect(heading(page, 'Tu compra sigue abierta')).toBeFocused();
-  await expect(page.getByText('Tu carrito', { exact: true })).toBeVisible();
-  await expect(page.getByText('Vacío')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Seguir comprando' })).toHaveAttribute('href', '/escanear');
+  await expect(page).toHaveURL(/\/escanear$/);
+  await expect(scannerHeading(page)).toBeFocused();
+  // No intermediate screen sits between the QR and scan mode.
+  await expect(page.getByRole('button', { name: 'Empezar a escanear' })).toHaveCount(0);
+});
 
+test('a visit open in another store asks before replacing it', async ({ page }) => {
+  await enterStore(page, 'demo');
+  // One product in the demo store's cart, as if the buyer had been scanning there.
+  await page.getByRole('button', { name: 'Escribir código' }).first().click();
+  await page.getByLabel('Número del código de barras').fill('7501055901425');
+  await page.getByRole('button', { name: 'Agregar producto' }).click();
+  await expect(page.getByRole('navigation', { name: 'Ver carrito' })).toContainText('1 producto');
+
+  // The buyer now scans another store's QR: the open cart is a decision, not something to drop.
+  await page.goto('/s/katia');
+  await expect(heading(page, 'Tu compra sigue abierta')).toBeFocused();
+  await expect(page.getByText('Súper Al Tiro Demo')).toBeVisible();
+  await expect(page.getByText('1 producto')).toBeVisible();
+  const keep = page.getByRole('link', { name: 'Seguir comprando' });
+  await expect(keep).toHaveAttribute('href', '/escanear');
+
+  // Starting over opens the scanned store and lands in its scanner.
   await page.getByRole('button', { name: 'Empezar una compra nueva' }).click();
-  await expect(heading(page, 'Compra sin hacer fila')).toBeVisible();
-  // Seen before: the steps fold away behind one tap.
-  await expect(page.getByText('¿Cómo funciona?')).toBeVisible();
-  await expect(page.getByRole('list')).toBeHidden();
+  await expect(page).toHaveURL(/\/escanear$/);
+  await expect(page.locator('.scanner__chip')).toHaveText(/Tienda de Katia/);
 });
 
 test('unknown store: says so and offers the way home', async ({ page }) => {
@@ -47,7 +67,7 @@ test('unknown store: says so and offers the way home', async ({ page }) => {
   await expect(heading(page, 'Escanea el QR de la entrada')).toBeVisible();
 });
 
-test('no connection at the door: explains it and enters as soon as the signal returns', async ({
+test('no connection at the door: explains it and enters the scanner as soon as the signal returns', async ({
   page,
   context,
 }) => {
@@ -63,5 +83,6 @@ test('no connection at the door: explains it and enters as soon as the signal re
   await expect(heading(page, 'Necesitas conexión para entrar')).toBeVisible();
 
   await context.setOffline(false);
-  await expect(heading(page, 'Compra sin hacer fila')).toBeVisible();
+  await expect(page).toHaveURL(/\/escanear$/);
+  await expect(scannerHeading(page)).toBeVisible();
 });

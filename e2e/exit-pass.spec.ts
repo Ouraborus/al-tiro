@@ -6,7 +6,6 @@ const API = 'http://localhost:3000';
 /** The whole shopper journey up to the receipt: door QR → scan → cart → pay → bank approves. */
 async function payAndReachReceipt(page: Page) {
   await enterStore(page, 'demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.getByRole('button', { name: 'Escribir código' }).first().click();
   await page.getByLabel('Número del código de barras').fill('7501055901425');
   await page.getByRole('button', { name: 'Agregar producto' }).click();
@@ -66,7 +65,6 @@ test('the QR is replaced by a new signed code every 15 seconds', async ({ page }
 
 test('the receipt never appears before the payment is confirmed', async ({ page }) => {
   await enterStore(page, 'demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.goto('/comprobante');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Tu comprobante aparece al pagar' }),

@@ -120,8 +120,6 @@ export const signUpBuyer = async (page: Page, email: string, name = 'Compradora 
   await expect.poll(() => accountRole(page)).toBe('buyer');
 };
 
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /**
  * Signs the published reviewer in over the API and returns its account bearer token, the only
  * credential the `/v1/staff/*` endpoints accept (ADR-0020): there is no staff token or PIN.
@@ -138,15 +136,20 @@ export const signInReviewerApi = async (request: APIRequestContext): Promise<str
 /**
  * Opens a store from its entry code, the way the door QR does. A visitor is sent to the one
  * login first (with `volver` pointing back here), so this resolves the buyer sign-in and then
- * waits for the store entry itself to be on screen.
+ * waits for the scanner: scanning a store's QR as a signed-in buyer goes straight into scan mode
+ * (#341), with no intermediate tap.
  */
 export const enterStore = async (page: Page, code: string): Promise<void> => {
   await page.goto(`/s/${encodeURIComponent(code)}`);
-  // Either the buyer already has a session (the entry loads) or the guard sends them to /entrar.
+  // Either the buyer already has a session (the entry opens) or the guard sends them to /entrar.
   const heading = page.getByRole('heading', { level: 1 });
   await expect(heading.first()).toBeVisible();
   if ((await page.getByRole('heading', { level: 1, name: LOGIN_HEADING }).count()) > 0) {
     await submitSignIn(page, DEMO_ACCOUNTS.buyer.email, DEMO_PASSWORD);
   }
-  await expect(page).toHaveURL(new RegExp(`/s/${escapeRegExp(encodeURIComponent(code))}$`));
+  await expect(page).toHaveURL(/\/escanear$/);
 };
+
+/** The heading the scanner shows once the store QR dropped the buyer into scan mode (#341). */
+export const scannerHeading = (page: Page) =>
+  page.getByRole('heading', { level: 1, name: 'Escanea tus productos' });

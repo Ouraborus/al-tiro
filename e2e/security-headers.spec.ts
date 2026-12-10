@@ -76,7 +76,6 @@ test('the shopper journey runs end to end under the CSP with zero violations', a
 
   // Door QR -> camera scan (the fake camera films a real EAN-13) -> cart -> pay -> receipt.
   await page.goto('/s/demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await expect(page.locator('.scanner__card')).toContainText('Leche deslactosada alpura 1 L', {
     timeout: 20_000,
   });

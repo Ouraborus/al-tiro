@@ -7,7 +7,6 @@ const PHONE = '5512345678';
 /** Door QR → scan one product → cart → pay screen. */
 async function reachCheckout(page: Page) {
   await enterStore(page, 'demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await page.getByRole('button', { name: 'Escribir código' }).first().click();
   await page.getByLabel('Número del código de barras').fill(ALPURA);
   await page.getByRole('button', { name: 'Agregar producto' }).click();

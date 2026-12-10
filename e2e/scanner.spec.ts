@@ -7,7 +7,6 @@ const UNKNOWN = '96385074'; // valid EAN-8, not sold in the demo store
 /** Enters the demo store and reaches the scanner, as a shopper does from the door QR. */
 async function enterScanner(page: Page) {
   await enterStore(page, 'demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await expect(page).toHaveURL(/\/escanear$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea tus productos' })).toBeFocused();
 }
