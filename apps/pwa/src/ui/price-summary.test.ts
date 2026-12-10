@@ -85,6 +85,58 @@ describe('createPriceSummary', () => {
     expect(described?.textContent).toBe(`${MINUS_SIGN}$86.49`);
   });
 
+  it('gives every discount row its own hint id, so two discounts never share one', () => {
+    const summary = createPriceSummary({
+      subtotalCentavos: 10_000,
+      discounts: [
+        { code: 'demo', amountCentavos: 5_000 },
+        { code: 'demo', amountCentavos: 4_999 },
+      ],
+      totalCentavos: 1,
+      totalLabel: 'toPay',
+      copy,
+    });
+    const rows = [...summary.querySelectorAll<HTMLElement>('.at-price-summary__row--discount')];
+    expect(rows).toHaveLength(2);
+    const describedBy = rows.map((row) =>
+      row.querySelector<HTMLElement>('[aria-describedby]')?.getAttribute('aria-describedby'),
+    );
+    expect(new Set(describedBy).size).toBe(2);
+    const hints = [...summary.querySelectorAll<HTMLElement>('.at-price-summary__hint')];
+    expect(hints).toHaveLength(2);
+    expect(new Set(hints.map((hint) => hint.id)).size).toBe(2);
+    // Each amount points at the hint of its own row, never at its neighbour's.
+    describedBy.forEach((id, index) => expect(id).toBe(hints[index]?.id));
+  });
+
+  it('never renders a zero-amount discount row or a −$0.00 (defensive)', () => {
+    const summary = createPriceSummary({
+      subtotalCentavos: 100,
+      discounts: [{ code: 'demo', amountCentavos: 0 }],
+      totalCentavos: 100,
+      totalLabel: 'toPay',
+      copy,
+    });
+    expect(summary.querySelector('.at-price-summary__row--subtotal')).toBeNull();
+    expect(summary.querySelector('.at-price-summary__row--discount')).toBeNull();
+    expect(summary.querySelector('.at-price-summary__hint')).toBeNull();
+    expect(summary.textContent).not.toContain(MINUS_SIGN);
+
+    // A zero next to a real discount is dropped from the rows, not shown as a second line.
+    const mixed = createPriceSummary({
+      subtotalCentavos: 100,
+      discounts: [
+        { code: 'demo', amountCentavos: 0 },
+        { code: 'demo', amountCentavos: 50 },
+      ],
+      totalCentavos: 50,
+      totalLabel: 'toPay',
+      copy,
+    });
+    expect(mixed.querySelectorAll('.at-price-summary__row--discount')).toHaveLength(1);
+    expect(mixed.textContent).not.toContain(`${MINUS_SIGN}$0.00`);
+  });
+
   it('formats every amount from integer centavos, never from a float', () => {
     const summary = createPriceSummary({
       subtotalCentavos: 118_640,

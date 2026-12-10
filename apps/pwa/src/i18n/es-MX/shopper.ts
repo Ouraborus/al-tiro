@@ -366,7 +366,8 @@ export const exitPass = {
   rotation: 'El código cambia cada 15 segundos: una captura de pantalla no sirve.',
   brightness: 'Sube el brillo de tu pantalla para que lo lean más rápido.',
   facts: {
-    paid: 'Pagado',
+    // The summary's amount row already says "Pagado" (#331); this fact is the time it happened.
+    paid: 'Pagado a las',
     reference: 'Referencia',
     validUntil: 'Válido hasta',
   },

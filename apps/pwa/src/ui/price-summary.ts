@@ -49,7 +49,7 @@ export interface PriceSummaryOptions {
   readonly copy: PriceSummaryCopy;
 }
 
-/** One hint id per rendered summary, so `aria-describedby` never points at another screen's hint. */
+/** One id sequence per rendered summary, so `aria-describedby` never points at another hint. */
 let summaryCount = 0;
 
 const amount = (centavos: number): HTMLElement => {
@@ -72,15 +72,18 @@ function row(term: string, value: HTMLElement, modifier: string): HTMLElement {
  * With no discounts, only the total row is rendered.
  */
 export function createPriceSummary(options: PriceSummaryOptions): HTMLElement {
-  const { copy, discounts } = options;
+  const { copy } = options;
   const summary = el('dl', 'at-price-summary');
+  // A discount is always > 0 in the domain (a policy that discounts nothing returns no Discount),
+  // but the UI stays defensive: `−$0.00` must never render, and an all-zero list is no discount.
+  const discounts = options.discounts.filter((discount) => discount.amountCentavos > 0);
 
   if (discounts.length > 0) {
     summary.append(row(copy.subtotal, amount(options.subtotalCentavos), 'at-price-summary__row--subtotal'));
     summaryCount += 1;
-    const hintId = `at-price-summary-hint-${summaryCount}`;
+    const summaryId = summaryCount;
     const hint = copy.discount.demoHint(formatMoney(options.totalCentavos));
-    for (const discount of discounts) {
+    discounts.forEach((discount, index) => {
       const isDemo = discount.code === 'demo';
       const wrapper = el('div', 'at-price-summary__row at-price-summary__row--discount');
       const label = el('dt', 'at-price-summary__term', isDemo ? copy.discount.demo : discount.code);
@@ -91,9 +94,11 @@ export function createPriceSummary(options: PriceSummaryOptions): HTMLElement {
       );
       const dd = el('dd', 'at-price-summary__value');
       dd.append(value);
-      // The hint is associated to the row's amount, so a screen reader hears why it is discounted
-      // when it reads what was taken off.
+      // The hint is associated to its own row's amount, so a screen reader hears why it is
+      // discounted when it reads what was taken off. Each row gets its own id: two discounts must
+      // never share one (a duplicate id resolves to the wrong hint).
       if (isDemo) {
+        const hintId = `at-price-summary-hint-${summaryId}-${index}`;
         const hintNode = el('dd', 'at-price-summary__hint', hint);
         hintNode.id = hintId;
         dd.setAttribute('aria-describedby', hintId);
@@ -102,7 +107,7 @@ export function createPriceSummary(options: PriceSummaryOptions): HTMLElement {
         wrapper.append(label, dd);
       }
       summary.append(wrapper);
-    }
+    });
   }
 
   summary.append(
