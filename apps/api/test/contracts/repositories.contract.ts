@@ -519,6 +519,54 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(refused.refusal).toBe('active-checkout-exists');
       });
 
+      it("lists one buyer's paid purchases newest first, pages by paidAt, and never shows another buyer (#342)", async () => {
+        const buyer = merchantId('buyer-one');
+        const otherBuyer = merchantId('buyer-two');
+        const paidPurchase = (id: string, buyerAccountId: typeof buyer | null, paidAt: Date): Checkout => {
+          const base = aPaidCheckout(paidAt).toSnapshot();
+          return Checkout.restore({
+            ...base,
+            id: checkoutId(id),
+            sessionId: sessionId(`session-${id}`),
+            // Every builder reuses PAYMENT_REQUEST: the column is unique, so each row needs its own.
+            paymentRequest: base.paymentRequest && {
+              ...base.paymentRequest,
+              id: paymentRequestId(`pr-${id}`),
+            },
+            buyerAccountId,
+          });
+        };
+
+        const older = new Date('2026-12-01T12:05:00.000Z');
+        const newer = new Date('2026-12-01T12:10:00.000Z');
+        await repos.checkouts.save(paidPurchase('co-buyer-new', buyer, newer));
+        await repos.checkouts.save(paidPurchase('co-buyer-old', buyer, older));
+        await repos.checkouts.save(
+          paidPurchase('co-other-buyer', otherBuyer, new Date('2026-12-01T12:20:00.000Z')),
+        );
+        // A checkout created without a buyer (an API client) is nobody's purchase.
+        await repos.checkouts.save(paidPurchase('co-anonymous', null, new Date('2026-12-01T12:30:00.000Z')));
+        // A requested checkout of the buyer is not a purchase yet.
+        await repos.checkouts.save(
+          Checkout.restore({
+            ...aRequestedCheckout(new Date('2026-12-01T12:40:00.000Z')).toSnapshot(),
+            id: checkoutId('co-buyer-requested'),
+            sessionId: sessionId('session-co-buyer-requested'),
+            buyerAccountId: buyer,
+          }),
+        );
+
+        const all = await repos.checkouts.listPaidByBuyer(buyer, { limit: 20 });
+        expect(all.map((checkout) => checkout.id)).toEqual(['co-buyer-new', 'co-buyer-old']);
+        expect(await repos.checkouts.listPaidByBuyer(otherBuyer, { limit: 20 })).toHaveLength(1);
+        expect(await repos.checkouts.listPaidByBuyer(merchantId('buyer-unknown'), { limit: 20 })).toEqual([]);
+
+        // `before` is exclusive and dates the page: the newest purchase is not repeated.
+        const page = await repos.checkouts.listPaidByBuyer(buyer, { before: newer, limit: 20 });
+        expect(page.map((checkout) => checkout.id)).toEqual(['co-buyer-old']);
+        expect(await repos.checkouts.listPaidByBuyer(buyer, { limit: 1 })).toHaveLength(1);
+      });
+
       it('lets exactly one of two concurrent inserts for a session win (#174)', async () => {
         const left = requestedCheckoutOf({ id: 'co-left', session: 'session-race', request: 'pr-left' });
         const right = requestedCheckoutOf({ id: 'co-right', session: 'session-race', request: 'pr-right' });
