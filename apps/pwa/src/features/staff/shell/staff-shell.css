@@ -1,4 +1,4 @@
-/* Staff home — the reviewer's account session resolves the store. Tokens and primitives only (DESIGN.md). */
+/* Staff home — the account session resolves the stores; the selector is a form primitive (#339). Tokens and primitives only (DESIGN.md). */
 
 .staff-shell {
   grid-template-rows: auto 1fr;

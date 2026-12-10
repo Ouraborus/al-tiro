@@ -24,6 +24,8 @@ export type VerifyState =
   /** The server could not answer: classified by the shared error system (ADR-0015). */
   | { readonly kind: 'failure'; readonly error: AppError }
   | { readonly kind: 'unauthorized' }
+  /** The account has no store assigned: there is nothing it could verify (#339). */
+  | { readonly kind: 'no-stores' }
   | {
       readonly kind: 'result';
       readonly verdict: VerificationVerdict;

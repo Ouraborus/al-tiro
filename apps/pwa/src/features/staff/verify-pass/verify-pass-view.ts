@@ -47,8 +47,10 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     this.classList.add('staff-verify', 'at-screen');
     this.service = new VerifyPassService(context.services);
     this.render();
-    if (this.service.session()) void this.startCamera();
-    else this.setState({ kind: 'unauthorized' });
+    const session = this.service.session();
+    if (!session) this.setState({ kind: 'unauthorized' });
+    else if (session.stores.length === 0) this.setState({ kind: 'no-stores' });
+    else void this.startCamera();
   }
 
   disconnectedCallback(): void {
@@ -128,6 +130,9 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
         return;
       case 'unauthorized':
         this.append(this.sessionLost(copy));
+        return;
+      case 'no-stores':
+        this.append(this.noStores(copy));
         return;
       case 'result':
         this.append(this.result(copy, state));
@@ -217,7 +222,18 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     else this.setState(state);
   }
 
-  /** No reviewer session: the way back is the one login, never `/staff` (which would loop). */
+  /** No store assigned: there is nothing to verify, so the camera never opens (#339). */
+  private noStores(copy: Copy): HTMLElement {
+    const empty = this.context?.strings.staff.home.noStores;
+    return this.message(
+      empty?.title ?? copy.title,
+      empty?.body ?? copy.title,
+      copy.back,
+      () => void this.context?.navigate(PATHS.staff),
+    );
+  }
+
+  /** No staff session: the way back is the one login, never `/staff` (which would loop). */
   private sessionLost(copy: Copy): HTMLElement {
     return this.errorState(
       appError({ kind: 'auth', code: 'unauthorized' }),
@@ -365,6 +381,13 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     // Only a required valid receipt carries a reason; a reused pass has no exit decision of its own.
     if (reason !== null) panel.append(el('p', 'staff-verify__panel-body', copy.check.reasons[reason]));
     panel.append(el('p', 'staff-verify__hint', copy.check.body));
+    // Whose pass this is matters when one account serves several stores (#339).
+    const store = this.storeFact(copy, receipt);
+    if (store !== null) {
+      const facts = el('dl', 'staff-verify__facts');
+      facts.append(store);
+      panel.append(facts);
+    }
 
     // The same renderer the staff panel uses to open the receipt behind a difference (#85).
     const strings = this.context?.strings;
@@ -409,9 +432,22 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
   private facts(copy: Copy, receipt: Extract<VerifyState, { kind: 'result' }>['receipt']): HTMLElement {
     const facts = el('dl', 'staff-verify__facts');
     if (!receipt) return facts;
+    const store = this.storeFact(copy, receipt);
+    if (store !== null) facts.append(store);
     const total = el('div', 'staff-verify__fact');
     total.append(el('dt', '', copy.facts.total), el('dd', '', formatMoney(receipt.totalCentavos)));
     facts.append(total);
     return facts;
+  }
+
+  /**
+   * The store the receipt belongs to (#339): the scanner never asks which store, the pass says it,
+   * and the person at the door sees whose receipt this is.
+   */
+  private storeFact(copy: Copy, receipt: VerifiedReceipt): HTMLElement | null {
+    if (receipt.storeName.length === 0) return null;
+    const fact = el('div', 'staff-verify__fact');
+    fact.append(el('dt', '', copy.facts.store), el('dd', 'staff-verify__store', receipt.storeName));
+    return fact;
   }
 }

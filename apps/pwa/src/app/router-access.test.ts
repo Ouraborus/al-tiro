@@ -12,7 +12,7 @@ const FEATURES = [
   probeFeature('access', '/entrar', 1, undefined, 'public'),
   probeFeature('home', '/', 2, undefined, 'buyer'),
   probeFeature('seller', '/alta', 3, undefined, 'seller'),
-  probeFeature('staff', '/staff', 4, undefined, 'reviewer'),
+  probeFeature('staff', '/staff', 4, undefined, ['reviewer', 'seller']),
   probeFeature('admin', '/admin', 5, undefined, 'admin'),
 ] as const;
 
@@ -70,6 +70,17 @@ describe('role routing (ADR-0020)', () => {
     router.stop();
   });
 
+  it('lets a seller open the staff screens too (#339)', async () => {
+    const { router, outlet, services } = setup();
+    signIn(services, 'seller');
+    history.replaceState(null, '', '/staff');
+    await router.start();
+
+    expect(location.pathname).toBe('/staff');
+    expect(outlet.querySelector('[data-feature="staff"]')).not.toBeNull();
+    router.stop();
+  });
+
   it('sends a signed-in account to its own home when it opens another role screen', async () => {
     const { router, services } = setup();
     signIn(services, 'seller');
@@ -82,6 +93,7 @@ describe('role routing (ADR-0020)', () => {
 
   it.each([
     ['reviewer', '/alta', '/staff'],
+    ['seller', '/admin', '/alta'],
     ['admin', '/staff', '/admin'],
     ['buyer', '/staff', '/'],
   ] as const)('sends a %s opening another role screen to its own home', async (role, path, home) => {
