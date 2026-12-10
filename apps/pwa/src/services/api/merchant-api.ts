@@ -8,6 +8,8 @@ import {
   MerchantProductListDto,
   MerchantSessionDto,
   MerchantSignedOutResponse,
+  MerchantStaffResponse,
+  MerchantStaffReviewerDto,
   MerchantStoresResponse,
   PaymentAccountDto,
   StoreMetricsDto,
@@ -15,7 +17,9 @@ import {
   type Endpoint,
 } from '@al-tiro/contracts';
 import type {
+  AssignReviewerStoresRequest,
   ConnectPaymentAccountRequest,
+  CreateReviewerRequest,
   GoogleSignInRequest,
   MerchantSignInRequest,
   MerchantSignUpRequest,
@@ -24,7 +28,7 @@ import type {
 } from '@al-tiro/contracts';
 import type * as z from 'zod/mini';
 import { fillPath } from './fill-path';
-import { failure, responseMeta, success, type ApiResult } from './shopper-api';
+import { failure, responseMeta, success, type ApiErrorCode, type ApiResult } from './shopper-api';
 
 export interface CreateStoreInput {
   readonly name: string;
@@ -112,6 +116,26 @@ export interface MerchantApi {
     barcode: string,
     input: SaveProductByBarcodeRequest,
   ): Promise<ApiResult<MerchantProductDto>>;
+  /**
+   * The seller's active reviewers (#338), oldest first, with the stores they may verify in and
+   * how many exit checks they recorded in the audit window.
+   */
+  listStaff(): Promise<ApiResult<MerchantStaffResponse>>;
+  /**
+   * Creates a reviewer account for one or more of the seller's stores (#338). The temporary
+   * password travels once and is never returned: the screen shows it once, in the form.
+   */
+  createStaff(input: CreateReviewerRequest): Promise<ApiResult<MerchantStaffReviewerDto>>;
+  /**
+   * Replaces the reviewer's store assignments *in this seller's stores* (#338). Assignments the
+   * reviewer has with another seller are left untouched, so the response is the new list.
+   */
+  assignStaffStores(
+    reviewerId: string,
+    storeIds: readonly string[],
+  ): Promise<ApiResult<MerchantStaffReviewerDto>>;
+  /** Removes the reviewer: its sessions end and its assignment is cleared (#338). */
+  removeStaff(reviewerId: string): Promise<ApiResult<{ readonly removed: true }>>;
 }
 
 export interface HttpMerchantApiOptions {
@@ -227,15 +251,74 @@ export class HttpMerchantApi implements MerchantApi {
     });
   }
 
+  listStaff() {
+    return this.send(ENDPOINTS.merchantStaff, MerchantStaffResponse);
+  }
+
+  createStaff(input: CreateReviewerRequest) {
+    return this.send(ENDPOINTS.createMerchantStaff, MerchantStaffReviewerDto, { body: input });
+  }
+
+  assignStaffStores(reviewerId: string, storeIds: readonly string[]) {
+    const body: AssignReviewerStoresRequest = { storeIds: [...storeIds] };
+    return this.send(ENDPOINTS.assignMerchantStaffStores, MerchantStaffReviewerDto, {
+      params: { reviewerId },
+      body,
+    });
+  }
+
+  removeStaff(reviewerId: string) {
+    return this.sendNoContent(ENDPOINTS.removeMerchantStaff, { params: { reviewerId } });
+  }
+
   private async send<S extends z.ZodMiniType>(
     endpoint: Endpoint,
     schema: S,
-    options: {
-      readonly params?: Params;
-      readonly query?: Params;
-      readonly body?: unknown;
-    } = {},
+    options: SendOptions = {},
   ): Promise<ApiResult<z.infer<S>>> {
+    const performed = await this.perform(endpoint, options);
+    if (!performed.ok) return performed.failure;
+    const { response, json } = performed;
+    const meta = responseMeta(response);
+    if (response.ok) {
+      const parsed = schema.safeParse(json);
+      return parsed.success
+        ? success(parsed.data as z.infer<S>, response.status)
+        : failure('invalid-response', response.status, meta);
+    }
+    return failure(this.errorCode(json), response.status, meta);
+  }
+
+  /** A mutation that answers `204 No Content`: success has no body to validate (#338). */
+  private async sendNoContent(
+    endpoint: Endpoint,
+    options: SendOptions = {},
+  ): Promise<ApiResult<{ readonly removed: true }>> {
+    const performed = await this.perform(endpoint, options);
+    if (!performed.ok) return performed.failure;
+    const { response, json } = performed;
+    if (response.ok) return success({ removed: true as const }, response.status);
+    return failure(this.errorCode(json), response.status, responseMeta(response));
+  }
+
+  /** The API's stable error code, or `invalid-response` when the body is not the shared error. */
+  private errorCode(json: unknown): ApiErrorCode {
+    const error = ErrorDto.safeParse(json);
+    return error.success ? error.data.error.code : 'invalid-response';
+  }
+
+  /**
+   * One HTTP round trip, returning the response and its parsed body (or the network failure).
+   * Both `send` and `sendNoContent` share it, so the session cookie, CSRF header and timeout are
+   * configured in one place.
+   */
+  private async perform(
+    endpoint: Endpoint,
+    options: SendOptions,
+  ): Promise<
+    | { readonly ok: true; readonly response: Response; readonly json: unknown }
+    | { readonly ok: false; readonly failure: ApiResult<never> }
+  > {
     // The credential is the HttpOnly session cookie: no Authorization header. `credentials:
     // 'same-origin'` makes `fetch` send (and accept) it on every merchant call; the CSRF header
     // is harmless on GETs and required by the API on cookie-authenticated mutations.
@@ -257,18 +340,15 @@ export class HttpMerchantApi implements MerchantApi {
     try {
       response = await this.fetchFn(`${this.options.baseUrl}${path}${search}`, init);
     } catch {
-      return failure('network-unavailable', 0);
+      return { ok: false, failure: failure('network-unavailable', 0) };
     }
-
-    const meta = responseMeta(response);
     const json = await response.json().catch(() => undefined);
-    if (response.ok) {
-      const parsed = schema.safeParse(json);
-      return parsed.success
-        ? success(parsed.data as z.infer<S>, response.status)
-        : failure('invalid-response', response.status, meta);
-    }
-    const error = ErrorDto.safeParse(json);
-    return failure(error.success ? error.data.error.code : 'invalid-response', response.status, meta);
+    return { ok: true, response, json };
   }
+}
+
+interface SendOptions {
+  readonly params?: Params;
+  readonly query?: Params;
+  readonly body?: unknown;
 }
