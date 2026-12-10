@@ -98,15 +98,17 @@ production, where turning it on is a boot error.
   `render.yaml`: switch it in the Render dashboard when needed and no redeploy is required. It
   exists because a real MXN 0.01 charge was refused by a payer's bank on 2026-12-01 (Banamex code
   `0264`) while MXN 1.00 settled; raise it to `1.00` if the demo's payer hits the same refusal.
-  Values below MXN 0.01, or text `Money.parseDecimal` cannot parse, stop the boot.
+  While the discount is on, values below MXN 0.01 or text `Money.parseDecimal` cannot parse stop
+  the boot; with it off the setting has no effect.
 - **What it affects.** Every store of the debug deployment (`demo`, `katia` and any store
   registered at `/alta`). It is a deployment setting, not a per-store one. Merchant revenue
   (`/panel`, `/admin`) sums the **charged** amount, so the dashboard shows the demonstration
   money honestly; the audit keeps weighing the value of the goods (the subtotal), so a MXN 0.01
   receipt for a MXN 900 bag still draws a high-value check.
-- **Turning it off**: set `DEMO_DISCOUNT=false` (or remove the charge) on a debug deployment; the
-  cart and checkout go back to charging the real total and the PWA stops rendering the summary
-  because `discounts` is empty. Production always runs with it off.
+- **Turning it off**: set `DEMO_DISCOUNT=false` on a debug deployment; the cart and checkout go
+  back to charging the real total and the PWA stops rendering the summary because `discounts` is
+  empty. Unsetting `DEMO_DISCOUNT_CHARGE` alone does **not** turn it off: it only restores the
+  default MXN 0.01. Production always runs with the discount off.
 
 Same origin means no CORS and a single URL to submit. `PWA_DIST_PATH=apps/pwa/dist` turns
 the static serving on; without it the API only answers `/v1` and `/health`.
