@@ -6283,6 +6283,9 @@
                               "type": "string",
                               "pattern": "^[A-Za-z0-9_-]{1,64}$"
                             },
+                            "storeName": {
+                              "type": "string"
+                            },
                             "lines": {
                               "type": "array",
                               "items": {
@@ -6440,6 +6443,7 @@
                           },
                           "required": [
                             "receiptId",
+                            "storeName",
                             "lines",
                             "totalCentavos",
                             "subtotalCentavos",

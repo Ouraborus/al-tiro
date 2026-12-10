@@ -36,6 +36,7 @@ const VALID_RECEIPT: VerificationDto = {
   verdict: 'valid',
   receipt: {
     receiptId: 'r-demo',
+    storeName: 'Súper Al Tiro Demo',
     lines: [
       {
         kind: 'unit',
@@ -77,10 +78,15 @@ export class InMemoryStaffApi implements StaffApi {
   readonly checkOutcomes: string[] = [];
   checks = 0;
   mismatches = 0;
-  /** The `limit` each recent-differences request asked for, in order (#85). */
+  /** The store each summary request asked about, in order (#339). */
+  readonly summaryStoreIds: (string | undefined)[] = [];
+  /** The store and `limit` each recent-differences request asked for, in order (#85, #339). */
+  readonly recentDifferencesStoreIds: (string | undefined)[] = [];
   readonly recentDifferencesLimits: (number | undefined)[] = [];
   /** The receipt ids each open request asked for, in order (#85). */
   readonly receiptRequests: string[] = [];
+  /** The store each open request asked about, in order (#339). */
+  readonly receiptStoreIds: (string | undefined)[] = [];
 
   private readonly verifyFailuresLeft: ApiErrorCode[];
 
@@ -105,25 +111,28 @@ export class InMemoryStaffApi implements StaffApi {
     return success({ checks: this.checks, mismatches: this.mismatches }, 200);
   }
 
-  async getAuditSummary(): Promise<ApiResult<AuditSummaryDto>> {
+  async getAuditSummary(storeId?: string): Promise<ApiResult<AuditSummaryDto>> {
+    this.summaryStoreIds.push(storeId);
     return success({ checks: this.checks, mismatches: this.mismatches }, 200);
   }
 
-  async getRecentDifferences(limit = 20): Promise<ApiResult<RecentDifferencesDto>> {
+  async getRecentDifferences(storeId?: string, limit = 20): Promise<ApiResult<RecentDifferencesDto>> {
+    this.recentDifferencesStoreIds.push(storeId);
     this.recentDifferencesLimits.push(limit);
     const fail = this.options.differencesFail ?? null;
     if (fail !== null) return failure(fail, statusFor(fail));
     return success(
       {
-        storeId: this.options.store?.id ?? 'store-demo',
+        storeId: storeId ?? this.options.store?.id ?? 'store-demo',
         differences: (this.options.differences ?? []).slice(0, limit),
       },
       200,
     );
   }
 
-  async getReceipt(receiptId: string): Promise<ApiResult<StaffReceiptDto>> {
+  async getReceipt(receiptId: string, storeId?: string): Promise<ApiResult<StaffReceiptDto>> {
     this.receiptRequests.push(receiptId);
+    this.receiptStoreIds.push(storeId);
     const fail = this.options.differencesFail ?? null;
     if (fail !== null) return failure(fail, statusFor(fail));
     const receipt = this.options.receipts?.[receiptId];

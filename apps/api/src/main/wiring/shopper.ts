@@ -92,6 +92,7 @@ export function staffRouter({
     // its assignments and a seller to every store it owns (#337); buyers and admins never resolve.
     auth: new AccountStaffAuthenticator(auth.merchantAuth, repos.reviewerAssignments, repos.stores),
     stores: repos.stores,
+    receipts: repos.receipts,
     verifyReceipt: new VerifyReceipt({
       qr: payments.qr,
       receipts: repos.receipts,

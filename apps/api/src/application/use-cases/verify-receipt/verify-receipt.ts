@@ -33,6 +33,8 @@ export type VerificationVerdict =
 
 export interface VerifiedReceiptView {
   readonly receiptId: ReceiptId;
+  /** The store that issued the receipt, so the screen can name it (#339). */
+  readonly storeId: StoreId;
   readonly lines: readonly CartLine[];
   /** What was paid: `subtotal − Σ discounts`. */
   readonly total: Money;
@@ -135,6 +137,7 @@ export class VerifyReceipt {
       verdict: attempt.scan.verdict,
       receipt: {
         receiptId: viewed.id,
+        storeId: viewed.storeId,
         lines: viewed.lines,
         total: viewed.total,
         subtotal: viewed.subtotal,

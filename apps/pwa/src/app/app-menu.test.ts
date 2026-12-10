@@ -67,6 +67,7 @@ describe('the app menu', () => {
       copy.products,
       copy.merchant,
       copy.team,
+      copy.verifyExit,
       copy.impact,
       copy.signOut,
     ]);
@@ -76,10 +77,12 @@ describe('the app menu', () => {
     expect(rows(menu)[2]?.getAttribute('href')).toBe('/alta');
     // "Equipo" follows the stores entry (#338): the people who review for those stores.
     expect(rows(menu)[3]?.getAttribute('href')).toBe('/alta/equipo');
+    // A seller verifies the exit at their own stores, so the staff screen is in their menu (#339).
+    expect(rows(menu)[4]?.getAttribute('href')).toBe('/staff');
 
     // A reviewer session left on the same phone is the next person's leak: sign-out clears it.
     services.staffSession.save({ stores: [{ id: 'store-demo', name: 'Demo' }] });
-    const signOut = rows(menu)[5] as HTMLButtonElement;
+    const signOut = rows(menu)[6] as HTMLButtonElement;
     signOut.click();
     expect(services.merchantSession.load()).toBeNull();
     expect(services.staffSession.load()).toBeNull();

@@ -160,6 +160,9 @@ export const shell = {
     teamHint: 'Las personas que revisan tus comprobantes',
     staff: 'Revisiones de salida',
     staffHint: 'Verifica los comprobantes en la salida',
+    /** The seller's own exit-verification entry: the same screen with the seller's wording (#339). */
+    verifyExit: 'Verificar salida',
+    verifyExitHint: 'Escanea el comprobante en la salida de tus tiendas',
     admin: 'Administración',
     adminHint: 'Todas las tiendas y sus números',
     /** The paid receipt kept on the device after a new purchase starts (#292). */
