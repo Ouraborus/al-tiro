@@ -431,4 +431,29 @@ export const MIGRATIONS: readonly Migration[] = [
         ON audit_checks (store_id, receipt_id);
     `,
   },
+  {
+    version: 24,
+    // Numbered 24 on purpose: 22 is reserved by the open #336 PR and 23 by the open #340 PR, so
+    // this branch takes the next free number instead of colliding with either when they merge.
+    name: 'buyer purchase history',
+    // #342: the buyer can read their paid purchases after the shopping session (and its cart) are
+    // swept by retention (#105). The account id is copied from the visit when the checkout is
+    // opened, so the purchases table is the durable source; the partial index serves the
+    // account-scoped, newest-first list. Existing paid rows are backfilled, best effort, from the
+    // session snapshot while the session row still exists (`buyerAccountId` is a plain string in
+    // the encoded session JSON, so no value-object path is needed). Rows whose session is already
+    // gone keep NULL and simply do not appear in a history: they never had a recorded owner.
+    sql: `
+      ALTER TABLE checkouts ADD COLUMN buyer_account_id TEXT;
+      UPDATE checkouts SET buyer_account_id = (
+        SELECT json_extract(s.data, '$.buyerAccountId')
+        FROM sessions s
+        WHERE s.id = checkouts.session_id
+      )
+      WHERE buyer_account_id IS NULL AND session_id IS NOT NULL;
+      CREATE INDEX checkouts_buyer_paid
+        ON checkouts (buyer_account_id, paid_at)
+        WHERE buyer_account_id IS NOT NULL;
+    `,
+  },
 ];

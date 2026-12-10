@@ -3,11 +3,13 @@ import type {
   CheckoutId,
   CheckoutNeedsReview,
   CheckoutStatus,
+  MerchantId,
   PaymentRequestId,
   SessionId,
   StoreId,
 } from '@al-tiro/domain';
 import type {
+  BuyerPurchaseQuery,
   CheckoutRepository,
   CheckoutSaveResult,
 } from '../../../application/ports/repositories/index.js';
@@ -39,6 +41,29 @@ export class InMemoryCheckoutRepository implements CheckoutRepository {
     return [...this.data.checkouts.values()]
       .filter((c) => c.status === 'requested')
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
+
+  /**
+   * Same answer as the SQLite query (#342): only this buyer's `paid` purchases, newest first,
+   * with the exclusive `before` cursor and the checkout id as the tie-break.
+   */
+  async listPaidByBuyer(
+    buyerId: MerchantId,
+    { before, limit }: BuyerPurchaseQuery,
+  ): Promise<readonly Checkout[]> {
+    return [...this.data.checkouts.values()]
+      .filter(
+        (checkout) =>
+          checkout.status === 'paid' &&
+          checkout.buyerAccountId === buyerId &&
+          checkout.payment !== null &&
+          (before === undefined || checkout.payment.paidAt.getTime() < before.getTime()),
+      )
+      .sort(
+        (a, b) =>
+          (b.payment?.paidAt.getTime() ?? 0) - (a.payment?.paidAt.getTime() ?? 0) || b.id.localeCompare(a.id),
+      )
+      .slice(0, limit);
   }
 
   async listExpiredSince(since: Date): Promise<readonly Checkout[]> {
