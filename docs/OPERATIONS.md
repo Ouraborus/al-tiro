@@ -27,26 +27,30 @@ the key's `apiKeyId`. The API finds the store that owns that key and verifies th
 same `apiKeyId`. So one URL, `/v1/webhooks/payments`, serves every merchant, and the older
 per-store URL (`/v1/webhooks/payments/{storeId}`) keeps working.
 
-> **The live key still points at `/v1/webhooks/payments/store-demo`** (decision of 2026-12-02 on
-> #33: the pey portal is not touched). With `PEY_API_KEY_ID` set, those deliveries carry
-> `katia`'s key id, are verified with `katia`'s secret and settle `katia`'s checkouts through the
-> webhook again. Without it, they are rejected there (that store uses the simulated gateway and
-> another secret) and a real charge in `katia` settles only through reconciliation:
-> `ReconcilePayments` asks pey every 15 s, which works only while the process that created the
-> charge is alive (~15–35 s; never demo a real charge right after a restart). The API logs
-> `webhook for an unregistered payment account` with the `apiKeyId` it saw, so the value to set
-> can be read from the logs or from the portal's *Webhook Logs*. `/health` reports
-> `"webhook":"ok"` when the secret parses, not when the URL is right.
+> **The team's store is registered, not configured.** Since #340 the only store seeded at boot is
+> the simulated `demo` fixture. The team's real store is created at `/alta` like any merchant's;
+> its payment-account screen (`/alta/pagos/:storeId`) shows the webhook URL to paste in the pey
+> portal — `/v1/webhooks/payments/{storeId}` — and the id to put in `LIVE_PAYMENT_STORES`. The old
+> `/v1/webhooks/payments/store-katia` URL belongs to the archived row and stops matching; a real
+> charge settles by that store's webhook or, while the process that created it is alive, by
+> reconciliation (`ReconcilePayments` asks pey every 15 s; never demo a real charge right after a
+> restart). The API logs `webhook for an unregistered payment account` with the `apiKeyId` it saw,
+> so the value to check can be read from the logs or the portal's *Webhook Logs*. `/health`
+> reports `"webhook":"ok"` when the deployment secret parses, not when a store's URL is right.
 
-Two demonstration stores are seeded at boot: `katia` (real CoDi into its own account when
-`PEY_API_KEY` is set) and `demo` (always the simulated bank). The `/` landing page lists both,
-so a judge can try the real and the simulated path without a QR. A store registered at `/alta`
-is not listed and always starts simulated. On every boot their payment mode is reconciled with
-the fixture, so a database written before this split stops charging real money in `demo`.
+One demonstration store is seeded at boot: `demo` (always the simulated bank). The `/` landing
+page lists it, so a judge can try the whole flow without a QR. A store registered at `/alta` is
+not listed and starts simulated; the team's real store is one of those, named in
+`LIVE_PAYMENT_STORES` (#340). The boot reconciles the demo fixture's payment mode, so a database
+written before the real/demo split stops charging real money in `demo`. The legacy `store-katia`
+row is never deleted (#340): migration 23 archives an ownerless one (suspended, entry code
+`katia-archivo`, simulated) and leaves one that #332 already gave an owner untouched, logging a
+warning. Its charges, receipts and audit rows stay as evidence
+([`docs/evidence/production-test.md`](evidence/production-test.md)).
 With `SEED_DEMO_SALES` on, the `demo` store also belongs to the published demo merchant (below),
 so a judge can open its dashboard; shoppers still enter it with the same `demo` code.
 
-All of that — the two fixture stores, the demo catalog, the demonstration sales and their
+All of that — the demo fixture store, the demo catalog, the demonstration sales and their
 accounts — exists only in the **debug environment** (`APP_ENV=debug`, ADR-0021). The public demo
 declares it in `render.yaml`; a production tenant deployment leaves `APP_ENV` unset (production),
 starts empty, and refuses to boot if `SEED_DEMO_CATALOG` or `SEED_DEMO_SALES` is turned on.
@@ -121,12 +125,12 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
 | `ADAPTERS` | No | `fake` | Adapter family wired by the composition root: fake, sandbox or production. pey has no test environment yet; sandbox is reserved and production is tested with real MXN 0.01 charges. |
-| `APP_ENV` | No | `debug` | What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for `katia`). |
+| `APP_ENV` | No | `debug` | What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for its registered store). |
 | `DEMO_DISCOUNT` | No | — | Demo discount (ADR-0024, #330): every basket is charged DEMO_DISCOUNT_CHARGE instead of its real total, and the shopper sees the real prices plus "Descuento de demostración". On by default in APP_ENV=debug and always off in production: `true` with APP_ENV=production stops the boot. It is a real, tiny charge (the money path exercises pey end to end), never a simulated one. A payer’s bank may refuse MXN 0.01 (a Banamex payer answered code 0264 on 2026-12-01 while MXN 1.00 settled), so DEMO_DISCOUNT_CHARGE is a setting and not a constant. |
 | `DEMO_DISCOUNT_CHARGE` | No | `0.01` | Amount charged for every basket while the demo discount is on (ADR-0024, #330), in pesos with at most two decimals and at least 0.01, parsed with Money.parseDecimal. Default 0.01. Ignored (and allowed unset) when DEMO_DISCOUNT is off. The public demo keeps it editable in the Render dashboard because a payer’s bank may refuse MXN 0.01 (Banamex code 0264 on 2026-12-01, while MXN 1.00 settled): switching to 1.00 needs no code deploy. |
 | `PORT` | No | `3000` | HTTP port the API listens on. |
 | `DATABASE_PATH` | No | `:memory:` | SQLite file path. `:memory:` keeps everything in memory (lost on restart); production points at the persistent disk (/var/data/al-tiro.db, ADR-0007). |
-| `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021). |
+| `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded demo store. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021). |
 | `SEED_DEMO_SALES` | No | — | Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store’s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. Only allowed with APP_ENV=debug (the boot fails otherwise, ADR-0021): a production deployment must never seed demonstration data or accounts. It writes only to the demo store, never to a merchant’s store, and the demo store stays simulated so it can never charge real money. |
 | `PWA_DIST_PATH` | No | — | Directory of the built PWA to serve from the API (single-origin deployment). Empty = API only. |
 | `ALLOWED_ORIGINS` | No | `http://localhost:5173` | Comma-separated browser origins allowed to call the API. Only needed when the PWA calls the API cross-origin. |
@@ -137,11 +141,11 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` | No | — | Previous signing keys still accepted while their receipts are live: kid=PUBLIC_PEM;kid=PUBLIC_PEM. |
 | `RECEIPT_HMAC_SECRET` | Yes (ADAPTERS != fake (without Ed25519)) | — | HMAC secret (at least 32 characters) used when no Ed25519 key is set. Required outside fake mode. Secret: never commit or log it. |
 | `FAKE_WEBHOOK_SECRET` | No | — | Secret the simulated provider signs its own webhooks with. Unset: a published development value with ADAPTERS=fake, a random one per boot otherwise (nothing outside the process ever needs it). Secret: never commit or log it. |
-| `PEY_API_KEY` | Yes (ADAPTERS != fake) | — | The demonstration store’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every other live store uses its own key from the secret store. Secret: never commit or log it. |
+| `PEY_API_KEY` | Yes (ADAPTERS != fake) | — | The deployment’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every live store charges with its own key saved from the app, never with this one (#340). Secret: never commit or log it. |
 | `PEY_API_BASE_URL` | No | `https://api.pey.mx` | pey API base URL; must use HTTPS. Defaults to https://api.pey.mx. |
-| `PEY_WEBHOOK_SECRET` | Yes (ADAPTERS != fake) | — | whsec_… secret that verifies pey webhook deliveries for the API key above. Secret: never commit or log it. |
-| `PEY_API_KEY_ID` | No | — | The key’s apiKeyId (not a secret; in every webhook). Optional: routes deliveries to the demonstration store whatever webhook URL the key uses. |
-| `LIVE_PAYMENT_STORES` | No | `store-katia` | Stores that may use their merchant’s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Defaults to store-katia; a list with no store id stops the boot, and at boot and every maintenance pass a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`) and the credentials a third party left there are deleted: the stored API key and webhook secrets, and the pey key and bank account ids on the record (logged as `third-party payment credentials dropped from a store outside the allowlist`). Account webhooks for those stores are ignored. Every other store runs in hackathon demo mode. HACKATHON(#31): remove after Hackatón México 2026. |
+| `PEY_WEBHOOK_SECRET` | Yes (ADAPTERS != fake) | — | whsec_… secret of the deployment’s pey key. Required outside fake mode; each store’s webhook is verified with the secret saved for that store from the app (#340). Secret: never commit or log it. |
+| `PEY_API_KEY_ID` | No | — | The key’s apiKeyId (not a secret; in every webhook). Optional and no longer used for routing (#340): each store’s saved account carries its own key id. |
+| `LIVE_PAYMENT_STORES` | No | — | Stores that may use their merchant’s own pey account and charge real money (#31): comma-separated store ids, or "*" for every store whose CoDi account is ACTIVE. Unset (or left commented): no store may charge, every store is simulated; set it to the id of the team’s registered store (#340, docs/OPERATIONS.md → Registering the team’s real store). An explicitly empty value stops the boot, and so does a list with no store id. At boot and every maintenance pass a `live` record outside the list is moved back to simulated (logged as `store outside the live-payments allowlist moved to simulated payments`) and the credentials a third party left there are deleted: the stored API key and webhook secrets, and the pey key and bank account ids on the record (logged as `third-party payment credentials dropped from a store outside the allowlist`). Account webhooks for those stores are ignored. HACKATHON(#31): remove after Hackatón México 2026. |
 | `WEBHOOK_SECRET_OVERLAP_MS` | No | — | How long a retired webhook secret keeps authenticating deliveries after a rotation (ADR-0010). Default 86400000 (24 h); 0 disables the overlap. |
 | `SUSPENDED_ALERT_AFTER_MS` | No | — | How long a store may stay suspended before maintenance logs a `store suspended for too long` error. Default 86400000 (24 h); 0 disables. |
 | `AUDIT_EVIDENCE_RETENTION_DAYS` | No | — | Days the exit-check evidence is kept (#85): the staff panel lists the store’s differences (receipt, amount, time) inside this window and the hourly maintenance deletes checks older than it. Default 90; between 1 and 3650. No shopper identifier is stored with a check. |
@@ -184,15 +188,41 @@ single-origin setup the browser does not need CORS headers.
 5. Deploy once (Actions → **Deploy** → *Run workflow*). Wait for `/health` to answer and check
    `database: "file"`: with `memory` the disk or `DATABASE_PATH` is missing.
 6. In portal.pey.mx → Developer → the API key → gear → webhook URL:
-   `https://<service>.onrender.com/v1/webhooks/payments` for a new key. (The current key stays
-   on `/v1/webhooks/payments/store-demo`; see the note above.) Save the `whsec_…` it shows as
-   `PEY_WEBHOOK_SECRET`, set the key's `apiKeyId` as `PEY_API_KEY_ID`, and redeploy. Then check `/health`: `"webhook":"ok"` means the deployed secret passes the sanity
-   check; `placeholder` or `malformed` means every real webhook will be rejected. The shop still
-   settles by reconciliation, but the fast, auditable path is gone.
+   `https://<service>.onrender.com/v1/webhooks/payments`. Save the `whsec_…` it shows as
+   `PEY_WEBHOOK_SECRET` and redeploy. Then check `/health`: `"webhook":"ok"` means the deployed
+   secret passes the sanity check; `placeholder` or `malformed` also means that secret is not
+   usable. Since #340 a real charge is verified with the store's own secret, saved at
+   `/alta/pagos/:storeId`, and the store's screen shows the per-store URL to configure in the
+   portal (see [Registering the team's real store](#registering-the-teams-real-store)).
 7. No external account is needed: the scheduled **Production health** workflow
    (`.github/workflows/uptime.yml`) probes `/health` every 5 minutes and watches the Render logs
    for 5xx responses; see [Monitoring and alerts](#monitoring-and-alerts-77). Add the
    `RENDER_API_KEY` Actions secret for the log watch (`gh secret set RENDER_API_KEY`).
+
+## Registering the team's real store
+
+Since #340 the team's store is not a fixture: it is registered through the product, exactly as a
+merchant would, and that exercises the real flow (store creation, role assignment, pey account).
+Do this once per deployment that must charge real CoDi; the `demo` store stays simulated.
+
+1. Deploy the build that includes #340 (migration 23 archives the old `store-katia` row and frees
+   the entry code `katia`; its charges and receipts stay in the database as evidence).
+2. Open `/entrar` → **Crear cuenta** and sign up as **Vendedor** with email and password. Sign in
+   with Google also creates sellers (ADR-0020); the email + password account is easier to hand to
+   the team.
+3. Open `/alta`, register the store **"Tienda de Katia"** with entry code **`katia`** and copy the
+   store id from the URL of `/alta/pagos/:storeId` (`/alta/stores` also lists it).
+4. Render → the service → Environment → set `LIVE_PAYMENT_STORES` to that store id (comma-separate
+   more ids if needed) → redeploy. Until this is set, the store connects in demo mode even with an
+   `ACTIVE` account.
+5. Open `/alta/pagos/:storeId` and paste the pey API key and its `whsec_…` secret. The screen shows
+   the store's webhook URL (`https://<service>.onrender.com/v1/webhooks/payments/<storeId>`); set
+   that URL on the key in the pey portal. The old `/v1/webhooks/payments/store-katia` URL does not
+   match the new store.
+6. Open `/alta/equipo` and add the reviewer(s), assigning them the store.
+7. Charge MXN 1.00 from a buyer account, verify the receipt at `/staff`, and record the charge in
+   [`docs/evidence/production-test.md`](evidence/production-test.md). Never run test charges
+   against another merchant's account: only the team's own key is used.
 
 ## Deploying
 
@@ -420,7 +450,7 @@ Restore from a portable snapshot:
 
 ## Merchant secrets (SECRETS_MASTER_KEY)
 
-Every non-seeded store charges with the pey key and webhook secret its merchant entered. Both are
+Every store charges with the pey key and webhook secret its merchant entered (the `demo` fixture has none). Both are
 encrypted at rest with `SECRETS_MASTER_KEY` ([ADR-0006](adr/0006-secret-store-encryption.md)) and
 stored in SQLite. The key is therefore a deployment prerequisite, not a nice-to-have (#177):
 

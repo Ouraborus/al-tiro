@@ -460,4 +460,36 @@ export const MIGRATIONS: readonly Migration[] = [
       ON CONFLICT (reviewer_account_id, store_id) DO NOTHING;
     `,
   },
+  {
+    version: 23,
+    name: 'retire the store-katia fixture',
+    // #340: the team's store is registered at `/alta` like any merchant's, so the seeded
+    // `store-katia` row is retired without deleting it: production charges, receipts and audit
+    // rows are evidence (`docs/evidence/production-test.md`) and stay byte-identical. Only an
+    // ownerless row is archived (suspended, entry code `katia-archivo`, simulated payments and its
+    // pey identifiers dropped so the team can connect the same key to the new store); a row #332
+    // already gave an owner is left untouched. The team then registers `katia` at `/alta` and the
+    // old QR stops starting visits. Idempotent: a second run sets the same values again.
+    sql: `
+      UPDATE stores
+      SET entry_code = 'katia-archivo',
+          api_key_id = NULL,
+          bank_account_id = NULL,
+          data = CASE
+            WHEN json_type(data, '$.paymentAccount') = 'object' THEN
+              json_set(
+                data,
+                '$.entryCode', 'katia-archivo',
+                '$.paymentMode', 'demo',
+                '$.paymentAccount.suspendedAt', json('{"$date":"2026-12-09T00:00:00.000Z"}'),
+                '$.paymentAccount.suspensionReason', 'merchant',
+                '$.paymentAccount.apiKeyId', NULL,
+                '$.paymentAccount.bankAccountId', NULL
+              )
+            ELSE
+              json_set(data, '$.entryCode', 'katia-archivo', '$.paymentMode', 'demo')
+          END
+      WHERE id = 'store-katia' AND merchant_id IS NULL;
+    `,
+  },
 ];

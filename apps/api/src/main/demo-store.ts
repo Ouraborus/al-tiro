@@ -2,13 +2,14 @@ import { storeId } from '@al-tiro/domain';
 import type { StoreProfile } from '../application/ports/store-directory.js';
 
 /**
- * Stores that exist at boot, so the public demo always has something to show. They are
- * demonstration stores, never merchant tenants: a store registered at `/alta` is not listed
- * here and is not created by this module.
+ * The store that exists at boot, so the public demo always has something to show. It is a
+ * demonstration store, never a merchant tenant: a store registered at `/alta` is not listed here
+ * and is not created by this module.
  *
  * - `demo`: fictional store, always simulated. The jury can try the whole flow without money.
- * - `katia`: the team's real store. It charges real CoDi into its own account when the
- *   deployment has pey credentials, and falls back to the simulated provider without them.
+ *
+ * The team's real store is not a fixture any more (#340): it is registered through the app at
+ * `/alta`, like any merchant's, and then named in `LIVE_PAYMENT_STORES` so it may charge for real.
  */
 export const DEMO_STORE: StoreProfile = {
   id: storeId('store-demo'),
@@ -19,21 +20,7 @@ export const DEMO_STORE: StoreProfile = {
   suspended: false,
 };
 
-export const KATIA_STORE: StoreProfile = {
-  id: storeId('store-katia'),
-  name: 'Tienda de Katia',
-  entryCode: 'katia',
-  scaleLabels: 'weight',
-  paymentMode: 'live',
-  suspended: false,
-};
-
-/** The seeded stores, in the order the landing page offers them. */
-export function fixtureStores(options: { readonly realPayments: boolean }): readonly StoreProfile[] {
-  return [
-    DEMO_STORE,
-    // Without pey credentials a `live` store could not create charges (the resolver answers
-    // `store-not-connected`), so the real store joins the simulation instead of breaking.
-    options.realPayments ? KATIA_STORE : { ...KATIA_STORE, paymentMode: 'demo' },
-  ];
+/** The seeded stores, in the order the landing page offers them: the demo store only. */
+export function fixtureStores(): readonly StoreProfile[] {
+  return [DEMO_STORE];
 }
