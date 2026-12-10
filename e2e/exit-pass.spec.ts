@@ -11,9 +11,9 @@ async function payAndReachReceipt(page: Page) {
   await page.getByLabel('Número del código de barras').fill('7501055901425');
   await page.getByRole('button', { name: 'Agregar producto' }).click();
   await page.getByRole('link', { name: 'Ver carrito' }).click();
-  await page.getByRole('button', { name: 'Pagar $28.50' }).click();
+  await page.getByRole('button', { name: 'Pagar $0.01' }).click();
   await page.getByLabel('Tu número celular').fill('5512345678');
-  await page.getByRole('button', { name: 'Pagar $28.50 con CoDi' }).click();
+  await page.getByRole('button', { name: 'Pagar $0.01 con CoDi' }).click();
   await page.getByRole('button', { name: 'Aprobar pago' }).click();
   await expect(page).toHaveURL(/\/comprobante$/);
 }
@@ -27,8 +27,9 @@ const shownToken = (page: Page) =>
 test('the receipt shows a live, signed QR that staff verify once', async ({ page, request }) => {
   await payAndReachReceipt(page);
   await expect(page.getByRole('heading', { level: 1, name: '¡Listo, al tiro!' })).toBeFocused();
+  // The receipt's amount is what was paid: the demo discount charges MXN 0.01 (#330).
   await expect(
-    page.getByRole('img', { name: 'Código QR de tu comprobante de compra por $28.50' }),
+    page.getByRole('img', { name: 'Código QR de tu comprobante de compra por $0.01' }),
   ).toBeVisible();
   await expect(page.getByText('En vivo')).toBeVisible();
   await expect(page).toHaveTitle('Comprobante de compra · Al Tiro');
@@ -51,7 +52,7 @@ test('the receipt shows a live, signed QR that staff verify once', async ({ page
     });
   expect(await (await verify('e2e-scan-1')).json()).toMatchObject({
     verdict: 'valid',
-    receipt: { totalCentavos: 2_850 },
+    receipt: { totalCentavos: 1 },
   });
   expect(await (await verify('e2e-scan-2')).json()).toMatchObject({ verdict: 'already-verified' });
 });

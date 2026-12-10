@@ -229,3 +229,73 @@ at-price[size='lg'] .at-price__fraction {
   text-decoration-thickness: 0.09em;
   text-underline-offset: 0.16em;
 }
+
+/* ---------- Price summary (#330) ----------
+ * The priced basket shared by the cart, `/pagar`, the receipt and the staff screen: three
+ * term/value rows. A production deployment sends no discounts and the builder renders only the
+ * total row, so nothing new appears there.
+ */
+.at-price-summary {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  inline-size: 100%;
+}
+
+.at-price-summary__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.at-price-summary__row + .at-price-summary__row {
+  border-block-start: 1px solid var(--color-line);
+}
+
+.at-price-summary__term {
+  min-inline-size: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.at-price-summary__value {
+  margin: 0;
+  text-align: end;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.at-price-summary__value at-price {
+  font-size: var(--text-body);
+}
+
+/* The discount is money coming off: brand text, a real minus sign and no strikethrough. */
+.at-price-summary__discount {
+  color: var(--color-brand-text);
+  font-family: var(--font-display);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.at-price-summary__hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-caption);
+  line-height: var(--leading-body);
+  text-wrap: pretty;
+}
+
+.at-price-summary__row--total .at-price-summary__term {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-body);
+}
+
+.at-price-summary__row--total at-price {
+  font-size: var(--text-title-3);
+}

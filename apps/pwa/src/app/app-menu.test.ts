@@ -82,7 +82,15 @@ describe('the app menu', () => {
       sessionId: 'abcdefghijklmnopqrstuv',
       expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
       store: { id: 'store-demo', name: 'Demo', paymentMode: 'demo' },
-      cart: { id: 'cart-1', status: 'open', lines: [], itemCount: 0, totalCentavos: 0 },
+      cart: {
+        id: 'cart-1',
+        status: 'open',
+        lines: [],
+        itemCount: 0,
+        totalCentavos: 0,
+        discounts: [],
+        payableCentavos: 0,
+      },
     });
     services.session.rememberReceipt('paid-session-id', new Date(Date.now() + 7_200_000).toISOString());
 

@@ -171,6 +171,7 @@ describe('CreateCheckout under a concurrent request (#174)', () => {
       events: new RecordingEventPublisher(),
       logger,
       counters: new InMemoryOperationCounters(),
+      discounts: noDiscounts,
     });
 
   it('answers checkout-in-progress, not 500, when another request inserted first', async () => {
@@ -227,6 +228,7 @@ describe('CreateCheckout provider idempotency across instances (#222)', () => {
       events: new RecordingEventPublisher(),
       logger: new MemoryLogger(),
       counters: new InMemoryOperationCounters(),
+      discounts: noDiscounts,
     });
     return { db, repos, createCheckout };
   };

@@ -2,7 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { fillPath } from './fill-path';
 import { HttpShopperApi } from './http-shopper-api';
 
-const cart = { id: 'cart-1', status: 'open', lines: [], itemCount: 0, totalCentavos: 0 };
+const cart = {
+  id: 'cart-1',
+  status: 'open',
+  lines: [],
+  itemCount: 0,
+  totalCentavos: 0,
+  discounts: [],
+  payableCentavos: 0,
+};
 const session = {
   sessionId: 'abcdefghijklmnopqrstuv',
   expiresAt: '2026-12-01T00:00:00.000Z',
@@ -54,6 +62,8 @@ describe('HttpShopperApi', () => {
       storeId: 'store-demo',
       lines: [],
       totalCentavos: 2650,
+      subtotalCentavos: 2650,
+      discounts: [],
       paidAt: '2026-12-01T18:00:00.000Z',
       paymentReference: 'DEMO000001',
       issuedAt: '2026-12-01T18:00:00.000Z',

@@ -1,4 +1,4 @@
-import type { StoreId } from '@al-tiro/domain';
+import { demoDiscount, noDiscounts, type StoreId } from '@al-tiro/domain';
 import { MISSING_PRODUCTION_SECRETS_MESSAGE, type AppConfig } from './config.js';
 import { fixtureStores } from './demo-store.js';
 import { wireAuth } from './wiring/auth.js';
@@ -59,6 +59,12 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     config.appEnv === 'debug'
       ? fixtures.filter((fixture) => fixture.entryCode === 'demo').map((fixture) => fixture.id)
       : [];
+  /**
+   * The deployment's discount policy (#330, ADR-0024): one instance per process, built here and
+   * injected into the use cases — never imported from a module. A debug deployment charges the
+   * demo amount; a production deployment builds `noDiscounts`, so it cannot discount anything.
+   */
+  const discounts = config.demoDiscountCharge ? demoDiscount(config.demoDiscountCharge) : noDiscounts;
   const app = wireHttp({
     config,
     overrides,
@@ -69,6 +75,7 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     invoicing,
     fixtures,
     catalogTemplateStoreIds,
+    discounts,
   });
   const ready = seedDeployment({
     config,

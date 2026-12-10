@@ -1,4 +1,4 @@
-import type { CheckoutDto } from '@al-tiro/contracts';
+import type { CartDto, CheckoutDto } from '@al-tiro/contracts';
 import { BARCODES } from '@al-tiro/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewContext } from '../../app/feature';
@@ -6,7 +6,7 @@ import { PATHS } from '../../app/paths';
 import { compileRoute } from '../../app/route-pattern';
 import { testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
-import { failure, type ShopperApi } from '../../services/api/shopper-api';
+import { failure, success, type ShopperApi } from '../../services/api/shopper-api';
 import { defineElements } from '../../ui';
 import { checkoutFeature } from './index';
 import { formatCountdown, isEndedVisit, isValidPhone, normalizePhone, stateFor } from './checkout-state';
@@ -37,10 +37,35 @@ const base: CheckoutDto = {
   id: 'c1',
   status: 'requested',
   totalCentavos: 100,
+  subtotalCentavos: 100,
+  discounts: [],
   paymentRequest: null,
   receiptId: null,
   failureReason: null,
 };
+
+/** The demo-priced view of a cart: real lines, MXN 0.01 to pay (#330). */
+const discountedCart = (cart: CartDto): CartDto => ({
+  ...cart,
+  discounts: [{ code: 'demo', amountCentavos: cart.totalCentavos - 1 }],
+  payableCentavos: 1,
+});
+
+const discountedCheckout = (cart: CartDto): CheckoutDto => ({
+  id: 'c-demo',
+  status: 'requested',
+  totalCentavos: 1,
+  subtotalCentavos: cart.totalCentavos,
+  discounts: [{ code: 'demo', amountCentavos: cart.totalCentavos - 1 }],
+  paymentRequest: {
+    channel: 'push',
+    expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    link: null,
+    qrPayload: null,
+  },
+  receiptId: null,
+  failureReason: null,
+});
 
 describe('checkout state', () => {
   it('opens the receipt only when the payment is confirmed and the receipt exists', () => {
@@ -251,6 +276,58 @@ describe('checkout screen', () => {
     const api = Object.assign(Object.create(setup.api) as ShopperApi, { createCheckout });
     return { api, createCheckout };
   };
+
+  /** A cart screen API that prices the visit with the demo discount (#330). */
+  const discountedServices = (
+    setup: Awaited<ReturnType<typeof withVisit>>,
+    cart: CartDto,
+    checkout: CheckoutDto | null = null,
+  ) => {
+    const api = Object.assign(Object.create(setup.api) as ShopperApi, {
+      getCart: async () => success({ ...cart, status: checkout ? ('locked' as const) : cart.status }),
+      ...(checkout ? { getCheckout: async () => success(checkout) } : {}),
+    });
+    return { ...setup.services, api };
+  };
+
+  it('reviews the cart with the real subtotal, the demo discount and the amount to pay', async () => {
+    const setup = await withVisit({ items: 2 });
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    const { view } = mount(discountedServices(setup, discountedCart(session.cart)));
+
+    await reviewReady(view);
+    const terms = [...view.querySelectorAll('.at-price-summary dt')].map((node) => node.textContent);
+    expect(terms).toEqual(['Subtotal', 'Descuento de demostración', 'Total a pagar']);
+    expect(view.querySelector('.at-price-summary__discount')?.textContent).toBe('−$52.99');
+    // The charge offered is the payable amount, not the shelf total.
+    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$0.01'));
+  });
+
+  it('keeps showing the summary while the bank confirms the discounted charge', async () => {
+    const setup = await withVisit({ items: 2 });
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    const cart = discountedCart(session.cart);
+    const { view } = mount(discountedServices(setup, cart, discountedCheckout(cart)));
+
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
+    expect(view.querySelectorAll('.at-ticket .at-price-summary__row')).toHaveLength(3);
+    expect(view.querySelector('.at-ticket .at-price-summary__discount')?.textContent).toBe('−$52.99');
+    const amounts = [...view.querySelectorAll<HTMLElement>('.at-ticket .at-price-summary at-price')].map(
+      (node) => node.getAttribute('centavos'),
+    );
+    expect(amounts).toEqual(['5300', '1']);
+    // The guided wait tells the shopper what the bank is charging, in the discounted amount.
+    expect(view.textContent).toContain(esMX.checkout.waiting.steps('Súper Al Tiro Demo', '$0.01')[0]?.body);
+  });
+
+  it('renders the plain ticket when the deployment does not discount', async () => {
+    const setup = await withVisit();
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+    expect(view.querySelector('.at-price-summary')).toBeNull();
+  });
 
   it('moves focus to the review heading once when the loading state resolves (#255)', async () => {
     const setup = await withVisit();

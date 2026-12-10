@@ -58,6 +58,36 @@ describe('loadConfig', () => {
     );
   });
 
+  it('turns the demo discount on only in the debug environment (ADR-0024, #330)', () => {
+    // On by default in debug, so the public demo charges MXN 0.01 out of the box...
+    expect(loadConfig({}).demoDiscountCharge?.centavos).toBe(1);
+    // ...and never in production, whatever the adapter family.
+    expect(loadConfig({ ADAPTERS: 'fake', APP_ENV: 'production' }).demoDiscountCharge).toBeNull();
+    expect(loadConfig(productionEnv()).demoDiscountCharge).toBeNull();
+    // Turning it on in production is a boot error, not a silent no-op (the SEED_DEMO_* wording).
+    expect(() => loadConfig({ ...productionEnv(), DEMO_DISCOUNT: 'true' })).toThrow(
+      /DEMO_DISCOUNT=true requires APP_ENV=debug/,
+    );
+    // Off is always allowed.
+    expect(loadConfig({ DEMO_DISCOUNT: 'false' }).demoDiscountCharge).toBeNull();
+  });
+
+  it('parses DEMO_DISCOUNT_CHARGE with Money.parseDecimal and refuses less than one centavo (#330)', () => {
+    expect(loadConfig({}).demoDiscountCharge?.toDecimal()).toBe('0.01');
+    // The setting exists because a payer's bank may refuse MXN 0.01: 1.00 must be a config change.
+    expect(loadConfig({ DEMO_DISCOUNT_CHARGE: '1' }).demoDiscountCharge?.toDecimal()).toBe('1.00');
+    expect(loadConfig({ DEMO_DISCOUNT_CHARGE: '1.00' }).demoDiscountCharge?.toDecimal()).toBe('1.00');
+    expect(loadConfig({ DEMO_DISCOUNT_CHARGE: '2.5' }).demoDiscountCharge?.toDecimal()).toBe('2.50');
+    for (const invalid of ['0', '0.00', '-1', '1.234', 'abc', '0,01', '$1']) {
+      expect(() => loadConfig({ DEMO_DISCOUNT_CHARGE: invalid })).toThrow(/DEMO_DISCOUNT_CHARGE/);
+    }
+    // Ignored (and allowed unset) when the discount is off: it cannot affect the money path.
+    expect(loadConfig({ DEMO_DISCOUNT: 'false', DEMO_DISCOUNT_CHARGE: 'abc' }).demoDiscountCharge).toBeNull();
+    expect(
+      loadConfig({ ADAPTERS: 'fake', APP_ENV: 'production', DEMO_DISCOUNT_CHARGE: 'abc' }).demoDiscountCharge,
+    ).toBeNull();
+  });
+
   it("reports the deployed commit for /health, from BUILD_SHA or Render's own variable", () => {
     expect(loadConfig({}).build).toBe('unknown');
     expect(loadConfig({ BUILD_SHA: ' deadbeef1 ' }).build).toBe('deadbeef1');

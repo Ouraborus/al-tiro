@@ -5,6 +5,7 @@
  * implementation detail of this single public surface (#194).
  */
 import { app, errorSystem, shell } from './es-MX/app';
+import { pricing } from './es-MX/pricing';
 import { home, storeEntry, scanner, cart, checkout, exitPass } from './es-MX/shopper';
 import { staff } from './es-MX/staff';
 import {
@@ -21,6 +22,7 @@ import { impact } from './es-MX/impact';
 export const esMX = {
   app,
   errorSystem,
+  pricing,
   home,
   storeEntry,
   scanner,

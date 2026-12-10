@@ -3,6 +3,7 @@
  * Schemas are runtime validators (zod/mini) and TypeScript types at once.
  */
 export * from './schemas/primitives.js';
+export * from './schemas/pricing.js';
 export * from './schemas/cart.js';
 export * from './schemas/session.js';
 export * from './schemas/checkout.js';

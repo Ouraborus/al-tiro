@@ -82,6 +82,34 @@ credential and opens `/panel`: the week is labelled **"Datos de demostración"**
   window (`RETENTION_RECEIPT_DAYS`, 366 days) and then deletes each receipt with its checkout. The
   seed itself never deletes an old week: rows outside the seven-day window are ignored by `/panel`.
 
+### The demo discount (#330, ADR-0024)
+
+The public demo charges a **fixed tiny amount** for every basket instead of the basket's real
+total, so a judge sees a complete CoDi charge without the team spending real money on a full
+basket. `DEMO_DISCOUNT` is on by default in `APP_ENV=debug` (the public demo) and never in
+production, where turning it on is a boot error.
+
+- **Real prices, real charge.** The catalog prices, the cart lines, the receipt's subtotal and the
+  audit's view of the goods keep their real values. What changes is `totalCentavos` (the charged
+  amount) on the checkout and receipt: it equals `DEMO_DISCOUNT_CHARGE`, default `0.01`. The
+  shopper sees `Subtotal`, `Descuento de demostración` and `Total a pagar` on the cart, `/pagar`,
+  the receipt and the staff verification screen, so nothing is hidden.
+- **The amount is a setting, not a constant.** `DEMO_DISCOUNT_CHARGE` is `sync: false` in
+  `render.yaml`: switch it in the Render dashboard when needed and no redeploy is required. It
+  exists because a real MXN 0.01 charge was refused by a payer's bank on 2026-12-01 (Banamex code
+  `0264`) while MXN 1.00 settled; raise it to `1.00` if the demo's payer hits the same refusal.
+  While the discount is on, values below MXN 0.01 or text `Money.parseDecimal` cannot parse stop
+  the boot; with it off the setting has no effect.
+- **What it affects.** Every store of the debug deployment (`demo`, `katia` and any store
+  registered at `/alta`). It is a deployment setting, not a per-store one. Merchant revenue
+  (`/panel`, `/admin`) sums the **charged** amount, so the dashboard shows the demonstration
+  money honestly; the audit keeps weighing the value of the goods (the subtotal), so a MXN 0.01
+  receipt for a MXN 900 bag still draws a high-value check.
+- **Turning it off**: set `DEMO_DISCOUNT=false` on a debug deployment; the cart and checkout go
+  back to charging the real total and the PWA stops rendering the summary because `discounts` is
+  empty. Unsetting `DEMO_DISCOUNT_CHARGE` alone does **not** turn it off: it only restores the
+  default MXN 0.01. Production always runs with the discount off.
+
 Same origin means no CORS and a single URL to submit. `PWA_DIST_PATH=apps/pwa/dist` turns
 the static serving on; without it the API only answers `/v1` and `/health`.
 
@@ -94,6 +122,8 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 |---|---|---|---|
 | `ADAPTERS` | No | `fake` | Adapter family wired by the composition root: fake, sandbox or production. pey has no test environment yet; sandbox is reserved and production is tested with real MXN 0.01 charges. |
 | `APP_ENV` | No | `debug` | What this deployment is for (ADR-0021): `debug` is the demonstration/development environment and the only one allowed to seed demo stores, the demo catalog, demonstration sales and the published demo accounts; `production` is a real tenant deployment and refuses those flags at boot. Default: `debug` with ADAPTERS=fake, `production` otherwise. The public demo sets `debug` explicitly (it still uses the real payment adapters for `katia`). |
+| `DEMO_DISCOUNT` | No | — | Demo discount (ADR-0024, #330): every basket is charged DEMO_DISCOUNT_CHARGE instead of its real total, and the shopper sees the real prices plus "Descuento de demostración". On by default in APP_ENV=debug and always off in production: `true` with APP_ENV=production stops the boot. It is a real, tiny charge (the money path exercises pey end to end), never a simulated one. A payer’s bank may refuse MXN 0.01 (a Banamex payer answered code 0264 on 2026-12-01 while MXN 1.00 settled), so DEMO_DISCOUNT_CHARGE is a setting and not a constant. |
+| `DEMO_DISCOUNT_CHARGE` | No | `0.01` | Amount charged for every basket while the demo discount is on (ADR-0024, #330), in pesos with at most two decimals and at least 0.01, parsed with Money.parseDecimal. Default 0.01. Ignored (and allowed unset) when DEMO_DISCOUNT is off. The public demo keeps it editable in the Render dashboard because a payer’s bank may refuse MXN 0.01 (Banamex code 0264 on 2026-12-01, while MXN 1.00 settled): switching to 1.00 needs no code deploy. |
 | `PORT` | No | `3000` | HTTP port the API listens on. |
 | `DATABASE_PATH` | No | `:memory:` | SQLite file path. `:memory:` keeps everything in memory (lost on restart); production points at the persistent disk (/var/data/al-tiro.db, ADR-0007). |
 | `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded stores. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021). |

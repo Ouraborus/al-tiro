@@ -26,6 +26,8 @@ export { formatMoney, splitMoney } from './format';
 export { announce, announcer, el, icon } from './dom';
 export { createBand, createEmptyState, createWordmark } from './patterns';
 export type { BandOptions, EmptyStateOptions } from './patterns';
+export { createPriceSummary, MINUS_SIGN } from './price-summary';
+export type { PriceSummaryCopy, PriceSummaryDiscount, PriceSummaryOptions } from './price-summary';
 export { createField } from './field';
 export type { FieldOptions, FieldParts, FieldPartsWithError } from './field';
 export { logoMarkHtml } from './brand/logo-mark';

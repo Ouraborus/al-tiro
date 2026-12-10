@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { DiscountDto } from './pricing.js';
 import { Centavos, Id, Instant, MobilePhone } from './primitives.js';
 
 export const PaymentChannelDto = z.discriminatedUnion('kind', [
@@ -17,7 +18,12 @@ export type CheckoutStatusDto = z.infer<typeof CheckoutStatusDto>;
 export const CheckoutDto = z.object({
   id: Id,
   status: CheckoutStatusDto,
+  /** The amount charged: `subtotalCentavos − Σ discounts` (#329, #330). */
   totalCentavos: Centavos,
+  /** What the goods are worth (Σ line totals), before discounts (#329, #330). */
+  subtotalCentavos: Centavos,
+  /** Discounts applied when the checkout opened (#330). Empty without a demo discount. */
+  discounts: z.array(DiscountDto),
   paymentRequest: z.nullable(
     z.object({
       channel: z.enum(['push', 'link', 'qr']),

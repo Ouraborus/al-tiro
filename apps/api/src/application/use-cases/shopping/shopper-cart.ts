@@ -4,9 +4,12 @@ import {
   err,
   ok,
   parseVariableMeasure,
+  priceBasket,
   type Cart,
   type CartError,
   type Clock,
+  type DiscountPolicy,
+  type PricedBasket,
   type Result,
   type SessionId,
 } from '@al-tiro/domain';
@@ -20,6 +23,12 @@ export interface ShopperCartDependencies {
   readonly repos: Repositories;
   readonly stores: StoreDirectory;
   readonly clock: Clock;
+  /**
+   * The deployment's discount policy (#330): the demo discount in a debug environment, no
+   * discounts in production. The cart is priced with it before checkout, so the shopper sees the
+   * discount and the amount to pay before tapping "Pagar".
+   */
+  readonly discounts: DiscountPolicy;
 }
 
 const CART_ERRORS: Record<CartError, ErrorCode> = {
@@ -32,13 +41,23 @@ const CART_ERRORS: Record<CartError, ErrorCode> = {
   'empty-cart': 'empty-cart',
 };
 
+/** A cart plus the priced view of the same basket (`subtotal`, discounts and payable total). */
+export interface PricedCart {
+  readonly cart: Cart;
+  readonly basket: PricedBasket;
+}
+
 /** Reading and editing the shopper's cart. */
 export class ShopperCart {
   constructor(private readonly deps: ShopperCartDependencies) {}
 
-  async get(sessionId: SessionId): Promise<AppResult<{ cart: Cart; store: StoreProfile }>> {
+  async get(
+    sessionId: SessionId,
+  ): Promise<AppResult<{ cart: Cart; store: StoreProfile; basket: PricedBasket }>> {
     const context = await loadShopperContext(this.deps, sessionId, { requireActive: false });
-    return context.ok ? ok({ cart: context.value.cart, store: context.value.store }) : context;
+    if (!context.ok) return context;
+    const { cart, store } = context.value;
+    return ok({ cart, store, basket: this.price(cart) });
   }
 
   /**
@@ -48,7 +67,7 @@ export class ShopperCart {
    * was lost on the way back) returns the cart without adding the product a second time. It is
    * optional only for clients written before #183.
    */
-  async scan(sessionId: SessionId, rawBarcode: string, scanId?: string): Promise<AppResult<Cart>> {
+  async scan(sessionId: SessionId, rawBarcode: string, scanId?: string): Promise<AppResult<PricedCart>> {
     return this.change(
       sessionId,
       async (cart, store) => {
@@ -77,12 +96,17 @@ export class ShopperCart {
     );
   }
 
-  async setQuantity(sessionId: SessionId, lineKey: string, quantity: number): Promise<AppResult<Cart>> {
+  async setQuantity(sessionId: SessionId, lineKey: string, quantity: number): Promise<AppResult<PricedCart>> {
     return this.change(sessionId, async (cart) => mapCart(cart.setQuantity(lineKey, quantity)));
   }
 
-  async remove(sessionId: SessionId, lineKey: string): Promise<AppResult<Cart>> {
+  async remove(sessionId: SessionId, lineKey: string): Promise<AppResult<PricedCart>> {
     return this.change(sessionId, async (cart) => mapCart(cart.removeLine(lineKey)));
+  }
+
+  /** The priced view of a cart: the only place the policy meets the shopper's basket. */
+  private price(cart: Cart): PricedBasket {
+    return priceBasket(cart.total, this.deps.discounts);
   }
 
   /**
@@ -94,7 +118,7 @@ export class ShopperCart {
     sessionId: SessionId,
     apply: (cart: Cart, store: StoreProfile) => Promise<AppResult<Cart>>,
     scanId?: string,
-  ): Promise<AppResult<Cart>> {
+  ): Promise<AppResult<PricedCart>> {
     let context = await loadShopperContext(this.deps, sessionId);
     if (!context.ok) return context;
     for (let attempt = 0; ; attempt += 1) {
@@ -102,7 +126,7 @@ export class ShopperCart {
       // it is now instead of adding the product again. The id lives in the cart snapshot, so the
       // check survives reloads and works for both persistence adapters (#183).
       if (scanId !== undefined && context.value.cart.hasAppliedScan(scanId)) {
-        return ok(context.value.cart);
+        return ok({ cart: context.value.cart, basket: this.price(context.value.cart) });
       }
       const changed = await apply(context.value.cart, context.value.store);
       if (!changed.ok) return changed;
@@ -110,7 +134,7 @@ export class ShopperCart {
       // scan: a crash cannot leave the scan applied but unrecorded.
       const next = scanId === undefined ? changed.value : changed.value.recordScan(scanId);
       const saved = await this.deps.repos.carts.save(next, context.value.cart.version);
-      if (saved === 'saved') return ok(next);
+      if (saved === 'saved') return ok({ cart: next, basket: this.price(next) });
       if (attempt > 0) return err('internal-error');
       // Another edit won the race (#175): reload and apply this change on the fresh cart once.
       const fresh = await loadShopperContext(this.deps, sessionId);

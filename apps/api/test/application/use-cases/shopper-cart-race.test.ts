@@ -1,4 +1,4 @@
-import { type Cart, EntryCode, ShoppingSession, Store, sessionId } from '@al-tiro/domain';
+import { type Cart, EntryCode, ShoppingSession, Store, noDiscounts, sessionId } from '@al-tiro/domain';
 import { BARCODES, DEMO_STORE, FixedClock, aUnitProduct, anOpenCart } from '@al-tiro/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inMemoryRepositories } from '../../../src/adapters/persistence/in-memory/in-memory-repositories.js';
@@ -78,6 +78,7 @@ describe('ShopperCart concurrent edits (#174)', () => {
       repos: { ...repos, carts: racingCarts },
       stores: new RepositoryStoreDirectory(repos.stores),
       clock,
+      discounts: noDiscounts,
     });
 
     const [milk, bread] = await Promise.all([

@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { ShopperSessionStore } from './shopper-session-store';
 import { MemoryStore } from './storage/key-value-store';
 
-const cart = { id: 'cart-1', status: 'open' as const, lines: [], itemCount: 0, totalCentavos: 0 };
+const cart = {
+  id: 'cart-1',
+  status: 'open' as const,
+  lines: [],
+  itemCount: 0,
+  totalCentavos: 0,
+  discounts: [],
+  payableCentavos: 0,
+};
 const session = {
   sessionId: 'abcdefghijklmnopqrstuv',
   expiresAt: '2026-12-01T13:30:00.000Z',
@@ -31,6 +39,27 @@ describe('ShopperSessionStore', () => {
 
     store.write('session', { sessionId: 1 });
     expect(new ShopperSessionStore(store).load()).toBeNull();
+  });
+
+  it('keeps a cart stored before the demo discount, defaulting the new fields (#330)', () => {
+    const store = new MemoryStore();
+    // Exactly what the previous build wrote: a cart with no `discounts` or `payableCentavos`.
+    store.write('session', {
+      sessionId: 'abcdefghijklmnopqrstuv',
+      expiresAt: '2026-12-01T13:30:00.000Z',
+      store: { id: 'store-demo', name: 'Súper Al Tiro Demo', paymentMode: 'demo' },
+      cart: {
+        id: 'cart-1',
+        status: 'open',
+        lines: [],
+        itemCount: 2,
+        totalCentavos: 5_300,
+      },
+    });
+
+    const loaded = new ShopperSessionStore(store, () => new Date('2026-12-01T12:05:00Z')).load();
+    // A deploy must not throw away the shopper's cart: the required fields get their old meaning.
+    expect(loaded?.cart).toMatchObject({ totalCentavos: 5_300, discounts: [], payableCentavos: 5_300 });
   });
 
   it('ignores a cart when there is no session', () => {

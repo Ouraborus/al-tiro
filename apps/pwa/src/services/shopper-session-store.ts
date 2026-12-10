@@ -22,6 +22,31 @@ export interface RememberedReceipt {
  * A paid visit outlives its role as "current visit": its session id is the receipt's only
  * credential, so it is remembered until the receipt expires (#292).
  */
+/**
+ * A stored visit may have been written by an earlier build. The only additive change so far is
+ * the demo discount (#330), which made `discounts` and `payableCentavos` required in `CartDto`;
+ * an older cart is upgraded to the current shape before the strict wire schema validates it.
+ */
+function upgradeStoredSession(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) return raw;
+  const session = raw as { readonly cart?: unknown };
+  if (typeof session.cart !== 'object' || session.cart === null) return raw;
+  const cart = session.cart as {
+    readonly totalCentavos?: unknown;
+    readonly discounts?: unknown;
+    readonly payableCentavos?: unknown;
+  };
+  if (cart.discounts !== undefined && cart.payableCentavos !== undefined) return raw;
+  return {
+    ...session,
+    cart: {
+      ...cart,
+      ...(cart.discounts === undefined ? { discounts: [] } : {}),
+      ...(cart.payableCentavos === undefined ? { payableCentavos: cart.totalCentavos } : {}),
+    },
+  };
+}
+
 export class ShopperSessionStore {
   constructor(
     private readonly store: KeyValueStore,
@@ -133,7 +158,10 @@ export class ShopperSessionStore {
 
   /** The parsed snapshot, without the expiry rule (that is `load`'s job). */
   private stored(): SessionDto | null {
-    const parsed = SessionDto.safeParse(this.store.read(KEY));
+    // A visit stored by a build that predates the demo discount (#330) has no
+    // `discounts`/`payableCentavos` in its cart. Upgrading it here, instead of loosening the wire
+    // schema, keeps the API contract strict while a shopper's cart survives the deploy.
+    const parsed = SessionDto.safeParse(upgradeStoredSession(this.store.read(KEY)));
     return parsed.success ? parsed.data : null;
   }
 
