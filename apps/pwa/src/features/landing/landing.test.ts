@@ -69,18 +69,17 @@ describe('landing screen (#362)', () => {
     expect(view.querySelectorAll('h1')).toHaveLength(1);
     expect(view.querySelector('h1')?.textContent).toBe(copy.hero.title);
     expect(view.querySelector('.landing__line')?.textContent).toBe(copy.hero.line);
-    expect(view.querySelector('.landing__support')?.textContent).toBe(copy.hero.support);
     expect(view.querySelector('.landing__qr-hint')?.textContent).toBe(copy.hero.qrHint);
 
-    // Semantic landmarks, in order: header, main with the sections, footer.
-    expect(view.querySelector('header.landing__top')).not.toBeNull();
+    // Landmarks: the band's header (wordmark + way in) inside the hero, main, footer.
+    expect(view.querySelector('.landing__hero header.landing__top')).not.toBeNull();
     expect(view.querySelector('main.landing__main')).not.toBeNull();
     expect(view.querySelector('footer.landing__footer')).not.toBeNull();
 
-    // One primary action without a session, repeated at the end of the page.
+    // One intent, one label: "Inicio" in the band's top row, in the hero and at the end.
     const calls = inicioCalls(view);
-    expect(calls).toHaveLength(2);
-    expect(calls.map((call) => call.getAttribute('href'))).toEqual(['/entrar', '/entrar']);
+    expect(calls).toHaveLength(3);
+    expect(calls.map((call) => call.getAttribute('href'))).toEqual(['/entrar', '/entrar', '/entrar']);
 
     // The four demo accounts and the shared password are published for the judges.
     expect([...view.querySelectorAll('.landing__demo-email')].map((email) => email.textContent)).toEqual(
@@ -106,7 +105,62 @@ describe('landing screen (#362)', () => {
     const view = mount({ role });
 
     expect(home).toBe(roleHome(role));
-    expect(inicioCalls(view).map((call) => call.getAttribute('href'))).toEqual([home, home]);
+    expect(inicioCalls(view).map((call) => call.getAttribute('href'))).toEqual([home, home, home]);
+  });
+
+  it('loops the paid moment as a muted, decorative clip with a poster on its stage', () => {
+    const view = mount();
+    const loop = view.querySelector<HTMLVideoElement>('.landing__stage video.landing__loop');
+    if (!loop) throw new Error('expected the hero loop');
+
+    expect(loop.muted).toBe(true);
+    expect(loop.loop).toBe(true);
+    expect(loop.hasAttribute('playsinline')).toBe(true);
+    expect(loop.getAttribute('aria-hidden')).toBe('true');
+    expect(loop.hasAttribute('controls')).toBe(false);
+    expect(loop.getAttribute('poster')).toBe('/landing/celebrate-poster.webp');
+    expect([...loop.querySelectorAll('source')].map((source) => source.getAttribute('type'))).toEqual([
+      'video/webm',
+      'video/mp4',
+    ]);
+    // The real receipt screen leans on the stage and keeps its description.
+    expect(view.querySelector('.landing__stage .landing__phone-image')?.getAttribute('alt')).toBe(
+      copy.hero.imageAlt,
+    );
+  });
+
+  it('never starts the loop when the system asks for reduced motion', () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query.includes('reduce'),
+      media: query,
+    })) as never;
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    try {
+      mount();
+      expect(play).not.toHaveBeenCalled();
+    } finally {
+      play.mockRestore();
+      window.matchMedia = original;
+    }
+  });
+
+  it('illustrates each step with decorative low poly art, lazily loaded', () => {
+    const view = mount();
+    const art = [...view.querySelectorAll<HTMLImageElement>('.landing__step-art')];
+
+    expect(art.map((img) => img.getAttribute('src'))).toEqual([
+      '/landing/scan.webp',
+      '/landing/cart.webp',
+      '/landing/exit.webp',
+    ]);
+    // The step text already says what the picture shows.
+    expect(
+      art.every((img) => img.alt === '' && img.loading === 'lazy' && img.width > 0 && img.height > 0),
+    ).toBe(true);
+    expect([...view.querySelectorAll('.landing__step-title')].map((title) => title.textContent)).toEqual(
+      copy.how.steps.map((step) => step.title),
+    );
   });
 
   it('does not render the videos section when the deployment has no media', async () => {
@@ -123,7 +177,7 @@ describe('landing screen (#362)', () => {
     expect(view.querySelector('.landing__videos')?.hasAttribute('hidden')).toBe(false);
     expect(view.querySelector('.landing__videos-section h2')?.textContent).toBe(copy.videos.title);
 
-    const player = view.querySelector('video');
+    const player = view.querySelector<HTMLVideoElement>('video.landing__video-player');
     expect(player).not.toBeNull();
     if (!player) return;
     // Nothing downloads before the person presses play except the poster.

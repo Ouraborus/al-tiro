@@ -13,18 +13,17 @@ import { signInBuyer } from './support/roles';
 test('a visitor understands Al Tiro and reaches the login in one tap', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Al Tiro' })).toBeVisible();
   await expect(
-    page.getByText('Tu teléfono es la caja. Escanea, paga con CoDi y sal sin hacer fila.'),
+    page.getByRole('heading', { level: 1, name: 'Escanea, paga con CoDi y sal sin hacer fila' }),
   ).toBeVisible();
   await expect(
     page.getByText(
-      'Para cualquier comercio que acepta CoDi. El pago llega directo a la cuenta de la tienda.',
+      'Tu teléfono es la caja. Pagas desde tu banco y el dinero llega directo a la cuenta de la tienda.',
     ),
   ).toBeVisible();
 
-  // The primary action is visible without scrolling at 360×780 (the thumb zone matters first).
-  const inicio = page.getByRole('link', { name: 'Inicio' }).first();
+  // The hero's primary action is visible without scrolling at 360×780.
+  const inicio = page.locator('.landing__hero-copy').getByRole('link', { name: 'Inicio' });
   await expect(inicio).toBeInViewport();
   await expect(inicio).toHaveAttribute('href', '/entrar');
 
@@ -34,6 +33,12 @@ test('a visitor understands Al Tiro and reaches the login in one tap', async ({ 
   await expect(hero).toHaveAttribute('height', '570');
   await expect(hero).toHaveAttribute('fetchpriority', 'high');
   await expect(hero).toHaveAttribute('src', '/landing/hero-receipt.webp');
+
+  // The paid moment loops on its stage: muted, decorative, with a poster of the same frame.
+  const loop = page.locator('.landing__loop');
+  await expect(loop).toHaveAttribute('poster', '/landing/celebrate-poster.webp');
+  await expect(loop).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.landing__step-art')).toHaveCount(3);
 
   // The four demo accounts and the shared password are published for the judges.
   await expect(page.getByText('comprador@al-tiro.mx')).toBeVisible();
@@ -54,8 +59,10 @@ test('a visitor understands Al Tiro and reaches the login in one tap', async ({ 
   // Desktop: the same page, two columns from 900 px.
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Al Tiro' })).toBeVisible();
-  await expect(page.locator('.landing__phone')).toBeInViewport();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Escanea, paga con CoDi y sal sin hacer fila' }),
+  ).toBeVisible();
+  await expect(page.locator('.landing__stage')).toBeInViewport();
   await page.screenshot({ path: 'docs/screenshots/landing-desktop.png', fullPage: true, scale: 'css' });
 });
 
@@ -73,7 +80,9 @@ test('a signed-in account can come back to the presentation and Inicio adapts', 
 
   // `/` never redirects a signed-in person: the presentation stays public (#362).
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Al Tiro' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Escanea, paga con CoDi y sal sin hacer fila' }),
+  ).toBeVisible();
   // With an account hint, Inicio goes to the role home instead of the login.
   await expect(page.getByRole('link', { name: 'Inicio' }).first()).toHaveAttribute('href', '/tiendas');
   await expect(page.getByRole('link', { name: 'Inicio' }).first()).toBeInViewport();
