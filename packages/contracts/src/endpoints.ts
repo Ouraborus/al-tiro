@@ -35,6 +35,7 @@ import {
   RotatePaymentAccountRequest,
 } from './schemas/merchant.js';
 import { CreateStoreRequest, StoreDirectoryResponse, StoreProfileDto } from './schemas/store.js';
+import { LandingVideosResponse } from './schemas/landing.js';
 import { MerchantMetricsQuery, StoreMetricsDto } from './schemas/metrics.js';
 import {
   ConfirmProductTaxRequest,
@@ -201,6 +202,15 @@ export const ENDPOINTS = {
     summary: 'List every non-suspended store a buyer can enter, sorted by name (at most 200)',
     audience: 'shopper',
     response: StoreDirectoryResponse,
+    errors: [],
+  },
+  listLandingVideos: {
+    method: 'GET',
+    path: '/v1/landing/videos',
+    summary: 'List the landing page videos served from the deployment disk, as same-origin paths (#362)',
+    audience: 'shopper',
+    anonymous: true,
+    response: LandingVideosResponse,
     errors: [],
   },
   listBuyerPurchases: {

@@ -78,6 +78,12 @@ services:
       # dashboard; if they are still set, the API logs one warning and keeps booting.
       - key: PWA_DIST_PATH
         value: apps/pwa/dist
+      # Landing videos and posters (#362) live on the same persistent disk, so they survive
+      # deploys and a video is added by copying the file and editing videos.json there: no deploy.
+      # The API serves them same-origin under /media (Range requests on, extension allowlist) and
+      # `GET /v1/landing/videos` lists them. Unset = no media (the landing hides the section).
+      - key: MEDIA_PATH
+        value: /var/data/media
       # SQLite file on the persistent disk. Without it the API falls back to :memory:.
       - key: DATABASE_PATH
         value: /var/data/al-tiro.db

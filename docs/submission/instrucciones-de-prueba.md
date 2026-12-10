@@ -1,8 +1,9 @@
 # Al Tiro — instrucciones de prueba
 
-Todo se prueba desde un teléfono. La demo tiene dos tiendas: **`katia`**, la del equipo registrada
-en `/alta`, cobra **CoDi real** a su cuenta; **`demo`** simula el banco, sin mover dinero. El inicio
-(https://al-tiro.onrender.com) enlaza a ambas.
+Todo se prueba desde un teléfono. La demo pública tiene dos tiendas: **`katia`**, la tienda del
+equipo registrada en `/alta`, cobra **CoDi real** a su cuenta, y **`demo`** simula el banco, sin
+mover dinero. La raíz (https://al-tiro.onrender.com) es la presentación pública del proyecto: su
+botón **Inicio** entra a la app y la pantalla del comprador es **`/tiendas`**.
 
 ## 0. Antes de empezar
 

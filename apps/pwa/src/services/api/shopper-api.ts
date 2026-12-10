@@ -4,6 +4,7 @@ import type {
   CartDto,
   CheckoutDto,
   ErrorCode,
+  LandingVideosResponse,
   PaymentChannelDto,
   ReceiptDto,
   ReceiptQrDto,
@@ -50,6 +51,11 @@ export interface ShopperApi {
    * the entry code and the payment mode. Never ids, owners or payment accounts.
    */
   listStoreDirectory(): Promise<ApiResult<StoreDirectoryResponse>>;
+  /**
+   * The public landing videos (#362): self-hosted on the deployment disk under `/media/landing/`,
+   * already resolved to same-origin paths. `[]` when the deployment has no media.
+   */
+  listLandingVideos(): Promise<ApiResult<LandingVideosResponse>>;
   startSession(storeCode: string): Promise<ApiResult<SessionDto>>;
   getCart(sessionId: string): Promise<ApiResult<CartDto>>;
   /**

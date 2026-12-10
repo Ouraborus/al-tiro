@@ -93,8 +93,9 @@ describe('home screen', () => {
     expect(view.querySelector('.home__stores-problem')).toBeNull();
   });
 
-  it('is registered at the root address', async () => {
-    expect(compileRoute(homeFeature.path).match('/')).toEqual({});
+  it('is registered at the buyer home address, /tiendas (#362)', async () => {
+    expect(compileRoute(homeFeature.path).match('/tiendas')).toEqual({});
+    expect(compileRoute(homeFeature.path).match('/')).toBeNull();
     expect(homeFeature.title(esMX)).toBe(copy.title);
     expect(await homeFeature.load()).toBe('at-home');
   });

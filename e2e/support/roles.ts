@@ -115,8 +115,9 @@ export const signUpBuyer = async (page: Page, email: string, name = 'Compradora 
   await page.locator('input[name="account-role"][value="buyer"]').check();
   await page.getByRole('button', { name: 'Crear mi cuenta' }).click();
 
-  // The buyer's home is the landing page (`ROLE_HOME.buyer`).
-  await expect(page).toHaveURL(/\/$/);
+  // The buyer's home is the store directory at /tiendas (`ROLE_HOME.buyer`, #362); `/` is the
+  // public presentation screen now.
+  await expect(page).toHaveURL(/\/tiendas$/);
   await expect.poll(() => accountRole(page)).toBe('buyer');
 };
 

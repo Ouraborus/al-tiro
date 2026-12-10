@@ -1,4 +1,5 @@
 import type { Strings } from '../../i18n/es-MX';
+import { PATHS } from '../paths';
 import { errorFromThrown, type AppError } from './app-error';
 import { presentError, type ErrorAction } from './present-error';
 import { renderErrorState } from './render-error';
@@ -52,7 +53,12 @@ export function installErrorBoundary({
     const lastResort = strings.errorSystem.lastResort;
     const actions: readonly ErrorAction[] = [
       { label: lastResort.retry, recovery: { kind: 'retry' }, primary: true },
-      { label: lastResort.home, recovery: { kind: 'navigate', path: '/' }, primary: false, hard: true },
+      {
+        label: lastResort.home,
+        recovery: { kind: 'navigate', path: PATHS.home },
+        primary: false,
+        hard: true,
+      },
     ];
     const presentation = presentError(error, {
       strings,

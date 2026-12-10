@@ -1,4 +1,4 @@
-/* Landing page (`/`). Tokens and primitives only (DESIGN.md). */
+/* Buyer home (`/tiendas`). Tokens and primitives only (DESIGN.md). */
 
 .home {
   grid-template-rows: auto 1fr;

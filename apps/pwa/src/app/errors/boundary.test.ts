@@ -68,7 +68,7 @@ describe('installErrorBoundary', () => {
     const home = [...document.querySelectorAll('#app a')].find(
       (candidate) => candidate.textContent === esMX.errorSystem.lastResort.home,
     );
-    expect(home?.getAttribute('href')).toBe('/');
+    expect(home?.getAttribute('href')).toBe('/tiendas');
     expect(home?.getAttribute('data-router')).toBe('off');
 
     const copyButton = [...document.querySelectorAll('#app button')].find(

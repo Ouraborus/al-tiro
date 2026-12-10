@@ -48,7 +48,7 @@ describe('privacy notice', () => {
     const mail = view.querySelector<HTMLAnchorElement>('.privacy__email');
     expect(mail?.getAttribute('href')).toBe(`mailto:${copy.contact.email}`);
     expect(mail?.textContent).toBe(copy.contact.email);
-    expect(view.querySelector('.privacy__home')?.getAttribute('href')).toBe('/');
+    expect(view.querySelector('.privacy__home')?.getAttribute('href')).toBe('/tiendas');
   });
 
   it('carries no placeholder text', () => {

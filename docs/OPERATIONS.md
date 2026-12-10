@@ -137,6 +137,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `SEED_DEMO_CATALOG` | No | — | Loads the fictional demo catalog into the seeded demo store. Defaults to true in fake mode; any other mode must opt in, and only with APP_ENV=debug (ADR-0021). |
 | `SEED_DEMO_SALES` | No | — | Loads a deterministic week of demonstration sales, receipts and exit checks into the seeded fictional store for the demo (#108), so /panel shows a populated dashboard labelled "Datos de demostración". It also seeds one account per role (buyer, seller, reviewer and `admin`), all with the published password `al-tiro-demo`; the `admin` account can read every store’s owner email and numbers at `GET /v1/admin/overview`. Off by default; the public demo turns it on. Only allowed with APP_ENV=debug (the boot fails otherwise, ADR-0021): a production deployment must never seed demonstration data or accounts. It writes only to the demo store, never to a merchant’s store, and the demo store stays simulated so it can never charge real money. |
 | `PWA_DIST_PATH` | No | — | Directory of the built PWA to serve from the API (single-origin deployment). Empty = API only. |
+| `MEDIA_PATH` | No | — | Root of the deployment media served same-origin under `/media` (#362), never a third party. Layout: `<MEDIA_PATH>/landing/videos.json` plus the `*.mp4`/`*.webm`, poster (`*.jpg`/`*.jpeg`/`*.webp`) and optional `*.vtt` captions files it names. Empty = no media: `GET /v1/landing/videos` answers `[]` and `/media` is not mounted. The public demo points it at the persistent disk (`/var/data/media`) and edits `videos.json` there, so adding or replacing a video needs no deploy. Only those extensions are served (Range requests on, path traversal and dotfiles answer 404); the disk is 1 GB and also holds the database, so keep the media well under it. |
 | `ALLOWED_ORIGINS` | No | `http://localhost:5173` | Comma-separated browser origins allowed to call the API. Only needed when the PWA calls the API cross-origin. |
 | `BUILD_SHA` | No | — | Commit SHA reported by /health. Optional: falls back to Render’s RENDER_GIT_COMMIT, then unknown. |
 | `RENDER_GIT_COMMIT` | No | — | Commit SHA Render injects on every deploy; the fallback for /health when BUILD_SHA is unset. |
@@ -284,6 +285,54 @@ The Node service sends `Content-Security-Policy`, `Referrer-Policy`, `Permission
   project, which fails on any CSP violation in the real shopper, staff and merchant journeys.
 - Check a deploy with `curl -sI https://<service>.onrender.com/health` and
   `curl -sI https://<service>.onrender.com/`.
+- **Landing videos are same-origin** (`/media/landing/*`, served from `MEDIA_PATH`): they need no
+  CSP allowance and must never be moved to YouTube, a CDN or any other origin (#362). The security
+  headers apply to every media response too; keep `e2e/security-headers.spec.ts` at zero violations.
+
+### Landing videos (#362)
+
+The public presentation page (`/`) plays the project videos from the deployment's own disk, never a
+third party, so the CSP stays `default-src 'self'` and nothing is fetched from another origin. The
+media lives next to the database on the persistent disk:
+
+- `MEDIA_PATH` (the Render blueprint sets `/var/data/media`) is the root. The API serves it under
+  `/media` and only these extensions: `.mp4`, `.webm`, `.jpg`, `.jpeg`, `.webp` and `.vtt`.
+  Anything else, a dotfile or a path traversal is a `404`; Range requests are on, so seeking does
+  not download the whole file. `GET /v1/landing/videos` (public, `cache-control: public,
+  max-age=300`) returns the manifest entries whose files exist.
+- With `MEDIA_PATH` unset the API answers `[]` and does not mount `/media`; the landing page then
+  renders without a videos section.
+
+**Encoding.** Encode for the web before uploading; a phone on a mediocre connection should not
+download a raw camera file. This produces ≈ 35–45 MB for three minutes:
+
+```sh
+ffmpeg -i in.mp4 -vf scale=-2:720 -c:v libx264 -preset slow -crf 26 \
+  -c:a aac -b:a 128k -movflags +faststart out.mp4
+```
+
+**Disk budget.** The persistent disk is 1 GB and also holds the SQLite database, so keep the media
+total under ~400 MB. Delete an old file from the disk when you replace it.
+
+**Adding or replacing a video needs no deploy.** From the Render shell:
+
+```sh
+mkdir -p /var/data/media/landing
+curl -L -o /var/data/media/landing/al-tiro.mp4 '<public link, e.g. a GitHub release asset>'
+# then edit /var/data/media/landing/videos.json:
+# [{ "title": "Así funciona Al Tiro", "file": "al-tiro.mp4",
+#    "poster": "al-tiro.jpg", "captions": "al-tiro.es.vtt" }]
+```
+
+`poster` and `captions` are optional. The manifest is validated against
+`packages/contracts/src/schemas/landing.ts`; if it is missing or invalid the API logs **one**
+warning and serves `[]` (never a 500). Check the result with
+`curl -s https://<service>.onrender.com/v1/landing/videos` — a new entry appears without a restart
+or a deploy, and the landing page picks it up on the next visit.
+
+**Bandwidth.** The videos are served by the API process: each full view of a 40 MB video is 40 MB
+of outbound traffic on the workspace plan. Keep the files short and re-encode rather than upload a
+bigger master.
 
 ### Dependency updates and supply chain (#192)
 

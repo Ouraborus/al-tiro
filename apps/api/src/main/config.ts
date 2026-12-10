@@ -331,6 +331,7 @@ const RawConfigSchema = z.object({
   DEMO_DISCOUNT: yesNo('DEMO_DISCOUNT'),
   DEMO_DISCOUNT_CHARGE: text(),
   PWA_DIST_PATH: optionalText(),
+  MEDIA_PATH: optionalText(),
   PEY_API_KEY: text(),
   PEY_API_BASE_URL: baseUrl(),
   PEY_WEBHOOK_SECRET: text(),
@@ -377,6 +378,7 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'DEMO_DISCOUNT',
   'DEMO_DISCOUNT_CHARGE',
   'PWA_DIST_PATH',
+  'MEDIA_PATH',
   'PEY_API_KEY',
   'PEY_API_BASE_URL',
   'PEY_WEBHOOK_SECRET',
@@ -428,6 +430,13 @@ interface Config {
   readonly retention: RetentionWindows;
   readonly authThrottle: AuthThrottleLimits;
   readonly pwaDistPath: string | null;
+  /**
+   * Root of the deployment's media directory (#362), served same-origin under `/media`. `null`
+   * when unset: the landing has no videos (`GET /v1/landing/videos` answers `[]`) and `/media` is
+   * not mounted. The Render blueprint points it at the persistent disk (`/var/data/media`); local
+   * development leaves it unset.
+   */
+  readonly mediaPath: string | null;
   readonly secrets: SecretsConfig | null;
   readonly invoicingProvider: InvoicingProvider;
   /**
@@ -536,6 +545,7 @@ function buildConfig(env: RawConfig): Config {
     seedDemoSales: demoSeed('SEED_DEMO_SALES', env.SEED_DEMO_SALES === true),
     demoDiscountCharge,
     pwaDistPath: env.PWA_DIST_PATH,
+    mediaPath: env.MEDIA_PATH,
     pey: dev
       ? null
       : {
@@ -660,6 +670,13 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
     group: 'Adapters and deployment',
     description:
       'Directory of the built PWA to serve from the API (single-origin deployment). Empty = API only.',
+    example: '',
+  },
+  {
+    name: 'MEDIA_PATH',
+    group: 'Adapters and deployment',
+    description:
+      'Root of the deployment media served same-origin under `/media` (#362), never a third party. Layout: `<MEDIA_PATH>/landing/videos.json` plus the `*.mp4`/`*.webm`, poster (`*.jpg`/`*.jpeg`/`*.webp`) and optional `*.vtt` captions files it names. Empty = no media: `GET /v1/landing/videos` answers `[]` and `/media` is not mounted. The public demo points it at the persistent disk (`/var/data/media`) and edits `videos.json` there, so adding or replacing a video needs no deploy. Only those extensions are served (Range requests on, path traversal and dotfiles answer 404); the disk is 1 GB and also holds the database, so keep the media well under it.',
     example: '',
   },
   {

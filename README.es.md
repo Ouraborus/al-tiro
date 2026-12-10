@@ -35,7 +35,9 @@ Cualquier otra tienda corre en **modo demostración**: pagos simulados y ninguna
 pey ni se guarda (`LIVE_PAYMENT_STORES`, [decisión de reglas](docs/BUSINESS_MODEL.md#rules-decision-31)).
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 
-En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
+En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com). La raíz es la página de
+presentación pública: explica el producto, lista las cuatro cuentas demo de abajo y su botón
+**Inicio** entra a la app. La pantalla del comprador es `/tiendas`.
 
 | Tienda | Enlace | Cómo cobra |
 |---|---|---|
@@ -44,8 +46,8 @@ En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 
 - **Un solo login para todos los roles:** `/entrar` con el mismo correo y contraseña
   (`al-tiro-demo` para las cuatro cuentas de demostración):
-  - **Comprador** `comprador@al-tiro.mx` → inicio del comprador con la lista de tiendas, y
-    `/compras`; al abrir el QR de una tienda entra directo al escáner.
+  - **Comprador** `comprador@al-tiro.mx` → `/tiendas`, la lista de tiendas, y `/compras`; al
+    abrir el QR de una tienda entra directo al escáner.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` y `/panel`; su semana de ventas es ficticia y está
     etiquetada "Datos de demostración" (`SEED_DEMO_SALES`, #108).
   - **Revisor** `revisor@al-tiro.mx` → `/staff`, asignado por el vendedor de demostración a la tienda de demostración.

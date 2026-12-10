@@ -2192,6 +2192,67 @@
         }
       }
     },
+    "/v1/landing/videos": {
+      "get": {
+        "operationId": "listLandingVideos",
+        "summary": "List the landing page videos served from the deployment disk, as same-origin paths (#362)",
+        "tags": [
+          "shopper"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "src": {
+                        "type": "string",
+                        "pattern": "^\\/media\\/landing\\/[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:mp4|webm)$"
+                      },
+                      "poster": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\/media\\/landing\\/[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:jpg|jpeg|webp)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "captions": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\/media\\/landing\\/[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:vtt)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "src",
+                      "poster",
+                      "captions"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/buyer/purchases": {
       "get": {
         "operationId": "listBuyerPurchases",

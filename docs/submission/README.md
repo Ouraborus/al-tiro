@@ -6,7 +6,7 @@ portal are in **Spanish** (they are read by the judges); this index is for the t
 | Deliverable | File | Limit | Status |
 |---|---|---|---|
 | Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **496 words** (`wc -w`) |
-| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **946 words** (`wc -w`) |
+| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **966 words** (`wc -w`) |
 | Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, tooling |
 | Team list and contact | [`equipo.md`](equipo.md) | — | **Pending: names and contact** |
 | Repository access for judges | <https://github.com/Ouraborus/al-tiro> | — | Public: no invitation needed |

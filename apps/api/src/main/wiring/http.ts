@@ -7,7 +7,10 @@ import {
   type SimulatePayment,
   type SimulateSessionPayment,
 } from '../../adapters/http/dev-routes.js';
+import { landingRoutes } from '../../adapters/http/landing-routes.js';
 import { webhookRoutes } from '../../adapters/http/webhook-routes.js';
+import { InMemoryLandingMedia } from '../../adapters/media/in-memory-landing-media.js';
+import { MountedLandingMedia } from '../../adapters/media/mounted-landing-media.js';
 import type { Logger } from '../../application/ports/logger.js';
 import type { AppConfig } from '../config.js';
 import type { Auth } from './auth.js';
@@ -52,6 +55,15 @@ export function wireHttp({
   const { clock, logger, counters } = runtime;
   const simulation = paymentSimulation(persistence, payments);
   const pwa = config.pwaDistPath !== null ? pwaDist(config.pwaDistPath, logger) : null;
+  /**
+   * Landing media (#362): with `MEDIA_PATH` the real adapter reads the disk on every request;
+   * without it the fake answers `[]` and `/media` is not mounted at all. Both are composed here,
+   * never imported by a route.
+   */
+  const media =
+    config.mediaPath === null
+      ? new InMemoryLandingMedia()
+      : new MountedLandingMedia({ rootPath: config.mediaPath, logger });
   const app = createHttpApp({
     clock,
     adapters: config.adapters,
@@ -67,8 +79,10 @@ export function wireHttp({
     logger,
     allowedOrigins: config.allowedOrigins,
     ...(pwa ? { pwa } : {}),
+    ...(config.mediaPath === null ? {} : { media: { rootPath: config.mediaPath } }),
     rawRouters: [webhookRoutes({ handleWebhook: payments.handleWebhook })],
     routers: [
+      landingRoutes(media),
       shopperRouter({ config, overrides, runtime, persistence, payments, auth, discounts }),
       buyerRouter({ runtime, persistence, auth }),
       staffRouter({ config, runtime, persistence, payments, auth }),

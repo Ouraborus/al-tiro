@@ -6,6 +6,7 @@ import {
   CheckoutEventDto,
   ENDPOINTS,
   ErrorDto,
+  LandingVideosResponse,
   MERCHANT_CSRF_HEADER,
   MERCHANT_CSRF_HEADER_VALUE,
   ReceiptDto,
@@ -49,6 +50,10 @@ export class HttpShopperApi implements ShopperApi {
 
   listStoreDirectory() {
     return this.call(ENDPOINTS.listStoreDirectory, {}, StoreDirectoryResponse);
+  }
+
+  listLandingVideos() {
+    return this.call(ENDPOINTS.listLandingVideos, {}, LandingVideosResponse);
   }
 
   startSession(storeCode: string) {

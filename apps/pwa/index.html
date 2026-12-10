@@ -3,16 +3,31 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Escanea tus productos, paga con CoDi y sal sin hacer fila." />
+    <title>Al Tiro · Paga con CoDi sin hacer fila</title>
+    <meta
+      name="description"
+      content="Tu teléfono es la caja. Escanea tus productos, paga con CoDi y sal sin hacer fila. Para cualquier comercio que acepta CoDi."
+    />
     <meta name="text-scale" content="scale" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Open Graph: the same promise as the title and description, with the brand mark as image. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Al Tiro · Paga con CoDi sin hacer fila" />
+    <meta
+      property="og:description"
+      content="Tu teléfono es la caja. Escanea tus productos, paga con CoDi y sal sin hacer fila. Para cualquier comercio que acepta CoDi."
+    />
+    <meta property="og:image" content="/brand/al-tiro-mark.webp" />
+    <meta property="og:locale" content="es_MX" />
+    <meta name="twitter:card" content="summary" />
+    <!-- The landing page's LCP image (#362): preload it so the hero becomes visible sooner. -->
+    <link rel="preload" as="image" href="/landing/hero-receipt.webp" fetchpriority="high" />
     <!-- Status bar matches the store band at the top of every screen. -->
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#0f3d29" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#103322" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <title>Al Tiro</title>
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>

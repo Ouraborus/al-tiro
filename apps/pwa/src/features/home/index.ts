@@ -1,9 +1,10 @@
 import { defineView, type FeatureDefinition } from '../../app/feature';
+import { PATHS } from '../../app/paths';
 
-/** Landing page — where a shopper without an open store starts, and where the demo stores are. */
+/** Buyer home (`/tiendas`) — where a shopper without an open store starts and finds the stores. */
 export const homeFeature: FeatureDefinition = {
   id: 'home',
-  path: '/',
+  path: PATHS.home,
   order: 0,
   access: 'buyer',
   title: (strings) => strings.home.title,

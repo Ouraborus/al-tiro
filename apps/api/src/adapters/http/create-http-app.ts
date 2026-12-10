@@ -1,6 +1,13 @@
-import { resolve } from 'node:path';
+import { extname, resolve } from 'node:path';
 import compression from 'compression';
-import express, { type ErrorRequestHandler, type Express, type Router } from 'express';
+import express, {
+  type ErrorRequestHandler,
+  type Express,
+  type NextFunction,
+  type Request,
+  type Response,
+  type Router,
+} from 'express';
 import type { Logger } from '../../application/ports/logger.js';
 import { healthRoutes, type HealthRoutesDependencies } from './health-routes.js';
 import { sendError } from './http-support.js';
@@ -16,6 +23,11 @@ export interface HttpAppDependencies extends HealthRoutesDependencies {
   readonly allowedOrigins?: readonly string[];
   /** Built PWA to serve from the same origin, so the demo is one URL and needs no CORS. */
   readonly pwa?: { readonly distPath: string };
+  /**
+   * `MEDIA_PATH` of a deployment that has media (#362): mounted as static `GET /media/*` with the
+   * extension allowlist and Range support. Omitted when the deployment has no media directory.
+   */
+  readonly media?: { readonly rootPath: string };
 }
 
 /**
@@ -128,23 +140,16 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
   // Server-Sent Events must never be compressed: zlib buffers, so the live checkout updates would
   // stall until the stream ends. The SSE route already sets `Cache-Control: no-transform` (which
   // the middleware honours); the explicit type check keeps the guarantee if a future stream
-  // forgets that header.
-  app.use(
-    compression({
-      filter: (req, res) => {
-        const type = res.getHeader('content-type');
-        const contentType = Array.isArray(type) ? type.join(',') : String(type ?? '');
-        if (contentType.startsWith('text/event-stream')) return false;
-        return compression.filter(req, res);
-      },
-    }),
-  );
+  // forgets that header. Video is excluded too (#362): it is already compressed and a transformed
+  // body would break Range seeking.
+  app.use(compression({ filter: compressesResponse }));
 
   app.use(healthRoutes(deps));
   for (const router of deps.rawRouters ?? []) app.use(router);
   app.use(express.json({ limit: '32kb' }));
   for (const router of deps.routers ?? []) app.use(router);
 
+  if (deps.media) app.use('/media', mediaRouter(deps.media.rootPath));
   if (deps.pwa) mountPwa(app, deps.pwa.distPath);
 
   app.use((_req, res) => sendError(res, 'not-found'));
@@ -173,6 +178,71 @@ export function createHttpApp(deps: HttpAppDependencies): Express {
   };
   app.use(onError);
   return app;
+}
+
+/**
+ * The `compression` filter: text only. Server-Sent Events must stream (zlib would buffer them) and
+ * video is already compressed — transforming it would also invalidate Range offsets (#362).
+ */
+export function compressesResponse(req: Request, res: Response): boolean {
+  const type = res.getHeader('content-type');
+  const contentType = Array.isArray(type) ? type.join(',') : String(type ?? '');
+  if (contentType.startsWith('text/event-stream')) return false;
+  if (contentType.startsWith('video/')) return false;
+  return compression.filter(req, res);
+}
+
+/** The only file types `/media/*` serves (#362): videos, their posters and WebVTT captions. */
+const MEDIA_EXTENSIONS: ReadonlySet<string> = new Set(['.mp4', '.webm', '.jpg', '.jpeg', '.webp', '.vtt']);
+
+/**
+ * Whether a `/media` request names a plain allowed file. Rejects dotfiles, disallowed extensions
+ * and any `..`/`.` segment after decoding, so `express.static` never even sees an escape attempt.
+ */
+function isAllowedMediaPath(rawUrl: string): boolean {
+  const pathname = rawUrl.split('?')[0] ?? '';
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  if (decoded.includes('\0') || decoded.includes('\\')) return false;
+  const segments = decoded.split('/');
+  if (segments.some((segment) => segment === '..' || segment === '.')) return false;
+  const name = segments[segments.length - 1] ?? '';
+  if (name === '' || name.startsWith('.')) return false;
+  return MEDIA_EXTENSIONS.has(extname(name).toLowerCase());
+}
+
+/**
+ * `/media/*`: the landing media from `MEDIA_PATH`, same origin as the app (#362). The allowlist runs
+ * before `express.static`; `fallthrough: false` hands every static error to the router, which
+ * answers the contract's 404 — a missing file is not a 500 and never reaches the PWA shell.
+ */
+function mediaRouter(rootPath: string): Router {
+  const root = resolve(rootPath);
+  const router = express.Router();
+  router.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (!isAllowedMediaPath(req.url)) return sendError(res, 'not-found');
+    next();
+  });
+  router.use(
+    express.static(root, {
+      index: false,
+      redirect: false,
+      dotfiles: 'deny',
+      fallthrough: false,
+      setHeaders: (res) => res.setHeader('cache-control', 'public, max-age=86400'),
+    }),
+  );
+  // Express recognises error handlers by their four parameters, so `_next` must stay.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  router.use((_error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (!res.headersSent) sendError(res, 'not-found');
+  });
+  return router;
 }
 
 /**

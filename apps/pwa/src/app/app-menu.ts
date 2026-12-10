@@ -46,7 +46,7 @@ interface MenuEntry {
 
 /** Which destination the current address belongs to, for `aria-current` and ordering. */
 function destinationOf(pathname: string): Destination | null {
-  if (pathname === '/') return 'home';
+  if (pathname === PATHS.home) return 'home';
   // The team screen lives under `/alta`; check it before the onboarding prefix claims it.
   if (pathname === PATHS.merchantStaff) return 'team';
   if (pathname === PATHS.merchantOnboarding || pathname.startsWith(`${PATHS.merchantOnboarding}/`)) {

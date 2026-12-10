@@ -5,6 +5,8 @@ import type {
   BuyerPurchasesDto,
   CartDto,
   CartLineDto,
+  LandingVideoDto,
+  LandingVideosResponse,
   CheckoutDto,
   PaymentChannelDto,
   ReceiptDto,
@@ -98,10 +100,16 @@ export class InMemoryShopperApi implements ShopperApi {
     private readonly directory: readonly StoreDirectoryEntryDto[] = [
       { name: store.name, entryCode: store.entryCode, paymentMode: store.paymentMode ?? 'demo' },
     ],
+    /** The landing videos (#362); empty by default, like a deployment with no `MEDIA_PATH`. */
+    private readonly landingVideos: readonly LandingVideoDto[] = [],
   ) {}
 
   async listStoreDirectory(): Promise<ApiResult<StoreDirectoryResponse>> {
     return success({ stores: [...this.directory] });
+  }
+
+  async listLandingVideos(): Promise<ApiResult<LandingVideosResponse>> {
+    return success(this.landingVideos.map((video) => ({ ...video })));
   }
 
   async startSession(storeCode: string): Promise<ApiResult<SessionDto>> {

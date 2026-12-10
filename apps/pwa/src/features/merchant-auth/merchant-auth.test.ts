@@ -330,7 +330,7 @@ describe('merchant auth screen', () => {
     setValue(view, 'password', 'frijoles con pan');
     submit(view);
 
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/tiendas', { replace: true }));
     expect(services.merchantSession.load()?.merchant.role).toBe('buyer');
   });
 
@@ -368,7 +368,7 @@ describe('merchant auth screen', () => {
     setValue(view, 'password', 'frijoles con pan');
     submit(view);
 
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/tiendas', { replace: true }));
   });
 
   it('ignores a return address that escape the origin through control characters', async () => {
@@ -389,7 +389,7 @@ describe('merchant auth screen', () => {
     setValue(view, 'password', 'frijoles con pan');
     submit(view);
 
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/tiendas', { replace: true }));
   });
 
   it('does not return the buyer to the login itself (no redirect loop)', async () => {
@@ -406,7 +406,7 @@ describe('merchant auth screen', () => {
     setValue(view, 'password', 'frijoles con pan');
     submit(view);
 
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/tiendas', { replace: true }));
   });
 
   it('shows the form instead of auto-forwarding when the address says the session ended', async () => {

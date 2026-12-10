@@ -1,4 +1,4 @@
-import type { MerchantSessionDto, StoreDirectoryEntryDto } from '@al-tiro/contracts';
+import type { LandingVideoDto, MerchantSessionDto, StoreDirectoryEntryDto } from '@al-tiro/contracts';
 import { Barcode, Money, createProduct, productId, storeId } from '@al-tiro/domain';
 import { InMemoryShopperApi } from '../services/api/in-memory-shopper-api';
 import { InMemoryMerchantApi } from '../services/api/in-memory-merchant-api';
@@ -22,6 +22,8 @@ export interface TestServicesOptions {
   readonly paymentMode?: 'live' | 'demo';
   /** The buyer directory the home lists; the store itself by default. */
   readonly storeDirectory?: readonly StoreDirectoryEntryDto[];
+  /** The landing videos (#362); empty by default, like a deployment with no media. */
+  readonly landingVideos?: readonly LandingVideoDto[];
   readonly staffApi?: StaffApi;
   readonly qr?: QrScanner;
   readonly merchantApi?: MerchantApi;
@@ -79,6 +81,7 @@ export function testServices(
     },
     undefined,
     options.storeDirectory,
+    options.landingVideos,
   );
   const store = new MemoryStore();
   const staffApi = options.staffApi ?? new InMemoryStaffApi();
