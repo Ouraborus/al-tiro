@@ -55,13 +55,15 @@ const VALID_RECEIPT: VerificationDto = {
       },
     ],
     totalCentavos: 6_850,
+    subtotalCentavos: 6_850,
+    discounts: [],
     paidAt: '2026-12-01T12:01:00.000Z',
     paymentReference: 'SPEI-DEMO-1',
     verificationCount: 0,
     firstVerifiedAt: null,
   },
   check: { required: true, reason: 'spot-check' },
-} as VerificationDto;
+};
 
 /**
  * Adapter: a scripted staff API. It trusts the account session like the real API trusts the

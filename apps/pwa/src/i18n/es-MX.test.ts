@@ -6,12 +6,14 @@ import * as merchantNamespaces from './es-MX/merchant';
 import * as adminNamespaces from './es-MX/admin';
 import * as shopperNamespaces from './es-MX/shopper';
 import * as staffNamespaces from './es-MX/staff';
+import { pricing } from './es-MX/pricing';
 import { esMX } from './es-MX';
 
 /** The documented top-level namespaces, in journey order (#194). */
 const EXPECTED = [
   'app',
   'errorSystem',
+  'pricing',
   'home',
   'storeEntry',
   'scanner',
@@ -32,6 +34,7 @@ const EXPECTED = [
 
 const NAMESPACE_MODULES = [
   appNamespaces,
+  { pricing },
   shopperNamespaces,
   staffNamespaces,
   merchantNamespaces,

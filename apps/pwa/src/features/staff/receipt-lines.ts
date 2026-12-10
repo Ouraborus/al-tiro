@@ -3,10 +3,14 @@
  * staff panel (#85): a row opens the same lines the exit check showed, so the two screens cannot
  * drift apart. It is a view helper inside `features/staff/`, not a UI primitive (AGENTS.md §4.3).
  *
- * `ui/` owns no copy: the caller passes the line labels it read from `i18n/es-MX.ts`.
+ * When the receipt was discounted (#330), the shared price summary follows the lines: the
+ * reviewer sees that the bag is worth more than the shopper paid and that the demo discount is
+ * not an error. A normal receipt renders exactly the list it always did.
+ *
+ * `ui/` owns no copy: the caller passes the labels it read from `i18n/es-MX.ts`.
  */
 import type { CartLineDto } from '@al-tiro/contracts';
-import { el, formatMoney } from '../../ui';
+import { createPriceSummary, el, formatMoney, type PriceSummaryCopy } from '../../ui';
 import './receipt-lines.css';
 
 export interface ReceiptLinesCopy {
@@ -16,8 +20,23 @@ export interface ReceiptLinesCopy {
   readonly weighed: (grams: number) => string;
 }
 
-/** The receipt lines as a list: product name on the left, quantity or weight on the right. */
-export function renderReceiptLines(lines: readonly CartLineDto[], copy: ReceiptLinesCopy): HTMLElement {
+/** The amounts behind the receipt, as the discount summary needs them (#330). */
+export interface ReceiptTotals {
+  readonly subtotalCentavos: number;
+  readonly discounts: readonly { readonly code: string; readonly amountCentavos: number }[];
+  readonly totalCentavos: number;
+}
+
+export interface ReceiptLinesPrice extends ReceiptTotals {
+  readonly copy: PriceSummaryCopy;
+}
+
+/** The receipt lines as a list, plus the price summary when the receipt was discounted. */
+export function renderReceiptLines(
+  lines: readonly CartLineDto[],
+  copy: ReceiptLinesCopy,
+  price?: ReceiptLinesPrice,
+): HTMLElement {
   const list = el('ul', 'at-receipt-lines');
   for (const line of lines) {
     const item = el('li', 'at-receipt-lines__item');
@@ -31,5 +50,18 @@ export function renderReceiptLines(lines: readonly CartLineDto[], copy: ReceiptL
     );
     list.append(item);
   }
-  return list;
+  if (price === undefined || price.discounts.length === 0) return list;
+
+  const group = el('div', 'at-receipt-lines__group');
+  group.append(
+    list,
+    createPriceSummary({
+      subtotalCentavos: price.subtotalCentavos,
+      discounts: price.discounts,
+      totalCentavos: price.totalCentavos,
+      totalLabel: 'paid',
+      copy: price.copy,
+    }),
+  );
+  return group;
 }

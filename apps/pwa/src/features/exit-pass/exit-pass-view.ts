@@ -12,7 +12,15 @@ import {
 } from '../../app/errors';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
-import { createBand, createEmptyState, formatMoney, renderQrSvg, el, icon } from '../../ui';
+import {
+  createBand,
+  createEmptyState,
+  createPriceSummary,
+  formatMoney,
+  renderQrSvg,
+  el,
+  icon,
+} from '../../ui';
 import { formatClock, formatTime, formatWeight, nextQrDelay, type ExitPassState } from './exit-pass-state';
 import { ScreenWakeLock } from './exit-pass-wake-lock';
 import { ExitPassService } from './exit-pass.service';
@@ -279,6 +287,20 @@ export class ExitPassView extends HTMLElement implements FeatureView {
   /** Paid time, reference, validity and the lines bought. */
   private summary(copy: Copy, receipt: ReceiptDto): HTMLElement {
     const section = el('section', 'at-surface exit-pass__summary');
+    // A discounted receipt says why it is for less than the shelf prices (#330); a normal one
+    // keeps exactly the previous summary.
+    const pricing = this.context?.strings.pricing;
+    if (receipt.discounts.length > 0 && pricing) {
+      section.append(
+        createPriceSummary({
+          subtotalCentavos: receipt.subtotalCentavos,
+          discounts: receipt.discounts,
+          totalCentavos: receipt.totalCentavos,
+          totalLabel: 'paid',
+          copy: pricing,
+        }),
+      );
+    }
     const facts = el('dl', 'exit-pass__facts');
     const fact = (term: string, value: string) => {
       const row = el('div', 'exit-pass__fact');

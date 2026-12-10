@@ -28,6 +28,13 @@ const cartOf = (lines: CartDto['lines'], status: CartDto['status'] = 'open'): Ca
   discounts: [],
   payableCentavos: lines.reduce((n, l) => n + l.totalCentavos, 0),
 });
+/** The same cart priced with the demo discount (#330): real lines, MXN 0.01 to pay. */
+const discounted = (cart: CartDto): CartDto => ({
+  ...cart,
+  discounts: [{ code: 'demo', amountCentavos: cart.totalCentavos - 1 }],
+  payableCentavos: 1,
+});
+
 const milkLine = {
   kind: 'unit',
   key: 'p-leche',
@@ -196,6 +203,58 @@ describe('cart screen', () => {
 
     pay(view)?.click();
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(PATHS.checkout));
+  });
+
+  it('shows the real subtotal, the demo discount and what will be charged', async () => {
+    const setup = await withVisit(2);
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    const api: ShopperApi = Object.assign(Object.create(setup.api) as ShopperApi, {
+      getCart: async () => success(discounted(session.cart)),
+    });
+    const { view } = mount({ ...setup.services, api });
+
+    await vi.waitFor(() => expect(view.querySelector('.cart__summary .at-price-summary')).not.toBeNull());
+    const terms = [...view.querySelectorAll('.cart__summary .at-price-summary dt')].map(
+      (node) => node.textContent,
+    );
+    expect(terms).toEqual(['Subtotal', 'Descuento de demostración', 'Total a pagar']);
+    expect(view.querySelector('.cart__summary .at-price-summary__discount')?.textContent).toBe('−$52.99');
+    expect(view.querySelector('.cart__summary')?.textContent).toContain('$53.00');
+    expect(view.querySelector('.cart__summary')?.textContent).toContain('$0.01');
+    // The dock shows and announces the amount that will be charged, not the subtotal.
+    expect(view.querySelector('.cart__total at-price')?.getAttribute('centavos')).toBe('1');
+    expect(pay(view)?.getAttribute('aria-label')).toBe(copy.pay('$0.01'));
+  });
+
+  it('keeps the payable amount and the discount consistent with a local quantity change', async () => {
+    const setup = await withVisit(2);
+    const session = setup.services.session.load();
+    if (!session) throw new Error('the test needs an open visit');
+    const api: ShopperApi = Object.assign(Object.create(setup.api) as ShopperApi, {
+      getCart: async () => success(discounted(session.cart)),
+    });
+    const { view } = mount({ ...setup.services, api });
+    await vi.waitFor(() => expect(view.querySelector('.cart__summary .at-price-summary')).not.toBeNull());
+
+    view.querySelector<AtQuantityStepper>('at-quantity-stepper')?.querySelectorAll('button')[1]?.click();
+
+    expect(view.querySelector('.cart__total at-price')?.getAttribute('centavos')).toBe('1');
+    const amounts = [...view.querySelectorAll<HTMLElement>('.cart__summary at-price')].map((node) =>
+      node.getAttribute('centavos'),
+    );
+    expect(amounts).toEqual(['7950', '1']);
+    expect(view.querySelector('.cart__summary .at-price-summary__discount')?.textContent).toBe('−$79.49');
+    await vi.waitFor(() =>
+      expect(text(view, '[role="status"]')).toBe(copy.quantityChanged('Leche entera 1 L', 3, '$0.01')),
+    );
+  });
+
+  it('renders no summary when the deployment does not discount', async () => {
+    const setup = await withVisit(1);
+    const { view } = mount(setup.services);
+    await vi.waitFor(() => expect(view.querySelector('.cart-line')).not.toBeNull());
+    expect(view.querySelector('.cart__summary .at-price-summary')).toBeNull();
   });
 
   it('updates the total at once and saves quantity taps together', async () => {

@@ -1,4 +1,4 @@
-import type { CheckoutDto } from '@al-tiro/contracts';
+import type { CartDto, CheckoutDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../app/app-menu';
 import {
   apiError,
@@ -13,7 +13,7 @@ import {
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import type { PaymentOutcome } from '../../services/api/shopper-api';
-import { createField, formatMoney, type AtBottomSheet, el, icon } from '../../ui';
+import { createField, createPriceSummary, formatMoney, type AtBottomSheet, el, icon } from '../../ui';
 import {
   formatCountdown,
   isValidPhone,
@@ -24,6 +24,13 @@ import {
 import { CheckoutService } from './checkout.service';
 
 type Copy = ViewContext['strings']['checkout'];
+
+/** The amounts of one ticket top: the real prices, the discounts and the charge (#330). */
+interface TicketPrice {
+  readonly subtotalCentavos: number;
+  readonly discounts: CheckoutDto['discounts'];
+  readonly totalCentavos: number;
+}
 
 /** Time to enjoy "¡Listo, pagado!" before the receipt opens by itself. */
 const PAID_PAUSE_MS = 1_800;
@@ -145,10 +152,10 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
         this.replaceChildren(this.band(copy.heading, null), this.loadingBody());
         return;
       case 'review':
-        this.renderReview(copy, state.cart.totalCentavos, state.cart.itemCount);
+        this.renderReview(copy, state.cart);
         return;
       case 'pending-review':
-        this.renderPendingReview(copy, state.cart.totalCentavos, state.cart.itemCount, state.pending);
+        this.renderPendingReview(copy, state.cart, state.pending);
         return;
       case 'waiting':
         this.renderWaiting(copy, state.checkout);
@@ -217,20 +224,41 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     return content;
   }
 
-  /** The ticket with the amount: same object in review and while waiting. */
-  private ticketTop(copy: Copy, totalCentavos: number, caption: string, badge?: HTMLElement): HTMLElement {
+  /**
+   * The ticket with the amount: same object in review and while waiting. A deployment that
+   * applies a discount shows the three-row breakdown instead of the single eyebrow + total
+   * (#330); production sends no discounts and keeps exactly the previous ticket.
+   */
+  private ticketTop(copy: Copy, price: TicketPrice, caption: string, badge?: HTMLElement): HTMLElement {
     const part = el('div', 'at-ticket__part');
-    const eyebrow = el('span', 'at-eyebrow');
-    eyebrow.append(icon('bank'), copy.totalLabel);
-    const price = el('at-price');
-    price.setAttribute('size', 'lg');
-    price.setAttribute('centavos', String(totalCentavos));
-    part.append(eyebrow, price, el('span', 'at-caption', caption));
+    const pricing = this.context?.strings.pricing;
+    if (price.discounts.length > 0 && pricing) {
+      part.append(
+        createPriceSummary({
+          subtotalCentavos: price.subtotalCentavos,
+          discounts: price.discounts,
+          totalCentavos: price.totalCentavos,
+          totalLabel: 'toPay',
+          copy: pricing,
+        }),
+      );
+    } else {
+      const eyebrow = el('span', 'at-eyebrow');
+      eyebrow.append(icon('bank'), copy.totalLabel);
+      const amount = el('at-price');
+      amount.setAttribute('size', 'lg');
+      amount.setAttribute('centavos', String(price.totalCentavos));
+      part.append(eyebrow, amount);
+    }
+    part.append(el('span', 'at-caption', caption));
     if (badge) part.append(badge);
     return part;
   }
 
-  private renderReview(copy: Copy, totalCentavos: number, items: number): void {
+  private renderReview(copy: Copy, cart: CartDto): void {
+    const items = cart.itemCount;
+    // What the payment request will charge: the discounted amount, not the shelf subtotal (#330).
+    const payableCentavos = cart.payableCentavos;
     const content = el('div', 'checkout__content');
     const ticket = el('article', 'at-ticket');
     ticket.setAttribute('aria-label', copy.totalLabel);
@@ -274,9 +302,20 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     form.append(field);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      void this.submit(copy, input, error, checkbox, totalCentavos);
+      void this.submit(copy, input, error, checkbox, payableCentavos);
     });
-    ticket.append(this.ticketTop(copy, totalCentavos, copy.items(items)), form);
+    ticket.append(
+      this.ticketTop(
+        copy,
+        {
+          subtotalCentavos: cart.totalCentavos,
+          discounts: cart.discounts,
+          totalCentavos: payableCentavos,
+        },
+        copy.items(items),
+      ),
+      form,
+    );
     content.append(ticket);
 
     // A charge that failed gets a section of its own: the phone field keeps only its own errors,
@@ -299,7 +338,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const pay = el('button', 'at-button at-button--primary at-button--block checkout__pay');
     pay.type = 'submit';
     pay.setAttribute('form', 'checkout-form');
-    const payLabel = el('span', '', copy.pay(formatMoney(totalCentavos)));
+    const payLabel = el('span', '', copy.pay(formatMoney(payableCentavos)));
     const trail = el('span', 'at-button__trail');
     trail.append(icon('arrow-right'));
     pay.append(payLabel, trail);
@@ -315,13 +354,23 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
    * The ticket without a way to charge while scans are queued (#305): the total is stale until
    * the phone can reach the API, so the screen explains the wait and points to the cart.
    */
-  private renderPendingReview(copy: Copy, totalCentavos: number, items: number, pending: number): void {
+  private renderPendingReview(copy: Copy, cart: CartDto, pending: number): void {
     const strings = this.context?.strings;
     if (!strings) return;
     const content = el('div', 'checkout__content');
     const ticket = el('article', 'at-ticket');
     ticket.setAttribute('aria-label', copy.totalLabel);
-    ticket.append(this.ticketTop(copy, totalCentavos, copy.items(items)));
+    ticket.append(
+      this.ticketTop(
+        copy,
+        {
+          subtotalCentavos: cart.totalCentavos,
+          discounts: cart.discounts,
+          totalCentavos: cart.payableCentavos,
+        },
+        copy.items(cart.itemCount),
+      ),
+    );
     content.append(ticket);
 
     const actions = el('div', 'checkout__actions');
@@ -539,7 +588,19 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     tick();
     this.countdown = setInterval(tick, 1_000);
 
-    ticket.append(this.ticketTop(copy, checkout.totalCentavos, store, badge), bottom);
+    ticket.append(
+      this.ticketTop(
+        copy,
+        {
+          subtotalCentavos: checkout.subtotalCentavos,
+          discounts: checkout.discounts,
+          totalCentavos: checkout.totalCentavos,
+        },
+        store,
+        badge,
+      ),
+      bottom,
+    );
     content.append(ticket);
 
     const offline = el('p', 'checkout__offline');
