@@ -156,6 +156,8 @@ export const shell = {
     panelHint: 'Ventas, horas pico y revisiones',
     products: 'Productos',
     productsHint: 'Carga precios escaneando el código de barras',
+    team: 'Equipo',
+    teamHint: 'Las personas que revisan tus comprobantes',
     staff: 'Revisiones de salida',
     staffHint: 'Verifica los comprobantes en la salida',
     admin: 'Administración',

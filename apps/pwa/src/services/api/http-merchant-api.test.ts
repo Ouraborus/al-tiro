@@ -70,6 +70,15 @@ const metrics = {
   demoData: false,
 };
 
+const reviewer = {
+  id: 'merchant-9',
+  name: 'Revisor Uno',
+  email: 'revisor1@ejemplo.mx',
+  stores: [{ id: 'store-1', name: 'Abarrotes La Esquina' }],
+  checksInWindow: 3,
+  createdAt: '2026-12-02T18:00:00.000Z',
+};
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -305,5 +314,53 @@ describe('HttpMerchantApi', () => {
       ok: false,
       error: 'invalid-response',
     });
+  });
+
+  it('reads and mutates the review staff through the shared endpoints (#338)', async () => {
+    const list = apiWith(() => json(200, { reviewers: [reviewer] }));
+    expect(await list.api.listStaff()).toEqual({
+      ok: true,
+      value: { reviewers: [reviewer] },
+      status: 200,
+    });
+    expect(String(list.fetch.mock.calls[0]?.[0])).toBe('https://api.test/v1/merchant/staff');
+    expectCookieTransport(list.fetch.mock.calls[0]?.[1]);
+
+    const create = apiWith(() => json(201, reviewer));
+    const request = {
+      name: 'Revisor Uno',
+      email: 'revisor1@ejemplo.mx',
+      temporaryPassword: 'clave temporal 1',
+      storeIds: ['store-1'],
+    };
+    expect(await create.api.createStaff(request)).toEqual({ ok: true, value: reviewer, status: 201 });
+    expect(String(create.fetch.mock.calls[0]?.[0])).toBe('https://api.test/v1/merchant/staff');
+    expect(create.fetch.mock.calls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+    expectCookieTransport(create.fetch.mock.calls[0]?.[1]);
+
+    const assign = apiWith(() => json(200, reviewer));
+    await assign.api.assignStaffStores('merchant-9', ['store-1']);
+    expect(String(assign.fetch.mock.calls[0]?.[0])).toBe(
+      'https://api.test/v1/merchant/staff/merchant-9/stores',
+    );
+    expect(assign.fetch.mock.calls[0]?.[1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({ storeIds: ['store-1'] }),
+    });
+    expectCookieTransport(assign.fetch.mock.calls[0]?.[1]);
+
+    // DELETE answers 204 with no body: the adapter must not try to parse it as a payload.
+    const remove = apiWith(() => new Response(null, { status: 204 }));
+    expect(await remove.api.removeStaff('merchant-9')).toEqual({
+      ok: true,
+      value: { removed: true },
+      status: 204,
+    });
+    expect(String(remove.fetch.mock.calls[0]?.[0])).toBe('https://api.test/v1/merchant/staff/merchant-9');
+    expect(remove.fetch.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' });
+    expectCookieTransport(remove.fetch.mock.calls[0]?.[1]);
   });
 });
