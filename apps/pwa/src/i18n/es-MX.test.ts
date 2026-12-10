@@ -20,6 +20,7 @@ const EXPECTED = [
   'cart',
   'checkout',
   'exitPass',
+  'purchases',
   'staff',
   'access',
   'merchantOnboarding',

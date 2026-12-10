@@ -11,6 +11,7 @@ import { merchantOnboardingFeature } from './merchant-onboarding';
 import { merchantPaymentsFeature } from './merchant-payments';
 import { merchantProductsFeature } from './merchant-products';
 import { privacyFeature } from './privacy';
+import { purchaseDetailFeature, purchasesFeature } from './purchases';
 import { scannerFeature } from './scanner';
 import { staffShellFeature } from './staff/shell';
 import { staffVerifyFeature } from './staff/verify-pass';
@@ -41,6 +42,8 @@ export const FEATURES: readonly FeatureDefinition[] = [
   cartFeature,
   checkoutFeature,
   exitPassFeature,
+  purchasesFeature,
+  purchaseDetailFeature,
   staffShellFeature,
   staffVerifyFeature,
 ];
