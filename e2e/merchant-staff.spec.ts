@@ -37,11 +37,14 @@ test('a seller adds a reviewer who then signs in to the staff screen of the demo
       exact: false,
     }),
   ).toBeVisible();
-  await expect(page.getByText(reviewerEmail, { exact: false })).toBeVisible();
+  // The same email also appears in the list row; scope the assertion to the one-time notice.
+  const notice = page.getByRole('region', { name: 'Comparte estos datos con tu revisor' });
+  await expect(notice.getByText(reviewerEmail, { exact: true })).toBeVisible();
   await expect(page.getByText(temporaryPassword)).toHaveCount(0);
 
   // Screenshot artifacts for the PR: the reference viewport first, then desktop.
-  await expect(page.getByText(reviewerName, { exact: false })).toBeVisible();
+  // The polite live region also announces the name; scope it to the rendered row.
+  await expect(page.locator('.merchant-staff__name').filter({ hasText: reviewerName })).toBeVisible();
   await page.screenshot({ path: 'docs/screenshots/merchant-staff.png', fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: 'docs/screenshots/merchant-staff-desktop.png', fullPage: true });
