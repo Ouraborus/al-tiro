@@ -69,6 +69,58 @@ describe('ShopperSessionStore', () => {
   });
 });
 
+describe('ShopperSessionStore cart snapshot (#343)', () => {
+  const now = () => new Date('2026-12-01T12:00:00Z');
+
+  it('keeps the device snapshot of the open cart with its store and when it was saved', () => {
+    const store = new MemoryStore();
+    const sessions = new ShopperSessionStore(store, now);
+    expect(sessions.cartSnapshot()).toBeNull();
+    sessions.save(session, 'demo');
+    sessions.saveCart({ ...cart, itemCount: 2, totalCentavos: 5_300 });
+
+    const snapshot = new ShopperSessionStore(store, now).cartSnapshot();
+    expect(snapshot).toEqual({
+      storeName: 'Súper Al Tiro Demo',
+      updatedAt: '2026-12-01T12:00:00.000Z',
+      cart: { ...cart, itemCount: 2, totalCentavos: 5_300 },
+    });
+    // Storage is user-editable: an unreadable snapshot is ignored, never rendered.
+    store.write('cart-snapshot', { storeName: 42, cart });
+    expect(sessions.cartSnapshot()).toBeNull();
+  });
+
+  it('keeps the snapshot when the visit is still open', () => {
+    const store = new MemoryStore();
+    const sessions = new ShopperSessionStore(store, now);
+    sessions.save(session, 'demo');
+    sessions.saveCart(cart);
+    sessions.markPaymentRequested();
+    expect(sessions.cartSnapshot()).not.toBeNull();
+  });
+
+  it('clears the snapshot once the payment is confirmed: history belongs to "Mis compras"', () => {
+    const store = new MemoryStore();
+    const sessions = new ShopperSessionStore(store, now);
+    sessions.save(session, 'demo');
+    sessions.saveCart(cart);
+    sessions.markCheckoutPaid();
+    expect(sessions.cartSnapshot()).toBeNull();
+    // The paid visit itself is kept: its session id is the receipt's only credential (#292).
+    expect(sessions.load()?.sessionId).toBe(session.sessionId);
+  });
+
+  it('clears the snapshot on sign out, so the next person does not inherit the cart', () => {
+    const store = new MemoryStore();
+    const sessions = new ShopperSessionStore(store, now);
+    sessions.save(session, 'demo');
+    sessions.saveCart(cart);
+    sessions.clear();
+    expect(sessions.cartSnapshot()).toBeNull();
+    expect(store.read('cart-snapshot')).toBeNull();
+  });
+});
+
 describe('ShopperSessionStore entry code', () => {
   it('remembers which store QR started the active visit', () => {
     const store = new MemoryStore();

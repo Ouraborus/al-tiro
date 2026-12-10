@@ -1,4 +1,6 @@
 import {
+  BuyerPurchaseDetailDto,
+  BuyerPurchasesDto,
   CartDto,
   CheckoutDto,
   CheckoutEventDto,
@@ -90,6 +92,20 @@ export class HttpShopperApi implements ShopperApi {
     return this.call(ENDPOINTS.getReceiptQr, { sessionId }, ReceiptQrDto);
   }
 
+  listPurchases(before?: string) {
+    return this.call(
+      ENDPOINTS.listBuyerPurchases,
+      {},
+      BuyerPurchasesDto,
+      undefined,
+      before === undefined ? undefined : { before },
+    );
+  }
+
+  getPurchase(checkoutId: string) {
+    return this.call(ENDPOINTS.getBuyerPurchase, { checkoutId }, BuyerPurchaseDetailDto);
+  }
+
   /**
    * Server-Sent Events (`checkout.updated`), validated against the contract. Where there is no
    * `EventSource`, or while the stream is down (the browser reconnects by itself), the state is
@@ -144,6 +160,7 @@ export class HttpShopperApi implements ShopperApi {
     params: Params,
     schema: S,
     body?: unknown,
+    query?: Readonly<Record<string, string>>,
   ): Promise<ApiResult<z.infer<S>>> {
     // The visitor may hold a buyer account cookie (ADR-0020): `credentials: 'same-origin'` sends
     // it, and a mutation carries the CSRF header a cookie-sourced POST requires (ADR-0011). On a
@@ -164,9 +181,13 @@ export class HttpShopperApi implements ShopperApi {
     // Changes still reach the server if the shopper reloads or closes the app right after a tap.
     if (endpoint.method !== 'GET') init.keepalive = true;
 
+    const search = query === undefined ? '' : `?${new URLSearchParams(query).toString()}`;
     let response: Response;
     try {
-      response = await this.fetchFn(`${this.options.baseUrl}${fillPath(endpoint.path, params)}`, init);
+      response = await this.fetchFn(
+        `${this.options.baseUrl}${fillPath(endpoint.path, params)}${search}`,
+        init,
+      );
     } catch {
       return failure('network-unavailable', 0);
     }

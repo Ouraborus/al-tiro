@@ -1,4 +1,6 @@
 import type {
+  BuyerPurchaseDetailDto,
+  BuyerPurchasesDto,
   CartDto,
   CheckoutDto,
   DemoStoresResponse,
@@ -71,6 +73,13 @@ export interface ShopperApi {
   getReceipt(sessionId: string): Promise<ApiResult<ReceiptDto>>;
   /** The current signed QR of the receipt. Fetch a new one at `refreshAt`. */
   getReceiptQr(sessionId: string): Promise<ApiResult<ReceiptQrDto>>;
+  /**
+   * The signed-in buyer's paid purchases, newest first, one page of 20 (#343). `before` is the
+   * `nextCursor` of the page already read; omit it for the newest page.
+   */
+  listPurchases(before?: string): Promise<ApiResult<BuyerPurchasesDto>>;
+  /** One paid purchase of the signed-in buyer, with the basket lines that were paid (#343). */
+  getPurchase(checkoutId: string): Promise<ApiResult<BuyerPurchaseDetailDto>>;
 }
 
 /** How the shopper's bank answered a CoDi request (used by demo adapters). */

@@ -148,6 +148,8 @@ export const shell = {
     close: 'Cerrar el menú',
     home: 'Inicio',
     homeHint: 'Ver las tiendas y empezar una compra',
+    purchases: 'Mis compras',
+    purchasesHint: 'Revisa tus compras y sus comprobantes',
     impact: 'Impacto',
     impactHint: 'Calcula el ahorro de tu tienda',
     merchant: 'Mis tiendas',

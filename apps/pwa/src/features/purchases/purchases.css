@@ -1,0 +1,183 @@
+/* Buyer purchase history (`/compras`) and one purchase (`/compras/:checkoutId`) (#343).
+ * Tokens and primitives only (DESIGN.md); the cart belongs to the device, this history to the API. */
+
+.purchases,
+.purchase-detail {
+  grid-template-rows: auto 1fr;
+}
+
+.purchases__band .at-display,
+.purchase-detail__band .at-display {
+  outline: none;
+}
+
+.purchase-detail__band .at-band__top {
+  justify-content: flex-start;
+}
+
+.purchase-detail__back {
+  flex: none;
+}
+
+.purchases__content,
+.purchase-detail__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--page-gutter) max(var(--space-8), var(--safe-bottom));
+}
+
+/* ---------- List ---------- */
+
+.purchases__loading {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.purchases__skeletons {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.purchases__skeleton-line {
+  display: block;
+  block-size: 1.25rem;
+}
+
+.purchases__list,
+.purchases__empty {
+  margin: 0;
+}
+
+/* A purchase row: the total sits on the trail; the receipt chip lives under the date, so the
+ * row stays one measure tall at 200 % text instead of squeezing three columns. */
+.purchases__purchase {
+  color: inherit;
+  text-decoration: none;
+}
+
+.purchases__date {
+  overflow-wrap: anywhere;
+}
+
+.purchases__status {
+  justify-self: start;
+  margin-block-start: var(--space-1);
+}
+
+.purchases__trail at-price {
+  font-variant-numeric: tabular-nums;
+}
+
+.purchases__more {
+  margin-block-start: var(--space-2);
+}
+
+.purchases__empty {
+  padding-block: var(--space-8);
+}
+
+/*
+ * This feature toggles `hidden` on elements whose class sets a display (`grid` for the skeletons
+ * and the empty state, `flex` for the buttons): the class would beat the user agent's `[hidden]`
+ * rule, so the attribute is honoured explicitly for every state element here.
+ */
+.purchases [hidden] {
+  display: none;
+}
+
+/* ---------- Detail ---------- */
+
+.purchase-detail__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-5);
+}
+
+.purchase-detail__store {
+  margin: 0;
+  font-size: var(--text-title-2);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.purchase-detail__when {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.purchase-detail__status {
+  justify-self: start;
+}
+
+.purchase-detail__total {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  margin-block-start: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.purchase-detail__total at-price {
+  font-size: var(--text-display);
+}
+
+.purchase-detail__items {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.purchase-detail__items-heading {
+  margin: 0;
+  padding-inline: var(--space-1);
+  font-size: var(--text-title-3);
+}
+
+.purchase-detail__lines {
+  margin: 0;
+}
+
+/* The receipt is the way out: full width, at the bottom, in the thumb zone. */
+.purchase-detail__receipt-slot:empty {
+  display: none;
+}
+
+.purchase-detail__receipt {
+  inline-size: 100%;
+}
+
+.purchase-detail__loading {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.purchase-detail__loading-note {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.purchase-detail__skeleton {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.purchase-detail__skeleton-line {
+  display: block;
+  block-size: 1.5rem;
+}
+
+.purchase-detail__skeleton-line:last-child {
+  block-size: 3rem;
+}
+
+.purchase-not-found {
+  margin-block-start: var(--space-8);
+}
