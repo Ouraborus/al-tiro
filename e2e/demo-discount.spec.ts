@@ -27,7 +27,6 @@ test('the demo discount shows the real prices and charges MXN 0.01 from cart to 
   page,
 }) => {
   await enterStore(page, 'demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await expect(page).toHaveURL(/\/escanear$/);
   await scanByTyping(page, ALPURA);
   await scanByTyping(page, SANTA_CLARA);
@@ -78,7 +77,6 @@ test('the discount follows an edit: the payable amount stays MXN 0.01 and the su
   page,
 }) => {
   await enterStore(page, 'demo');
-  await page.getByRole('button', { name: 'Empezar a escanear' }).click();
   await scanByTyping(page, ALPURA);
   await page.getByRole('link', { name: 'Ver carrito' }).click();
   const cartSummary = summary(page, '.cart__summary');
