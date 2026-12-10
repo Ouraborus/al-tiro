@@ -1,4 +1,4 @@
-import type { StaffReceiptDto } from '@al-tiro/contracts';
+import type { StaffReceiptDto, StaffStoreRefDto } from '@al-tiro/contracts';
 import { apiError, type AppError } from '../../../app/errors';
 import type { AppServices } from '../../../app/composition-root';
 import { isSessionInvalid } from '../../../services/merchant-session';
@@ -18,6 +18,14 @@ export class StaffShellService {
   }
 
   /**
+   * The store the current staff screens display (#336): the first assigned one until #339 adds
+   * the multi-store selector. `null` when the reviewer has no store yet.
+   */
+  store(): StaffStoreRefDto | null {
+    return this.services.staffSession.store();
+  }
+
+  /**
    * The reviewer's store, from the one login (ADR-0020). The account cookie proves the role and
    * names the store; no PIN is typed and no second token is kept.
    *
@@ -29,7 +37,10 @@ export class StaffShellService {
     if (this.session()) return 'ok';
     const result = await this.services.staffApi.me();
     if (result.ok) {
-      this.services.staffSession.save({ store: result.value.store });
+      // A reviewer with no assigned store has nothing to verify: reuse the existing retryable
+      // error path instead of rendering a staff home with no store (no new copy; #336).
+      if (result.value.stores.length === 0) return apiError('store-required', 200);
+      this.services.staffSession.save(result.value);
       return 'ok';
     }
     if (isSessionInvalid(result.error) || result.error === 'forbidden') return 'session';

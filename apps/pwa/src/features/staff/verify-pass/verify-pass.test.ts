@@ -102,7 +102,7 @@ const mount = (options: TestServicesOptions = {}, signedIn = true) => {
   const setup = testServices(true, 'granted', null, options);
   if (signedIn) {
     setup.services.staffSession.save({
-      store: { id: 'store-demo', name: 'Súper Al Tiro Demo' },
+      stores: [{ id: 'store-demo', name: 'Súper Al Tiro Demo' }],
     });
   }
   const navigate = vi.fn(() => Promise.resolve());
@@ -399,7 +399,7 @@ describe('staff verify screen', () => {
   it('asks for the camera permission when it was denied', async () => {
     const setup = testServices(true, 'denied', null, { qr: new FakeQrScanner('denied') });
     setup.services.staffSession.save({
-      store: { id: 'store-demo', name: 'Súper Al Tiro Demo' },
+      stores: [{ id: 'store-demo', name: 'Súper Al Tiro Demo' }],
     });
     const view = document.createElement('at-staff-verify-pass') as VerifyPassView;
     view.context = {

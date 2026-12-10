@@ -7,6 +7,7 @@ import { wireInvoicing } from './wiring/invoicing.js';
 import { wireMaintenance } from './wiring/maintenance.js';
 import { wirePayments } from './wiring/payments.js';
 import { wirePersistence } from './wiring/persistence.js';
+import { warnRetiredEnv } from './wiring/retired-env.js';
 import { wireRuntime } from './wiring/runtime.js';
 import { seedDeployment } from './wiring/seeding.js';
 import type { ComposedApp, CompositionOverrides } from './wiring/types.js';
@@ -30,6 +31,8 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
   }
 
   const runtime = wireRuntime(overrides);
+  // Retired deployment configuration (#336) is only a warning: the service must keep booting.
+  warnRetiredEnv(runtime.logger, overrides.env ?? process.env);
   const persistence = wirePersistence(config, overrides);
   const payments = wirePayments({ config, overrides, runtime, persistence });
   const invoicing = wireInvoicing({ config, runtime, persistence });

@@ -69,7 +69,7 @@ describe('the app menu', () => {
     expect(rows(menu)[2]?.getAttribute('href')).toBe('/alta');
 
     // A reviewer session left on the same phone is the next person's leak: sign-out clears it.
-    services.staffSession.save({ store: { id: 'store-demo', name: 'Demo' } });
+    services.staffSession.save({ stores: [{ id: 'store-demo', name: 'Demo' }] });
     const signOut = rows(menu)[4] as HTMLButtonElement;
     signOut.click();
     expect(services.merchantSession.load()).toBeNull();

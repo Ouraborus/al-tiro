@@ -153,3 +153,74 @@ describe('schema upgrades from the oldest migration (#186)', () => {
     second.close();
   });
 });
+
+describe('reviewer store assignments (#336)', () => {
+  it('migration 22 copies every legacy reviewer storeId into one assignment row', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-tiro-reviewers-'));
+    const file = join(dir, 'reviewers.db');
+    const before = openSqliteDatabase(
+      file,
+      MIGRATIONS.filter((migration) => migration.version < 22),
+    );
+    const createdAt = new Date('2026-12-01T12:00:00.000Z');
+    const insert = before.prepare('INSERT INTO merchants (id, email, created_at, data) VALUES (?, ?, ?, ?)');
+    // Two accounts written before the assignment table existed. Only the reviewer carries a
+    // store in its snapshot; the seller never did.
+    insert.run(
+      'merchant-legacy-reviewer',
+      'revisor@example.com',
+      createdAt.toISOString(),
+      encode({
+        id: 'merchant-legacy-reviewer',
+        name: 'Revisor',
+        email: 'revisor@example.com',
+        password: { hash: 'h', salt: 's' },
+        role: 'reviewer',
+        storeId: DEMO_STORE,
+        createdAt,
+      }),
+    );
+    insert.run(
+      'merchant-seller',
+      'duena@example.com',
+      createdAt.toISOString(),
+      encode({
+        id: 'merchant-seller',
+        name: 'Dueña',
+        email: 'duena@example.com',
+        password: { hash: 'h', salt: 's' },
+        role: 'seller',
+        storeId: null,
+        createdAt,
+      }),
+    );
+    before.close();
+
+    const upgraded = openSqliteDatabase(file);
+    expect(
+      upgraded
+        .prepare(
+          'SELECT reviewer_account_id, store_id, assigned_by, assigned_at FROM reviewer_store_assignments',
+        )
+        .all(),
+    ).toEqual([
+      {
+        reviewer_account_id: 'merchant-legacy-reviewer',
+        store_id: DEMO_STORE,
+        assigned_by: null,
+        assigned_at: createdAt.toISOString(),
+      },
+    ]);
+    // The index serves "who verifies this store".
+    expect(
+      upgraded
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'reviewer_store_assignments_store'",
+        )
+        .get(),
+    ).toEqual({ name: 'reviewer_store_assignments_store' });
+
+    upgraded.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+});

@@ -67,6 +67,9 @@ export async function startTestServer(env: NodeJS.ProcessEnv = {}): Promise<Test
     logger,
     repositories: repos,
     sseHeartbeatMs: 50,
+    // The same environment the config was loaded from, so the retirement warning (#336) is
+    // observable in the test logger exactly as it is at boot.
+    env,
   });
   // Startup work (demo stores, catalog) must be done before the first request.
   await composed.ready;

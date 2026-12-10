@@ -65,6 +65,14 @@ export interface AuditCheckRepository {
   /** The store's checks in the window, newest first, optionally filtered to one outcome (#85). */
   recent(storeId: StoreId, query: RecentChecksQuery): Promise<readonly AuditCheckEvidence[]>;
   /**
+   * How many checks each of these reviewer accounts performed since `since` (#336), for the
+   * seller's staff list. Every requested id is present in the answer, `0` when it has no checks.
+   */
+  countByReviewer(
+    reviewerAccountIds: readonly MerchantId[],
+    since: Date,
+  ): Promise<ReadonlyMap<MerchantId, number>>;
+  /**
    * Deletes every store's checks recorded before `cutoff` and returns how many rows went. The
    * retention window is the operator's (#85); rows without an amount (pre-migration) are bounded
    * by the same instant.

@@ -74,6 +74,8 @@ export const RECENT_DIFFERENCES_MAX_LIMIT = 50;
  */
 export const RecentDifferencesQuery = z.object({
   limit: z.optional(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(RECENT_DIFFERENCES_MAX_LIMIT))),
+  /** Which assigned store to read (#336); omitted means the reviewer's only store. */
+  storeId: z.optional(Id),
 });
 export type RecentDifferencesQuery = z.infer<typeof RecentDifferencesQuery>;
 

@@ -431,4 +431,33 @@ export const MIGRATIONS: readonly Migration[] = [
         ON audit_checks (store_id, receipt_id);
     `,
   },
+  {
+    version: 22,
+    name: 'reviewer store assignments',
+    // #336: a reviewer is the seller's staff and may verify receipts in several stores, so the
+    // single `storeId` on the account is retired. Assignments live in their own table (the pair
+    // is the identity); `assigned_by` is NULL only for rows copied from the legacy field, where
+    // the seller is unknown. The copy turns every existing reviewer's store into one assignment,
+    // so the accounts the retired OPERATOR_REVIEWERS provisioning created keep working.
+    sql: `
+      CREATE TABLE reviewer_store_assignments (
+        reviewer_account_id TEXT NOT NULL,
+        store_id            TEXT NOT NULL,
+        assigned_by         TEXT,
+        assigned_at         TEXT NOT NULL,
+        PRIMARY KEY (reviewer_account_id, store_id)
+      ) STRICT;
+      CREATE INDEX reviewer_store_assignments_store ON reviewer_store_assignments (store_id);
+
+      INSERT INTO reviewer_store_assignments (reviewer_account_id, store_id, assigned_by, assigned_at)
+      SELECT id,
+             json_extract(data, '$.storeId'),
+             NULL,
+             COALESCE(json_extract(data, '$.createdAt."$date"'), '1970-01-01T00:00:00.000Z')
+      FROM merchants
+      WHERE json_extract(data, '$.role') = 'reviewer'
+        AND json_extract(data, '$.storeId') IS NOT NULL
+      ON CONFLICT (reviewer_account_id, store_id) DO NOTHING;
+    `,
+  },
 ];

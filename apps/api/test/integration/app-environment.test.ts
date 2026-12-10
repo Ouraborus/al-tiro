@@ -30,7 +30,11 @@ describe('deployment environment (ADR-0021)', () => {
         'seller',
       ]);
       const reviewer = merchants.find((merchant) => merchant.role === 'reviewer');
-      expect(reviewer?.storeId).toBe('store-demo');
+      // #336: the reviewer is staff of the demo seller and its store is an assignment.
+      expect(reviewer?.employerId).toBe('merchant-demo');
+      expect(reviewer?.storeId).toBeNull();
+      if (!reviewer) throw new Error('fixture: the demo reviewer was not seeded');
+      expect(await server.repositories.reviewerAssignments.storesOf(reviewer.id)).toEqual(['store-demo']);
     } finally {
       await server.stop();
     }

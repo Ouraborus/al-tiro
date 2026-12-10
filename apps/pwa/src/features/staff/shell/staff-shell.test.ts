@@ -70,8 +70,11 @@ describe('staff shell service', () => {
 
     expect(service.session()).toBeNull();
     expect(await service.provisionFromAccount()).toBe('ok');
-    // No second credential: only the store the staff home greets the reviewer with.
-    expect(service.session()).toEqual({ store: { id: 'store-demo', name: 'Súper Al Tiro Demo' } });
+    // No second credential: only the stores the staff home may show (#336).
+    expect(service.session()).toEqual({
+      stores: [{ id: 'store-demo', name: 'Súper Al Tiro Demo' }],
+    });
+    expect(service.store()).toEqual({ id: 'store-demo', name: 'Súper Al Tiro Demo' });
 
     service.signOut();
     expect(service.session()).toBeNull();
@@ -101,6 +104,21 @@ describe('staff shell service', () => {
   });
 });
 
+describe('staff shell zero-store reviewer (#336)', () => {
+  it('treats a reviewer with no assigned store as the existing retryable failure (#336)', async () => {
+    const staffApi = new InMemoryStaffApi({ stores: [] });
+    const { services } = testServices(true, 'granted', null, { staffApi });
+    const service = new StaffShellService(services);
+
+    expect(await service.provisionFromAccount()).toEqual(
+      expect.objectContaining({ kind: 'invalid-input', code: 'store-required' }),
+    );
+    // Nothing is stored: the next mount re-reads `me()` instead of showing an empty header.
+    expect(service.session()).toBeNull();
+    expect(service.store()).toBeNull();
+  });
+});
+
 describe('staff shell screen', () => {
   it('resolves the store from the reviewer account session, with no form at all', async () => {
     const { view, services } = await openAsReviewer();
@@ -109,7 +127,7 @@ describe('staff shell screen', () => {
     expect(view.querySelector('form')).toBeNull();
     expect(view.querySelector('input')).toBeNull();
     expect(services.staffSession.load()).toEqual({
-      store: { id: 'store-demo', name: 'Súper Al Tiro Demo' },
+      stores: [{ id: 'store-demo', name: 'Súper Al Tiro Demo' }],
     });
   });
 
@@ -152,7 +170,7 @@ describe('staff shell screen', () => {
       status: 200,
       requestId: null,
       retryAfterSeconds: null,
-      value: { store: { id: 'store-demo', name: 'Súper Al Tiro Demo' } },
+      value: { stores: [{ id: 'store-demo', name: 'Súper Al Tiro Demo' }] },
     });
     view.querySelector<HTMLButtonElement>('at-error-state .at-error__actions button')?.click();
     await vi.waitFor(() =>

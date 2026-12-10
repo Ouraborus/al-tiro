@@ -6,7 +6,7 @@ import {
   MERCHANT_CSRF_HEADER_VALUE,
   RecentDifferencesDto,
   StaffReceiptDto,
-  StaffStoreDto,
+  StaffStoresDto,
   VerificationDto,
   type AuditOutcomeDto,
   type Endpoint,
@@ -24,10 +24,10 @@ import { failure, responseMeta, success, type ApiResult } from './shopper-api';
  */
 export interface StaffApi {
   /**
-   * The store of the signed-in reviewer. This is a cookie call: the unified session proves the
-   * role, and the response names the store for the staff home.
+   * The stores of the signed-in reviewer (#336). This is a cookie call: the unified session proves
+   * the role, and the response names the stores the staff screens may show.
    */
-  me(): Promise<ApiResult<StaffStoreDto>>;
+  me(): Promise<ApiResult<StaffStoresDto>>;
   /**
    * Asks the server whether a scanned receipt QR is genuine and paid. `scanId` (#298) is the
    * client-generated id of one physical scan: a retry after a lost response reuses it so the
@@ -76,8 +76,8 @@ export class HttpStaffApi implements StaffApi {
     this.timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   }
 
-  me(): Promise<ApiResult<StaffStoreDto>> {
-    return this.send(ENDPOINTS.staffMe, StaffStoreDto);
+  me(): Promise<ApiResult<StaffStoresDto>> {
+    return this.send(ENDPOINTS.staffMe, StaffStoresDto);
   }
 
   async verifyReceipt(qrToken: string, scanId: string): Promise<ApiResult<VerificationDto>> {

@@ -3,7 +3,7 @@ import type {
   RecentDifferenceDto,
   RecentDifferencesDto,
   StaffReceiptDto,
-  StaffStoreDto,
+  StaffStoresDto,
   VerificationDto,
 } from '@al-tiro/contracts';
 import { failure, success, type ApiErrorCode, type ApiResult } from './shopper-api';
@@ -11,6 +11,8 @@ import type { StaffApi } from './staff-api';
 
 export interface InMemoryStaffApiOptions {
   readonly store?: { readonly id: string; readonly name: string };
+  /** Overrides the reviewer's stores; `[]` scripts a reviewer with no assignment (#336). */
+  readonly stores?: readonly { readonly id: string; readonly name: string }[];
   /** What verification answers. Defaults to a valid, paid receipt of two products. */
   readonly verification?: VerificationDto | ((qrToken: string) => VerificationDto);
   /** When set, the reviewer's account-session read fails with this API code (ADR-0020). */
@@ -86,11 +88,14 @@ export class InMemoryStaffApi implements StaffApi {
     this.verifyFailuresLeft = [...(options.verifyFailures ?? [])];
   }
 
-  /** The reviewer's store, as the cookie call answers it (ADR-0020). */
-  async me(): Promise<ApiResult<StaffStoreDto>> {
+  /** The reviewer's stores, as the cookie call answers them (ADR-0020, #336). */
+  async me(): Promise<ApiResult<StaffStoresDto>> {
     const fail = this.options.meFail ?? null;
     if (fail !== null) return failure(fail, fail === 'unauthorized' ? 401 : 500);
-    return success({ store: this.options.store ?? { id: 'store-demo', name: 'Súper Al Tiro Demo' } }, 200);
+    const stores = (
+      this.options.stores ?? [this.options.store ?? { id: 'store-demo', name: 'Súper Al Tiro Demo' }]
+    ).map((store) => ({ id: store.id, name: store.name }));
+    return success({ stores }, 200);
   }
 
   async recordCheck(receiptId: string, outcome: 'matched' | 'mismatch'): Promise<ApiResult<AuditSummaryDto>> {

@@ -22,6 +22,7 @@ import {
   storeId,
   paymentAccount,
   type AccountRole,
+  type MerchantId,
   type Product,
   type StoreId,
 } from '@al-tiro/domain';
@@ -1739,7 +1740,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
       const aMerchant = (
         id: string,
         email: string,
-        overrides: { role?: AccountRole; store?: StoreId; now?: Date } = {},
+        overrides: { role?: AccountRole; employer?: MerchantId; now?: Date } = {},
       ) => {
         const merchant = Merchant.register({
           id: merchantId(id),
@@ -1747,7 +1748,7 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           email,
           password: { hash: 'a'.repeat(128), salt: 'b'.repeat(32) },
           ...(overrides.role === undefined ? {} : { role: overrides.role }),
-          ...(overrides.store === undefined ? {} : { storeId: overrides.store }),
+          ...(overrides.employer === undefined ? {} : { employerId: overrides.employer }),
           now: overrides.now ?? new Date('2026-12-01T10:00:00.000Z'),
         });
         if (!merchant.ok) throw new Error(`fixture: ${merchant.error}`);
@@ -1829,22 +1830,39 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         ]);
       });
 
-      it('round-trips the role and store id of a buyer and a reviewer', async () => {
+      it('round-trips the role and employer of a buyer and a reviewer', async () => {
         await repos.merchants.save(aMerchant('merchant-buyer', 'compra@example.com', { role: 'buyer' }));
         await repos.merchants.save(
           aMerchant('merchant-reviewer', 'revisa@example.com', {
             role: 'reviewer',
-            store: DEMO_STORE,
+            employer: merchantId('merchant-seller'),
           }),
         );
 
         const buyer = await repos.merchants.findById(merchantId('merchant-buyer'));
         expect(buyer?.role).toBe('buyer');
         expect(buyer?.storeId).toBeNull();
+        expect(buyer?.employerId).toBeNull();
 
         const reviewer = await repos.merchants.findById(merchantId('merchant-reviewer'));
         expect(reviewer?.role).toBe('reviewer');
-        expect(reviewer?.storeId).toBe(DEMO_STORE);
+        // A reviewer's stores are assignments, not a field on the account (#336).
+        expect(reviewer?.storeId).toBeNull();
+        expect(reviewer?.employerId).toBe('merchant-seller');
+      });
+
+      it('keeps the legacy store id of a restored reviewer so migration 22 can copy it', async () => {
+        const legacy = Merchant.restore({
+          id: merchantId('merchant-legacy-reviewer'),
+          name: 'Revisor',
+          email: 'revisor@example.com',
+          password: { hash: 'a'.repeat(128), salt: 'b'.repeat(32) },
+          role: 'reviewer',
+          storeId: DEMO_STORE,
+          createdAt: new Date('2026-12-01T10:00:00.000Z'),
+        });
+        await repos.merchants.save(legacy);
+        expect((await repos.merchants.findById(legacy.id))?.storeId).toBe(DEMO_STORE);
       });
     });
 
@@ -2078,6 +2096,151 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(stored?.status).toBe('paid');
         expect(sample.transactions).toBe(1);
         expect(sample.salesCentavos).toBe(stored?.amount.centavos);
+      });
+    });
+    describe('merchant staff (#336)', () => {
+      const NOW = new Date('2026-12-01T12:00:00.000Z');
+      const SELLER = merchantId('merchant-seller');
+      const OTHER_SELLER = merchantId('merchant-other');
+
+      const reviewerOf = (id: string, employer: MerchantId): Merchant => {
+        const created = Merchant.register({
+          id: merchantId(id),
+          name: `Revisor ${id}`,
+          email: `${id}@example.com`,
+          password: { hash: 'h', salt: 's' },
+          role: 'reviewer',
+          employerId: employer,
+          now: NOW,
+        });
+        if (!created.ok) throw new Error(`fixture: ${created.error}`);
+        return created.value;
+      };
+
+      const sessionOf = (token: string, merchant: MerchantId) => {
+        const issued = MerchantSession.issue({ merchantId: merchant, tokenHash: token, now: NOW });
+        if (!issued.ok) throw new Error(`fixture: ${issued.error}`);
+        return issued.value;
+      };
+
+      it('lists the reviewers of one seller oldest first and never another seller’s', async () => {
+        await repos.merchants.save(reviewerOf('rev-b', SELLER));
+        await repos.merchants.save(reviewerOf('rev-a', SELLER));
+        await repos.merchants.save(reviewerOf('rev-other', OTHER_SELLER));
+
+        expect((await repos.merchants.listByEmployer(SELLER)).map((account) => account.id)).toEqual([
+          'rev-a',
+          'rev-b',
+        ]);
+        expect((await repos.merchants.listByEmployer(OTHER_SELLER)).map((account) => account.id)).toEqual([
+          'rev-other',
+        ]);
+        expect(await repos.merchants.listByEmployer(merchantId('nobody'))).toEqual([]);
+      });
+
+      it('replaces the assignments of one reviewer atomically and reads them both ways', async () => {
+        const stores = [storeId('store-b'), storeId('store-a')];
+        await repos.reviewerAssignments.replace(merchantId('rev-1'), stores, SELLER, NOW);
+
+        expect((await repos.reviewerAssignments.storesOf(merchantId('rev-1'))).map(String)).toEqual([
+          'store-a',
+          'store-b',
+        ]);
+        expect((await repos.reviewerAssignments.reviewersOf(storeId('store-a'))).map(String)).toEqual([
+          'rev-1',
+        ]);
+        expect(await repos.reviewerAssignments.reviewersOf(storeId('store-missing'))).toEqual([]);
+
+        // Replacing drops the stores left out of the new list, in one write.
+        await repos.reviewerAssignments.replace(
+          merchantId('rev-1'),
+          [storeId('store-c')],
+          SELLER,
+          new Date('2026-12-02T12:00:00.000Z'),
+        );
+        expect((await repos.reviewerAssignments.storesOf(merchantId('rev-1'))).map(String)).toEqual([
+          'store-c',
+        ]);
+        expect(await repos.reviewerAssignments.reviewersOf(storeId('store-a'))).toEqual([]);
+        expect((await repos.reviewerAssignments.reviewersOf(storeId('store-c'))).map(String)).toEqual([
+          'rev-1',
+        ]);
+      });
+
+      it('removes every assignment of a reviewer', async () => {
+        await repos.reviewerAssignments.replace(
+          merchantId('rev-2'),
+          [storeId('store-a'), storeId('store-b')],
+          SELLER,
+          NOW,
+        );
+        await repos.reviewerAssignments.removeAll(merchantId('rev-2'));
+        expect(await repos.reviewerAssignments.storesOf(merchantId('rev-2'))).toEqual([]);
+        expect(await repos.reviewerAssignments.reviewersOf(storeId('store-a'))).toEqual([]);
+        // Idempotent: removing again is not an error.
+        await repos.reviewerAssignments.removeAll(merchantId('rev-2'));
+      });
+
+      it('deletes every session of one account and keeps the others', async () => {
+        await repos.merchantSessions.save(sessionOf('a'.repeat(64), merchantId('rev-3')));
+        await repos.merchantSessions.save(sessionOf('b'.repeat(64), merchantId('rev-3')));
+        await repos.merchantSessions.save(sessionOf('c'.repeat(64), merchantId('rev-4')));
+
+        await repos.merchantSessions.deleteByMerchantId(merchantId('rev-3'));
+        expect(await repos.merchantSessions.findByTokenHash('a'.repeat(64))).toBeNull();
+        expect(await repos.merchantSessions.findByTokenHash('b'.repeat(64))).toBeNull();
+        expect(await repos.merchantSessions.findByTokenHash('c'.repeat(64))).not.toBeNull();
+        // Idempotent for an account with no sessions.
+        await repos.merchantSessions.deleteByMerchantId(merchantId('rev-4'));
+      });
+
+      it('counts one reviewer’s checks inside the window', async () => {
+        const at = (iso: string) => new Date(iso);
+        const reviewerA = merchantId('rev-a');
+        const reviewerB = merchantId('rev-b');
+        await repos.auditChecks.upsert({
+          id: 'c-a-1',
+          storeId: storeId('store-a'),
+          receiptId: 'r-a-1',
+          outcome: 'matched',
+          totalCentavos: 100,
+          checkedAt: at('2026-12-01T10:00:00.000Z'),
+          reviewerAccountId: reviewerA,
+        });
+        await repos.auditChecks.upsert({
+          id: 'c-a-2',
+          storeId: storeId('store-b'),
+          receiptId: 'r-a-2',
+          outcome: 'mismatch',
+          totalCentavos: 200,
+          checkedAt: at('2026-12-01T11:00:00.000Z'),
+          reviewerAccountId: reviewerA,
+        });
+        await repos.auditChecks.upsert({
+          id: 'c-b-1',
+          storeId: storeId('store-a'),
+          receiptId: 'r-b-1',
+          outcome: 'matched',
+          totalCentavos: 300,
+          checkedAt: at('2026-12-01T11:30:00.000Z'),
+          reviewerAccountId: reviewerB,
+        });
+        await repos.auditChecks.upsert({
+          id: 'c-a-old',
+          storeId: storeId('store-a'),
+          receiptId: 'r-a-old',
+          outcome: 'matched',
+          totalCentavos: 400,
+          checkedAt: at('2026-11-01T10:00:00.000Z'),
+          reviewerAccountId: reviewerA,
+        });
+
+        const since = at('2026-11-15T00:00:00.000Z');
+        const counts = await repos.auditChecks.countByReviewer([reviewerA, reviewerB], since);
+        expect(counts.get(reviewerA)).toBe(2);
+        expect(counts.get(reviewerB)).toBe(1);
+        expect((await repos.auditChecks.countByReviewer([reviewerA], since)).get(reviewerA)).toBe(2);
+        expect(await repos.auditChecks.countByReviewer([], since)).toEqual(new Map());
       });
     });
   });
