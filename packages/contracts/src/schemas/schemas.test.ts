@@ -166,6 +166,8 @@ describe('response schemas', () => {
         },
       ],
       totalCentavos: 2_650,
+      subtotalCentavos: 2_650,
+      discounts: [],
       paidAt: '2026-12-01T12:01:00.000Z',
       paymentReference: null,
       verificationCount: 0,

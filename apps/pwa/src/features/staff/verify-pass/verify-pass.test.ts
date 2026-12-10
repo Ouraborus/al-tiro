@@ -205,6 +205,7 @@ describe('staff verify screen', () => {
         verdict: 'valid',
         receipt: {
           receiptId: 'r-demo',
+          storeName: 'Súper Al Tiro Demo',
           lines: [
             {
               kind: 'unit',
