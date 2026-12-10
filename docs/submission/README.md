@@ -5,8 +5,8 @@ portal are in **Spanish** (they are read by the judges); this index is for the t
 
 | Deliverable | File | Limit | Status |
 |---|---|---|---|
-| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **490 words** (strict count) |
-| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **1000 words** (strict count) |
+| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **487 words** (`wc -w`) |
+| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **945 words** (`wc -w`) |
 | Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, tooling |
 | Team list and contact | [`equipo.md`](equipo.md) | — | **Pending: names and contact** |
 | Repository access for judges | <https://github.com/Ouraborus/al-tiro> | — | Public: no invitation needed |
@@ -18,13 +18,10 @@ portal are in **Spanish** (they are read by the judges); this index is for the t
 
 ```bash
 cd docs/submission
-node -e 'const t=require("fs").readFileSync("descripcion.md","utf8")
-  .replace(/^#.*$/gm,"").replace(/[|*`#>_]/g," ").replace(/\(([^)]*)\)/g," ");
-  console.log(t.split(/\s+/).filter(Boolean).length)'
+wc -w descripcion.md instrucciones-de-prueba.md
 ```
 
-The same command with `instrucciones-de-prueba.md` prints its count. Both are measured **strictly**
-(tables, URLs and code included), so the portal's own counter will come out lower, never higher.
+`wc -w` counts the whole file, headings, tables, URLs and code included.
 
 ## Before submitting
 
