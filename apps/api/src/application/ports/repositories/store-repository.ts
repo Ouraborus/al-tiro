@@ -25,6 +25,12 @@ export interface StoreRepository {
   /** Every store, oldest first. */
   list(): Promise<readonly Store[]>;
   /**
+   * Every store a buyer may enter from the public directory (#341): only non-suspended stores,
+   * sorted by name, at most `limit`. There is no pagination yet, so the caller passes the cap;
+   * it never exposes a tenant's id, owner or payment account.
+   */
+  listActive(limit: number): Promise<readonly Store[]>;
+  /**
    * Inserts or replaces by id. A provider key belongs to one store: callers check
    * `findByApiKeyId` first, and saving a second store with the same key throws
    * `ApiKeyInUseError` (a programming error, not an expected outcome).

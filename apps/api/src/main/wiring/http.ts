@@ -9,7 +9,6 @@ import {
 } from '../../adapters/http/dev-routes.js';
 import { webhookRoutes } from '../../adapters/http/webhook-routes.js';
 import type { Logger } from '../../application/ports/logger.js';
-import type { StoreProfile } from '../../application/ports/store-directory.js';
 import type { AppConfig } from '../config.js';
 import type { Auth } from './auth.js';
 import type { Invoicing } from './invoicing.js';
@@ -29,7 +28,6 @@ export interface HttpDeps {
   readonly payments: Payments;
   readonly auth: Auth;
   readonly invoicing: Invoicing;
-  readonly fixtures: readonly StoreProfile[];
   /** Catalog templates `/alta` may copy into a new store (#296); empty in production. */
   readonly catalogTemplateStoreIds: readonly StoreId[];
   /** The deployment's discount policy (#330): the demo discount in debug, nothing in production. */
@@ -48,7 +46,6 @@ export function wireHttp({
   payments,
   auth,
   invoicing,
-  fixtures,
   catalogTemplateStoreIds,
   discounts,
 }: HttpDeps): Express {
@@ -72,7 +69,7 @@ export function wireHttp({
     ...(pwa ? { pwa } : {}),
     rawRouters: [webhookRoutes({ handleWebhook: payments.handleWebhook })],
     routers: [
-      shopperRouter({ config, overrides, runtime, persistence, payments, auth, fixtures, discounts }),
+      shopperRouter({ config, overrides, runtime, persistence, payments, auth, discounts }),
       staffRouter({ config, runtime, persistence, payments, auth }),
       devRoutes(simulation.simulatePayment, simulation.simulateSessionPayment),
       merchantRouter({

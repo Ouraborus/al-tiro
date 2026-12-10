@@ -810,6 +810,17 @@ export class SqliteStoreRepository implements StoreRepository {
     return rows.map((r) => Store.restore(decode<StoreSnapshot>(r.data)));
   }
 
+  async listActive(limit: number): Promise<readonly Store[]> {
+    // Name and suspension live inside the store snapshot, not in their own columns, and the
+    // directory has no pagination yet (#341): read, filter and sort in one pass, then cap.
+    const rows = this.db.prepare('SELECT data FROM stores').all() as { data: string }[];
+    return rows
+      .map((r) => Store.restore(decode<StoreSnapshot>(r.data)))
+      .filter((store) => !store.isSuspended)
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+      .slice(0, limit);
+  }
+
   async save(store: Store): Promise<void> {
     const apiKeyId = store.paymentAccount?.apiKeyId ?? null;
     if (apiKeyId !== null) {

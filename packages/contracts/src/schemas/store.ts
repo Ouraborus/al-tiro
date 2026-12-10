@@ -38,20 +38,21 @@ export const CatalogTemplateDto = z.object({
 export type CatalogTemplateDto = z.infer<typeof CatalogTemplateDto>;
 
 /**
- * One store the public demo offers on its landing page. Only the stores seeded at boot are
- * listed — never a store registered by a merchant at `/alta`, whose name is their business.
+ * One store a buyer can enter from the public directory (#341). It is the whole list entry:
+ * never an id, an owner, the merchant's payment account or contact data.
  */
-export const DemoStoreDto = z.object({
+export const StoreDirectoryEntryDto = z.object({
   name: z.string(),
   /** Code the shopper opens as `/s/<entryCode>`. */
   entryCode: z.string(),
   /** `demo` answers payments with the simulated bank; `live` charges real CoDi. */
   paymentMode: PaymentModeDto,
 });
-export type DemoStoreDto = z.infer<typeof DemoStoreDto>;
+export type StoreDirectoryEntryDto = z.infer<typeof StoreDirectoryEntryDto>;
 
-export const DemoStoresResponse = z.object({ stores: z.array(DemoStoreDto) });
-export type DemoStoresResponse = z.infer<typeof DemoStoresResponse>;
+/** Every non-suspended store, sorted by name; at most 200 entries (no pagination yet, #341). */
+export const StoreDirectoryResponse = z.object({ stores: z.array(StoreDirectoryEntryDto) });
+export type StoreDirectoryResponse = z.infer<typeof StoreDirectoryResponse>;
 
 export const StoreProfileDto = z.object({
   id: Id,

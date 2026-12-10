@@ -24,6 +24,7 @@ import { SignInMerchant } from '../../application/use-cases/merchant/sign-in-mer
 import { SignInMerchantWithGoogle } from '../../application/use-cases/merchant/sign-in-merchant-with-google.js';
 import { SignOutMerchant } from '../../application/use-cases/merchant/sign-out-merchant.js';
 import { SignUpMerchant } from '../../application/use-cases/merchant/sign-up-merchant.js';
+import { ListStoreDirectory } from '../../application/use-cases/shopping/list-store-directory.js';
 import { GetMerchantMetrics } from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type { AppConfig } from '../config.js';
 import type { Auth } from './auth.js';
@@ -164,7 +165,7 @@ export function merchantRouter({
   });
 }
 
-/** Store registration, authenticated with the merchant session. */
+/** Store registration (merchant session) and the public buyer directory (#341). */
 export function storeRouter({
   runtime,
   persistence,
@@ -178,6 +179,7 @@ export function storeRouter({
   return storeRoutes({
     merchantAuth: auth.merchantAuth,
     livePayments: payments.livePayments,
+    listStoreDirectory: new ListStoreDirectory({ stores: persistence.repositories.stores }),
     registerStore: new RegisterStore({
       stores: persistence.repositories.stores,
       catalog: persistence.repositories.catalog,

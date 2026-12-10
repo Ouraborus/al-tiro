@@ -73,7 +73,6 @@ export function composeApp(config: AppConfig, overrides: CompositionOverrides = 
     payments,
     auth,
     invoicing,
-    fixtures,
     catalogTemplateStoreIds,
     discounts,
   });
