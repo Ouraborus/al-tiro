@@ -1,7 +1,11 @@
-import { AdminOverviewQuery, ENDPOINTS } from '@al-tiro/contracts';
+import { AdminOverviewQuery, ENDPOINTS, type AdminAccountsDto } from '@al-tiro/contracts';
 import { Router } from 'express';
 import type { Clock } from '../../application/ports/clock.js';
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
+import type {
+  PlatformAccounts,
+  ReadPlatformAccounts,
+} from '../../application/use-cases/admin/read-platform-accounts.js';
 import type { ReadPlatformOverview } from '../../application/use-cases/admin/read-platform-overview.js';
 import { adminIdentity, query, route, sendError } from './http-support.js';
 import { adminOverviewToDto } from './dto-mappers.js';
@@ -10,6 +14,8 @@ export interface AdminRoutesDependencies {
   /** The unified account authenticator; `adminIdentity` checks the stored role. */
   readonly auth: MerchantAuthenticator;
   readonly overview: ReadPlatformOverview;
+  /** The read-only account directory behind the overview (#344). */
+  readonly accounts: ReadPlatformAccounts;
   readonly clock: Clock;
 }
 
@@ -39,5 +45,42 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     res.set('cache-control', 'no-store').json(adminOverviewToDto(result.value));
   });
 
+  router.get(route(ENDPOINTS.adminAccounts), async (req, res) => {
+    const admin = await adminIdentity(req, res, deps.auth);
+    if (!admin) return;
+    // Same read-only contract as the overview: never cached, and no account is mutated.
+    res.set('cache-control', 'no-store').json(adminAccountsToDto(await deps.accounts.execute()));
+  });
+
   return router;
 }
+
+/**
+ * The account directory as the public DTO (#344). It maps identity and assignment only: the
+ * account snapshot's password hash never reaches this function, and a store's payment account
+ * (key ids, secret references) is never selected, only its suspended flag and payment mode.
+ */
+const adminAccountsToDto = (accounts: PlatformAccounts): AdminAccountsDto => ({
+  sellers: accounts.sellers.map((seller) => ({
+    id: seller.id,
+    name: seller.name,
+    email: seller.email,
+    createdAt: seller.createdAt.toISOString(),
+    stores: seller.stores.map((store) => ({
+      id: store.id,
+      name: store.name,
+      entryCode: store.entryCode,
+      suspended: store.isSuspended,
+      paymentMode: store.paymentMode,
+    })),
+  })),
+  reviewers: accounts.reviewers.map((reviewer) => ({
+    id: reviewer.id,
+    name: reviewer.name,
+    email: reviewer.email,
+    employerId: reviewer.employerId,
+    disabled: reviewer.disabled,
+    stores: reviewer.stores.map((store) => ({ id: store.id, name: store.name })),
+  })),
+  buyers: accounts.buyers,
+});
