@@ -237,6 +237,36 @@ describe('exit pass screen', () => {
     expect(view.querySelector('.exit-pass__clock')?.textContent).not.toBe(clock);
   });
 
+  it('shows why the receipt is for MXN 0.01: subtotal, demo discount and amount paid', async () => {
+    const paid = await paidVisit();
+    const discounted: ReceiptDto = {
+      ...receiptExpiringIn(30 * 60_000),
+      totalCentavos: 1,
+      subtotalCentavos: 8_650,
+      discounts: [{ code: 'demo', amountCentavos: 8_649 }],
+    };
+    vi.spyOn(paid.api, 'getReceipt').mockResolvedValue({ ok: true, value: discounted, status: 200 });
+    const view = mount(paid.services);
+
+    await vi.waitFor(() => expect(view.dataset['state']).toBe('ready'));
+    expect(view.querySelector('.exit-pass__qr')?.getAttribute('aria-label')).toBe(copy.qrLabel('$0.01'));
+    expect(view.querySelector('.exit-pass__card at-price')?.getAttribute('centavos')).toBe('1');
+    const terms = [...view.querySelectorAll('.exit-pass__summary .at-price-summary dt')].map(
+      (node) => node.textContent,
+    );
+    expect(terms).toEqual(['Subtotal', 'Descuento de demostración', 'Pagado']);
+    expect(view.querySelector('.exit-pass__summary .at-price-summary__discount')?.textContent).toBe(
+      '−$86.49',
+    );
+  });
+
+  it('renders no summary on a normal, undiscounted receipt', async () => {
+    const paid = await paidVisit();
+    const view = mount(paid.services);
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.celebrate));
+    expect(view.querySelector('.at-price-summary')).toBeNull();
+  });
+
   it('says the receipt appears once the payment is confirmed', async () => {
     const view = mount((await paidVisit({ pay: false })).services);
     await vi.waitFor(() => expect(h1(view)).toBe(copy.notReady.title));

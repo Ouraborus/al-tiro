@@ -236,6 +236,7 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 | Bezel | `.at-bezel > .at-bezel__core` | One per screen at most; core radius = tray − gap |
 | List / row | `ul.at-list > li.at-row` with `__lead` (`--weighed`), `__body`, `__title`, `__meta`, `__trail` | 56 px min; dividers between rows only. Lead is a tinted tile (green: by piece, amber: weighed). `.at-row--new` glows once on the row just scanned |
 | Price | `<at-price centavos="18640" size="lg">` | Pesos, separator and cents as separate parts (shelf-tag style when large); single full amount for screen readers |
+| Price summary | `dl.at-price-summary` rows of `<dt>`/`<dd>` (via `createPriceSummary`) | Subtotal, discounts and total as term/value pairs: the discount amount is brand text with a real minus sign (U+2212), the hint is tied to its row with `aria-describedby`, and a deployment without discounts renders only the total row (#330) |
 | Quantity stepper | `<at-quantity-stepper value min max label decrement-label increment-label>` | Emits `change`; disables at limits; value in `<output>` |
 | Badge | `span.at-badge` + `--brand` / `--waiting` / `--danger`, `--live` | Status only, always with text. `--live` adds a pulsing dot for states still in progress (waiting for the bank) |
 | Empty state | `.at-empty` with `__icon`, `h3`, `__body`, action | Says what to do next |

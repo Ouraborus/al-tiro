@@ -15,12 +15,33 @@ export function payBlock(cart: CartDto, online: boolean, pendingScans: number): 
   return null;
 }
 
-const recount = (cart: CartDto, lines: CartLineDto[]): CartDto => ({
-  ...cart,
-  lines,
-  itemCount: lines.reduce((count, line) => count + (line.kind === 'unit' ? line.quantity : 1), 0),
-  totalCentavos: lines.reduce((total, line) => total + line.totalCentavos, 0),
-});
+/**
+ * Prices a locally edited basket the way the deployment prices it (#330): a demo discount keeps
+ * the charged amount fixed, so an added line moves the subtotal and the discount, never the amount
+ * to pay. With no discounts the payable amount is the total.
+ */
+const reprice = (cart: CartDto, totalCentavos: number): Pick<CartDto, 'discounts' | 'payableCentavos'> => {
+  const first = cart.discounts[0];
+  if (first === undefined) return { discounts: [], payableCentavos: totalCentavos };
+  const discountTotal = cart.discounts.reduce((sum, discount) => sum + discount.amountCentavos, 0);
+  const charged = Math.max(cart.totalCentavos - discountTotal, 0);
+  if (totalCentavos <= charged) return { discounts: [], payableCentavos: totalCentavos };
+  return {
+    discounts: [{ code: first.code, amountCentavos: totalCentavos - charged }],
+    payableCentavos: charged,
+  };
+};
+
+const recount = (cart: CartDto, lines: CartLineDto[]): CartDto => {
+  const totalCentavos = lines.reduce((total, line) => total + line.totalCentavos, 0);
+  return {
+    ...cart,
+    lines,
+    itemCount: lines.reduce((count, line) => count + (line.kind === 'unit' ? line.quantity : 1), 0),
+    totalCentavos,
+    ...reprice(cart, totalCentavos),
+  };
+};
 
 /** The cart as it will be once a quantity change is saved (shown at once, confirmed later). */
 export function withQuantity(cart: CartDto, lineKey: string, quantity: number): CartDto {

@@ -174,6 +174,56 @@ describe('staff verify screen', () => {
     expect(qr.running).toBe(false);
   });
 
+  it('shows the demo discount in the quick check: the bag is worth more than the shopper paid (#330)', async () => {
+    const staffApi = new InMemoryStaffApi({
+      verification: (): VerificationDto => ({
+        verdict: 'valid',
+        receipt: {
+          receiptId: 'r-demo',
+          lines: [
+            {
+              kind: 'unit',
+              key: 'p-leche',
+              productId: 'p-leche',
+              name: 'Leche entera 1 L',
+              unitPriceCentavos: 2_650,
+              quantity: 1,
+              totalCentavos: 2_650,
+            },
+            {
+              kind: 'unit',
+              key: 'p-pan',
+              productId: 'p-pan',
+              name: 'Pan de caja',
+              unitPriceCentavos: 4_200,
+              quantity: 1,
+              totalCentavos: 4_200,
+            },
+          ],
+          totalCentavos: 1,
+          subtotalCentavos: 6_850,
+          discounts: [{ code: 'demo', amountCentavos: 6_849 }],
+          paidAt: '2026-12-01T12:01:00.000Z',
+          paymentReference: 'SPEI-DEMO-1',
+          verificationCount: 1,
+          firstVerifiedAt: '2026-12-01T12:01:00.000Z',
+        },
+        check: { required: true, reason: 'spot-check' },
+      }),
+    });
+    const { view, fakeQr } = mount({ staffApi });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.check.title));
+    const terms = [...view.querySelectorAll('.at-price-summary dt')].map((node) => node.textContent);
+    expect(terms).toEqual(['Subtotal', 'Descuento de demostración', 'Pagado']);
+    expect(view.querySelector('.at-price-summary__discount')?.textContent).toBe('−$68.49');
+    // The old "Pagado $68.50" line would contradict the receipt: the summary carries the paid amount.
+    expect(view.querySelector('.staff-verify__paid')).toBeNull();
+  });
+
   it('turns the quick check into a pass once the count matches', async () => {
     const { view, fakeQr } = mount({ staffApi: withCheck(true) });
     const qr = camera(fakeQr);

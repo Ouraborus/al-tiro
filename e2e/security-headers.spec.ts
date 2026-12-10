@@ -81,9 +81,9 @@ test('the shopper journey runs end to end under the CSP with zero violations', a
     timeout: 20_000,
   });
   await page.getByRole('link', { name: 'Ver carrito' }).click();
-  await page.getByRole('button', { name: 'Pagar $28.50' }).click();
+  await page.getByRole('button', { name: 'Pagar $0.01' }).click();
   await page.getByLabel('Tu número celular').fill('5512345678');
-  await page.getByRole('button', { name: 'Pagar $28.50 con CoDi' }).click();
+  await page.getByRole('button', { name: 'Pagar $0.01 con CoDi' }).click();
   await page.getByRole('button', { name: 'Aprobar pago' }).click();
   await expect(page).toHaveURL(/\/comprobante$/, { timeout: 10_000 });
   await expect(page.getByRole('heading', { level: 1, name: '¡Listo, al tiro!' })).toBeVisible();

@@ -11,9 +11,9 @@ async function payAndReachReceipt(page: Page) {
   await page.getByLabel('Número del código de barras').fill('7501055901425');
   await page.getByRole('button', { name: 'Agregar producto' }).click();
   await page.getByRole('link', { name: 'Ver carrito' }).click();
-  await page.getByRole('button', { name: 'Pagar $28.50' }).click();
+  await page.getByRole('button', { name: 'Pagar $0.01' }).click();
   await page.getByLabel('Tu número celular').fill('5512345678');
-  await page.getByRole('button', { name: 'Pagar $28.50 con CoDi' }).click();
+  await page.getByRole('button', { name: 'Pagar $0.01 con CoDi' }).click();
   await page.getByRole('button', { name: 'Aprobar pago' }).click();
   await expect(page).toHaveURL(/\/comprobante$/);
 }

@@ -377,14 +377,22 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     const content = el('div', 'staff-shell__receipt-content');
     content.append(
       el('p', 'staff-shell__receipt-meta', copy.items(receipt.lines.length)),
-      renderReceiptLines(receipt.lines, context.strings.staff.receiptLines),
+      renderReceiptLines(receipt.lines, context.strings.staff.receiptLines, {
+        subtotalCentavos: receipt.subtotalCentavos,
+        discounts: receipt.discounts,
+        totalCentavos: receipt.totalCentavos,
+        copy: context.strings.pricing,
+      }),
     );
-    const total = el('p', 'staff-shell__receipt-total');
-    total.append(
-      el('span', 'staff-shell__receipt-total-label', copy.total),
-      el('span', 'staff-shell__receipt-total-value', formatMoney(receipt.totalCentavos)),
-    );
-    content.append(total);
+    // A discounted receipt says "Pagado" in the summary; a normal one keeps its single total row.
+    if (receipt.discounts.length === 0) {
+      const total = el('p', 'staff-shell__receipt-total');
+      total.append(
+        el('span', 'staff-shell__receipt-total-label', copy.total),
+        el('span', 'staff-shell__receipt-total-value', formatMoney(receipt.totalCentavos)),
+      );
+      content.append(total);
+    }
     body.replaceChildren(content, status);
     announce(status, copy.items(receipt.lines.length));
   }
