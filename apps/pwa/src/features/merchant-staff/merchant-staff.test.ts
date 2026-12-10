@@ -326,7 +326,7 @@ describe('the /alta/equipo route', () => {
   });
 
   it.each([
-    ['buyer', '/'],
+    ['buyer', '/tiendas'],
     ['reviewer', '/staff'],
   ] as const)('sends a %s opening it to their own home', async (role, home) => {
     const services = testServices().services;

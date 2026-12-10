@@ -12,6 +12,9 @@
  *   barcode reader) are kept after their first download.
  * - API (`/v1/`) and health checks: never touched. Live data and payments must not come from a
  *   cache; the app keeps its own copy of the cart for offline viewing.
+ * - Landing media (`/media/`, #362): never touched either. The browser asks for video in byte
+ *   ranges while seeking; going through the worker can break that (notably Safari on iPhone) and a
+ *   video must never fill the cache.
  * - A new version waits until every tab is closed (no `skipWaiting` by default), so a shopper in
  *   the middle of paying never has the app swapped under them.
  */
@@ -73,7 +76,7 @@ export const SKIP_WAITING = 'skip-waiting';
 export function createWorkerHandlers(scope: WorkerScopeLike, options: WorkerOptions) {
   const cacheName = `${CACHE_PREFIX}${options.manifest.version}`;
   const fallback = options.navigationFallback ?? '/index.html';
-  const passThrough = options.passThrough ?? ['/v1/', '/health'];
+  const passThrough = options.passThrough ?? ['/v1/', '/health', '/media/'];
   const timeoutMs = options.navigationTimeoutMs ?? 4_000;
 
   const install = async () => {

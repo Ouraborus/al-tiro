@@ -1,0 +1,162 @@
+import type { AccountRoleDto, LandingVideoDto } from '@al-tiro/contracts';
+import { describe, expect, it, vi } from 'vitest';
+import type { ViewContext } from '../../app/feature';
+import { compileRoute } from '../../app/route-pattern';
+import { roleHome } from '../../app/roles';
+import { testServices } from '../../app/test-support';
+import { esMX } from '../../i18n/es-MX';
+import { defineElements } from '../../ui';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from './demo-accounts';
+import { landingFeature } from './index';
+import { LandingView } from './landing-view';
+
+defineElements();
+if (!customElements.get('at-landing')) customElements.define('at-landing', LandingView);
+
+const VIDEO: LandingVideoDto = {
+  title: 'Al Tiro en tres minutos',
+  src: '/media/landing/al-tiro.mp4',
+  poster: '/media/landing/al-tiro.jpg',
+  captions: '/media/landing/al-tiro.es.vtt',
+};
+
+const copy = esMX.landing;
+
+const mount = (options: { videos?: readonly LandingVideoDto[]; role?: AccountRoleDto | null } = {}) => {
+  const { services } = testServices(true, 'prompt', null, {
+    landingVideos: options.videos ?? [],
+  });
+  if (options.role) {
+    services.merchantSession.save({
+      token: 'session-token',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      merchant: {
+        id: 'account-1',
+        name: 'Cuenta',
+        email: 'cuenta@ejemplo.mx',
+        role: options.role,
+        storeId: null,
+      },
+    });
+  }
+  const view = document.createElement('at-landing') as LandingView;
+  const context: ViewContext = {
+    params: {},
+    query: new URLSearchParams(),
+    strings: esMX,
+    services,
+    navigate: vi.fn(() => Promise.resolve()),
+  };
+  view.context = context;
+  document.body.replaceChildren(view);
+  return view;
+};
+
+const inicioCalls = (view: HTMLElement): HTMLAnchorElement[] =>
+  [...view.querySelectorAll<HTMLAnchorElement>('a')].filter((a) => a.textContent === copy.hero.cta);
+
+describe('landing screen (#362)', () => {
+  it('is registered at / and the buyer home moved to /tiendas', async () => {
+    expect(compileRoute(landingFeature.path).match('/')).toEqual({});
+    expect(landingFeature.access).toBe('public');
+    expect(landingFeature.title(esMX)).toBe(copy.title);
+    expect(await landingFeature.load()).toBe('at-landing');
+  });
+
+  it('presents the product with a single h1 and the Inicio calls into the platform', () => {
+    const view = mount();
+
+    expect(view.querySelectorAll('h1')).toHaveLength(1);
+    expect(view.querySelector('h1')?.textContent).toBe(copy.hero.title);
+    expect(view.querySelector('.landing__line')?.textContent).toBe(copy.hero.line);
+    expect(view.querySelector('.landing__support')?.textContent).toBe(copy.hero.support);
+    expect(view.querySelector('.landing__qr-hint')?.textContent).toBe(copy.hero.qrHint);
+
+    // Semantic landmarks, in order: header, main with the sections, footer.
+    expect(view.querySelector('header.landing__top')).not.toBeNull();
+    expect(view.querySelector('main.landing__main')).not.toBeNull();
+    expect(view.querySelector('footer.landing__footer')).not.toBeNull();
+
+    // One primary action without a session, repeated at the end of the page.
+    const calls = inicioCalls(view);
+    expect(calls).toHaveLength(2);
+    expect(calls.map((call) => call.getAttribute('href'))).toEqual(['/entrar', '/entrar']);
+
+    // The four demo accounts and the shared password are published for the judges.
+    expect([...view.querySelectorAll('.landing__demo-email')].map((email) => email.textContent)).toEqual(
+      DEMO_ACCOUNTS.map((account) => account.email),
+    );
+    expect(view.querySelector('.landing__demo-code')?.textContent).toBe(DEMO_PASSWORD);
+    expect(view.querySelector('.landing__demo-note')?.textContent).toBe(copy.demo.note);
+
+    // The footer links to the public repository and the privacy notice.
+    const repo = [...view.querySelectorAll<HTMLAnchorElement>('.landing__footer-link')].find(
+      (link) => link.textContent === copy.footer.repo,
+    );
+    expect(repo?.getAttribute('href')).toBe('https://github.com/Ouraborus/al-tiro');
+    expect(view.querySelector<HTMLAnchorElement>('.landing__footer-link[href="/privacidad"]')).not.toBeNull();
+  });
+
+  it.each([
+    ['buyer', '/tiendas'],
+    ['seller', '/alta'],
+    ['reviewer', '/staff'],
+    ['admin', '/admin'],
+  ] as const)('sends Inicio to the %s home when the account hint is present', (role, home) => {
+    const view = mount({ role });
+
+    expect(home).toBe(roleHome(role));
+    expect(inicioCalls(view).map((call) => call.getAttribute('href'))).toEqual([home, home]);
+  });
+
+  it('does not render the videos section when the deployment has no media', async () => {
+    const view = mount();
+    await vi.waitFor(() => expect(view.querySelector('.landing__videos')).not.toBeNull());
+    expect(view.querySelector('.landing__videos-section')).toBeNull();
+    expect(view.querySelector('.landing__videos')?.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('renders a listed video with nothing downloading before play, its poster and captions', async () => {
+    const view = mount({ videos: [VIDEO] });
+    await vi.waitFor(() => expect(view.querySelector('.landing__video')).not.toBeNull());
+
+    expect(view.querySelector('.landing__videos')?.hasAttribute('hidden')).toBe(false);
+    expect(view.querySelector('.landing__videos-section h2')?.textContent).toBe(copy.videos.title);
+
+    const player = view.querySelector('video');
+    expect(player).not.toBeNull();
+    if (!player) return;
+    // Nothing downloads before the person presses play except the poster.
+    expect(player.getAttribute('preload')).toBe('none');
+    expect(player.poster).toContain('/media/landing/al-tiro.jpg');
+    // Explicit 16:9 dimensions reserve the box, so the video cannot shift the page.
+    expect(player.getAttribute('width')).toBe('960');
+    expect(player.getAttribute('height')).toBe('540');
+    expect(player.hasAttribute('playsinline')).toBe(true);
+    expect(player.querySelector('source')?.getAttribute('src')).toBe(VIDEO.src);
+    expect(player.querySelector('source')?.getAttribute('type')).toBe('video/mp4');
+
+    const track = player.querySelector('track');
+    expect(track?.kind).toBe('captions');
+    expect(track?.getAttribute('src')).toBe(VIDEO.captions);
+    expect(track?.getAttribute('srclang')).toBe('es');
+    expect(track?.hasAttribute('default')).toBe(true);
+
+    const play = view.querySelector<HTMLButtonElement>('.landing__play');
+    expect(play?.tagName).toBe('BUTTON');
+    expect(play?.getAttribute('aria-label')).toBe(copy.videos.play(VIDEO.title));
+    expect(view.querySelector('.landing__video-title')?.textContent).toBe(VIDEO.title);
+  });
+
+  it('writes no claim the hackathon rules cannot back', () => {
+    const leaves: string[] = [];
+    const walk = (value: unknown): void => {
+      if (typeof value === 'string') return void leaves.push(value);
+      if (typeof value !== 'object' || value === null) return;
+      for (const child of Object.values(value)) walk(child);
+    };
+    walk(copy);
+    const text = leaves.join('\n');
+    expect(text).not.toMatch(/instantáne|en segundos|cero comisión|primera app|ahorros?\b/i);
+  });
+});

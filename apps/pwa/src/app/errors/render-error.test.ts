@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { esMX } from '../../i18n/es-MX';
+import { PATHS } from '../paths';
 import { defineElements } from '../../ui';
 import { apiError, appError } from './app-error';
 import { presentError, type ErrorPresentation } from './present-error';
@@ -88,9 +89,9 @@ describe('renderErrorState', () => {
     const link = [...state.querySelectorAll('a')].find(
       (candidate) => candidate.textContent === 'Volver a la entrada',
     );
-    expect(link?.getAttribute('href')).toBe('/');
+    expect(link?.getAttribute('href')).toBe('/tiendas');
     link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
-    expect(onNavigate).toHaveBeenCalledWith('/');
+    expect(onNavigate).toHaveBeenCalledWith('/tiendas');
   });
 
   it('does a full page load for a hard action (the shell may be broken)', () => {
@@ -98,7 +99,12 @@ describe('renderErrorState', () => {
       present(appError({ kind: 'bug', code: 'unexpected' }), {
         actions: [
           { label: 'Intentar de nuevo', recovery: { kind: 'retry' }, primary: true },
-          { label: 'Ir al inicio', recovery: { kind: 'navigate', path: '/' }, primary: false, hard: true },
+          {
+            label: 'Ir al inicio',
+            recovery: { kind: 'navigate', path: PATHS.home },
+            primary: false,
+            hard: true,
+          },
         ],
       }),
       {},
@@ -109,7 +115,7 @@ describe('renderErrorState', () => {
     const home = [...state.querySelectorAll('a')].find(
       (candidate) => candidate.textContent === 'Ir al inicio',
     );
-    expect(home?.getAttribute('href')).toBe('/');
+    expect(home?.getAttribute('href')).toBe('/tiendas');
     expect(home?.getAttribute('data-router')).toBe('off');
   });
 

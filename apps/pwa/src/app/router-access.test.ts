@@ -10,10 +10,11 @@ defineElements();
 
 const FEATURES = [
   probeFeature('access', '/entrar', 1, undefined, 'public'),
-  probeFeature('home', '/', 2, undefined, 'buyer'),
-  probeFeature('seller', '/alta', 3, undefined, 'seller'),
-  probeFeature('staff', '/staff', 4, undefined, ['reviewer', 'seller']),
-  probeFeature('admin', '/admin', 5, undefined, 'admin'),
+  probeFeature('landing', '/', 2, undefined, 'public'),
+  probeFeature('home', '/tiendas', 3, undefined, 'buyer'),
+  probeFeature('seller', '/alta', 4, undefined, 'seller'),
+  probeFeature('staff', '/staff', 5, undefined, ['reviewer', 'seller']),
+  probeFeature('admin', '/admin', 6, undefined, 'admin'),
 ] as const;
 
 const setup = (services: AppServices = testServices().services) => {
@@ -43,19 +44,29 @@ const current = () => `${location.pathname}${location.search}`;
 describe('role routing (ADR-0020)', () => {
   beforeEach(() => history.replaceState(null, '', '/'));
 
-  it('sends a visitor without a session to the one login, remembering the address', async () => {
+  it('shows the public landing page to a visitor without a session (#362)', async () => {
+    const { router, outlet } = setup();
+    await router.start();
+
+    expect(location.pathname).toBe('/');
+    expect(outlet.querySelector('[data-feature="landing"]')).not.toBeNull();
+    router.stop();
+  });
+
+  it('sends a visitor without a session from the buyer home to the one login, remembering the address', async () => {
+    history.replaceState(null, '', '/tiendas');
     const { router } = setup();
     await router.start();
 
     expect(location.pathname).toBe('/entrar');
     // A first-time visitor never had a session: no "session ended" excuse, only the way back.
     expect(new URLSearchParams(location.search).get('motivo')).toBeNull();
-    expect(new URLSearchParams(location.search).get('volver')).toBe('/');
+    expect(new URLSearchParams(location.search).get('volver')).toBe('/tiendas');
     router.stop();
   });
 
   it.each([
-    ['buyer', '/', 'home'],
+    ['buyer', '/tiendas', 'home'],
     ['seller', '/alta', 'seller'],
     ['reviewer', '/staff', 'staff'],
     ['admin', '/admin', 'admin'],
@@ -84,10 +95,21 @@ describe('role routing (ADR-0020)', () => {
   it('sends a signed-in account to its own home when it opens another role screen', async () => {
     const { router, services } = setup();
     signIn(services, 'seller');
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/admin');
     await router.start();
 
     expect(location.pathname).toBe('/alta');
+    router.stop();
+  });
+
+  it('never redirects a signed-in account away from the public landing page (#362)', async () => {
+    const { router, outlet, services } = setup();
+    signIn(services, 'seller');
+    history.replaceState(null, '', '/');
+    await router.start();
+
+    expect(location.pathname).toBe('/');
+    expect(outlet.querySelector('[data-feature="landing"]')).not.toBeNull();
     router.stop();
   });
 
@@ -95,7 +117,7 @@ describe('role routing (ADR-0020)', () => {
     ['reviewer', '/alta', '/staff'],
     ['seller', '/admin', '/alta'],
     ['admin', '/staff', '/admin'],
-    ['buyer', '/staff', '/'],
+    ['buyer', '/staff', '/tiendas'],
   ] as const)('sends a %s opening another role screen to its own home', async (role, path, home) => {
     const { router, services } = setup();
     signIn(services, role, role === 'reviewer' ? 'store-demo' : null);
@@ -112,7 +134,7 @@ describe('role routing (ADR-0020)', () => {
     history.replaceState(null, '', '/admin');
     await router.start();
 
-    expect(location.pathname).toBe('/');
+    expect(location.pathname).toBe('/tiendas');
     router.stop();
   });
 

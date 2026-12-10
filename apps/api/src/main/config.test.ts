@@ -101,6 +101,14 @@ describe('loadConfig', () => {
     expect(loadConfig({ PWA_DIST_PATH: 'apps/pwa/dist' }).pwaDistPath).toBe('apps/pwa/dist');
   });
 
+  it('reads the optional MEDIA_PATH that serves the landing media from disk (#362)', () => {
+    // No default path: unset means the deployment has no media, so the API answers [] and does
+    // not mount /media. Only the Render blueprint points it at the persistent disk.
+    expect(loadConfig({}).mediaPath).toBeNull();
+    expect(loadConfig({ MEDIA_PATH: '   ' }).mediaPath).toBeNull();
+    expect(loadConfig({ MEDIA_PATH: ' /var/data/media ' }).mediaPath).toBe('/var/data/media');
+  });
+
   it('reads an optional, public Google client id for ID-token verification', () => {
     expect(loadConfig({}).googleClientId).toBeNull();
     expect(loadConfig({ GOOGLE_CLIENT_ID: '   ' }).googleClientId).toBeNull();

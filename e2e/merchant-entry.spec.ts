@@ -47,5 +47,5 @@ test('a buyer cannot open the seller entry preview', async ({ page }) => {
   await page.goto('/alta/tienda/store-demo/entrada');
 
   // The router sends the buyer to their own home before the seller screen can mount (ADR-0020).
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tiendas$/);
 });

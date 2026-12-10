@@ -40,7 +40,7 @@ test('routing: an unknown address offers a way home without reloading the page',
 
   await page.getByRole('link', { name: 'Ir al inicio' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/');
+  expect(new URL(page.url()).pathname).toBe('/tiendas');
   expect(await page.evaluate(() => (window as { sameDocument?: boolean }).sameDocument)).toBe(true);
 
   await page.goBack();
@@ -49,7 +49,7 @@ test('routing: an unknown address offers a way home without reloading the page',
 
 test('install: manifest, icons and an active service worker', async ({ page, request }) => {
   await signInBuyer(page);
-  await page.goto('/');
+  await page.goto('/tiendas');
   const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = (await (await request.get(manifestHref ?? '')).json()) as {
     id: string;
@@ -75,7 +75,7 @@ test('install: manifest, icons and an active service worker', async ({ page, req
 test('offline: after one visit the app opens without a connection and says so', async ({ page, context }) => {
   // Sign in while there is signal: the visit needs the account, the offline part needs the shell.
   await signInBuyer(page);
-  await page.goto('/');
+  await page.goto('/tiendas');
   await waitForServiceWorker(page);
   await page.reload();
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);

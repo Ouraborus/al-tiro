@@ -133,9 +133,9 @@ test('a buyer cannot open the reviewer screens', async ({ page }) => {
   await signInBuyer(page);
   await page.goto('/staff');
   // The router sends the buyer to their own home instead of a screen their role cannot use.
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tiendas$/);
   await page.goto('/staff/verificar');
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tiendas$/);
 });
 
 test('a guarded staff screen sends a visitor to the login with the way back', async ({ page }) => {

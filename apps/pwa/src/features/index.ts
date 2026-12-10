@@ -2,6 +2,7 @@ import { cartFeature } from './cart';
 import { checkoutFeature } from './checkout';
 import { exitPassFeature } from './exit-pass';
 import { homeFeature } from './home';
+import { landingFeature } from './landing';
 import { accessFeature } from './merchant-auth';
 import { adminFeature } from './admin';
 import { merchantMetricsFeature } from './merchant-metrics';
@@ -27,6 +28,7 @@ import type { FeatureDefinition } from '../app/feature';
  * from `./<name>`).
  */
 export const FEATURES: readonly FeatureDefinition[] = [
+  landingFeature,
   homeFeature,
   privacyFeature,
   accessFeature,

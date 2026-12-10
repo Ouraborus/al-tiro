@@ -191,7 +191,7 @@ describe('purchases list screen (/compras)', () => {
 
     await vi.waitFor(() => expect(view.querySelector<HTMLElement>('.purchases__empty')?.hidden).toBe(false));
     expect(view.querySelector('.purchases__empty h2')?.textContent).toBe('Aún no tienes compras.');
-    expect(view.querySelector('.purchases__empty a')?.getAttribute('href')).toBe('/');
+    expect(view.querySelector('.purchases__empty a')?.getAttribute('href')).toBe('/tiendas');
     expect(view.querySelector('.purchases__empty a')?.textContent).toBe(copy.empty.action);
   });
 

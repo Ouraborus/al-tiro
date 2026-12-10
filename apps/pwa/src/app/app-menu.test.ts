@@ -40,12 +40,13 @@ describe('the app menu', () => {
   });
 
   it('lists the visitor destinations and marks the current one', () => {
+    go('/tiendas');
     const { menu } = setup();
     const dialog = open(menu);
 
     expect(dialog.querySelector('.app-menu__title')?.textContent).toBe(copy.title);
     expect(labels(menu)).toEqual([copy.home, copy.enter]);
-    expect(rows(menu)[0]?.getAttribute('href')).toBe('/');
+    expect(rows(menu)[0]?.getAttribute('href')).toBe('/tiendas');
     expect(rows(menu)[0]?.getAttribute('aria-current')).toBe('page');
     expect(rows(menu)[1]?.getAttribute('href')).toBe('/entrar');
     // No session: neither the panel nor "Cerrar sesión" are offered.

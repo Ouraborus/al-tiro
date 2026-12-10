@@ -79,6 +79,8 @@ describe('precache service worker', () => {
     const worker = createWorkerHandlers(scope, { manifest });
     expect(worker.handles(request('/v1/sessions/x/cart'))).toBe(false);
     expect(worker.handles(request('/health'))).toBe(false);
+    // #362: videos are fetched in byte ranges straight from the network, never through the worker.
+    expect(worker.handles(request('/media/landing/al-tiro.mp4'))).toBe(false);
     expect(worker.handles(request('/assets/main.js', { method: 'POST' }))).toBe(false);
     expect(worker.handles(new Request('https://cdn.example/x.js'))).toBe(false);
     expect(worker.handles(request('/assets/main.js'))).toBe(true);

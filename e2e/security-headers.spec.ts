@@ -56,7 +56,7 @@ test('the shopper journey runs end to end under the CSP with zero violations', a
   // the one login, the only way to get a buyer account on this origin (ADR-0020).
   await signUpBuyer(page, `csp-buyer-${uniqueSuffix()}@ejemplo.mx`);
 
-  const document = await page.goto('/');
+  const document = await page.goto('/tiendas');
   expect(document?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
 
@@ -113,8 +113,8 @@ test('the inlined entry stylesheet applies under the CSP without a blocking styl
   const html = await response?.text();
   expect(html).toContain('<style>');
   expect(html).not.toMatch(/<link\b[^>]*\brel="stylesheet"/);
-  // The first screen for a visitor is the one login (the shopper screens need the account).
-  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
+  // The first screen for a visitor is the public presentation page (#362).
+  await expect(page.getByRole('heading', { level: 1, name: 'Al Tiro' })).toBeVisible();
 
   // Verify the inlined tokens and base styles actually applied (not unstyled).
   const styled = await page.evaluate(() => {

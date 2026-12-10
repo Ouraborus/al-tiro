@@ -80,7 +80,7 @@ test('no connection at the door: explains it and enters the scanner as soon as t
 }) => {
   // Sign in while there is signal, then lose it before opening the door.
   await signInBuyer(page);
-  await page.goto('/');
+  await page.goto('/tiendas');
   await expect
     .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state))
     .toBe('activated');

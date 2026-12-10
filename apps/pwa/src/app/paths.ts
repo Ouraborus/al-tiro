@@ -3,7 +3,10 @@
  * other (AGENTS.md §4.3). Each feature's `path` must match its entry here.
  */
 export const PATHS = {
-  home: '/',
+  /** Public presentation screen (#362). */
+  landing: '/',
+  /** The signed-in buyer's home: the store directory and the way into a store (#362). */
+  home: '/tiendas',
   /** Public privacy notice (#118); also the Google consent screen's privacy policy URL. */
   privacy: '/privacidad',
   storeEntry: (storeCode: string) => `/s/${encodeURIComponent(storeCode)}`,

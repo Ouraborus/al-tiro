@@ -106,7 +106,12 @@ describe('presentError', () => {
       ...options,
       actions: [
         { label: 'Intentar de nuevo', recovery: { kind: 'retry' }, primary: true },
-        { label: 'Ir al inicio', recovery: { kind: 'navigate', path: '/' }, primary: false, hard: true },
+        {
+          label: 'Ir al inicio',
+          recovery: { kind: 'navigate', path: PATHS.home },
+          primary: false,
+          hard: true,
+        },
       ],
     });
     expect(presentation.actions).toHaveLength(2);

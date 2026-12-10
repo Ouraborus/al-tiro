@@ -1,6 +1,7 @@
 import type { Strings } from '../i18n/es-MX';
 import { logoMarkHtml } from '../ui';
 import { createMenuTrigger } from './app-menu';
+import { PATHS } from './paths';
 import { appError, presentError, renderErrorState, type ErrorAction } from './errors';
 
 export type ShellMessageKind = 'not-found' | 'load-failed';
@@ -31,7 +32,7 @@ export function createShellMessage(
       : appError({ kind: 'unavailable', code: 'load-failed', retryable: true });
   const actions: readonly ErrorAction[] = [
     kind === 'not-found'
-      ? { label: copy.action, recovery: { kind: 'navigate', path: '/' }, primary: true }
+      ? { label: copy.action, recovery: { kind: 'navigate', path: PATHS.home }, primary: true }
       : { label: copy.action, recovery: { kind: 'retry' }, primary: true },
   ];
   const presentation = presentError(error, {

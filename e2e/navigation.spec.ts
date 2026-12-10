@@ -47,12 +47,12 @@ test('a buyer reaches the shopper destinations from the menu, from any screen', 
   await expect(page).toHaveURL(/\/compras$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Mis compras' })).toBeFocused();
 
-  // From there, back home.
+  // From there, back to the buyer home at /tiendas (#362).
   await openMenu(page);
   await menu(page)
     .getByRole('link', { name: /Inicio/ })
     .click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tiendas$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeFocused();
 
   // The store QR is not a dead end: it opens the scanner, where the menu goes home.
@@ -62,7 +62,7 @@ test('a buyer reaches the shopper destinations from the menu, from any screen', 
   await menu(page)
     .getByRole('link', { name: /Inicio/ })
     .click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tiendas$/);
 
   // Even the 404 page keeps the menu next to its own "Ir al inicio" action.
   await page.goto('/no-existe');
@@ -70,7 +70,7 @@ test('a buyer reaches the shopper destinations from the menu, from any screen', 
   await menu(page)
     .getByRole('link', { name: /Inicio/ })
     .click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tiendas$/);
 
   expect(errors).toEqual([]);
 });
@@ -107,7 +107,7 @@ test("a seller's menu lists the store destinations, and the shopper home is not 
   await expect(page).toHaveURL(/\/alta$/);
 
   // A seller cannot shop with the seller account: the router sends them back to their home.
-  await page.goto('/');
+  await page.goto('/tiendas');
   await expect(page).toHaveURL(/\/alta$/);
   await page.goto(`/s/${code}`);
   await expect(page).toHaveURL(/\/alta$/);
@@ -141,7 +141,7 @@ test('signing out from the menu clears the account and guarded screens send you 
 
   // A visitor's menu only offers the public screens and the way in (ADR-0020).
   const sheet = await openMenu(page);
-  await expect(sheet.getByRole('link', { name: /Inicio/ })).toHaveAttribute('href', '/');
+  await expect(sheet.getByRole('link', { name: /Inicio/ })).toHaveAttribute('href', '/tiendas');
   await expect(sheet.getByRole('link', { name: /Entrar/ })).toHaveAttribute('aria-current', 'page');
   await expect(sheet.getByRole('button', { name: /Cerrar sesión/ })).toHaveCount(0);
 });
@@ -165,7 +165,7 @@ test('shoppers can leave the scanning journey from the menu without losing what 
   await menu(page)
     .getByRole('link', { name: /Inicio/ })
     .click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tiendas$/);
 
   // The cart kept what was scanned, and its own way home still works.
   await reachScanner();
@@ -179,7 +179,7 @@ test('shoppers can leave the scanning journey from the menu without losing what 
   await menu(page)
     .getByRole('link', { name: /Inicio/ })
     .click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tiendas$/);
 
   expect(errors).toEqual([]);
 });
@@ -215,7 +215,7 @@ test('an admin lands on the platform overview and the guard keeps the other role
 
   // The shopper home and the seller screens belong to other roles: the router sends the admin
   // to its own home instead of letting it open a screen it cannot use.
-  await page.goto('/');
+  await page.goto('/tiendas');
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto('/alta');
   await expect(page).toHaveURL(/\/admin$/);

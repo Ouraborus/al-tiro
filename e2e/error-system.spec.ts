@@ -22,7 +22,7 @@ test('a bug replaces the app with a last-resort screen that says what to do', as
 
   // One recovery in place, a full page load home (the shell may be broken), and what to report.
   await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Ir al inicio' })).toHaveAttribute('href', '/');
+  await expect(page.getByRole('link', { name: 'Ir al inicio' })).toHaveAttribute('href', '/tiendas');
   await expect(page.locator('at-error-state')).toHaveAttribute('data-error-state', /^ALT-/);
   await expect(page.getByText(/Código de referencia: ALT-[0-9A-HJKMNP-TV-Z]{5}/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copiar detalles' })).toBeVisible();

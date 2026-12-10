@@ -73,5 +73,5 @@ test('a seller adds a reviewer who then signs in to the staff screen of the demo
 test('a buyer opening the staff screen is sent to their home', async ({ page }) => {
   await signInAs(page, 'comprador@al-tiro.mx', 'buyer');
   await page.goto('/alta/equipo');
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tiendas$/);
 });

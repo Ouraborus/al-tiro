@@ -35,7 +35,9 @@ mode**: simulated payments, and no keys are sent to pey or kept (`LIVE_PAYMENT_S
 [rules decision](docs/BUSINESS_MODEL.md#rules-decision-31)).
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 
-On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
+On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com). The root is the public
+presentation page: it explains the product, lists the four demo accounts below and its **Inicio**
+button takes you into the app. The buyer home is `/tiendas`.
 
 | Store | Link | How it charges |
 |---|---|---|
@@ -44,7 +46,7 @@ On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 
 - **One login for every role:** `/entrar` with the same email and password
   (`al-tiro-demo` for all four demo accounts):
-  - **Comprador** `comprador@al-tiro.mx` → shopper home with the store list, and `/compras`;
+  - **Comprador** `comprador@al-tiro.mx` → `/tiendas`, the store list, and `/compras`;
     opening a store's QR goes straight to the scanner.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` and `/panel`; its week of sales is fictional and
     labelled "Datos de demostración" (`SEED_DEMO_SALES`, #108).
