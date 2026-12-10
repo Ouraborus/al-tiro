@@ -190,8 +190,9 @@ export function staffRoutes(deps: StaffRoutesDependencies): Router {
       receiptId: id,
       staffStoreId: store,
       outcome: check.outcome,
-      // The account session is the staff credential: the check keeps the reviewer account id
-      // (ADR-0022). The historical staff-token column stays null.
+      // The account session is the staff credential: the check keeps the id of whoever verified,
+      // a reviewer or the seller who owns the store (#337). The historical staff-token column
+      // stays null.
       reviewerAccountId: staff.accountId,
       staffTokenId: null,
     });
