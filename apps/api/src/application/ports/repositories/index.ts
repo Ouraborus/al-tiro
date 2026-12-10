@@ -14,6 +14,7 @@ export type { AuditCheckRepository, AuditCheckRecord, AuditOutcome } from './aud
 export { EmailInUseError, type MerchantRepository } from './merchant-repository.js';
 export { IdentityInUseError, type MerchantIdentityRepository } from './merchant-identity-repository.js';
 export type { MerchantSessionRepository } from './merchant-session-repository.js';
+export type { ReviewerAssignmentRepository } from './reviewer-assignment-repository.js';
 export type {
   GlobalInvoiceBlockReason,
   GlobalInvoiceReissue,
@@ -36,6 +37,7 @@ import type { AuditCheckRepository } from './audit-check-repository.js';
 import type { MerchantRepository } from './merchant-repository.js';
 import type { MerchantIdentityRepository } from './merchant-identity-repository.js';
 import type { MerchantSessionRepository } from './merchant-session-repository.js';
+import type { ReviewerAssignmentRepository } from './reviewer-assignment-repository.js';
 import type { MetricsRepository } from './metrics-repository.js';
 import type { StoreRepository } from './store-repository.js';
 
@@ -52,6 +54,8 @@ export interface Repositories {
   /** External identities (Google) that can sign a merchant in (#117, ADR-0012). */
   readonly merchantIdentities: MerchantIdentityRepository;
   readonly merchantSessions: MerchantSessionRepository;
+  /** Which stores each reviewer may verify (#336): a reviewer serves zero or more stores. */
+  readonly reviewerAssignments: ReviewerAssignmentRepository;
   /** Fixed-window authentication attempts: hashed identity and IP keys (#110). */
   readonly authAttempts: AuthAttemptStore;
   /** Aggregated sales and check numbers, read from the other repositories' tables. */

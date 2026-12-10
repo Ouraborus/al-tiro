@@ -4,7 +4,8 @@ import {
   MerchantSessionDto,
   MerchantStoresResponse,
   SessionDto,
-  StaffStoreDto,
+  StaffStoresDto,
+  StoreProfileDto,
 } from '@al-tiro/contracts';
 import { Merchant, merchantId, sessionId, storeId, type AccountRole } from '@al-tiro/domain';
 import { describe, expect, it } from 'vitest';
@@ -71,17 +72,27 @@ const provision = async (
 ): Promise<void> => {
   const stored = await server.repositories.merchants.findById(merchantId(account.merchantId));
   if (stored === null) throw new Error(`account ${account.merchantId} was not persisted`);
+  // #336: a reviewer is staff of a seller; its stores are assignments.
+  const employerId = merchantId('merchant-employer');
   const updated = Merchant.register({
     id: stored.id,
     name: stored.name,
     email: stored.email,
     password: stored.password,
     role,
-    ...(at === undefined ? {} : { storeId: storeId(at) }),
+    ...(role === 'reviewer' ? { employerId } : {}),
     now: stored.createdAt,
   });
   if (!updated.ok) throw new Error(`could not provision a ${role}: ${updated.error}`);
   await server.repositories.merchants.save(updated.value);
+  if (role === 'reviewer' && at !== undefined) {
+    await server.repositories.reviewerAssignments.replace(
+      updated.value.id,
+      [storeId(at)],
+      employerId,
+      stored.createdAt,
+    );
+  }
 };
 
 describe('account roles across the API (ADR-0020)', () => {
@@ -180,27 +191,46 @@ describe('account roles across the API (ADR-0020)', () => {
       expect(sellerCreate.body).toMatchObject({ name: 'Abarrotes Norte' });
     }));
 
-  it('lets a reviewer read its store and the exit checks, and refuses a seller session there', () =>
+  it('lets a reviewer verify, a seller verify at its own stores, and still refuses buyers and admins', () =>
     withServer(async (http) => {
       const reviewerAccount = await signUpAccount(http, 'seller');
       await provision(server, reviewerAccount, 'reviewer', DEMO_STORE_ID);
       const seller = await signUpAccount(http, 'seller');
+      const created = await http.post(
+        '/v1/stores',
+        { name: 'Abarrotes del Vendedor' },
+        authorization(seller.token),
+      );
+      expect(created.status).toBe(200);
+      const sellerStore = StoreProfileDto.parse(created.body);
+      const buyer = await signUpAccount(http, 'buyer');
+      const adminAccount = await signUpAccount(http, 'seller');
+      await provision(server, adminAccount, 'admin');
 
       const staffSession = await http.get('/v1/staff/session', authorization(reviewerAccount.token));
       expect(staffSession.status).toBe(200);
-      expect(StaffStoreDto.parse(staffSession.body)).toEqual({
-        store: { id: DEMO_STORE_ID, name: DEMO_STORE_NAME },
+      expect(StaffStoresDto.parse(staffSession.body)).toEqual({
+        stores: [{ id: DEMO_STORE_ID, name: DEMO_STORE_NAME }],
       });
 
       const checks = await http.get('/v1/staff/checks', authorization(reviewerAccount.token));
       expect(checks.status).toBe(200);
       expect(AuditSummaryDto.parse(checks.body)).toEqual({ checks: 0, mismatches: 0 });
 
-      // A seller has a valid account session but is not a reviewer: same answer as no credential.
+      // A seller is staff of its own stores (#337): the same staff session the reviewer has.
       const sellerSession = await http.get('/v1/staff/session', authorization(seller.token));
-      const sellerChecks = await http.get('/v1/staff/checks', authorization(seller.token));
-      for (const response of [sellerSession, sellerChecks]) {
-        expect([response.status, errorCode(response.body)]).toEqual([401, 'unauthorized']);
+      expect(sellerSession.status).toBe(200);
+      expect(StaffStoresDto.parse(sellerSession.body)).toEqual({
+        stores: [{ id: sellerStore.id, name: 'Abarrotes del Vendedor' }],
+      });
+
+      // Buyers and admins are not staff: a valid session, same answer as no credential.
+      for (const account of [buyer, adminAccount]) {
+        const session = await http.get('/v1/staff/session', authorization(account.token));
+        const storeChecks = await http.get('/v1/staff/checks', authorization(account.token));
+        for (const response of [session, storeChecks]) {
+          expect([response.status, errorCode(response.body)]).toEqual([401, 'unauthorized']);
+        }
       }
     }));
 
@@ -224,9 +254,7 @@ describe('account roles across the API (ADR-0020)', () => {
       const overview = AdminOverviewDto.parse(overviewResponse.body);
       // The totals are derived from the same rows the panel lists: no drift between both halves.
       expect(overview.totals.stores).toBe(overview.stores.length);
-      expect(overview.stores.map((store) => store.id)).toEqual(
-        expect.arrayContaining([DEMO_STORE_ID, 'store-katia']),
-      );
+      expect(overview.stores.map((store) => store.id)).toEqual([DEMO_STORE_ID]);
       // The boot fixtures are nobody's: no seller owns them.
       expect(overview.stores.every((store) => store.owner === null)).toBe(true);
       expect(overview.totals.accounts).toEqual({ sellers: 1, buyers: 1, reviewers: 0, admins: 1 });

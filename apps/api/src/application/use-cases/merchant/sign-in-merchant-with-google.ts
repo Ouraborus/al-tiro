@@ -105,6 +105,8 @@ export class SignInMerchantWithGoogle {
       throw error;
     }
     if (!merchant.ok) return merchant;
+    // A removed reviewer cannot sign in, not even through a linked Google identity (#336).
+    if (merchant.value.isDisabled) return err('invalid-credentials');
 
     return ok(await openMerchantSession(this.deps, merchant.value));
   }

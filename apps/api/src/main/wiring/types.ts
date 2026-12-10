@@ -19,6 +19,12 @@ export interface CompositionOverrides {
   readonly ids?: IdGenerator;
   readonly logger?: Logger;
   readonly repositories?: Repositories;
+  /**
+   * The environment the app was configured from (#336): used only to warn about retired
+   * variables. Defaults to `process.env`, so a deployment still carrying `OPERATOR_REVIEWERS`
+   * logs one warning without failing to boot; tests pass the same env they loaded the config from.
+   */
+  readonly env?: NodeJS.ProcessEnv;
   readonly sseHeartbeatMs?: number;
   /**
    * This process's instance id: the `JobLease` owner and the `instanceId` `/health` reports

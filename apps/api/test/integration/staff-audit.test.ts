@@ -158,7 +158,7 @@ describe('staff audit checks over HTTP', () => {
     // Unknown and another store's receipt answer the same 404: no existence leak.
     expect((await api.get('/v1/staff/receipts/r-missing', STAFF)).status).toBe(404);
     // Another reviewer's store is a different store, provisioned through another account.
-    const otherReviewer = await signUpReviewer(server, 'store-katia');
+    const otherReviewer = await signUpReviewer(server, 'store-otra');
     expect((await api.get(`/v1/staff/receipts/${receiptId}`, reviewerHeaders(otherReviewer))).status).toBe(
       404,
     );

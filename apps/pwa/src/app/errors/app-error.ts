@@ -106,6 +106,10 @@ const KIND_BY_API_CODE: Record<ApiErrorCode, ErrorKind> = {
   'invalid-credentials': 'auth',
   'entry-code-taken': 'invalid-input',
   'email-taken': 'invalid-input',
+  // #336: a seller creating a reviewer with a taken email; no PWA screen uses it yet.
+  'email-in-use': 'conflict',
+  // A store-scoped staff read omitted its store with several assigned; a client bug.
+  'store-required': 'invalid-input',
   'invalid-entry-code': 'invalid-input',
   unauthorized: 'auth',
   forbidden: 'auth',

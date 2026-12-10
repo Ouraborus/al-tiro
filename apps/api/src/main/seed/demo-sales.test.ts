@@ -233,12 +233,17 @@ describe('demo sales seed (#108)', () => {
 
     await seedDemoSales(seedDeps(repos));
 
-    // One account per role, each with the store scope its role requires (only the reviewer has one).
+    // One account per role. The reviewer is staff of the demo seller and its store is an
+    // assignment, not a field on the account (#336).
     for (const account of DEMO_ACCOUNTS) {
       const stored = await repos.merchants.findById(account.id);
       expect(stored?.role, account.email).toBe(account.role);
       expect(stored?.email, account.email).toBe(account.email);
-      expect(stored?.storeId, account.email).toBe(account.storeId ?? null);
+      expect(stored?.storeId, account.email).toBeNull();
+      if (account.role === 'reviewer') {
+        expect(stored?.employerId, account.email).toBe(DEMO_MERCHANT_ID);
+        expect(await repos.reviewerAssignments.storesOf(account.id)).toEqual(account.storeIds);
+      }
     }
     expect((await repos.merchants.findById(DEMO_MERCHANT_ID))?.role).toBe('seller');
     expect(await repos.merchants.findByEmail(DEMO_MERCHANT_EMAIL)).not.toBeNull();

@@ -33,6 +33,8 @@ export type VerificationVerdict =
 
 export interface VerifiedReceiptView {
   readonly receiptId: ReceiptId;
+  /** The store that issued the receipt, so the screen can name it (#339). */
+  readonly storeId: StoreId;
   readonly lines: readonly CartLine[];
   /** What was paid: `subtotal − Σ discounts`. */
   readonly total: Money;
@@ -48,8 +50,11 @@ export interface VerifiedReceiptView {
 
 export interface VerifyReceiptInput {
   readonly qrToken: string;
-  /** The store of the staff member scanning, taken from their authenticated session. */
-  readonly staffStoreId: StoreId;
+  /**
+   * The stores the signed-in reviewer is assigned to (#336). The store of the scan comes from the
+   * receipt's claims; the verdict is `other-store` unless that store is in this list.
+   */
+  readonly staffStoreIds: readonly StoreId[];
   /**
    * The client-generated id of one physical scan (#298). A retry after a lost response sends the
    * same id and answers the same verdict instead of looking like a second scan of the pass.
@@ -97,12 +102,14 @@ const verdictOnly = (verdict: VerificationVerdict): VerifyReceiptOutput => ({
 export class VerifyReceipt {
   constructor(private readonly deps: VerifyReceiptDependencies) {}
 
-  async execute({ qrToken, staffStoreId, scanId }: VerifyReceiptInput): Promise<VerifyReceiptOutput> {
+  async execute({ qrToken, staffStoreIds, scanId }: VerifyReceiptInput): Promise<VerifyReceiptOutput> {
     const now = this.deps.clock.now();
 
     const claims = this.deps.qr.read(qrToken, now);
     if (!claims.ok) return verdictOnly(claims.error);
-    if (claims.value.storeId !== staffStoreId) return verdictOnly('other-store');
+    // The store the scan is about comes from the signed receipt; the reviewer must be assigned it.
+    const staffStoreId = claims.value.storeId;
+    if (!staffStoreIds.includes(staffStoreId)) return verdictOnly('other-store');
 
     const receipt = await this.deps.receipts.findById(claims.value.receiptId);
     if (!receipt) return verdictOnly('not-found');
@@ -130,6 +137,7 @@ export class VerifyReceipt {
       verdict: attempt.scan.verdict,
       receipt: {
         receiptId: viewed.id,
+        storeId: viewed.storeId,
         lines: viewed.lines,
         total: viewed.total,
         subtotal: viewed.subtotal,

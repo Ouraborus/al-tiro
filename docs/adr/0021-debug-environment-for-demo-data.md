@@ -5,6 +5,16 @@
 - **Related:** [ADR-0020](0020-roles-and-unified-login.md) (the demo accounts and their roles),
   [ADR-0007](0007-persistent-demo-database.md) (the public demo database)
 
+## Update (2026-12-09, #340)
+
+The team's real store is no longer a fixture. The only seeded store is the fictional `demo` one;
+the team registers "Tienda de Katia" at `/alta` like any merchant and then names the new store id
+in `LIVE_PAYMENT_STORES`, so that store may charge real CoDi
+(`docs/OPERATIONS.md` → *Registering the team's real store*). The legacy `store-katia` row is
+archived by migration 23, never deleted: its charges and receipts are the production evidence.
+Everything else in this decision is unchanged: demonstration data still exists only under
+`APP_ENV=debug`.
+
 ## Context
 
 This repository is both a real product and the Hackatón México 2026 submission. The public demo

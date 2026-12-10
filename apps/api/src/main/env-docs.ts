@@ -28,7 +28,9 @@ export function renderEnvExample(): string {
     for (const variable of variables) {
       lines.push(`# ${variable.description}`);
       if (variable.required) lines.push(`# Required: ${variable.required}`);
-      lines.push(`${variable.name}=${variable.example}`);
+      // A commented variable is one whose unset value is meaningful and whose empty form fails
+      // the boot (`LIVE_PAYMENT_STORES`): copying this file must not stop the API from starting.
+      lines.push(`${variable.commented === true ? '# ' : ''}${variable.name}=${variable.example}`);
       lines.push('');
     }
   }

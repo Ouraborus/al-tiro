@@ -1,22 +1,44 @@
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
 import type { StaffAuthenticator, StaffIdentity } from '../../application/ports/staff-authenticator.js';
+import type { ReviewerAssignmentRepository } from '../../application/ports/repositories/reviewer-assignment-repository.js';
+import type { StoreRepository } from '../../application/ports/repositories/store-repository.js';
 
 /**
- * A reviewer signs in once, at `/entrar`, like everybody else (ADR-0020). The same account
- * session then authenticates the staff endpoints, scoped to the one store the account points at;
- * there is no second PIN ceremony and no second credential to leak.
+ * A person signs in once, at `/entrar`, like everybody else (ADR-0020). The same account session
+ * then authenticates the staff endpoints: a reviewer's stores are the rows of
+ * `reviewer_store_assignments` (#336), and a seller's are every store it owns (#337), so either
+ * may verify receipts in several stores.
  *
  * This is the only staff authenticator: the legacy store-scoped staff token and its PIN sign-in
- * are gone. Only the `reviewer` role resolves here: a seller's cookie is a valid account session
- * but must never reach a store's exit checks, and a buyer's neither.
+ * are gone. A reviewer and a seller resolve here; a buyer's or an admin's account session is a
+ * valid account but never staff, and a removed (disabled) reviewer does not resolve, so its next
+ * request is unauthorized. The identity's account id is what the audit row keeps as the person
+ * who verified, whether that is a reviewer or a seller.
  */
 export class AccountStaffAuthenticator implements StaffAuthenticator {
-  constructor(private readonly accounts: MerchantAuthenticator) {}
+  constructor(
+    private readonly accounts: MerchantAuthenticator,
+    private readonly assignments: ReviewerAssignmentRepository,
+    private readonly stores: StoreRepository,
+  ) {}
 
   async authenticate(credential: string): Promise<StaffIdentity | null> {
     if (credential.length === 0) return null;
     const account = await this.accounts.authenticate(credential);
-    if (!account || account.role !== 'reviewer' || account.storeId === null) return null;
-    return { storeId: account.storeId, reviewerAccountId: account.id };
+    if (!account || account.isDisabled) return null;
+    if (account.role === 'reviewer') {
+      return {
+        accountId: account.id,
+        storeIds: await this.assignments.storesOf(account.id),
+      };
+    }
+    if (account.role === 'seller') {
+      // Every store whose owner is this seller, suspended ones included: a store suspended after
+      // the payment must still be able to check its shopper out. The same read `ListMerchantStores`
+      // uses, so the staff session and the panel never disagree.
+      const owned = await this.stores.findByMerchantId(account.id);
+      return { accountId: account.id, storeIds: owned.map((store) => store.id) };
+    }
+    return null;
   }
 }

@@ -6,10 +6,11 @@ import type { RouteParams } from './route-pattern';
 
 /**
  * Who may open a screen (ADR-0020). `public` needs no session; `account` any signed-in role; a
- * role means exactly that role. The router checks this before the screen's code loads, so a
- * guarded screen never runs a read its role cannot answer.
+ * role means exactly that role, and a list means any of those roles (the staff screens serve both
+ * a reviewer and the seller who owns the stores, #339). The router checks this before the
+ * screen's code loads, so a guarded screen never runs a read its role cannot answer.
  */
-export type RouteAccess = 'public' | 'account' | AccountRoleDto;
+export type RouteAccess = 'public' | 'account' | AccountRoleDto | readonly AccountRoleDto[];
 
 export interface NavigateOptions {
   /** Replace the current history entry instead of adding one (e.g. after a redirect). */

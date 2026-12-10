@@ -191,7 +191,7 @@ test('shoppers can leave the scanning journey from the menu without losing what 
 
 test('a reviewer reaches the exit checks from the menu', async ({ page }) => {
   await signInReviewer(page);
-  await expect(page.getByRole('heading', { level: 1, name: /Personal de apoyo/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /Verificas en/ })).toBeVisible();
   await page.getByRole('link', { name: /Verificar comprobante/ }).click();
   await expect(page).toHaveURL(/\/staff\/verificar$/);
 
@@ -205,7 +205,7 @@ test('a reviewer reaches the exit checks from the menu', async ({ page }) => {
     .getByRole('link', { name: /Revisiones de salida/ })
     .click();
   await expect(page).toHaveURL(/\/staff$/);
-  await expect(page.getByRole('heading', { level: 1, name: /Personal de apoyo/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /Verificas en/ })).toBeVisible();
 });
 
 test('an admin lands on the platform overview and the guard keeps the other roles out', async ({ page }) => {

@@ -1,14 +1,19 @@
-import { Store, defaultSecretRef, paymentAccount, type PaymentAccount } from '@al-tiro/domain';
+import { Store, storeId } from '@al-tiro/domain';
 import type { StoreProfile } from '../../application/ports/store-directory.js';
+import type { Logger } from '../../application/ports/logger.js';
 import type { AppConfig } from '../config.js';
-import { KATIA_STORE } from '../demo-store.js';
 import type { PasswordHasher } from '../../application/ports/password-hasher.js';
-import { ProvisionReviewers } from '../../application/use-cases/merchant/provision-reviewers.js';
 import { seedDemoCatalog } from '../seed/demo-catalog.js';
 import { seedDemoSales } from '../seed/demo-sales.js';
 import type { Payments } from './payments.js';
 import type { Persistence } from './persistence.js';
 import type { Runtime } from './runtime.js';
+
+/** The legacy `store-katia` row retired by #340. Kept for its production evidence, never seeded. */
+const RETIRED_STORE_ID = storeId('store-katia');
+
+/** Logged at boot when the retired fixture has an owner (#332 ran first): left as it is. */
+export const RETIRED_FIXTURE_OWNED_WARNING = 'retired store-katia fixture has an owner: left untouched';
 
 export interface SeedingDeps {
   readonly config: AppConfig;
@@ -21,10 +26,14 @@ export interface SeedingDeps {
 }
 
 /**
- * Boots the demonstration stores so the public demo always has somewhere to shop. They are
- * stored like any other store, so the same code path serves them; their payment mode is fixed
- * by the fixture (`demo` is always simulated, `katia` is real when pey credentials exist).
- * Also loads the demo catalog and enforces the live-payment allowlist (#31).
+ * Boots the demonstration store so the public demo always has somewhere to shop. It is stored
+ * like any other store, so the same code path serves it; its payment mode is fixed by the fixture
+ * (`demo` is always simulated). Also loads the demo catalog and enforces the live-payment
+ * allowlist (#31).
+ *
+ * The team's real store is not a fixture any more (#340): it is registered at `/alta` and named in
+ * `LIVE_PAYMENT_STORES`. The legacy `store-katia` row is archived once by migration 23; if #332
+ * already gave it an owner the migration leaves it untouched and this boot logs one warning.
  */
 export async function seedDeployment({
   config,
@@ -35,20 +44,8 @@ export async function seedDeployment({
   passwords,
 }: SeedingDeps): Promise<void> {
   const { clock, logger } = runtime;
-  await seedFixtureStores(persistence.repositories, fixtures, fixtureAccount(config, clock.now()));
-  // Operator reviewer accounts (#291): they only need their store to exist, so this runs whatever
-  // SEED_DEMO_SALES says and in any APP_ENV. Without it, no credential could verify receipts of a
-  // real-money store outside the demo seed; the demo reviewer stays bound to `demo`.
-  if (config.operatorReviewers.length > 0) {
-    await new ProvisionReviewers({
-      merchants: persistence.repositories.merchants,
-      stores: persistence.directory,
-      passwords,
-      ids: runtime.ids,
-      clock,
-      logger,
-    }).execute({ reviewers: config.operatorReviewers, password: config.operatorReviewerPassword });
-  }
+  await seedFixtureStores(persistence.repositories, fixtures);
+  await warnRetiredFixtureOwned(persistence.repositories, logger);
   // Only the allowed stores may be recorded live (#31): fix any record from before the policy.
   // HACKATHON(#31): remove after Hackatón México 2026
   await payments.enforceLivePayments.execute();
@@ -81,26 +78,36 @@ export async function seedDeployment({
   }
 }
 
+/**
+ * The legacy row is evidence (#340): when #332 already made someone its owner, migration 23 leaves
+ * it untouched on purpose and this warning tells the operator. An ownerless row was archived by
+ * the migration, so there is nothing to warn about.
+ */
+async function warnRetiredFixtureOwned(repos: Persistence['repositories'], logger: Logger): Promise<void> {
+  const retired = await repos.stores.findById(RETIRED_STORE_ID);
+  if (retired === null || retired.merchantId === null) return;
+  logger.warn(RETIRED_FIXTURE_OWNED_WARNING, {
+    storeId: retired.id,
+    merchantId: retired.merchantId,
+  });
+}
+
 async function seedFixtureStores(
   repos: Persistence['repositories'],
   fixtures: readonly StoreProfile[],
-  accountOf: (fixture: StoreProfile) => PaymentAccount | null,
 ): Promise<void> {
   for (const fixture of fixtures) {
-    const account = accountOf(fixture);
     const existing = await repos.stores.findById(fixture.id);
     // A durable database may hold the mode or account from an earlier boot (the real store used
-    // to be the `demo` one; the key id may have been added since): keep the store and its
-    // catalog, but bring its payment mode and account up to date with the deployment.
+    // to be the `demo` one): keep the store and its catalog, but bring its payment mode and
+    // account up to date with the deployment. Fixtures never carry a provider account (#340).
     if (existing) {
-      if (existing.paymentMode === fixture.paymentMode && sameAccount(existing.paymentAccount, account)) {
-        continue;
-      }
+      if (existing.paymentMode === fixture.paymentMode && existing.paymentAccount === null) continue;
       await repos.stores.save(
         Store.restore({
           ...existing.toSnapshot(),
           paymentMode: fixture.paymentMode,
-          paymentAccount: account,
+          paymentAccount: null,
         }),
       );
       continue;
@@ -113,37 +120,8 @@ async function seedFixtureStores(
         entryCode: fixture.entryCode,
         paymentMode: fixture.paymentMode,
         createdAt: new Date(0),
-        paymentAccount: account,
+        paymentAccount: null,
       }),
     );
   }
-}
-
-/**
- * The real demonstration store's pey account is the deployment's (`PEY_API_KEY`,
- * `PEY_WEBHOOK_SECRET`, optional `PEY_API_KEY_ID`). `katia` is a fixture, never a merchant
- * tenant, so its account is rebuilt from the environment on every boot; merchants' accounts live
- * only in their store records. Every other fixture has none.
- */
-function fixtureAccount(config: AppConfig, now: Date): (fixture: StoreProfile) => PaymentAccount | null {
-  return (fixture) => {
-    if (fixture.id !== KATIA_STORE.id || fixture.paymentMode !== 'live' || config.pey === null) return null;
-    const account = paymentAccount({
-      provider: 'pey',
-      apiKeyId: config.pey.apiKeyId,
-      secretRef: defaultSecretRef(KATIA_STORE.id),
-      connectedAt: now,
-    });
-    return account.ok ? account.value : null;
-  };
-}
-
-function sameAccount(a: PaymentAccount | null, b: PaymentAccount | null): boolean {
-  if (a === null || b === null) return a === b;
-  return (
-    a.provider === b.provider &&
-    a.apiKeyId === b.apiKeyId &&
-    a.bankAccountId === b.bankAccountId &&
-    a.secretRef === b.secretRef
-  );
 }

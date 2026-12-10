@@ -29,9 +29,9 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 ## Try it in two minutes
 
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
-**Hackathon note:** only the team's own store (`katia`) charges real money, into the credential
-holder's pey account. Every other store, including any store registered at `/alta`, runs in
-**demo mode**: simulated payments, and no keys are sent to pey or kept (`LIVE_PAYMENT_STORES`,
+**Hackathon note:** only the team's own store (`katia`, registered at `/alta` like any merchant's)
+charges real money, into the credential holder's pey account. Every other store runs in **demo
+mode**: simulated payments, and no keys are sent to pey or kept (`LIVE_PAYMENT_STORES`,
 [rules decision](docs/BUSINESS_MODEL.md#rules-decision-31)).
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 
@@ -39,7 +39,7 @@ On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
 
 | Store | Link | How it charges |
 |---|---|---|
-| **Tienda de Katia** | [/s/katia](https://al-tiro.onrender.com/s/katia) | Real CoDi into the store's own account |
+| **Tienda de Katia** | [/s/katia](https://al-tiro.onrender.com/s/katia) | Real CoDi into the store's own account; the team's store, registered at `/alta` |
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Simulated bank: no money moves |
 
 - **One login for every role:** `/entrar` with the same email and password
@@ -47,13 +47,14 @@ On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com).
   - **Comprador** `comprador@al-tiro.mx` → shopper home; scanning a store QR first returns there.
   - **Vendedor** `demo@al-tiro.mx` → `/alta` and `/panel`; its week of sales is fictional and
     labelled "Datos de demostración" (`SEED_DEMO_SALES`, #108).
-  - **Revisor** `revisor@al-tiro.mx` → `/staff`, linked to the demo store.
+  - **Revisor** `revisor@al-tiro.mx` → `/staff`, assigned by the demo seller to the demo store.
   - **Admin** `admin@al-tiro.mx` → `/admin`, a read-only platform overview.
 - **Demo data is opt-in:** the public demo runs as the debug environment (`APP_ENV=debug`,
   ADR-0021). A production deployment (`APP_ENV=production`) starts empty and never seeds the
-  demonstration stores or those accounts.
+  demonstration store or those accounts.
 - **One credential at the counter:** staff verify with the reviewer account at `/staff`; there is
-  no store code or PIN (ADR-0022).
+  no store code or PIN (ADR-0022). A seller creates its reviewers at `/alta` and assigns each one
+  its own stores; a reviewer verifies the stores assigned to it and no other (ADR-0025).
 - **Test catalog:** [`docs/demo/barcodes.html`](docs/demo/barcodes.html) is printable.
 - **Locally:** `cp .env.example .env && npm install && npm run dev` (API on `:3000`, PWA on
   `:5173`). Setup, scripts and tests: [development guide](docs/DEVELOPMENT.md).

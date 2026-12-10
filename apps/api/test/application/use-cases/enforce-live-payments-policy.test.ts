@@ -68,7 +68,7 @@ describe('EnforceLivePaymentsPolicy (#31)', () => {
     const enforce = new EnforceLivePaymentsPolicy({
       stores: repos.stores,
       secrets,
-      livePayments: new AllowlistLivePayments([storeId('store-katia')]),
+      livePayments: new AllowlistLivePayments([storeId('store-ejemplo')]),
       logger,
     });
     return { repos, secrets, logger, enforce };
@@ -76,12 +76,12 @@ describe('EnforceLivePaymentsPolicy (#31)', () => {
 
   it('moves live stores outside the allowlist to simulated payments, and only those', async () => {
     const { repos, logger, enforce } = setup();
-    await seed(repos, 'store-katia', 'live');
+    await seed(repos, 'store-ejemplo', 'live');
     await seed(repos, 'store-ajena', 'live');
     await seed(repos, 'store-demo', 'demo');
 
     expect(await enforce.execute()).toEqual({ demoted: 1, purged: 0 });
-    expect((await repos.stores.findById(storeId('store-katia')))?.paymentMode).toBe('live');
+    expect((await repos.stores.findById(storeId('store-ejemplo')))?.paymentMode).toBe('live');
     expect((await repos.stores.findById(storeId('store-ajena')))?.paymentMode).toBe('demo');
     expect((await repos.stores.findById(storeId('store-demo')))?.paymentMode).toBe('demo');
     expect(logger.entries).toEqual([
@@ -127,13 +127,13 @@ describe('EnforceLivePaymentsPolicy (#31)', () => {
 
   it('never touches the allowlisted store or an already simulated one', async () => {
     const { repos, secrets, enforce } = setup();
-    await seed(repos, 'store-katia', 'live', { withAccount: 'real' });
+    await seed(repos, 'store-ejemplo', 'live', { withAccount: 'real' });
     await seed(repos, 'store-clean', 'demo', { withAccount: 'simulated' });
-    const refs = await storeSecrets(secrets, 'store-katia');
+    const refs = await storeSecrets(secrets, 'store-ejemplo');
 
     expect(await enforce.execute()).toEqual({ demoted: 0, purged: 0 });
     expect(await secrets.get(refs.apiKey)).toMatchObject({ ok: true, value: 'pey_live_third_party' });
-    expect((await repos.stores.findById(storeId('store-katia')))?.paymentAccount?.apiKeyId).toBe('01JKEY');
+    expect((await repos.stores.findById(storeId('store-ejemplo')))?.paymentAccount?.apiKeyId).toBe('01JKEY');
   });
 
   it('keeps the account when a secret cannot be deleted, so the next pass retries', async () => {
@@ -149,7 +149,7 @@ describe('EnforceLivePaymentsPolicy (#31)', () => {
     const blocked = new EnforceLivePaymentsPolicy({
       stores: repos.stores,
       secrets: failing,
-      livePayments: new AllowlistLivePayments([storeId('store-katia')]),
+      livePayments: new AllowlistLivePayments([storeId('store-ejemplo')]),
     });
 
     expect(await blocked.execute()).toEqual({ demoted: 1, purged: 0 });

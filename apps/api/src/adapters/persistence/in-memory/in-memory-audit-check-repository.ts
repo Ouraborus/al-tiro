@@ -1,4 +1,4 @@
-import type { AuditSample, StoreId } from '@al-tiro/domain';
+import type { AuditSample, MerchantId, StoreId } from '@al-tiro/domain';
 import type {
   AuditCheckEvidence,
   AuditCheckRecord,
@@ -60,6 +60,21 @@ export class InMemoryAuditCheckRepository implements AuditCheckRepository {
         outcome: c.outcome,
         checkedAt: c.checkedAt,
       }));
+  }
+
+  async countByReviewer(
+    reviewerAccountIds: readonly MerchantId[],
+    since: Date,
+  ): Promise<ReadonlyMap<MerchantId, number>> {
+    const counts = new Map<MerchantId, number>(reviewerAccountIds.map((id) => [id, 0]));
+    for (const check of this.checks) {
+      const reviewer = check.reviewerAccountId;
+      if (reviewer === undefined || reviewer === null) continue;
+      if (check.checkedAt.getTime() < since.getTime()) continue;
+      const current = counts.get(reviewer);
+      if (current !== undefined) counts.set(reviewer, current + 1);
+    }
+    return counts;
   }
 
   async deleteOlderThan(cutoff: Date): Promise<number> {

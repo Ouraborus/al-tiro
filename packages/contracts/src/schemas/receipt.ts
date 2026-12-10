@@ -74,6 +74,8 @@ export const RECENT_DIFFERENCES_MAX_LIMIT = 50;
  */
 export const RecentDifferencesQuery = z.object({
   limit: z.optional(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(RECENT_DIFFERENCES_MAX_LIMIT))),
+  /** Which assigned store to read (#336); omitted means the reviewer's only store. */
+  storeId: z.optional(Id),
 });
 export type RecentDifferencesQuery = z.infer<typeof RecentDifferencesQuery>;
 
@@ -129,6 +131,8 @@ export const VerificationDto = z.object({
   receipt: z.nullable(
     z.object({
       receiptId: Id,
+      /** The store the pass belongs to, so the door sees whose receipt it is (#339). */
+      storeName: z.string(),
       lines: z.array(CartLineDto),
       /** The amount paid: `subtotalCentavos − Σ discounts` (#330). */
       totalCentavos: Centavos,

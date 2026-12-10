@@ -38,10 +38,14 @@ export const ERROR_CODES = [
   'invalid-credentials',
   'entry-code-taken',
   'email-taken',
+  /** A seller creates a reviewer with an email another account already uses (#336). */
+  'email-in-use',
   'invalid-entry-code',
   'unauthorized',
   /** Authenticated, but the request is not allowed: today, a cookie session without its CSRF header. */
   'forbidden',
+  /** The reviewer has several stores and a store-scoped read did not say which (#336). */
+  'store-required',
   /** Too many failed attempts: the client must wait and retry (HTTP 429 + `Retry-After`). */
   'rate-limited',
   /** The external identity provider (Google) could not be reached or is not configured. */

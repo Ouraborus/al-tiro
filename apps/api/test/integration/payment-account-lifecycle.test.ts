@@ -1,11 +1,12 @@
 import { Barcode, Money, createProduct, productId, storeId as toStoreId } from '@al-tiro/domain';
-import { BARCODES, FixedClock } from '@al-tiro/testing';
+import { BARCODES, FixedClock, SequentialIds } from '@al-tiro/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { FAKE_SIGNATURE_HEADER } from '../../src/adapters/payments/fake-payment-gateway.js';
 import { signStandardWebhook } from '../../src/adapters/payments/pey/standard-webhooks.js';
 import type { Repositories } from '../../src/application/ports/repositories/index.js';
+import { connectStoreAccount, registerStoreDirect } from '../support/registered-store.js';
 import { composeApp } from '../../src/main/composition-root.js';
 import { loadConfig } from '../../src/main/config.js';
 import {
@@ -19,7 +20,7 @@ import {
 } from './support.js';
 
 const PROD_WEBHOOK_SECRET = `whsec_${Buffer.from('al-tiro-account-lifecycle').toString('base64')}`;
-const KATIA_KEY_ID = '01JKATIAKEY';
+const TEAM_KEY_ID = '01JTEAMKEY';
 
 const productionEnv = (extra: Record<string, string> = {}) => ({
   ADAPTERS: 'production',
@@ -29,6 +30,9 @@ const productionEnv = (extra: Record<string, string> = {}) => ({
   PEY_WEBHOOK_SECRET: PROD_WEBHOOK_SECRET,
   // Production boots only with the encrypted merchant-secret store (#177).
   SECRETS_MASTER_KEY: Buffer.alloc(32, 4).toString('base64'),
+  // The store is registered after boot, so the whole deployment may go live (#31): the account
+  // webhook of a store outside the allowlist is deliberately ignored.
+  LIVE_PAYMENT_STORES: '*',
   ...extra,
 });
 
@@ -36,10 +40,10 @@ const bankAccountPayload = (overrides: Record<string, unknown> = {}) =>
   JSON.stringify({
     id: 'evt-account-1',
     type: 'bank.account.updated',
-    bankAccountId: '01JKATIABANK',
+    bankAccountId: '01JTEAMBANK',
     name: 'Abarrotes SA de CV',
     ownerType: 'API_KEY',
-    ownerId: KATIA_KEY_ID,
+    ownerId: TEAM_KEY_ID,
     codiStatus: 'ACTIVE',
     clabe: '012180001234567899',
     entity: 'BUSINESS',
@@ -95,48 +99,64 @@ describe('bank.account.updated routing (production provider)', () => {
         headers: delivery.headers,
         body: delivery.body,
       });
-    return { clock, logger, repos, post };
+    // #340: the store is registered through the use case, then connects its own account.
+    const store = await registerStoreDirect(
+      { stores: repos.stores, catalog: repos.catalog, clock, ids: new SequentialIds('l') },
+      { name: 'Tienda del equipo', entryCode: 'equipo' },
+    );
+    const connect = () =>
+      connectStoreAccount({ stores: repos.stores, secrets: composed.secrets }, store, {
+        apiKey: 'key_secret_value_lifecycle_prod',
+        webhookSecret: PROD_WEBHOOK_SECRET,
+        apiKeyId: TEAM_KEY_ID,
+        bankAccountId: '01JTEAMBANK',
+        codiStatus: 'ACTIVE',
+      });
+    return { clock, logger, repos, post, connect };
   };
 
-  const katia = async (repos: Repositories) => {
-    const store = await repos.stores.findById(toStoreId('store-katia'));
-    if (!store) throw new Error('missing seeded store');
+  const teamStore = async (repos: Repositories) => {
+    const stores = await repos.stores.list();
+    const store = stores.find((candidate) => candidate.entryCode === 'equipo');
+    if (!store) throw new Error('missing registered store');
     return store;
   };
 
   it('applies an ACTIVE delivery to the store its key id names', async () => {
-    const { clock, repos, post } = await boot(productionEnv({ PEY_API_KEY_ID: KATIA_KEY_ID }));
+    const { clock, repos, post, connect } = await boot(productionEnv());
+    await connect();
 
     const response = await post('/v1/webhooks/payments', peyDelivery(clock, bankAccountPayload()));
     expect(response.status).toBe(204);
 
-    const store = await katia(repos);
+    const store = await teamStore(repos);
     expect(store.paymentAccount?.codiStatus).toBe('ACTIVE');
     // The merchant connected the key without naming the account: the verified event teaches it.
-    expect(store.paymentAccount?.bankAccountId).toBe('01JKATIABANK');
+    expect(store.paymentAccount?.bankAccountId).toBe('01JTEAMBANK');
     expect(store.isSuspended).toBe(false);
   });
 
   it('suspends on an ERROR delivery and clears the account-error on a later ACTIVE', async () => {
-    const { clock, repos, post } = await boot(productionEnv({ PEY_API_KEY_ID: KATIA_KEY_ID }));
+    const { clock, repos, post, connect } = await boot(productionEnv());
+    await connect();
 
     expect(
       (await post('/v1/webhooks/payments', peyDelivery(clock, bankAccountPayload({ codiStatus: 'ERROR' }))))
         .status,
     ).toBe(204);
-    expect((await katia(repos)).isSuspended).toBe(true);
-    expect((await katia(repos)).suspensionReason).toBe('account-error');
+    expect((await teamStore(repos)).isSuspended).toBe(true);
+    expect((await teamStore(repos)).suspensionReason).toBe('account-error');
     // A suspended account never charges: the store is simulated until refresh/connect decide.
-    expect((await katia(repos)).paymentMode).toBe('demo');
+    expect((await teamStore(repos)).paymentMode).toBe('demo');
 
     expect((await post('/v1/webhooks/payments', peyDelivery(clock, bankAccountPayload()))).status).toBe(204);
-    expect((await katia(repos)).isSuspended).toBe(false);
+    expect((await teamStore(repos)).isSuspended).toBe(false);
     // ACTIVE clears the suspension but does not flip the store: only refresh/connect go live.
-    expect((await katia(repos)).paymentMode).toBe('demo');
+    expect((await teamStore(repos)).paymentMode).toBe('demo');
   });
 
   it('acknowledges unknown stores and keys without retrying forever', async () => {
-    const { clock, post } = await boot(productionEnv({ PEY_API_KEY_ID: KATIA_KEY_ID }));
+    const { clock, post } = await boot(productionEnv());
 
     const unknownKey = await post(
       '/v1/webhooks/payments',
@@ -146,14 +166,15 @@ describe('bank.account.updated routing (production provider)', () => {
   });
 
   it('rejects forged account deliveries, like payments', async () => {
-    const { clock, repos, post } = await boot(productionEnv({ PEY_API_KEY_ID: KATIA_KEY_ID }));
+    const { clock, repos, post, connect } = await boot(productionEnv());
+    await connect();
 
     const forged = await post(
       '/v1/webhooks/payments',
       peyDelivery(clock, bankAccountPayload(), `whsec_${Buffer.from('somebody-else').toString('base64')}`),
     );
     expect([forged.status, errorCode(await forged.json())]).toEqual([401, 'invalid-webhook']);
-    expect((await katia(repos)).paymentAccount?.codiStatus).toBeNull();
+    expect((await teamStore(repos)).paymentAccount?.codiStatus).toBe('ACTIVE');
   });
 });
 
