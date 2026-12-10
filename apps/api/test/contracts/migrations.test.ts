@@ -297,9 +297,20 @@ describe('retired store-katia fixture (#340)', () => {
     return file;
   };
 
+  // Later migrations may add columns (#342 adds `checkouts.buyer_account_id`, NULL for these
+  // rows): compare only the columns that existed before #340, which must stay byte-identical.
   const history = (db: ReturnType<typeof openSqliteDatabase>) =>
     ['checkouts', 'receipts', 'audit_checks'].map((table) =>
-      db.prepare(`SELECT * FROM ${table} WHERE store_id = 'store-katia' ORDER BY id`).all(),
+      (
+        db.prepare(`SELECT * FROM ${table} WHERE store_id = 'store-katia' ORDER BY id`).all() as Record<
+          string,
+          unknown
+        >[]
+      ).map((row) => {
+        const copy = { ...row };
+        delete copy['buyer_account_id'];
+        return copy;
+      }),
     );
 
   it('archives an ownerless row: suspended, katia-archivo, demo, with its history untouched', async () => {
