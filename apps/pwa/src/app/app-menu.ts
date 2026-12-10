@@ -25,7 +25,7 @@ export interface AppMenu {
 
 /** Where a destination can be reached from: the address and how to tell it is current. */
 type Destination =
-  'home' | 'impact' | 'merchant' | 'panel' | 'products' | 'staff' | 'admin' | 'access' | 'receipt';
+  'home' | 'impact' | 'merchant' | 'panel' | 'products' | 'team' | 'staff' | 'admin' | 'access' | 'receipt';
 
 interface MenuEntry {
   readonly destination: Destination;
@@ -39,6 +39,8 @@ interface MenuEntry {
 function destinationOf(pathname: string): Destination | null {
   if (pathname === '/') return 'home';
   if (pathname === PATHS.impactCalculator) return 'impact';
+  // The team screen lives under `/alta`; check it before the onboarding prefix claims it.
+  if (pathname === PATHS.merchantStaff) return 'team';
   if (pathname === PATHS.merchantOnboarding || pathname.startsWith(`${PATHS.merchantOnboarding}/`)) {
     return 'merchant';
   }
@@ -89,6 +91,13 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
       label: copy.products,
       hint: copy.productsHint,
     },
+    team: {
+      destination: 'team',
+      href: PATHS.merchantStaff,
+      icon: 'user',
+      label: copy.team,
+      hint: copy.teamHint,
+    },
     staff: {
       destination: 'staff',
       href: PATHS.staff,
@@ -122,7 +131,7 @@ function allMenuEntries(copy: Strings['shell']['menu']): Record<Destination, Men
 
 const ROLE_DESTINATIONS: Partial<Record<AccountRoleDto, readonly Destination[]>> = {
   buyer: ['home', 'impact'],
-  seller: ['panel', 'products', 'merchant', 'impact'],
+  seller: ['panel', 'products', 'merchant', 'team', 'impact'],
   reviewer: ['staff', 'impact'],
   admin: ['admin', 'impact'],
 };
