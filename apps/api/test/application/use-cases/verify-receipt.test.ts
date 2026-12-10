@@ -165,7 +165,7 @@ describe('VerifyReceipt', () => {
     const verifying = build(policy);
     const result = await verifying.execute({
       qrToken: qr.issue(discounted, clock.now()).token,
-      staffStoreId: DEMO_STORE,
+      staffStoreIds: [DEMO_STORE],
       scanId: 'scan-subtotal',
     });
 
