@@ -165,7 +165,10 @@ describe('sellers verify receipts at their own stores (#337)', () => {
     const qr = await aReceiptQr(server, api, norte.entryCode, barcode);
     const verification = await verify(api, seller.token, qr, 'scan-seller-1');
     expect(verification.verdict).toBe('valid');
-    expect(verification.receipt?.totalCentavos).toBe(2_650);
+    // The debug demo discount charges 1 centavo for the basket (#330); the subtotal keeps the
+    // product's real price. The seller's check is about the receipt being valid and owned.
+    expect(verification.receipt?.subtotalCentavos).toBe(2_650);
+    expect(verification.receipt?.totalCentavos).toBe(1);
     // The exit check the reviewer gets is the seller's too: the forced draw makes it required.
     expect(verification.check).toEqual({ required: true, reason: 'spot-check' });
   });
