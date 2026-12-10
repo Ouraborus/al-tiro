@@ -53,7 +53,7 @@ al-tiro/
 │           ├─ home/, privacy/, store-entry/, scanner/, cart/, checkout/
 │           ├─ exit-pass/                 digital receipt (shopper)
 │           ├─ staff/shell/, staff/verify-pass/
-│           ├─ admin/                     read-only platform overview
+│           ├─ admin/                     read-only platform overview + account directory
 │           ├─ merchant-entry/            seller's read-only entry QR (ADR-0023)
 │           └─ merchant-auth/, merchant-onboarding/, merchant-payments/,
 │              merchant-metrics/, merchant-products/

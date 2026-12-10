@@ -58,8 +58,9 @@ all with the password **`al-tiro-demo`** (ADR-0020): seller **`demo@al-tiro.mx`*
 fictional `demo` store), buyer **`comprador@al-tiro.mx`**, reviewer **`revisor@al-tiro.mx`**
 (linked to `demo`) and admin **`admin@al-tiro.mx`** (read-only `/admin`). Every role signs in at
 `/entrar`; the stored role decides the home and the menu. That admin reads every store’s owner
-email and numbers at `/admin` (`GET /v1/admin/overview`), so never enable this flag on a deployment
-with real tenants. The seed also writes a labelled week of paid checkouts with their receipts and
+email and numbers at `/admin` (`GET /v1/admin/overview`) and the account directory behind it
+(`GET /v1/admin/accounts`: sellers with their stores, reviewers with their employer and assigned
+stores), so never enable this flag on a deployment with real tenants. The seed also writes a labelled week of paid checkouts with their receipts and
 exit checks (matched and mismatch). Identifiers are prefixed `demo-sales-` and keyed by the sale's
 local date plus its slot, so the seed recognises its own rows. A judge signs in with that
 credential and opens `/panel`: the week is labelled **"Datos de demostración"**.
