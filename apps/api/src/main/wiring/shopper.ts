@@ -74,9 +74,9 @@ export function shopperRouter({
 }
 
 /**
- * Staff verification: the reviewer's account session authenticates the store; the scan either
- * produces an exit pass or a recorded audit check, and operations see the checkouts waiting for a
- * human (#180).
+ * Staff verification: the signed-in account's session authenticates the store, whether it is a
+ * reviewer's or the seller that owns it (#337); the scan either produces an exit pass or a recorded
+ * audit check, and operations see the checkouts waiting for a human (#180).
  */
 export function staffRouter({
   config,
@@ -88,10 +88,11 @@ export function staffRouter({
   const { clock, ids, events, random } = runtime;
   const repos = persistence.repositories;
   return staffRoutes({
-    // The unified reviewer account session (ADR-0020) is the only staff credential: a seller's or
-    // a buyer's session is a valid account but never resolves here.
-    auth: new AccountStaffAuthenticator(auth.merchantAuth, repos.reviewerAssignments),
+    // The unified account session (ADR-0020) is the only staff credential: a reviewer resolves to
+    // its assignments and a seller to every store it owns (#337); buyers and admins never resolve.
+    auth: new AccountStaffAuthenticator(auth.merchantAuth, repos.reviewerAssignments, repos.stores),
     stores: repos.stores,
+    receipts: repos.receipts,
     verifyReceipt: new VerifyReceipt({
       qr: payments.qr,
       receipts: repos.receipts,

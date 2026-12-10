@@ -62,15 +62,27 @@ describe('the app menu', () => {
     const { menu, services } = setup(setupServices.services);
     open(menu);
 
-    expect(labels(menu)).toEqual([copy.panel, copy.products, copy.merchant, copy.impact, copy.signOut]);
+    expect(labels(menu)).toEqual([
+      copy.panel,
+      copy.products,
+      copy.merchant,
+      copy.team,
+      copy.verifyExit,
+      copy.impact,
+      copy.signOut,
+    ]);
     expect(rows(menu)[0]?.getAttribute('href')).toBe('/panel');
     expect(rows(menu)[0]?.getAttribute('aria-current')).toBe('page');
     expect(rows(menu)[1]?.getAttribute('href')).toBe('/panel/productos');
     expect(rows(menu)[2]?.getAttribute('href')).toBe('/alta');
+    // "Equipo" follows the stores entry (#338): the people who review for those stores.
+    expect(rows(menu)[3]?.getAttribute('href')).toBe('/alta/equipo');
+    // A seller verifies the exit at their own stores, so the staff screen is in their menu (#339).
+    expect(rows(menu)[4]?.getAttribute('href')).toBe('/staff');
 
     // A reviewer session left on the same phone is the next person's leak: sign-out clears it.
     services.staffSession.save({ stores: [{ id: 'store-demo', name: 'Demo' }] });
-    const signOut = rows(menu)[4] as HTMLButtonElement;
+    const signOut = rows(menu)[6] as HTMLButtonElement;
     signOut.click();
     expect(services.merchantSession.load()).toBeNull();
     expect(services.staffSession.load()).toBeNull();

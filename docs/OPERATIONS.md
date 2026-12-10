@@ -892,36 +892,41 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 - **Offline sign-out**: the PWA clears local state and calls the API best-effort; if the network is
   down the cookie may survive until its expiry, but the device shows the sign-in screen and the
   next sign-in overwrites it.
-- Staff access is **not** a separate credential: `/v1/staff/*` authenticates the reviewer's
-  account session (cookie in the browser, account bearer token for API clients), and signing the
+- Staff access is **not** a separate credential: `/v1/staff/*` authenticates the signed-in
+  account's session (cookie in the browser, account bearer token for API clients), and signing the
   account out revokes it like any other (ADR-0022).
 
-## Staff access (reviewer accounts, ADR-0022, ADR-0025)
+## Staff access (reviewer and seller accounts, ADR-0022, ADR-0025)
 
-The counter has no separate credential. A reviewer signs in at `/entrar` like every other role;
-the account's `role: 'reviewer'` and its store assignments (`reviewer_store_assignments`, #336)
-decide which stores the staff calls may read and write.
+The counter has no separate credential. A reviewer or a seller signs in at `/entrar` like every
+other role; a reviewer's store assignments (`reviewer_store_assignments`, #336) or a seller's
+ownership of its stores (#337) decide which stores the staff calls may read and write.
 
 - **Authentication**: `POST /v1/merchant/sessions` returns the session token for API clients; the
   PWA uses the HttpOnly cookie. `/v1/staff/*` accepts either one and never a store code, PIN or
   staff bearer token: those were removed by ADR-0022.
-- **Store scope**: the stores assigned to the reviewer, never a store the caller names at will. The
-  receipt's signed claims pick the store of a scan, and a receipt from a store the reviewer is not
-  assigned answers `other-store` without details. Store-scoped reads (`/v1/staff/checks`,
+- **Store scope**: the reviewer's assignments, or every store the seller owns (#337). The receipt's
+  signed claims pick the store of a scan, and a receipt from a store the account may not verify
+  answers `other-store` without details. Store-scoped reads (`/v1/staff/checks`,
   `/v1/staff/checks/recent`, `/v1/staff/payments/needs-review`, `/v1/staff/receipts/{id}`) accept
-  `?storeId=`: when the reviewer has one store it may be omitted; with several it is required
-  (`400 store-required`); a store the reviewer is not assigned answers `403 forbidden`. A seller
-  or buyer account answers `401 unauthorized` on the staff routes, never a staff screen.
+  `?storeId=`: when the account has one store it may be omitted; with several it is required
+  (`400 store-required`); a store the account may not verify answers `403 forbidden`. A buyer or
+  admin account answers `401 unauthorized` on the staff routes, never a staff screen.
+- **Sellers verify at their own stores (#337)**: a seller needs no reviewer account. Its staff
+  session lists every store whose `merchantId` is that seller, suspended stores included, so a
+  store suspended after the payment can still check its shopper out. The store-scope rules above
+  are the same: one store may omit `?storeId=`, several require it, and a store the seller does
+  not own is `403` (`other-store` for a scan).
 - **Removal**: the seller's `DELETE /v1/merchant/staff/{reviewerId}` disables the account, clears
   its assignments and deletes its sessions, so the reviewer's next staff request is `401`.
 - **Revocation**: signing the account out (`POST /v1/merchant/sessions/sign-out`) revokes its
   session; a role or assignment change takes effect on the next request because the role and the
   assignments are re-read from storage.
-- **Audit trail**: every check stores the store, the outcome and the **reviewer account id**
-  (`audit_checks.reviewer_account_id`, migration 20), so support can identify who verified a
-  receipt without a second credential. The historical `staff_token_id` stays `NULL` for every new
-  check; the retired token tables remain in the migration history only and nothing reads or
-  writes them.
+- **Audit trail**: every check stores the store, the outcome and the **account id of whoever
+  verified** (reviewer or seller; `audit_checks.reviewer_account_id`, migration 20), so support can
+  identify who verified a receipt without a second credential. The historical `staff_token_id`
+  stays `NULL` for every new check; the retired token tables remain in the migration history only
+  and nothing reads or writes them.
 
 ### Sellers create their reviewers (#336)
 

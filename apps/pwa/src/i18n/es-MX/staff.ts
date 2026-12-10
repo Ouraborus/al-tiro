@@ -12,8 +12,21 @@ export const staff = {
   loading: 'Abriendo tu tienda',
   home: {
     title: 'Personal',
-    heading: (store: string) => `Personal de apoyo · ${store}`,
+    /** The header of a staff account that verifies at one store (#339). */
+    oneStore: (store: string) => `Verificas en ${store}`,
+    /** The header when the account serves several stores; the selector below picks one (#339). */
+    severalStores: (count: number) => `Verificas en ${count} tiendas`,
     lede: 'Desde aquí verificas el comprobante de cada cliente en la salida.',
+    /** Nothing to verify yet: the account has no store assigned (#339). */
+    noStores: {
+      title: 'Aún no tienes tiendas asignadas',
+      body: 'Pídele a la persona dueña de la tienda que te asigne una.',
+    },
+    /** The store selector above the lists, shown when the account serves several stores (#339). */
+    store: {
+      label: 'Tienda',
+      changed: (store: string) => `Ahora ves ${store}`,
+    },
     /** `/staff` could not read the reviewer's store (network, 5xx): retry in place (#304). */
     loadingError: {
       title: 'No pudimos abrir tu tienda',
@@ -142,7 +155,7 @@ export const staff = {
       },
       'other-store': {
         title: 'Este comprobante es de otra tienda',
-        body: 'No corresponde a esta sucursal. Pide apoyo al encargado.',
+        body: 'Este comprobante es de una tienda que no tienes asignada. Pide apoyo al encargado.',
       },
       'not-paid': {
         title: 'Esta compra no está pagada',
@@ -185,6 +198,8 @@ export const staff = {
     facts: {
       total: 'Total',
       paidAt: 'Pagado',
+      /** The store the receipt belongs to, so the door sees whose pass it is (#339). */
+      store: 'Tienda',
     },
   },
 } as const;

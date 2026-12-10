@@ -1,10 +1,15 @@
-import type { RecentDifferenceDto } from '@al-tiro/contracts';
+import type { RecentDifferenceDto, StaffStoreRefDto } from '@al-tiro/contracts';
 import { createMenuTrigger } from '../../../app/app-menu';
 import { presentError, renderErrorState, type AppError, type ErrorAction } from '../../../app/errors';
 import type { FeatureView, ViewContext } from '../../../app/feature';
 import { PATHS } from '../../../app/paths';
-import type { StaffShellState } from './staff-shell-state';
-import { formatCheckedAt, LOADING, RECENT_DIFFERENCES_LOADING } from './staff-shell-state';
+import type { SignedInState, StaffShellState } from './staff-shell-state';
+import {
+  formatCheckedAt,
+  LOADING,
+  RECENT_DIFFERENCES_LOADING,
+  resolveSelectedStoreId,
+} from './staff-shell-state';
 import { StaffShellService } from './staff-shell.service';
 import { clearMerchantState } from '../../../services/merchant-state';
 import { renderReceiptLines } from '../receipt-lines';
@@ -18,10 +23,11 @@ type ReceiptSheetCopy = DifferencesCopy['receipt'];
 type Copy = ViewContext['strings']['staff'];
 
 /**
- * The reviewer's home (`/staff`). The account already signed in at `/entrar`; this screen turns
- * that session into the store to verify at, then shows the short staff home and the evidence.
- * There is no PIN form and no staff token: the account session is the only credential, and a
- * rejected session sends the device to the one login (ADR-0020).
+ * The staff home (`/staff`) for a reviewer and for the seller who owns the stores (#339). The
+ * account already signed in at `/entrar`; this screen turns that session into the stores it may
+ * verify at, then shows the staff home, the store selector and the evidence. There is no PIN form
+ * and no staff token: the account session is the only credential, and a rejected session sends
+ * the device to the one login (ADR-0020).
  */
 export class StaffShellView extends HTMLElement implements FeatureView {
   context: ViewContext | null = null;
@@ -29,6 +35,10 @@ export class StaffShellView extends HTMLElement implements FeatureView {
   private state: StaffShellState = LOADING;
   /** The differences section of the staff home, so its list can be repainted without a re-render. */
   private differencesSection: HTMLElement | null = null;
+  /** The checks panel, so the numbers follow the chosen store (#339). */
+  private checksSection: HTMLElement | null = null;
+  /** The polite live region that announces a store change (#339). */
+  private storeStatus: HTMLElement | null = null;
   /** The bottom sheet that shows the receipt behind a difference; created on first open. */
   private receiptSheetElement: AtBottomSheet | null = null;
 
@@ -38,23 +48,32 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     this.classList.add('staff-shell', 'at-screen');
     this.service = new StaffShellService(context.services);
     const session = this.service.session();
-    const store = this.service.store();
-    if (session && store) {
-      this.state = {
-        kind: 'signed-in',
-        storeName: store.name,
-        recent: RECENT_DIFFERENCES_LOADING,
-      };
-      this.render();
-      // The evidence is a second read: the staff home opens immediately and the list fills in.
-      void this.loadRecent();
+    if (session) {
+      this.openHome(session.stores);
       return;
     }
-    // A reviewer arrives with the account session (cookie) and no staff token: ask the API which
-    // store the account verifies at, then continue as signed in.
+    // A reviewer or seller arrives with the account session (cookie) and no staff stores: ask the
+    // API which stores the account verifies in, then continue as signed in.
     this.state = LOADING;
     this.render();
     void this.connectFromAccount();
+  }
+
+  /** The signed-in home for the stores the account may verify in (#339). */
+  private openHome(stores: readonly StaffStoreRefDto[]): void {
+    const accountId = this.service?.accountId() ?? null;
+    const remembered = accountId === null ? null : (this.service?.selectedStoreId(accountId) ?? null);
+    this.state = {
+      kind: 'signed-in',
+      stores,
+      selectedStoreId: resolveSelectedStoreId(stores, remembered),
+      recent: RECENT_DIFFERENCES_LOADING,
+    };
+    this.render();
+    if (stores.length > 0) {
+      // The evidence is a second read: the staff home opens immediately and the list fills in.
+      void this.loadRecent();
+    }
   }
 
   private async connectFromAccount(): Promise<void> {
@@ -64,9 +83,9 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     const ready = await service.provisionFromAccount();
     if (!this.isConnected) return;
     if (ready === 'session') {
-      // The session expired or the account is no longer a reviewer: the login is the only way in.
+      // The session expired or the account is no longer staff: the login is the only way in.
       // The local hint goes with it — an unverified hint would auto-forward the next visit back
-      // here and bounce the reviewer in a `/staff ↔ /entrar` loop.
+      // here and bounce the account in a `/staff ↔ /entrar` loop.
       clearMerchantState(context.services);
       void context.navigate(`${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.staff)}`, {
         replace: true,
@@ -79,17 +98,8 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       this.setState({ kind: 'failed', error: ready });
       return;
     }
-    // A reviewer with no assigned store never reaches this branch: `provisionFromAccount`
-    // returns the retryable error instead, so there is no store name to render (#336).
-    const store = service.store();
-    if (!store) return;
-    this.setState({
-      kind: 'signed-in',
-      storeName: store.name,
-      recent: RECENT_DIFFERENCES_LOADING,
-    });
+    this.openHome(service.stores());
     this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
-    void this.loadRecent();
   }
 
   private setState(next: StaffShellState): void {
@@ -103,6 +113,8 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     if (!context) return;
     const copy = context.strings.staff;
     this.differencesSection = null;
+    this.checksSection = null;
+    this.storeStatus = null;
     this.receiptSheetElement = null;
     this.replaceChildren(
       this.band(copy),
@@ -110,7 +122,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
         ? this.loadingContent(copy)
         : this.state.kind === 'failed'
           ? this.failedContent(copy, this.state.error)
-          : this.home(copy),
+          : this.home(copy, this.state),
     );
     this.updateDocumentTitle(copy);
   }
@@ -124,6 +136,14 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     const appName = this.context?.strings.app.name;
     if (!appName) return;
     document.title = `${copy.home.title} · ${appName}`;
+  }
+
+  /** The header greeting: the store name, the store count, or the neutral title without one. */
+  private heading(copy: Copy, state: StaffShellState): string {
+    if (state.kind !== 'signed-in') return state.kind === 'failed' ? copy.home.title : copy.loading;
+    if (state.stores.length === 0) return copy.home.title;
+    if (state.stores.length === 1) return copy.home.oneStore(state.stores[0]?.name ?? '');
+    return copy.home.severalStores(state.stores.length);
   }
 
   private band(copy: Copy): HTMLElement {
@@ -141,17 +161,12 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       appName: context?.strings.app.name ?? '',
       className: 'staff-shell__band',
       actions,
-      title:
-        state.kind === 'signed-in'
-          ? copy.home.heading(state.storeName)
-          : state.kind === 'failed'
-            ? copy.home.title
-            : copy.loading,
+      title: this.heading(copy, state),
       lede: copy.home.lede,
     });
   }
 
-  /** The brief wait while the reviewer's store is read from the account session. */
+  /** The brief wait while the account's stores are read from the session. */
   private loadingContent(copy: Copy): HTMLElement {
     const content = el('div', 'staff-shell__content');
     content.setAttribute('aria-busy', 'true');
@@ -194,7 +209,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     );
   }
 
-  /** A new attempt at reading the reviewer's store, without reloading the screen. */
+  /** A new attempt at reading the account's stores, without reloading the screen. */
   private retryFromAccount(): void {
     if (this.state.kind !== 'failed') return;
     this.setState(LOADING);
@@ -210,20 +225,40 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     const services = this.context?.services;
     if (!services) return;
     // One login, one sign-out: the account session and every other shared-device trace go too
-    // (staff hint, open visit, queued scans), and the next visit starts at the login.
+    // (staff stores and the remembered store choice, open visit, queued scans), and the next
+    // visit starts at the login (#195).
     clearMerchantState(services);
     void services.merchantApi.signOut();
     void this.context?.navigate(PATHS.access, { replace: true });
   }
 
-  private home(copy: Copy): HTMLElement {
+  private home(copy: Copy, state: SignedInState): HTMLElement {
     const content = el('div', 'staff-shell__content');
+    if (state.stores.length === 0) {
+      // Nothing to verify and nothing to scope: an honest empty state, no scanner and no lists.
+      const empty = el('div', 'at-empty staff-shell__no-stores');
+      const badge = el('span', 'at-empty__icon');
+      badge.append(icon('store'));
+      empty.append(
+        badge,
+        el('h2', '', copy.home.noStores.title),
+        el('p', 'at-empty__body', copy.home.noStores.body),
+      );
+      const status = announcer('staff-shell__no-stores-status');
+      content.append(empty, status);
+      announce(status, copy.home.noStores.title);
+      return content;
+    }
+
     const action = el('a', 'staff-shell__action');
     action.href = PATHS.staffVerify;
     const text = el('span', 'staff-shell__action-text');
     text.append(el('span', 'staff-shell__action-title', copy.home.verify));
     text.append(el('span', 'staff-shell__action-hint', copy.home.verifyHint));
     action.append(icon('qr-code'), text);
+
+    if (state.stores.length > 1) content.append(this.storePicker(copy, state));
+    content.append(action);
 
     const checks = el('section', 'staff-shell__checks');
     checks.append(
@@ -242,11 +277,57 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       el('p', 'staff-shell__differences-body', copy.home.differences.body),
     );
 
-    content.append(action, checks, differences);
+    content.append(checks, differences);
+    this.checksSection = checks;
     this.differencesSection = differences;
-    void this.loadSummary(checks);
+    const storeId = state.selectedStoreId;
+    void this.loadSummary(storeId);
     this.paintRecent();
     return content;
+  }
+
+  /**
+   * The store selector (#339): a native `<select>` with a visible label, shown when the account
+   * serves several stores. It drives the lists only; the scanner reads the store from the receipt.
+   */
+  private storePicker(copy: Copy, state: SignedInState): HTMLElement {
+    const picker = el('div', 'at-field staff-shell__store-picker');
+    const label = el('label', 'at-field__label staff-shell__store-label', copy.home.store.label);
+    label.htmlFor = 'staff-store-select';
+    const select = el('select', 'at-input staff-shell__store-select');
+    select.id = 'staff-store-select';
+    select.name = 'store';
+    for (const store of state.stores) {
+      const option = el('option', '', store.name);
+      option.value = store.id;
+      select.append(option);
+    }
+    select.value = state.selectedStoreId ?? '';
+    select.addEventListener('change', () => this.chooseStore(select.value));
+    const status = announcer('staff-shell__store-status');
+    this.storeStatus = status;
+    picker.append(label, select, status);
+    return picker;
+  }
+
+  /** Switches the store the lists read, remembers it for this account and announces it (#339). */
+  private chooseStore(storeId: string): void {
+    if (this.state.kind !== 'signed-in') return;
+    const store = this.state.stores.find((candidate) => candidate.id === storeId);
+    if (!store) return;
+    const accountId = this.service?.accountId() ?? null;
+    if (accountId !== null) this.service?.rememberStore(accountId, store.id);
+    this.state = { ...this.state, selectedStoreId: store.id, recent: RECENT_DIFFERENCES_LOADING };
+    if (this.checksSection) {
+      this.checksSection.setAttribute('aria-busy', 'true');
+      const line = this.checksSection.querySelector('.staff-shell__checks-line');
+      if (line) line.textContent = '';
+    }
+    this.paintRecent();
+    void this.loadRecent();
+    void this.loadSummary(store.id);
+    if (this.storeStatus)
+      announce(this.storeStatus, this.context?.strings.staff.home.store.changed(store.name) ?? '');
   }
 
   /** The evidence list, repainted in place when the read finishes (no focus is moved). */
@@ -335,8 +416,11 @@ export class StaffShellView extends HTMLElement implements FeatureView {
 
   private async loadRecent(): Promise<void> {
     if (!this.service || this.state.kind !== 'signed-in') return;
-    const recent = await this.service.differences();
+    const storeId = this.state.selectedStoreId;
+    const recent = await this.service.differences(storeId);
     if (!this.isConnected || this.state.kind !== 'signed-in') return;
+    // The account changed store while this read was in flight: the answer is for the old store.
+    if (this.state.selectedStoreId !== storeId) return;
     this.state = { ...this.state, recent };
     this.paintRecent();
   }
@@ -355,8 +439,9 @@ export class StaffShellView extends HTMLElement implements FeatureView {
    */
   private async openReceipt(receiptId: string): Promise<void> {
     const context = this.context;
-    if (!context) return;
+    if (!context || this.state.kind !== 'signed-in') return;
     const copy = context.strings.staff.home.differences.receipt;
+    const storeId = this.state.selectedStoreId;
     const sheet = this.receiptSheet(copy);
     const body = sheet.querySelector<HTMLElement>('.staff-shell__receipt-body');
     if (!body) return;
@@ -366,7 +451,7 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     sheet.show();
     announce(status, copy.loading);
 
-    const receipt = await this.service?.receipt(receiptId);
+    const receipt = await this.service?.receipt(receiptId, storeId);
     if (!sheet.open || !this.isConnected) return;
     if (!receipt) {
       body.replaceChildren(
@@ -424,16 +509,23 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     return sheet;
   }
 
-  /** The store's recent numbers: the panel that turns "trust me" into "here is what we found". */
-  private async loadSummary(card: HTMLElement): Promise<void> {
-    const summary = await this.service?.summary();
-    if (!this.isConnected || summary === null || summary === undefined) return;
-    const line = card.querySelector('.staff-shell__checks-line');
+  /** The chosen store's recent numbers: the panel that turns "trust me" into "here is what we found". */
+  private async loadSummary(storeId: string | null): Promise<void> {
+    const section = this.checksSection;
+    if (!section || storeId === null) return;
+    const summary = await this.service?.summary(storeId);
+    if (!this.isConnected || this.state.kind !== 'signed-in') return;
+    // The account changed store while this read was in flight: the numbers are for the old store.
+    if (this.state.selectedStoreId !== storeId) return;
+    const line = section.querySelector('.staff-shell__checks-line');
     if (line) {
       line.textContent =
-        summary.checks === 0
+        summary === null || summary === undefined
           ? (this.context?.strings.staff.home.checks.none ?? '')
-          : (this.context?.strings.staff.home.checks.line(summary.checks, summary.mismatches) ?? '');
+          : summary.checks === 0
+            ? (this.context?.strings.staff.home.checks.none ?? '')
+            : (this.context?.strings.staff.home.checks.line(summary.checks, summary.mismatches) ?? '');
     }
+    section.removeAttribute('aria-busy');
   }
 }
