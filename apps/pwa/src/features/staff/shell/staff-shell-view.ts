@@ -38,10 +38,11 @@ export class StaffShellView extends HTMLElement implements FeatureView {
     this.classList.add('staff-shell', 'at-screen');
     this.service = new StaffShellService(context.services);
     const session = this.service.session();
-    if (session) {
+    const store = this.service.store();
+    if (session && store) {
       this.state = {
         kind: 'signed-in',
-        storeName: session.store.name,
+        storeName: store.name,
         recent: RECENT_DIFFERENCES_LOADING,
       };
       this.render();
@@ -78,11 +79,13 @@ export class StaffShellView extends HTMLElement implements FeatureView {
       this.setState({ kind: 'failed', error: ready });
       return;
     }
-    const session = service.session();
-    if (!session) return;
+    // A reviewer with no assigned store never reaches this branch: `provisionFromAccount`
+    // returns the retryable error instead, so there is no store name to render (#336).
+    const store = service.store();
+    if (!store) return;
     this.setState({
       kind: 'signed-in',
-      storeName: session.store.name,
+      storeName: store.name,
       recent: RECENT_DIFFERENCES_LOADING,
     });
     this.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
