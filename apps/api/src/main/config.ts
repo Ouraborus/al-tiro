@@ -1,11 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { MIN_MERCHANT_PASSWORD_LENGTH } from '@al-tiro/contracts';
 import {
   Money,
   WEBHOOK_SECRET_OVERLAP_MS,
-  isValidMerchantEmail,
   isValidPaymentAccountId,
-  normalizeMerchantEmail,
   storeId,
   type StoreId,
 } from '@al-tiro/domain';
