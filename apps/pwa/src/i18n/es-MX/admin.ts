@@ -51,6 +51,23 @@ export const admin = {
     simulated: 'Simulado',
     differences: (mismatches: number) =>
       mismatches === 0 ? 'Sin diferencias' : mismatches === 1 ? '1 diferencia' : `${mismatches} diferencias`,
+    /** An archived store (#385): out of the directory, its QR opens nothing, history stays. */
+    archived: 'Archivada',
+    archivedOn: (date: string) => `Archivada el ${date}`,
+    archive: 'Archivar tienda',
+    archiveLabel: (name: string) => `Archivar ${name}`,
+  },
+  /** The admin's one write (#385): archiving a test, duplicate or abandoned store. */
+  archive: {
+    title: (name: string) => `¿Archivar ${name}?`,
+    body: 'Sale del directorio y su QR de entrada deja de abrir la tienda. Si tiene una cuenta de pey conectada, se desconecta y se borran sus llaves. Las compras y los comprobantes se conservan.',
+    reason: 'Motivo',
+    reasonHint: 'Queda guardado con la tienda. Por ejemplo: tienda de prueba del equipo.',
+    reasonError: 'Escribe el motivo, de 3 a 200 caracteres.',
+    confirm: 'Archivar tienda',
+    cancel: 'Cancelar',
+    done: (name: string) => `Archivaste ${name}.`,
+    failed: 'No pudimos archivar la tienda. Revisa tu conexión e inténtalo de nuevo.',
   },
   /**
    * The account directory under the overview (#344): who works where, for support. Read-only, so

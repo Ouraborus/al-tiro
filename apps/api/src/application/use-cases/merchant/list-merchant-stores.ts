@@ -37,7 +37,10 @@ export class ListMerchantStores {
   constructor(private readonly deps: ListMerchantStoresDependencies) {}
 
   async execute(input: ListMerchantStoresInput): Promise<ListMerchantStoresOutput> {
-    const stores = await this.deps.stores.findByMerchantId(input.merchantId);
+    // Archived stores leave the seller's lists (#385); their receipts stay verifiable.
+    const stores = (await this.deps.stores.findByMerchantId(input.merchantId)).filter(
+      (store) => !store.isArchived,
+    );
     return { stores, catalogTemplate: await this.catalogTemplate() };
   }
 
@@ -45,7 +48,7 @@ export class ListMerchantStores {
   private async catalogTemplate(): Promise<string | null> {
     for (const id of this.deps.catalogTemplateStoreIds) {
       const store = await this.deps.stores.findById(id);
-      if (store !== null) return store.entryCode;
+      if (store !== null && !store.isArchived) return store.entryCode;
     }
     return null;
   }

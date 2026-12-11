@@ -131,6 +131,44 @@
   min-inline-size: 0;
 }
 
+/* Rename and archive (#385): a quiet row under the daily actions, split by a hairline. */
+.onboarding__store-manage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.onboarding__store-archive {
+  color: var(--color-danger-text);
+}
+
+.onboarding__sheet-title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.onboarding__sheet-body {
+  margin: 0 0 var(--space-4);
+  color: var(--color-ink-muted);
+}
+
+.onboarding__sheet-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.onboarding__sheet-error {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-weight: var(--weight-medium);
+}
+
 .onboarding__store-action {
   flex: 1 1 8rem;
   min-inline-size: 0;

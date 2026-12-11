@@ -555,3 +555,68 @@ describe('onboarding screen', () => {
     expect(EMPTY_FORM).toEqual({ kind: 'form', submitting: false, error: null, failure: null });
   });
 });
+
+describe('renaming and archiving a store from /alta (#385)', () => {
+  const submit = (dialog: Element | null | undefined) =>
+    dialog?.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+
+  it('renames a store: the sheet starts with the current name and the list shows the new one', async () => {
+    const { view } = await mount({ storeNames: ['Kati'], saveRecord: false });
+    await vi.waitFor(() => expect(storeRows(view)).toHaveLength(1));
+
+    const edit = view.querySelector<HTMLButtonElement>('.onboarding__store-edit');
+    expect(edit?.getAttribute('aria-label')).toBe(copy.stores.editLabel('Kati'));
+    edit?.click();
+    const dialog = view.querySelector('dialog[data-sheet="edit"]');
+    const name = dialog?.querySelector<HTMLInputElement>('input[name="name"]');
+    expect(name?.value).toBe('Kati');
+    if (!name) throw new Error('name input missing');
+
+    name.value = 'K';
+    submit(dialog);
+    expect(dialog?.querySelector('.at-field__error')?.textContent).toBe(copy.stores.editSheet.nameError);
+
+    name.value = 'Tienda de Katia';
+    submit(dialog);
+    await vi.waitFor(() =>
+      expect(storeRows(view)[0]?.querySelector('.onboarding__store-name')?.textContent).toBe(
+        'Tienda de Katia',
+      ),
+    );
+    expect(view.querySelector('dialog[data-sheet="edit"]')).toBeNull();
+    expect(view.querySelector('[role="status"].at-visually-hidden')?.textContent).toBe(
+      copy.stores.renamed('Tienda de Katia'),
+    );
+  });
+
+  it('archives a store after the confirmation, which starts on "Cancelar"', async () => {
+    const { view, services } = await mount({ storeNames: ['Kati', 'Tienda de Katia'] });
+    await vi.waitFor(() => expect(storeRows(view)).toHaveLength(2));
+
+    view.querySelector<HTMLButtonElement>('.onboarding__store-archive')?.click();
+    const dialog = view.querySelector('dialog[data-sheet="archive"]');
+    expect(dialog?.querySelector('h2')?.textContent).toBe(copy.stores.archiveSheet.title('Kati'));
+    expect(document.activeElement?.textContent).toBe(copy.stores.archiveSheet.cancel);
+
+    submit(dialog);
+    await vi.waitFor(() => expect(storeRows(view)).toHaveLength(1));
+    expect(storeRows(view)[0]?.querySelector('.onboarding__store-name')?.textContent).toBe('Tienda de Katia');
+    expect(view.querySelector('[role="status"].at-visually-hidden')?.textContent).toBe(
+      copy.stores.archived('Kati'),
+    );
+    // The device still remembers the newest store, not the archived one.
+    expect(services.merchantStoreRecord.load()?.name).toBe('Tienda de Katia');
+  });
+
+  it('offers no edit or archive on the offline fallback row', async () => {
+    const { view } = await mount({
+      storeNames: ['Kati'],
+      beforeMount: (api) => {
+        api.fail = 'network-unavailable';
+      },
+    });
+    await vi.waitFor(() => expect(storeRows(view)).toHaveLength(1));
+    expect(view.querySelector('.onboarding__store-edit')).toBeNull();
+    expect(view.querySelector('.onboarding__store-archive')).toBeNull();
+  });
+});

@@ -14,6 +14,7 @@ import { ConfigureInvoicing } from '../../application/use-cases/merchant/configu
 import { ConnectPaymentAccount } from '../../application/use-cases/merchant/connect-payment-account.js';
 import { DisconnectPaymentAccount } from '../../application/use-cases/merchant/disconnect-payment-account.js';
 import { ListMerchantStores } from '../../application/use-cases/merchant/list-merchant-stores.js';
+import { ArchiveStore, RenameStore } from '../../application/use-cases/merchant/manage-store.js';
 import { ReadInvoicingSetup } from '../../application/use-cases/merchant/read-invoicing-setup.js';
 import { ReadPaymentAccount } from '../../application/use-cases/merchant/read-payment-account.js';
 import { RefreshPaymentAccount } from '../../application/use-cases/merchant/refresh-payment-account.js';
@@ -113,6 +114,8 @@ export function merchantRouter({
       catalog: repos.catalog,
     }),
     listMerchantStores: new ListMerchantStores({ stores: repos.stores, catalogTemplateStoreIds }),
+    renameStore: new RenameStore({ stores: repos.stores }),
+    archiveStore: new ArchiveStore({ stores: repos.stores, secrets, clock, logger: runtime.logger }),
     listStaff: new ListStaff({
       merchants: repos.merchants,
       reviewerAssignments: repos.reviewerAssignments,

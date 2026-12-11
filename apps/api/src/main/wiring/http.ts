@@ -96,7 +96,7 @@ export function wireHttp({
         invoicing,
         catalogTemplateStoreIds,
       }),
-      adminRouter({ runtime, persistence, auth }),
+      adminRouter({ runtime, persistence, auth, payments }),
       storeRouter({ runtime, persistence, payments, auth, catalogTemplateStoreIds }),
     ],
   });

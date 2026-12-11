@@ -130,7 +130,7 @@ export class RegisterStore {
    */
   private async resolveCatalogSource(entryCode: string, merchantId: MerchantId): Promise<Store | null> {
     const source = await this.deps.stores.findByEntryCode(entryCode);
-    if (source === null) return null;
+    if (source === null || source.isArchived) return null;
     if (source.merchantId === merchantId) return source;
     return this.deps.catalogTemplateStoreIds.includes(source.id) ? source : null;
   }

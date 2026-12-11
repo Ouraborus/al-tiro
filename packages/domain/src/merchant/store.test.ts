@@ -407,3 +407,61 @@ describe('paymentAccount', () => {
     expect(isValidPaymentAccountId('01JBANK')).toBe(true);
   });
 });
+
+describe('Store rename and archive (#385)', () => {
+  const now = new Date('2026-12-11T18:00:00.000Z');
+  const store = (): Store => {
+    const registered = register({ name: 'Kati', branch: 'CDMX' });
+    if (!registered.ok) throw new Error('fixture');
+    return registered.value;
+  };
+  const connected = (): Store => {
+    const account = paymentAccount({
+      provider: 'pey',
+      secretRef: defaultSecretRef(storeId('store-1')),
+      apiKeyId: '01JKEYA',
+      connectedAt: now,
+    });
+    if (!account.ok) throw new Error('fixture');
+    return store().connectPaymentAccount(account.value).withPaymentMode('live');
+  };
+
+  it('renames with the registration rules and keeps the entry code', () => {
+    const renamed = store().rename('  Tienda   de Katia ', '  ');
+    expect(renamed.ok).toBe(true);
+    if (!renamed.ok) return;
+    expect(renamed.value.name).toBe('Tienda de Katia');
+    expect(renamed.value.branch).toBeNull();
+    expect(renamed.value.entryCode).toBe('abarrotes-la-esquina');
+    expect(store().rename('K', null)).toEqual({ ok: false, error: 'invalid-name' });
+    expect(store().rename('Kati', 'x'.repeat(61))).toEqual({ ok: false, error: 'invalid-branch' });
+  });
+
+  it('archives once: forgets the payment account, goes back to demo and records who and why', () => {
+    const archived = connected().archiveBy('admin-1', '  tienda   de prueba ', now);
+    expect(archived.ok).toBe(true);
+    if (!archived.ok) return;
+    expect(archived.value.isArchived).toBe(true);
+    expect(archived.value.archive).toEqual({ at: now, by: 'admin-1', reason: 'tienda de prueba' });
+    expect(archived.value.paymentAccount).toBeNull();
+    expect(archived.value.paymentMode).toBe('demo');
+    expect(archived.value.entryCode).toBe('abarrotes-la-esquina');
+
+    const again = archived.value.archiveBy('merchant-2', 'otra', new Date('2027-01-01T00:00:00.000Z'));
+    expect(again.ok && again.value.archive).toEqual({ at: now, by: 'admin-1', reason: 'tienda de prueba' });
+  });
+
+  it('refuses a reason that is too long and freezes an archived store', () => {
+    expect(store().archiveBy('m', 'x'.repeat(201), now)).toEqual({ ok: false, error: 'invalid-reason' });
+    const archived = store().archiveBy('m', null, now);
+    if (!archived.ok) throw new Error('fixture');
+    expect(archived.value.archive?.reason).toBeNull();
+    expect(archived.value.rename('Otra tienda', null)).toEqual({ ok: false, error: 'store-archived' });
+  });
+
+  it('restores snapshots written before archiving as active stores', () => {
+    const old: StoreSnapshot = { ...store().toSnapshot() };
+    delete (old as { archive?: unknown }).archive;
+    expect(Store.restore(old).isArchived).toBe(false);
+  });
+});

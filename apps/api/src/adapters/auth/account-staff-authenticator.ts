@@ -1,3 +1,4 @@
+import type { StoreId } from '@al-tiro/domain';
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
 import type { StaffAuthenticator, StaffIdentity } from '../../application/ports/staff-authenticator.js';
 import type { ReviewerAssignmentRepository } from '../../application/ports/repositories/reviewer-assignment-repository.js';
@@ -27,9 +28,14 @@ export class AccountStaffAuthenticator implements StaffAuthenticator {
     const account = await this.accounts.authenticate(credential);
     if (!account || account.isDisabled) return null;
     if (account.role === 'reviewer') {
+      // An assignment to a store that was archived later is ignored (#385).
+      const assigned = await this.assignments.storesOf(account.id);
+      const active = await Promise.all(
+        assigned.map(async (id) => ((await this.stores.findById(id))?.isArchived === true ? null : id)),
+      );
       return {
         accountId: account.id,
-        storeIds: await this.assignments.storesOf(account.id),
+        storeIds: active.filter((id): id is StoreId => id !== null),
       };
     }
     if (account.role === 'seller') {
@@ -37,7 +43,11 @@ export class AccountStaffAuthenticator implements StaffAuthenticator {
       // the payment must still be able to check its shopper out. The same read `ListMerchantStores`
       // uses, so the staff session and the panel never disagree.
       const owned = await this.stores.findByMerchantId(account.id);
-      return { accountId: account.id, storeIds: owned.map((store) => store.id) };
+      // Archived stores left Al Tiro (#385): nobody verifies there any more.
+      return {
+        accountId: account.id,
+        storeIds: owned.filter((store) => !store.isArchived).map((store) => store.id),
+      };
     }
     return null;
   }

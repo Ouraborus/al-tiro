@@ -1,4 +1,4 @@
-import type { AdminAccountsDto, AdminOverviewDto } from '@al-tiro/contracts';
+import type { AdminAccountsDto, AdminOverviewDto, ArchivedStoreDto } from '@al-tiro/contracts';
 import { apiError, type AppError } from '../../app/errors';
 import type { AppServices } from '../../app/composition-root';
 import { clearMerchantState } from '../../services/merchant-state';
@@ -38,6 +38,20 @@ export class AdminService {
     const result = await this.services.adminApi.accounts();
     if (!result.ok) return this.failure(result);
     return { ok: true, accounts: result.value };
+  }
+
+  /** Archives a store for support (#385). The reason is checked by the API (3 to 200 chars). */
+  async archiveStore(
+    storeId: string,
+    reason: string,
+  ): Promise<
+    | { readonly ok: true; readonly archived: ArchivedStoreDto }
+    | { readonly ok: false; readonly error: 'session' }
+    | { readonly ok: false; readonly error: 'failed'; readonly failure: AppError }
+  > {
+    const result = await this.services.adminApi.archiveStore(storeId, reason);
+    if (!result.ok) return this.failure(result);
+    return { ok: true, archived: result.value };
   }
 
   /** The one place that decides between "sign in again" and "show the shared error state". */

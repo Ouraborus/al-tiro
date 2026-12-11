@@ -25,7 +25,8 @@ export class RepositoryStoreDirectory implements StoreDirectory {
 
   async findByEntryCode(entryCode: string): Promise<StoreProfile | null> {
     const store = await this.stores.findByEntryCode(entryCode);
-    return store ? profileOf(store) : null;
+    // An archived store's code stays reserved but opens nothing (#385).
+    return store && !store.isArchived ? profileOf(store) : null;
   }
 
   async findById(id: StoreProfile['id']): Promise<StoreProfile | null> {

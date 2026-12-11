@@ -11,6 +11,7 @@ import type {
   MerchantProductListDto,
   MerchantStaffResponse,
   MerchantStaffReviewerDto,
+  ArchivedStoreDto,
   MerchantStoreDto,
   MerchantStoresResponse,
   MexicanTimeZoneDto,
@@ -486,6 +487,40 @@ export class InMemoryMerchantApi implements MerchantApi {
     // Offboarding is idempotent: deleting an account that is already gone is a success.
     this.paymentAccounts.delete(storeId);
     return Promise.resolve(success(this.accountOf(storeId), 200));
+  }
+
+  renameStore(
+    storeId: string,
+    input: { name: string; branch: string | null },
+  ): Promise<ApiResult<MerchantStoreDto>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    const store = this.ownedStore(storeId);
+    if (!store) return Promise.resolve(failure('store-not-found', 404));
+    const name = input.name.trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 80) return Promise.resolve(failure('validation-failed', 400));
+    const branch = input.branch?.trim().replace(/\s+/g, ' ') || null;
+    const renamed = { ...store, name, branch };
+    this.stores.set(storeId, renamed);
+    return Promise.resolve(success(this.merchantStoreOf(storeId, renamed), 200));
+  }
+
+  /** Archived ids with the instant, so archiving again answers the first record (#385). */
+  private readonly archived = new Map<string, string>();
+
+  archiveStore(storeId: string): Promise<ApiResult<ArchivedStoreDto>> {
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    const session = this.activeSession();
+    if (!session) return Promise.resolve(failure('unauthorized', 401));
+    if (this.storeOwners.get(storeId) !== session.merchant.id) {
+      return Promise.resolve(failure('store-not-found', 404));
+    }
+    const archivedAt = this.archived.get(storeId) ?? this.now().toISOString();
+    this.archived.set(storeId, archivedAt);
+    // Out of every list: the store and its account leave this fake like they leave the API.
+    this.stores.delete(storeId);
+    this.paymentAccounts.delete(storeId);
+    return Promise.resolve(success({ id: storeId, archivedAt }, 200));
   }
 
   /** Scripts a suspended account for screen tests (the real API learns it from pey). */
