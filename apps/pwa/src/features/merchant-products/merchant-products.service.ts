@@ -32,6 +32,11 @@ export type SaveResult =
   | { readonly kind: 'session' }
   | { readonly kind: 'failed'; readonly failure: AppError };
 
+export type RemoveResult =
+  | { readonly kind: 'removed' }
+  | { readonly kind: 'session' }
+  | { readonly kind: 'failed'; readonly failure: AppError };
+
 /**
  * The catalog screen's use of the app services (#334): the seller's own stores, a product by its
  * barcode, the full list and the idempotent save. No DOM and no copy: the view decides what to say.
@@ -109,6 +114,25 @@ export class MerchantProductsService {
     }
     // The API answers 201 for a product it created and 200 for one it repriced.
     return { kind: 'saved', product: result.value, created: result.status === 201 };
+  }
+
+  /**
+   * Removes the product from the store's catalog (#386). Soft delete: past sales keep resolving
+   * and saving the same barcode again reactivates it. A product the API already does not have is
+   * treated as removed, so a double tap and a retry stay idempotent.
+   */
+  async remove(storeId: string, barcode: string): Promise<RemoveResult> {
+    if (!this.services.merchantSession.load()) return { kind: 'session' };
+    const result = await this.services.merchantApi.removeProductByBarcode(storeId, barcode);
+    if (!result.ok) {
+      if (isSessionInvalid(result.error)) {
+        clearMerchantState(this.services);
+        return { kind: 'session' };
+      }
+      if (result.error === 'product-not-found') return { kind: 'removed' };
+      return { kind: 'failed', failure: apiError(result.error, result.status, result) };
+    }
+    return { kind: 'removed' };
   }
 
   /** Every product of the store, sorted by name by the API. */

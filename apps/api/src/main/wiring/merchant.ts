@@ -4,6 +4,7 @@ import { merchantRoutes } from '../../adapters/http/merchant-routes.js';
 import { storeRoutes } from '../../adapters/http/store-routes.js';
 import {
   FindMerchantProductByBarcode,
+  RemoveMerchantProductByBarcode,
   SaveMerchantProductByBarcode,
 } from '../../application/use-cases/catalog/manage-products.js';
 import {
@@ -50,6 +51,30 @@ export interface MerchantRouterDeps {
    * `APP_ENV=debug`, empty in production. Never a merchant's store.
    */
   readonly catalogTemplateStoreIds: readonly StoreId[];
+}
+
+/**
+ * The catalog and tax use cases, grouped so `merchantRouter` stays within the lint line budget.
+ * They only read the shared stores/catalog repositories and the injected clock.
+ */
+function catalogUseCases(repos: Persistence['repositories'], clock: Runtime['clock']) {
+  return {
+    listMerchantProducts: new ListMerchantProducts({ stores: repos.stores, catalog: repos.catalog }),
+    confirmProductTax: new ConfirmProductTax({ stores: repos.stores, catalog: repos.catalog, clock }),
+    findMerchantProductByBarcode: new FindMerchantProductByBarcode({
+      stores: repos.stores,
+      catalog: repos.catalog,
+    }),
+    saveMerchantProductByBarcode: new SaveMerchantProductByBarcode({
+      stores: repos.stores,
+      catalog: repos.catalog,
+    }),
+    removeMerchantProductByBarcode: new RemoveMerchantProductByBarcode({
+      stores: repos.stores,
+      catalog: repos.catalog,
+      clock,
+    }),
+  };
 }
 
 /**
@@ -103,16 +128,7 @@ export function merchantRouter({
     throttle: auth.throttle,
     readPaymentAccount: new ReadPaymentAccount({ stores: repos.stores }),
     readInvoicingSetup: new ReadInvoicingSetup({ stores: repos.stores }),
-    listMerchantProducts: new ListMerchantProducts({ stores: repos.stores, catalog: repos.catalog }),
-    confirmProductTax: new ConfirmProductTax({ stores: repos.stores, catalog: repos.catalog, clock }),
-    findMerchantProductByBarcode: new FindMerchantProductByBarcode({
-      stores: repos.stores,
-      catalog: repos.catalog,
-    }),
-    saveMerchantProductByBarcode: new SaveMerchantProductByBarcode({
-      stores: repos.stores,
-      catalog: repos.catalog,
-    }),
+    ...catalogUseCases(repos, clock),
     listMerchantStores: new ListMerchantStores({ stores: repos.stores, catalogTemplateStoreIds }),
     renameStore: new RenameStore({ stores: repos.stores }),
     archiveStore: new ArchiveStore({ stores: repos.stores, secrets, clock, logger: runtime.logger }),

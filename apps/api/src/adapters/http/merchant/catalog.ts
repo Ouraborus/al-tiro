@@ -15,6 +15,8 @@ import type {
 } from '../../../application/use-cases/catalog/merchant-products.js';
 import type {
   FindMerchantProductByBarcode,
+  RemoveMerchantProductByBarcode,
+  RemoveMerchantProductByBarcodeError,
   SaveMerchantProductByBarcode,
   SaveMerchantProductByBarcodeError,
 } from '../../../application/use-cases/catalog/manage-products.js';
@@ -48,6 +50,21 @@ const SAVE_PRODUCT_ERRORS: Record<SaveMerchantProductByBarcodeError, { code: Err
   'internal-error': { code: 'internal-error', message: 'Could not save the product' },
 };
 
+const REMOVE_PRODUCT_ERRORS: Record<
+  RemoveMerchantProductByBarcodeError,
+  { code: ErrorCode; message: string }
+> = {
+  'store-not-found': { code: 'store-not-found', message: 'Unknown store for this merchant' },
+  'invalid-barcode': {
+    code: 'invalid-barcode',
+    message: 'barcode: a valid EAN-13, EAN-8 or UPC-A code',
+  },
+  'product-not-found': {
+    code: 'product-not-found',
+    message: 'The store has no product with this barcode',
+  },
+};
+
 export interface MerchantCatalogRouterDependencies {
   readonly auth: MerchantAuthenticator;
   /** The store's products with their tax data, and the merchant's confirmation of it (#135). */
@@ -56,6 +73,8 @@ export interface MerchantCatalogRouterDependencies {
   /** Load or reprice a product by scanning its barcode (#333). */
   readonly findMerchantProductByBarcode: FindMerchantProductByBarcode;
   readonly saveMerchantProductByBarcode: SaveMerchantProductByBarcode;
+  /** Soft-delete a product by barcode; loading it again reactivates it (#386). */
+  readonly removeMerchantProductByBarcode: RemoveMerchantProductByBarcode;
 }
 
 /** Product list and tax confirmation of one owned store (CFDI prerequisites, #135). */
@@ -127,6 +146,23 @@ export function merchantCatalogRouter(deps: MerchantCatalogRouterDependencies): 
       .status(result.value.created ? 201 : 200)
       .set('cache-control', 'no-store')
       .json(merchantProductToDto(result.value.product));
+  });
+
+  router.delete(route(ENDPOINTS.removeMerchantProductByBarcode), async (req, res) => {
+    const merchant = await sellerIdentity(req, res, deps.auth);
+    if (!merchant) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const result = await deps.removeMerchantProductByBarcode.execute({
+      merchantId: merchant.id,
+      storeId: storeIdValue,
+      barcode: String(req.params['barcode'] ?? ''),
+    });
+    if (!result.ok) {
+      const { code, message } = REMOVE_PRODUCT_ERRORS[result.error];
+      return sendError(res, code, message);
+    }
+    res.status(204).set('cache-control', 'no-store').end();
   });
 
   router.put(route(ENDPOINTS.confirmProductTax), async (req, res) => {

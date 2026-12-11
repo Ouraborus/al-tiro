@@ -4,6 +4,7 @@ import {
   err,
   ok,
   productId,
+  removeProduct,
   type MerchantId,
   type Money,
   type Product,
@@ -11,6 +12,7 @@ import {
   type Result,
   type StoreId,
 } from '@al-tiro/domain';
+import type { Clock } from '../../ports/clock.js';
 import type { CatalogRepository } from '../../ports/repositories/catalog-repository.js';
 import type { StoreRepository } from '../../ports/repositories/store-repository.js';
 import { findOwnedStore } from '../merchant/store-access.js';
@@ -65,6 +67,8 @@ export interface SaveMerchantProductByBarcodeDependencies {
  * - A barcode already on a **unit** product is the same product: its id, barcode, tax data (and
  *   who/when confirmed it) and `requiresCheck` are kept, only the name and the price change.
  *   Weighted products have no barcode, so one can never hold this code.
+ * - A removed product loaded again is reactivated: rebuilding it drops `removedAt` while keeping
+ *   its id, tax data and `requiresCheck`, so the merchant's new name and price go live (#386).
  * - A new barcode gets a deterministic id (`<storeId>-bc-<barcode>`), so a retry of the same load
  *   is not a duplicate: `PUT` is idempotent by barcode.
  * - No tax data is invented: a new product shows up in the existing "missing tax" list, which is
@@ -88,7 +92,10 @@ export class SaveMerchantProductByBarcode {
     const barcode = Barcode.parse(input.barcode);
     if (!barcode.ok) return err('invalid-barcode');
 
-    const existing = await this.deps.catalog.findByBarcode(input.storeId, barcode.value);
+    const existing = await this.deps.catalog.findByBarcode(input.storeId, barcode.value, {
+      // A removed product is reactivated by loading its barcode again (#386).
+      includeRemoved: true,
+    });
     const unit =
       existing !== null && existing.pricing.kind === 'unit'
         ? this.reprice(existing, input.storeId, input.name, input.price)
@@ -104,7 +111,11 @@ export class SaveMerchantProductByBarcode {
     return ok(unit.value);
   }
 
-  /** The same product, relabelled and repriced: identity, tax data and `requiresCheck` stay. */
+  /**
+   * The same product, relabelled and repriced: identity, tax data and `requiresCheck` stay.
+   * `createProduct` rebuilds it without `removedAt`, which is also what reactivates a removed
+   * product (#386).
+   */
   private reprice(
     existing: Product,
     storeId: StoreId,
@@ -147,5 +158,46 @@ export class SaveMerchantProductByBarcode {
       requiresCheck: false,
     });
     return created.ok ? ok({ product: created.value, created: true }) : created;
+  }
+}
+
+export type RemoveMerchantProductByBarcodeError = 'store-not-found' | 'invalid-barcode' | 'product-not-found';
+
+export interface RemoveMerchantProductByBarcodeDependencies {
+  readonly stores: StoreRepository;
+  readonly catalog: CatalogRepository;
+  readonly clock: Clock;
+}
+
+/**
+ * Removes the store's product for one barcode (#386). Soft delete: past carts, receipts and
+ * metrics keep resolving the product by id, while scanning and listing hide it. Loading the
+ * barcode again reactivates it through `SaveMerchantProductByBarcode`.
+ *
+ * The store must belong to the signed-in merchant; another merchant's store answers
+ * `store-not-found`, exactly like an unknown id. An unknown (or already removed) barcode answers
+ * `product-not-found`.
+ */
+export class RemoveMerchantProductByBarcode {
+  constructor(private readonly deps: RemoveMerchantProductByBarcodeDependencies) {}
+
+  async execute(input: {
+    readonly merchantId: MerchantId;
+    readonly storeId: StoreId;
+    readonly barcode: string;
+  }): Promise<Result<Product, RemoveMerchantProductByBarcodeError>> {
+    const owned = await findOwnedStore(this.deps.stores, input.merchantId, input.storeId);
+    if (!owned.ok) return owned;
+    const barcode = Barcode.parse(input.barcode);
+    if (!barcode.ok) return err('invalid-barcode');
+    // The default lookup hides removed products, so removing twice answers `product-not-found`.
+    const existing = await this.deps.catalog.findByBarcode(input.storeId, barcode.value);
+    if (existing === null) return err('product-not-found');
+
+    const removed = removeProduct(existing, this.deps.clock.now());
+    const saved = await this.deps.catalog.save(removed);
+    // Only `removedAt` changed, so barcode and item code cannot collide with another product.
+    if (!saved.ok) throw new Error(`Catalog refused a removal: ${saved.error}`);
+    return ok(removed);
   }
 }

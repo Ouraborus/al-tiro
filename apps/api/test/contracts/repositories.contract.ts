@@ -159,6 +159,35 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(found?.pricing.kind === 'unit' && found.pricing.price.centavos).toBe(2_800);
       });
 
+      it('hides a removed product from scanning and listing, but keeps it by id (#386)', async () => {
+        const at = new Date('2026-12-04T12:00:00.000Z');
+        const milk = { ...aUnitProduct(), removedAt: at };
+        const tomato = { ...aWeighedProduct(), removedAt: at };
+        await repos.catalog.save(milk);
+        await repos.catalog.save(tomato);
+
+        expect(await repos.catalog.findByBarcode(DEMO_STORE, barcode(BARCODES.ean13))).toBeNull();
+        expect(await repos.catalog.findByItemCode(DEMO_STORE, '00042')).toBeNull();
+        expect(await repos.catalog.listByStore(DEMO_STORE)).toEqual([]);
+
+        // History still resolves the same product, with its removal stamp.
+        expect((await repos.catalog.findById(milk.id))?.removedAt).toEqual(at);
+        // Reactivation needs the removed row: the save use case asks for it explicitly.
+        expect(
+          (
+            await repos.catalog.findByBarcode(DEMO_STORE, barcode(BARCODES.ean13), {
+              includeRemoved: true,
+            })
+          )?.id,
+        ).toBe(milk.id);
+
+        // Saving it again without `removedAt` makes it live and scannable once more.
+        await repos.catalog.save(aUnitProduct());
+        const live = await repos.catalog.findByBarcode(DEMO_STORE, barcode(BARCODES.ean13));
+        expect(live?.removedAt).toBeUndefined();
+        expect((await repos.catalog.listByStore(DEMO_STORE)).map((p) => p.id)).toEqual([milk.id]);
+      });
+
       it('lists a store catalog sorted by name, without other stores', async () => {
         await repos.catalog.save(aUnitProduct({ id: 'p-b', name: 'Tortillas 1 kg', barcode: BARCODES.ean8 }));
         await repos.catalog.save(aUnitProduct({ id: 'p-a', name: 'Arroz 1 kg', barcode: BARCODES.upcA }));

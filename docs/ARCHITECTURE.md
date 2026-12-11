@@ -734,7 +734,10 @@ loading/empty/error/offline states.
 
 `apps/pwa/src/features/merchant-products/` is the seller's catalog screen (#334): scan a barcode
 with the shared scanner port or type it, then load the product's name and real price (sent as
-integer centavos to the idempotent barcode endpoint) or reprice the one already there. It keeps
+integer centavos to the idempotent barcode endpoint), rename/reprice the one already there, or
+remove it behind a confirmation (#386). Removal is a soft delete: `removedAt` hides the product
+from the list and from scanning while past carts, receipts and metrics keep resolving by id, and
+loading the barcode again reactivates it. It keeps
 the last 20 loaded products at hand, searches the full catalog client-side, and is seller-only:
 the store comes from the API list, never from the address. The camera code stays lazy-loaded with
 the screen's chunk; without a camera the manual code path covers the same loop.

@@ -94,22 +94,30 @@ export class SqliteCatalogRepository implements CatalogRepository {
     return one(this.db.prepare('SELECT data FROM products WHERE id = ?').get(id), (p: Product) => p);
   }
 
-  async findByBarcode(storeId: StoreId, barcode: Barcode): Promise<Product | null> {
-    const row = this.db
-      .prepare('SELECT data FROM products WHERE store_id = ? AND barcode = ?')
-      .get(storeId, barcode.value);
+  async findByBarcode(
+    storeId: StoreId,
+    barcode: Barcode,
+    options?: { readonly includeRemoved?: boolean },
+  ): Promise<Product | null> {
+    const sql =
+      options?.includeRemoved === true
+        ? 'SELECT data FROM products WHERE store_id = ? AND barcode = ?'
+        : 'SELECT data FROM products WHERE store_id = ? AND barcode = ? AND removed_at IS NULL';
+    const row = this.db.prepare(sql).get(storeId, barcode.value);
     return one(row, (p: Product) => p);
   }
 
   async findByItemCode(storeId: StoreId, itemCode: string): Promise<Product | null> {
     const row = this.db
-      .prepare('SELECT data FROM products WHERE store_id = ? AND item_code = ?')
+      .prepare('SELECT data FROM products WHERE store_id = ? AND item_code = ? AND removed_at IS NULL')
       .get(storeId, itemCode);
     return one(row, (p: Product) => p);
   }
 
   async listByStore(storeId: StoreId): Promise<readonly Product[]> {
-    const rows = this.db.prepare('SELECT data FROM products WHERE store_id = ?').all(storeId) as {
+    const rows = this.db
+      .prepare('SELECT data FROM products WHERE store_id = ? AND removed_at IS NULL')
+      .all(storeId) as {
       data: string;
     }[];
     return rows.map((r) => decode<Product>(r.data)).sort((a, b) => a.name.localeCompare(b.name, 'es-MX'));
@@ -120,9 +128,11 @@ export class SqliteCatalogRepository implements CatalogRepository {
     try {
       this.db
         .prepare(
-          `INSERT INTO products (id, store_id, name, barcode, item_code, data) VALUES (?, ?, ?, ?, ?, ?)
+          `INSERT INTO products (id, store_id, name, barcode, item_code, removed_at, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET store_id = excluded.store_id, name = excluded.name,
-             barcode = excluded.barcode, item_code = excluded.item_code, data = excluded.data`,
+             barcode = excluded.barcode, item_code = excluded.item_code,
+             removed_at = excluded.removed_at, data = excluded.data`,
         )
         .run(
           product.id,
@@ -130,6 +140,7 @@ export class SqliteCatalogRepository implements CatalogRepository {
           product.name,
           product.barcode?.value ?? null,
           itemCode,
+          product.removedAt?.toISOString() ?? null,
           encode(product),
         );
       return ok(undefined);

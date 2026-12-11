@@ -515,4 +515,13 @@ export const MIGRATIONS: readonly Migration[] = [
         WHERE buyer_account_id IS NOT NULL;
     `,
   },
+  {
+    version: 25,
+    name: 'product soft delete',
+    // #386: removing a product keeps the row so past carts, receipts and metrics still resolve it
+    // by id. The column is the indexed filter for scanning and listing; existing rows are live.
+    sql: `
+      ALTER TABLE products ADD COLUMN removed_at TEXT;
+    `,
+  },
 ];

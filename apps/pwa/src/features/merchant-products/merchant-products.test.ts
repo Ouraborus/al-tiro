@@ -96,6 +96,23 @@ const manualDialog = (view: HTMLElement): HTMLDialogElement | null =>
   view.querySelector<HTMLDialogElement>('.merchant-products__manual-dialog');
 const sheetDialog = (view: HTMLElement): HTMLDialogElement | null =>
   view.querySelector<HTMLDialogElement>('.merchant-products__sheet-dialog');
+const removeDialog = (view: HTMLElement): HTMLDialogElement | null =>
+  view.querySelector<HTMLDialogElement>('.merchant-products__remove-dialog');
+
+/** Opens the edit sheet of an existing product from the catalog list. */
+const openEditFromList = async (view: HTMLElement) => {
+  view.querySelector<HTMLButtonElement>('.merchant-products__list-open')?.click();
+  await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+};
+
+/** Clicks the destructive action of the edit sheet and waits for the confirmation. */
+const openRemoveConfirm = async (view: HTMLElement): Promise<HTMLDialogElement> => {
+  sheetDialog(view)?.querySelector<HTMLButtonElement>('.merchant-products__remove')?.click();
+  await vi.waitFor(() => expect(removeDialog(view)?.open).toBe(true));
+  const dialog = removeDialog(view);
+  if (!dialog) throw new Error('the remove confirmation did not open');
+  return dialog;
+};
 
 /** Types a code in the manual sheet and submits it. */
 const typeCode = async (view: HTMLElement, code: string) => {
@@ -288,6 +305,21 @@ describe('merchant products service', () => {
     const result = await service.listProducts('store-1');
     expect(result).toMatchObject({ ok: true, missingTax: 1 });
     expect(String(fetch.mock.calls[0]?.[0])).toBe('https://api.test/v1/merchant/stores/store-1/products');
+  });
+
+  it('removes a product with DELETE and no body, mapping 204 to removed', async () => {
+    const { service, fetch } = serviceWith(() => new Response(null, { status: 204 }));
+    const result = await service.remove('store-1', KNOWN);
+    expect(result).toEqual({ kind: 'removed' });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(String(url)).toBe(`https://api.test/v1/merchant/stores/store-1/products/by-barcode/${KNOWN}`);
+    expect(init?.method).toBe('DELETE');
+    expect(init?.body).toBeUndefined();
+  });
+
+  it('treats a product the API no longer has as already removed', async () => {
+    const { service } = serviceWith(() => json(404, { error: { code: 'product-not-found', message: 'x' } }));
+    expect(await service.remove('store-1', KNOWN)).toEqual({ kind: 'removed' });
   });
 });
 
@@ -491,6 +523,93 @@ describe('merchant products view', () => {
     expect(sheetDialog(view)?.querySelector('.merchant-products__sheet-title')?.textContent).toBe(
       copy.sheet.editHeading,
     );
+  });
+
+  it('saves the edited name of an existing product', async () => {
+    const { view, merchantApi, store } = await mount({ products: [aProduct()] });
+    await openEditFromList(view);
+    fillSheet(view, { name: 'Leche entera light 1 L' });
+    submitSheet(view);
+
+    await vi.waitFor(() => expect(merchantApi.productSaves).toHaveLength(1));
+    expect(merchantApi.productSaves[0]).toMatchObject({
+      storeId: store.id,
+      barcode: KNOWN,
+      input: { name: 'Leche entera light 1 L', priceCentavos: 2_650 },
+    });
+    const saved = await merchantApi.listProducts(store.id);
+    if (!saved.ok) throw new Error(saved.error);
+    expect(saved.value.products[0]?.name).toBe('Leche entera light 1 L');
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-products__list-row')?.textContent).toContain(
+        'Leche entera light 1 L',
+      ),
+    );
+  });
+
+  it('asks for confirmation before removing an existing product', async () => {
+    const { view, merchantApi } = await mount({ products: [aProduct()] });
+    await openEditFromList(view);
+
+    const remove = sheetDialog(view)?.querySelector<HTMLButtonElement>('.merchant-products__remove');
+    expect(remove?.textContent).toBe(copy.remove.action);
+    expect(remove?.className).toContain('at-button--danger');
+
+    const dialog = await openRemoveConfirm(view);
+    expect(dialog.querySelector('.merchant-products__remove-title')?.textContent).toBe(
+      copy.remove.title('Leche entera 1 L'),
+    );
+    expect(dialog.querySelector('.merchant-products__remove-body')?.textContent).toBe(copy.remove.body);
+    expect(dialog.querySelector('[data-action="confirm-remove"]')?.textContent).toBe(copy.remove.confirm);
+    expect(dialog.querySelector('.merchant-products__cancel-remove')?.textContent).toBe(copy.remove.cancel);
+    expect(document.activeElement).toBe(dialog.querySelector('.merchant-products__cancel-remove'));
+    // Opening the confirmation alone never removes anything.
+    expect(merchantApi.productRemovals).toHaveLength(0);
+  });
+
+  it('does not offer removal while creating a new product', async () => {
+    const { view } = await mount();
+    await typeCode(view, UNKNOWN);
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    expect(sheetDialog(view)?.querySelector('.merchant-products__remove')).toBeNull();
+  });
+
+  it('closes the confirmation on Cancelar without removing the product', async () => {
+    const { view, merchantApi } = await mount({ products: [aProduct()] });
+    await openEditFromList(view);
+    const dialog = await openRemoveConfirm(view);
+
+    dialog.querySelector<HTMLButtonElement>('.merchant-products__cancel-remove')?.click();
+
+    await vi.waitFor(() => expect(removeDialog(view)?.open).toBe(false));
+    expect(merchantApi.productRemovals).toHaveLength(0);
+    // The edit sheet survives: Cancelar only dismisses the confirmation.
+    expect(sheetDialog(view)?.open).toBe(true);
+  });
+
+  it('removes the product only after confirming and drops it from both lists', async () => {
+    const { view, merchantApi, store, toast } = await mount({ products: [aProduct()] });
+    // Save it once so "Cargados hoy" holds the row as well as the full catalog.
+    await openEditFromList(view);
+    submitSheet(view);
+    await vi.waitFor(() => expect(view.querySelector('.merchant-products__recent-row')).not.toBeNull());
+
+    view.querySelector<HTMLButtonElement>('.merchant-products__recent-row')?.click();
+    await vi.waitFor(() => expect(sheetDialog(view)?.open).toBe(true));
+    const dialog = await openRemoveConfirm(view);
+    dialog.querySelector<HTMLButtonElement>('[data-action="confirm-remove"]')?.click();
+
+    await vi.waitFor(() => expect(merchantApi.productRemovals).toHaveLength(1));
+    expect(merchantApi.productRemovals[0]).toEqual({ storeId: store.id, barcode: KNOWN });
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Quitaste Leche entera 1 L del catálogo'));
+    await vi.waitFor(() => expect(removeDialog(view)?.open).toBe(false));
+    expect(sheetDialog(view)?.open).toBe(false);
+    // The refresh from the API leaves both lists without the product.
+    await vi.waitFor(() => expect(view.querySelector('.merchant-products__list-row')).toBeNull());
+    expect(view.querySelector('.merchant-products__recent-row')).toBeNull();
+    const products = await merchantApi.listProducts(store.id);
+    if (!products.ok) throw new Error(products.error);
+    expect(products.value.products).toHaveLength(0);
   });
 
   it('keeps the form filled with a retry when the save fails', async () => {

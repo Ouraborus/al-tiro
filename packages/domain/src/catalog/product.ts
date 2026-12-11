@@ -29,6 +29,12 @@ export interface Product {
   readonly tax?: TaxProfile;
   /** Who confirmed `tax` and when (#135). Absent for data that came from a seed or an import. */
   readonly taxConfirmation?: TaxConfirmation;
+  /**
+   * When the merchant removed the product (#386), if they did. Soft delete: history keeps
+   * resolving the product by id, but it is hidden from scanning and listing. Loading its barcode
+   * again reactivates it.
+   */
+  readonly removedAt?: Date;
 }
 
 export interface TaxConfirmation {
@@ -80,4 +86,17 @@ export function confirmProductTax(product: Product, tax: TaxProfile, by: Merchan
 /** Whether a product can appear on a CFDI: it needs merchant-confirmed tax data. */
 export function isInvoiceable(product: Product): boolean {
   return product.tax !== undefined;
+}
+
+/**
+ * Removes a product from the store's catalog (#386). Soft delete: the product stays so past
+ * carts, receipts and metrics keep resolving it by id; scanning and listing skip it.
+ */
+export function removeProduct(product: Product, at: Date): Product {
+  return { ...product, removedAt: at };
+}
+
+/** Whether a product was soft-deleted and must stay out of scanning and listing (#386). */
+export function isRemoved(product: Product): boolean {
+  return product.removedAt !== undefined;
 }

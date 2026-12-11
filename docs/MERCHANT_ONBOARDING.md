@@ -231,7 +231,7 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 | `Store` aggregate, `paymentMode: 'demo' \| 'live'`, entry code | Done (`packages/domain/src/merchant/`), with `merchantId` and a `PaymentAccount` (#96, #98, #99) | — |
 | Store registration from `/alta` | Done, requires a merchant session, starts `demo` (#99); a catalog is copied only from the merchant's own store or the deployment template (#296) | — |
 | Store discovery | `GET /v1/merchant/stores` lists the signed-in merchant's stores with their payment summary (#107); `/alta` and `/panel` read it instead of the device record | — |
-| Product catalog by barcode | `GET`/`PUT /v1/merchant/stores/{storeId}/products/by-barcode/{barcode}` loads a product the store did not have or reprices the one it has, idempotently and keeping its tax data (#333); the seller scans the shelf and types the name and real price | A bulk import or a write tool in the MCP server |
+| Product catalog by barcode | `GET`/`PUT`/`DELETE /v1/merchant/stores/{storeId}/products/by-barcode/{barcode}` loads a product the store did not have, renames and reprices the one it has (idempotently, keeping its tax data) or removes it from the catalog with a soft delete (#333, #386); the seller scans the shelf and types the name and real price | A bulk import or a write tool in the MCP server |
 | Resolver by store | `StoreAwarePaymentGatewayResolver` + `PeyGatewayFactory`: one gateway per store from its own credentials (#98) | — |
 | Secret storage | `SecretStore` encrypted at rest (#97); the connect endpoint writes the merchant's key and secret (#100) | — |
 | Webhook per store | Routed by `apiKeyId`, verified with the store's own secret (#96, #98) | — |
@@ -378,10 +378,18 @@ that already exists; `GET` on the same path returns the product, or `404 product
 nobody loaded that code yet (the seller screen then opens the create form).
 
 The PUT is idempotent by barcode: a newly loaded product gets the id `<storeId>-bc-<barcode>`, and
-a second load with a new price updates the same product, keeping its id, its confirmed tax data
-(and who/when confirmed it) and its `requiresCheck` flag. Names are 1–80 characters after trimming; prices are integer
+a second load with a new name and price updates the same product, keeping its id, its confirmed tax
+data (and who/when confirmed it) and its `requiresCheck` flag. Names are 1–80 characters after
+trimming; prices are integer
 centavos above zero and at most MXN 99,999.99. No tax data is invented, so a new product appears in
 the `missingTax` list until the merchant confirms it. An invalid code answers `invalid-barcode`
 (422). Carts that already hold the product keep their line prices — cart lines are snapshots —
 only new scans use the new price. Only the store's owner can read or write: a reviewer gets 403, an
 unauthenticated call 401, and another merchant's store answers exactly like an unknown one.
+
+`DELETE` on the same path removes the product from the catalog (#386): it answers `204`, stamps
+`removedAt`, and the product stops appearing in the list and stops resolving by barcode or scale
+item code for scanning. It is a soft delete: `findById` still returns it, so past carts, receipts
+and metrics keep resolving. Loading the same barcode again reactivates that same product with the
+new name and price, keeping its tax data. Unknown codes answer `404 product-not-found` and invalid
+ones `422 invalid-barcode`.

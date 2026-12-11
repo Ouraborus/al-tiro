@@ -448,6 +448,14 @@ export const ENDPOINTS = {
       'internal-error',
     ],
   },
+  removeMerchantProductByBarcode: {
+    method: 'DELETE',
+    path: '/v1/merchant/stores/{storeId}/products/by-barcode/{barcode}',
+    summary:
+      'Remove a product from the catalog (soft delete: past sales keep resolving, loading the barcode again reactivates it) (#386)',
+    audience: 'merchant',
+    errors: ['invalid-barcode', 'unauthorized', 'forbidden', 'store-not-found', 'product-not-found'],
+  },
   confirmProductTax: {
     method: 'PUT',
     path: '/v1/merchant/stores/{storeId}/products/{productId}/tax',

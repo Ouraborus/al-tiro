@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
+import { createStore, signInMerchant, signUpMerchant, uniqueSuffix } from './support/merchant';
 import { enterStore, signInBuyer, signOut } from './support/roles';
 
 const PRODUCT = { barcode: '96385074', name: 'Pan de caja grande', price: '42.50' };
+const RENAMED = 'Pan de caja integral';
 
 /**
  * The seller loads one product from the shelf (#334): open the catalog from `/panel`, type the
@@ -20,6 +21,7 @@ test('a seller loads a product by barcode and a shopper scans it at that price',
   await expect(products).toBeVisible();
   await products.click();
   await expect(page).toHaveURL(/\/panel\/productos\?tienda=[\w-]+$/);
+  const productsUrl = page.url();
   await expect(page.getByRole('heading', { level: 1, name: 'Productos de tu tienda' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Escanear producto' })).toBeVisible();
 
@@ -63,4 +65,35 @@ test('a seller loads a product by barcode and a shopper scans it at that price',
   await page.getByRole('button', { name: 'Agregar producto' }).click();
   await expect(page.locator('.scanner__card')).toContainText(PRODUCT.name);
   await expect(page.locator('.scanner__card')).toContainText('$45.90');
+
+  // Back as the seller: rename the product, then remove it last so the shopper already bought.
+  await signOut(page);
+  await signInMerchant(page, email);
+  await page.goto(productsUrl);
+  await expect(page.getByRole('heading', { level: 1, name: 'Productos de tu tienda' })).toBeVisible();
+
+  const listedRow = page.locator('.merchant-products__list-row', { hasText: PRODUCT.name });
+  await expect(listedRow).toHaveCount(1);
+  await listedRow.click();
+  const rename = page.getByRole('dialog', { name: 'Ya está en tu tienda' });
+  await expect(rename.getByLabel('Nombre del producto')).toHaveValue(PRODUCT.name);
+  await rename.getByLabel('Nombre del producto').fill(RENAMED);
+  await rename.getByRole('button', { name: 'Guardar precio' }).click();
+  await expect(page.getByText(`Listo: ${RENAMED} a $45.90`)).toBeVisible();
+  const renamedRow = page.locator('.merchant-products__list-row', { hasText: RENAMED });
+  await expect(renamedRow).toHaveCount(1);
+  await expect(page.locator('.merchant-products__list-row', { hasText: PRODUCT.name })).toHaveCount(0);
+
+  // Removing asks first: the confirmation names the product and keeps past sales untouched.
+  await renamedRow.click();
+  const removeEdit = page.getByRole('dialog', { name: 'Ya está en tu tienda' });
+  await removeEdit.getByRole('button', { name: 'Quitar del catálogo' }).click();
+  const confirm = page.getByRole('dialog', { name: `¿Quitar ${RENAMED} del catálogo?` });
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText(
+    'Ya no se podrá escanear en tu tienda. Las compras pasadas no cambian.',
+  );
+  await confirm.getByRole('button', { name: 'Quitar del catálogo' }).click();
+  await expect(page.getByText(`Quitaste ${RENAMED} del catálogo`)).toBeVisible();
+  await expect(page.locator('.merchant-products__list-row', { hasText: RENAMED })).toHaveCount(0);
 });

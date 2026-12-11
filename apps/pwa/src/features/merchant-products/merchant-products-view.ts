@@ -128,6 +128,18 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
   private priceError!: HTMLElement;
   private sheetProblem!: HTMLElement;
   private submitButton!: HTMLButtonElement;
+  private productForm!: HTMLFormElement;
+  private removeButton!: HTMLButtonElement;
+  private removeSheet!: AtBottomSheet;
+  private removeDialog!: HTMLDialogElement;
+  private removeTitle!: HTMLElement;
+  private removeBody!: HTMLElement;
+  private removeProblem!: HTMLElement;
+  private removeConfirm!: HTMLButtonElement;
+  private removeCancel!: HTMLButtonElement;
+
+  /** The product the confirmation sheet would remove; `null` while no confirmation is open. */
+  private removing: MerchantProductDto | null = null;
 
   /** The element focus goes back to when a sheet closes (the scan button, or the invoker). */
   private invoker: HTMLElement | null = null;
@@ -248,6 +260,7 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
     this.buildCameraSheet();
     this.buildManualSheet();
     this.buildProductSheet();
+    this.buildRemoveSheet();
     this.replaceChildren(
       this.bandHost,
       this.contentHost,
@@ -255,21 +268,28 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
       this.cameraSheet,
       this.manualSheet,
       this.productSheet,
+      this.removeSheet,
       this.announcerRegion,
     );
   }
 
   /** Wires a sheet's close/cancel lifecycle: cleanup plus focus back to the invoker. */
-  private prepareSheet(sheet: AtBottomSheet, dialog: HTMLDialogElement, onClose: () => void): void {
+  private prepareSheet(
+    sheet: AtBottomSheet,
+    dialog: HTMLDialogElement,
+    onClose: () => void,
+    restore: () => void = () => this.restoreFocus(),
+  ): void {
     dialog.addEventListener('cancel', (event) => {
       // The browser would close it itself; doing it here keeps the same path in tests and in
       // engines that do not implement `closedby`, and lets the camera resume deterministically.
       event.preventDefault();
-      this.closeSheet(sheet);
+      sheet.close();
+      restore();
     });
     dialog.addEventListener('close', () => {
       onClose();
-      this.restoreFocus();
+      restore();
     });
   }
 
@@ -389,6 +409,7 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
 
     const form = el('form', 'merchant-products__sheet-form');
     form.noValidate = true;
+    this.productForm = form;
     const name = createField({
       id: `merchant-products-name-${this.instanceId}`,
       name: 'name',
@@ -430,6 +451,14 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
     this.submitButton.type = 'submit';
     const cancel = el('button', 'at-button at-button--secondary at-button--block merchant-products__cancel');
     cancel.type = 'button';
+    // The destructive action lives after Cancelar and only appears when editing an existing
+    // product: a brand-new code has nothing to remove yet.
+    this.removeButton = el(
+      'button',
+      'at-button at-button--danger at-button--block merchant-products__remove',
+    );
+    this.removeButton.type = 'button';
+    this.removeButton.addEventListener('click', () => this.openRemoveSheet());
     form.append(name.field, price.field, this.sheetProblem, this.submitButton, cancel);
     this.productDialog.append(head, this.sheetTitle, this.sheetBody, form);
     this.productSheet.append(this.productDialog);
@@ -447,6 +476,7 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
       const priceHint = price.field.querySelector('.at-field__hint');
       if (priceHint) priceHint.textContent = copy.sheet.priceHint;
       cancel.textContent = copy.sheet.cancel;
+      this.removeButton.textContent = copy.remove.action;
     }
 
     form.addEventListener('submit', (event) => {
@@ -455,6 +485,61 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
     });
     cancel.addEventListener('click', () => this.closeSheet(this.productSheet));
     this.prepareSheet(this.productSheet, this.productDialog, () => this.syncCamera());
+  }
+
+  /**
+   * The destructive confirmation (#386), built once: its title names the product, and the safe
+   * action (Cancelar) takes focus so a blind tap never removes the product.
+   */
+  private buildRemoveSheet(): void {
+    this.removeSheet = document.createElement('at-bottom-sheet') as AtBottomSheet;
+    this.removeSheet.className = 'merchant-products__remove-sheet';
+    this.removeDialog = document.createElement('dialog');
+    // It borrows the edit sheet's layout so the confirmation reads like the rest of the screen.
+    this.removeDialog.className = 'merchant-products__sheet-dialog merchant-products__remove-dialog';
+    this.removeDialog.setAttribute('aria-labelledby', `merchant-products-remove-${this.instanceId}`);
+
+    this.removeTitle = el('h2', 'merchant-products__sheet-title merchant-products__remove-title');
+    this.removeTitle.id = `merchant-products-remove-${this.instanceId}`;
+    this.removeBody = el('p', 'merchant-products__sheet-body merchant-products__remove-body');
+    this.removeProblem = el('div', 'merchant-products__sheet-problem merchant-products__remove-problem');
+
+    this.removeConfirm = el(
+      'button',
+      'at-button at-button--danger at-button--block merchant-products__confirm-remove',
+    );
+    this.removeConfirm.type = 'button';
+    this.removeConfirm.dataset['action'] = 'confirm-remove';
+    this.removeCancel = el(
+      'button',
+      'at-button at-button--secondary at-button--block merchant-products__cancel-remove',
+    );
+    this.removeCancel.type = 'button';
+
+    const copy = this.strings?.merchantProducts;
+    if (copy) {
+      this.removeBody.textContent = copy.remove.body;
+      this.removeConfirm.textContent = copy.remove.confirm;
+      this.removeCancel.textContent = copy.remove.cancel;
+    }
+
+    this.removeConfirm.addEventListener('click', () => void this.removeProduct());
+    this.removeCancel.addEventListener('click', () => this.closeSheet(this.removeSheet, false));
+    const form = el('form', 'merchant-products__sheet-form');
+    form.noValidate = true;
+    form.addEventListener('submit', (event) => event.preventDefault());
+    form.append(this.removeProblem, this.removeConfirm, this.removeCancel);
+    this.removeDialog.append(this.removeTitle, this.removeBody, form);
+    this.removeSheet.append(this.removeDialog);
+    this.prepareSheet(
+      this.removeSheet,
+      this.removeDialog,
+      () => {
+        this.removing = null;
+      },
+      // Back to the edit sheet that opened the confirmation; never to the destructive action.
+      () => this.restoreAfterRemove(),
+    );
   }
 
   private get strings() {
@@ -975,10 +1060,98 @@ export class MerchantProductsView extends HTMLElement implements FeatureView {
     this.submitButton.textContent = product ? copy.sheet.saveEdit : copy.sheet.saveCreate;
     this.submitButton.disabled = false;
     this.submitButton.removeAttribute('aria-busy');
+    // Removing only makes sense for a product that already exists in the store.
+    if (product) this.productForm.append(this.removeButton);
+    else this.removeButton.remove();
     const focus = firstEmptyField({ name: this.nameInput.value, price: this.priceInput.value });
     this.openSheet(this.productSheet, focus === 'price' ? this.priceInput : this.nameInput);
     // Nothing is read behind the open sheet, but the camera stays running underneath.
     this.syncCamera();
+  }
+
+  /** Opens the confirmation for the product the edit sheet is showing. */
+  private openRemoveSheet(): void {
+    const copy = this.strings?.merchantProducts;
+    const product = this.editing;
+    if (!copy || !product || this.busy) return;
+    this.removing = product;
+    this.removeTitle.textContent = copy.remove.title(product.name);
+    this.removeProblem.replaceChildren();
+    this.removeConfirm.disabled = false;
+    this.removeConfirm.removeAttribute('aria-busy');
+    this.removeConfirm.textContent = copy.remove.confirm;
+    this.removeSheet.show();
+    // The safe action takes focus: a destructive confirmation never lands on the destructive one.
+    this.removeCancel.focus({ preventScroll: true });
+  }
+
+  /** Removes the product only after the confirmation: soft delete, then the list is re-read. */
+  private async removeProduct(): Promise<void> {
+    const context = this.context;
+    const service = this.service;
+    const copy = context?.strings.merchantProducts;
+    const store = this.selected;
+    const product = this.removing;
+    const barcode = product?.barcode ?? null;
+    if (!context || !service || !copy || !store || !product || barcode === null || this.busy) return;
+
+    this.busy = true;
+    this.removeProblem.replaceChildren();
+    this.removeConfirm.disabled = true;
+    this.removeConfirm.setAttribute('aria-busy', 'true');
+    this.removeConfirm.textContent = copy.remove.removing;
+    const result = await service.remove(store.id, barcode);
+    this.busy = false;
+    if (!this.isConnected) return;
+    this.removeConfirm.disabled = false;
+    this.removeConfirm.removeAttribute('aria-busy');
+    this.removeConfirm.textContent = copy.remove.confirm;
+
+    if (result.kind === 'removed') {
+      // Both lists drop the row now; the API list confirms it and drops the missing-tax count.
+      this.products = this.products.filter((candidate) => candidate.id !== product.id);
+      this.recent = this.recent.filter((candidate) => candidate.id !== product.id);
+      this.removing = null;
+      this.closeSheet(this.removeSheet, false);
+      this.closeSheet(this.productSheet, false);
+      this.editing = null;
+      this.editingBarcode = null;
+      this.invoker = null;
+      this.actionsHost.querySelector<HTMLElement>('.merchant-products__scan')?.focus({ preventScroll: true });
+      this.syncCamera();
+      // The toast region is a polite live region: the removal is announced to assistive tech.
+      context.toast?.(copy.remove.removed(product.name));
+      await this.loadProducts();
+      return;
+    }
+    if (result.kind === 'session') {
+      void context.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
+      return;
+    }
+    // Network or server failure: the confirmation stays open and offers the retry. A store the
+    // account no longer owns offers the store list instead of a blind retry.
+    const accessLost = isAccessLost(result.failure);
+    this.removeProblem.replaceChildren(
+      this.errorPanel(result.failure, {
+        onRetry: () => void this.removeProduct(),
+        ...(accessLost
+          ? {
+              wording: { title: copy.noAccess.heading, body: copy.noAccess.body } as ErrorCopy,
+              icon: 'store' as ErrorIcon,
+              stores: true,
+            }
+          : { wording: copy.errors.remove as ErrorCopy }),
+      }),
+    );
+  }
+
+  /** Returns focus to the edit sheet after the confirmation closes, or to its invoker. */
+  private restoreAfterRemove(): void {
+    if (this.productDialog.open) {
+      this.removeButton.focus({ preventScroll: true });
+      return;
+    }
+    this.restoreFocus();
   }
 
   private async submitProduct(): Promise<void> {
