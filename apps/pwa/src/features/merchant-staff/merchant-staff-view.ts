@@ -151,17 +151,25 @@ export class MerchantStaffView extends HTMLElement implements FeatureView {
   }
 
   private main(copy: Copy): HTMLElement {
-    const wrapper = el('div', 'merchant-staff__main');
-    if (this.notice !== null) wrapper.append(this.noticeCard(copy, this.notice));
+    // On desktop the list takes the main column and the one-time notice plus the add action sit
+    // in the sticky aside; the source keeps the phone order (add before list) for the thumb zone.
+    const wrapper = el('div', 'merchant-staff__main at-split');
+    const panel = el('div', 'merchant-staff__panel at-split__aside merchant-staff__stack');
+    const listPanel = el('div', 'merchant-staff__list-panel');
+    if (this.notice !== null) panel.append(this.noticeCard(copy, this.notice));
     if (this.state.kind === 'loading') {
-      wrapper.append(this.loadingBody(copy));
+      listPanel.append(this.loadingBody(copy));
     } else if (this.state.kind === 'error') {
-      wrapper.append(this.errorBody(copy, this.state.error));
+      listPanel.append(this.errorBody(copy, this.state.error));
     } else if (this.state.reviewers.length === 0) {
-      wrapper.append(this.emptyBody(copy));
+      listPanel.append(this.emptyBody(copy));
     } else {
-      wrapper.append(this.addAction(copy), this.listBody(copy, this.state.reviewers));
+      panel.append(this.addAction(copy));
+      listPanel.append(this.listBody(copy, this.state.reviewers));
     }
+    // No empty grid cell when the state has nothing to say in the aside.
+    if (panel.childElementCount > 0) wrapper.append(panel);
+    wrapper.append(listPanel);
     return wrapper;
   }
 
