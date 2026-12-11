@@ -75,3 +75,15 @@
 .privacy__home {
   margin-block-start: var(--space-2);
 }
+
+/* Tablet and desktop: a centred 40rem reading column with a little more air under the band. The
+   paragraphs keep their own 60ch measure, safely inside the 70ch limit. */
+@media (min-width: 48rem) {
+  .privacy {
+    --screen-max: 40rem;
+  }
+
+  .privacy__content {
+    padding-block-start: var(--space-8);
+  }
+}
