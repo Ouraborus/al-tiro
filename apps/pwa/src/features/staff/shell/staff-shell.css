@@ -268,3 +268,38 @@
     transition: none;
   }
 }
+
+/* ---------- Tablet and desktop (#373, DESIGN.md "Responsive") ----------
+ * A seller often runs this on an iPad at the counter. Pushing the content to the bottom only
+ * helps a thumb on a phone; on a tall tablet it leaves a gap under the band, so the home starts
+ * at the top. On desktop the verify action, the store picker and the week's numbers take the
+ * left column and the recent differences the right. */
+@media (min-width: 48rem) {
+  .staff-shell__content {
+    align-content: start;
+    padding-block-start: var(--space-8);
+  }
+}
+
+@media (min-width: 64rem) {
+  .staff-shell {
+    --screen-max: 64rem;
+  }
+
+  .staff-shell__content:has(> .staff-shell__differences) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-auto-flow: row dense;
+    column-gap: var(--space-8);
+  }
+
+  .staff-shell__content > :not(.staff-shell__differences) {
+    grid-column: 1;
+  }
+
+  .staff-shell__content > .staff-shell__differences {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: start;
+    align-content: start;
+  }
+}
