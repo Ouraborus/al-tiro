@@ -325,3 +325,16 @@
     animation-duration: var(--refresh-ms, 15000ms);
   }
 }
+
+/* Tablet and desktop: a receipt is a small, honest object. Its bezel and QR stay in a centred
+   column of about 28rem instead of stretching across a laptop. Phones keep the full column. */
+@media (min-width: 48rem) {
+  .exit-pass {
+    --screen-max: 28rem;
+  }
+
+  .exit-pass__content {
+    gap: var(--space-6);
+    padding-block: var(--space-6);
+  }
+}
