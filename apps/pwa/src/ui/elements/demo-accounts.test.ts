@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  DEMO_ACCOUNT_PICK,
   DEMO_ACCOUNTS_TOGGLE,
   defineElements,
   type DemoAccountItem,
+  type DemoAccountPickDetail,
   type DemoAccountsToggleDetail,
 } from '../index';
 
@@ -148,5 +150,54 @@ describe('<at-demo-accounts>', () => {
     const copies = [...element.querySelectorAll('at-copy-value')];
     expect(copies.map((copy) => copy.getAttribute('value'))).toEqual(['al-tiro-demo', 'admin@al-tiro.mx']);
     expect(element.querySelectorAll('.at-demo-accounts__role')).toHaveLength(1);
+  });
+
+  describe('with pick (#393)', () => {
+    const PICK_ACCOUNTS: readonly DemoAccountItem[] = ACCOUNTS.map((account) => ({
+      ...account,
+      pickLabel: `${account.roleLabel}: ${account.email}. Llenar el acceso con esta cuenta`,
+      pickedLabel: `Listo, llenamos la cuenta del ${account.roleLabel}. Toca Entrar.`,
+    }));
+
+    it('renders one button per account instead of copy buttons, and hides the password row', () => {
+      const element = mount({ pick: '' });
+      element.accounts = PICK_ACCOUNTS;
+
+      const picks = [...element.querySelectorAll<HTMLButtonElement>('.at-demo-accounts__pick')];
+      expect(picks.map((pick) => pick.getAttribute('aria-label'))).toEqual([
+        'Comprador: comprador@al-tiro.mx. Llenar el acceso con esta cuenta',
+        'Vendedor: demo@al-tiro.mx. Llenar el acceso con esta cuenta',
+      ]);
+      expect(picks.every((pick) => pick.type === 'button')).toBe(true);
+      expect(picks[0]?.textContent).toContain('comprador@al-tiro.mx');
+      expect(element.querySelector('.at-demo-accounts__list at-copy-value')).toBeNull();
+      expect(element.querySelector<HTMLElement>('.at-demo-accounts__password')?.hidden).toBe(true);
+    });
+
+    it('emits the picked email and announces it politely', () => {
+      vi.useFakeTimers();
+      const element = mount({ pick: '' });
+      element.accounts = PICK_ACCOUNTS;
+      const { live } = parts(element);
+      const picked: string[] = [];
+      document.body.addEventListener(DEMO_ACCOUNT_PICK, (event) => {
+        picked.push((event as CustomEvent<DemoAccountPickDetail>).detail.email);
+      });
+
+      element.querySelectorAll<HTMLButtonElement>('.at-demo-accounts__pick')[1]?.click();
+      vi.advanceTimersByTime(150);
+
+      expect(picked).toEqual(['demo@al-tiro.mx']);
+      expect(live.textContent).toBe('Listo, llenamos la cuenta del Vendedor. Toca Entrar.');
+    });
+
+    it('goes back to copy buttons when the attribute is removed', () => {
+      const element = mount({ pick: '' });
+      element.removeAttribute('pick');
+
+      expect(element.querySelector('.at-demo-accounts__pick')).toBeNull();
+      expect(element.querySelectorAll('.at-demo-accounts__list at-copy-value')).toHaveLength(2);
+      expect(element.querySelector<HTMLElement>('.at-demo-accounts__password')?.hidden).toBe(false);
+    });
   });
 });

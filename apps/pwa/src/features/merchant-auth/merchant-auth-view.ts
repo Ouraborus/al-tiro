@@ -15,8 +15,10 @@ import type { GoogleSignIn, GoogleSignInFailure } from '../../services/google-si
 import {
   createBand,
   createField,
+  DEMO_ACCOUNT_PICK,
   DEMO_ACCOUNTS_TOGGLE,
   el,
+  type DemoAccountPickDetail,
   type AtDemoAccounts,
   type DemoAccountsToggleDetail,
   type FieldParts,
@@ -151,7 +153,9 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     const copy = context.strings.demoAccounts;
     const element = document.createElement('at-demo-accounts') as AtDemoAccounts;
     element.setAttribute('title', copy.title);
-    element.setAttribute('lede', copy.lede);
+    // A tap fills the sign-in form (#393): nothing to copy or type on the login.
+    element.setAttribute('pick', '');
+    element.setAttribute('lede', copy.pickLede);
     element.setAttribute('password', DEMO_PASSWORD);
     element.setAttribute('password-label', copy.passwordLabel);
     element.setAttribute('password-copy-label', copy.copyPassword(DEMO_PASSWORD));
@@ -167,7 +171,12 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
         roleLabel,
         email: account.email,
         copyLabel: copy.copyEmail(roleLabel, account.email),
+        pickLabel: copy.pickEmail(roleLabel, account.email),
+        pickedLabel: copy.picked(roleLabel),
       };
+    });
+    element.addEventListener(DEMO_ACCOUNT_PICK, (event) => {
+      this.fillDemoAccount((event as CustomEvent<DemoAccountPickDetail>).detail.email, element);
     });
     const stored = context.services.demoAccountsPreference.isCollapsed();
     element.collapsed = stored ?? defaultDemoAccountsCollapsed();
@@ -178,6 +187,24 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     });
     this.demoAccountsElement = element;
     return element;
+  }
+
+  /**
+   * Fills the sign-in form with a published demo account (#393): the visitor only taps "Entrar".
+   * A sign-up form switches to sign-in first (these accounts exist). On a phone the card folds to
+   * its chip so the form and its button are in view; the choice is remembered like a manual fold.
+   */
+  private fillDemoAccount(email: string, accounts: AtDemoAccounts): void {
+    if (this.state.mode === 'sign-up') this.switchMode('sign-in');
+    this.values.email = email;
+    this.values.password = DEMO_PASSWORD;
+    if (this.state.error !== null || this.state.failure !== null) {
+      this.setState({ ...this.state, error: null, failure: null });
+    }
+    if (this.inputs.email) this.inputs.email.value = email;
+    if (this.inputs.password) this.inputs.password.value = DEMO_PASSWORD;
+    if (typeof matchMedia === 'function' && !matchMedia('(min-width: 48rem)').matches) accounts.collapse();
+    this.querySelector<HTMLButtonElement>('form button[type="submit"]')?.focus({ preventScroll: false });
   }
 
   /** The Google block, or `null` when the build has no client id (the screen is exactly as before). */

@@ -262,7 +262,8 @@ describe('merchant auth screen', () => {
     if (!element) throw new Error('expected the demo accounts card');
 
     expect(element.getAttribute('title')).toBe(esMX.demoAccounts.title);
-    expect(element.getAttribute('lede')).toBe(esMX.demoAccounts.lede);
+    expect(element.getAttribute('lede')).toBe(esMX.demoAccounts.pickLede);
+    expect(element.hasAttribute('pick')).toBe(true);
     expect(element.getAttribute('password')).toBe('al-tiro-demo');
     expect(element.accounts.map((account) => account.email)).toEqual([
       'comprador@al-tiro.mx',
@@ -277,6 +278,53 @@ describe('merchant auth screen', () => {
     // A mode switch re-renders the form but moves the same card; it is never duplicated.
     expect(view.querySelector('at-demo-accounts')).toBe(element);
     expect(view.querySelectorAll('at-demo-accounts')).toHaveLength(1);
+  });
+
+  it('fills the sign-in form from a tapped demo account and signs in with one more tap (#393)', async () => {
+    const merchantApi = new InMemoryMerchantApi();
+    await merchantApi.signUp({
+      name: 'Comprador demo',
+      email: 'comprador@al-tiro.mx',
+      password: 'al-tiro-demo',
+      role: 'buyer',
+    });
+    const { view, navigate, services } = withMatchMedia(false, () => mount({ merchantApi }));
+    const element = view.querySelector('at-demo-accounts') as AtDemoAccounts | null;
+    if (!element) throw new Error('expected the demo accounts card');
+    element.collapsed = false;
+
+    withMatchMedia(false, () => element.querySelector<HTMLButtonElement>('.at-demo-accounts__pick')?.click());
+
+    const email = view.querySelector<HTMLInputElement>('input[name="email"]');
+    const password = view.querySelector<HTMLInputElement>('input[name="password"]');
+    expect(email?.value).toBe('comprador@al-tiro.mx');
+    expect(password?.value).toBe('al-tiro-demo');
+    // On a phone the card folds so the form is in view, and focus waits on "Entrar".
+    expect(element.collapsed).toBe(true);
+    expect(document.activeElement).toBe(view.querySelector('form button[type="submit"]'));
+
+    submit(view);
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/tiendas', { replace: true }));
+    expect(services.merchantSession.load()?.merchant.email).toBe('comprador@al-tiro.mx');
+  });
+
+  it('switches a sign-up form to sign in before filling a demo account, and keeps the card open when wide', () => {
+    const { view } = withMatchMedia(true, () => mount());
+    switchMode(view);
+    expect(view.querySelector('input[name="name"]')).not.toBeNull();
+    const element = view.querySelector('at-demo-accounts') as AtDemoAccounts | null;
+    if (!element) throw new Error('expected the demo accounts card');
+    element.collapsed = false;
+
+    withMatchMedia(true, () =>
+      element.querySelectorAll<HTMLButtonElement>('.at-demo-accounts__pick')[1]?.click(),
+    );
+
+    expect(view.querySelector('h1')?.textContent).toBe(copy.signIn.heading);
+    expect(view.querySelector('input[name="name"]')).toBeNull();
+    expect(view.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('demo@al-tiro.mx');
+    expect(view.querySelector<HTMLInputElement>('input[name="password"]')?.value).toBe('al-tiro-demo');
+    expect(element.collapsed).toBe(false);
   });
 
   it.each([
