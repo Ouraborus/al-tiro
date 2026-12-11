@@ -1,5 +1,6 @@
 import {
   err,
+  isRemoved,
   ok,
   type Barcode,
   type Product,
@@ -19,17 +20,26 @@ export class InMemoryCatalogRepository implements CatalogRepository {
     return this.products.get(id) ?? null;
   }
 
-  async findByBarcode(storeId: StoreId, barcode: Barcode): Promise<Product | null> {
-    return this.find((p) => p.storeId === storeId && p.barcode?.value === barcode.value);
+  async findByBarcode(
+    storeId: StoreId,
+    barcode: Barcode,
+    options?: { readonly includeRemoved?: boolean },
+  ): Promise<Product | null> {
+    return this.find(
+      (p) =>
+        p.storeId === storeId &&
+        p.barcode?.value === barcode.value &&
+        (options?.includeRemoved === true || !isRemoved(p)),
+    );
   }
 
   async findByItemCode(storeId: StoreId, itemCode: string): Promise<Product | null> {
-    return this.find((p) => p.storeId === storeId && itemCodeOf(p) === itemCode);
+    return this.find((p) => p.storeId === storeId && itemCodeOf(p) === itemCode && !isRemoved(p));
   }
 
   async listByStore(storeId: StoreId): Promise<readonly Product[]> {
     return [...this.products.values()]
-      .filter((p) => p.storeId === storeId)
+      .filter((p) => p.storeId === storeId && !isRemoved(p))
       .sort((a, b) => a.name.localeCompare(b.name, 'es-MX'));
   }
 

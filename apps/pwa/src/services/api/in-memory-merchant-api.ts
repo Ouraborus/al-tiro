@@ -167,6 +167,8 @@ export class InMemoryMerchantApi implements MerchantApi {
   readonly metricsRequests: MetricsWindowInput[] = [];
   /** Every product save the screen made, so a test can assert the exact body and status. */
   readonly productSaves: { storeId: string; barcode: string; input: SaveProductByBarcodeRequest }[] = [];
+  /** Every product removal the confirmation requested (#386), in order. */
+  readonly productRemovals: { readonly storeId: string; readonly barcode: string }[] = [];
   readonly createStaffRequests: CreateReviewerRequest[] = [];
   readonly assignStaffRequests: {
     readonly reviewerId: string;
@@ -572,6 +574,29 @@ export class InMemoryMerchantApi implements MerchantApi {
         : [...products, product],
     );
     return Promise.resolve(success(product, existing ? 200 : 201));
+  }
+
+  /**
+   * Soft-deletes the product for a barcode (#386): the fake drops it from the store's catalog, so
+   * the next list and lookup no longer see it. Loading the barcode again recreates it because
+   * `saveProductByBarcode` is idempotent by barcode, exactly like the API's soft delete.
+   */
+  removeProductByBarcode(storeId: string, barcode: string): Promise<ApiResult<{ readonly removed: true }>> {
+    this.productRemovals.push({ storeId, barcode });
+    if (this.fail) return Promise.resolve(failure(this.fail, 400));
+    if (!this.activeSession()) return Promise.resolve(failure('unauthorized', 401));
+    if (!this.ownedStore(storeId)) return Promise.resolve(failure('store-not-found', 404));
+    const code = this.normalizedBarcode(barcode);
+    if (code === null) return Promise.resolve(failure('invalid-barcode', 422));
+    const products = this.products.get(storeId) ?? [];
+    if (!products.some((product) => product.barcode === code)) {
+      return Promise.resolve(failure('product-not-found', 404));
+    }
+    this.products.set(
+      storeId,
+      products.filter((product) => product.barcode !== code),
+    );
+    return Promise.resolve(success({ removed: true as const }, 204));
   }
 
   /** The barcode as the domain understands it, or `null` when it is not a retail code. */

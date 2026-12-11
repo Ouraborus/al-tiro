@@ -117,6 +117,11 @@ export interface MerchantApi {
     input: SaveProductByBarcodeRequest,
   ): Promise<ApiResult<MerchantProductDto>>;
   /**
+   * Removes the store's product for a barcode (#386). Soft delete: past sales keep resolving and
+   * loading the same barcode again reactivates the product.
+   */
+  removeProductByBarcode(storeId: string, barcode: string): Promise<ApiResult<{ readonly removed: true }>>;
+  /**
    * The seller's active reviewers (#338), oldest first, with the stores they may verify in and
    * how many exit checks they recorded in the audit window.
    */
@@ -248,6 +253,12 @@ export class HttpMerchantApi implements MerchantApi {
     return this.send(ENDPOINTS.saveMerchantProductByBarcode, MerchantProductDto, {
       params: { storeId, barcode },
       body: input,
+    });
+  }
+
+  removeProductByBarcode(storeId: string, barcode: string) {
+    return this.sendNoContent(ENDPOINTS.removeMerchantProductByBarcode, {
+      params: { storeId, barcode },
     });
   }
 

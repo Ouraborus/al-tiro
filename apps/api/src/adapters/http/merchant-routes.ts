@@ -14,6 +14,7 @@ import type { RegisterInvoicingCertificate } from '../../application/use-cases/m
 import type { GetMerchantMetrics } from '../../application/use-cases/metrics/get-merchant-metrics.js';
 import type {
   FindMerchantProductByBarcode,
+  RemoveMerchantProductByBarcode,
   SaveMerchantProductByBarcode,
 } from '../../application/use-cases/catalog/manage-products.js';
 import type {
@@ -62,6 +63,8 @@ export interface MerchantRoutesDependencies {
   /** Load or reprice a product by its barcode (#333). */
   readonly findMerchantProductByBarcode: FindMerchantProductByBarcode;
   readonly saveMerchantProductByBarcode: SaveMerchantProductByBarcode;
+  /** Soft-delete a product by barcode; loading it again reactivates it (#386). */
+  readonly removeMerchantProductByBarcode: RemoveMerchantProductByBarcode;
   readonly connectPaymentAccount: ConnectPaymentAccount;
   readonly refreshPaymentAccount: RefreshPaymentAccount;
   readonly rotatePaymentAccount: RotatePaymentAccount;
@@ -141,6 +144,7 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
       confirmProductTax: deps.confirmProductTax,
       findMerchantProductByBarcode: deps.findMerchantProductByBarcode,
       saveMerchantProductByBarcode: deps.saveMerchantProductByBarcode,
+      removeMerchantProductByBarcode: deps.removeMerchantProductByBarcode,
     }),
   );
   router.use(

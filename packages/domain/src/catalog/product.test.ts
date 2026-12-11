@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { Barcode } from '../barcode/barcode.js';
 import { Money } from '../money/money.js';
 import { merchantId, productId } from '../shared/ids.js';
-import { confirmProductTax, createProduct, isInvoiceable, type ProductProps } from './product.js';
+import {
+  confirmProductTax,
+  createProduct,
+  isInvoiceable,
+  isRemoved,
+  removeProduct,
+  type ProductProps,
+} from './product.js';
 
 const barcode = (() => {
   const r = Barcode.parse(BARCODES.ean13);
@@ -76,5 +83,17 @@ describe('confirmProductTax (#135)', () => {
     const confirmed = confirmProductTax(product, tax, merchantId('m-1'), at);
     expect(confirmed).toEqual({ ...product, tax, taxConfirmation: { by: 'm-1', at } });
     expect(product.tax).toBeUndefined();
+  });
+});
+
+describe('removeProduct (#386)', () => {
+  it('soft-deletes the product and marks it as removed without touching the rest', () => {
+    const product = aUnitProduct();
+    const at = new Date('2026-12-03T12:00:00.000Z');
+    const removed = removeProduct(product, at);
+    expect(removed).toEqual({ ...product, removedAt: at });
+    expect(isRemoved(removed)).toBe(true);
+    // A product that was never removed (and a reactivated one, rebuilt by `createProduct`) is live.
+    expect(isRemoved(product)).toBe(false);
   });
 });

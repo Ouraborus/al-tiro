@@ -486,6 +486,16 @@ export const merchantProducts = {
     cancel: 'Cancelar',
     close: 'Cerrar',
   },
+  /** Soft delete (#386): the product leaves the catalog but its past sales keep resolving. */
+  remove: {
+    action: 'Quitar del catálogo',
+    title: (name: string) => `¿Quitar ${name} del catálogo?`,
+    body: 'Ya no se podrá escanear en tu tienda. Las compras pasadas no cambian.',
+    confirm: 'Quitar del catálogo',
+    cancel: 'Cancelar',
+    removing: 'Quitando',
+    removed: (name: string) => `Quitaste ${name} del catálogo`,
+  },
   validation: {
     name: 'Escribe el nombre del producto.',
     nameLong: 'El nombre puede tener hasta 80 caracteres.',
@@ -544,6 +554,11 @@ export const merchantProducts = {
     save: {
       title: 'No pudimos guardar el cambio',
       body: 'Revisa tu conexión y vuelve a intentarlo. Lo que escribiste sigue en la pantalla.',
+    },
+    /** A failed removal leaves the product in the catalog and the confirmation within reach. */
+    remove: {
+      title: 'No pudimos quitar el producto',
+      body: 'Revisa tu conexión y vuelve a intentarlo. El producto sigue en tu catálogo.',
     },
   },
 } as const;
