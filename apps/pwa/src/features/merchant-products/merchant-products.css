@@ -378,3 +378,92 @@
     margin-inline: auto;
   }
 }
+
+/* ---------- Tablet and desktop (#372, DESIGN.md "Responsive") ----------
+ * The catalog uses the width: on tablet each row reads like a table line (name on the left, the
+ * price right-aligned in tabular figures); on desktop the full catalog takes the main column and
+ * "Cargados hoy" sits beside it. The two actions share one row at the end of the column. */
+@media (min-width: 48rem) {
+  .merchant-products {
+    --screen-max: 48rem;
+  }
+
+  .merchant-products__content,
+  .merchant-products__actions {
+    inline-size: 100%;
+  }
+
+  .merchant-products__content {
+    padding-block-start: var(--space-6);
+  }
+
+  /* A long catalog scrolls the page here, so the two actions stay pinned to the window's bottom. */
+  .merchant-products__actions {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: var(--layer-sticky);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-block-start: 0;
+  }
+
+  /* The row's button fills the line so the price can sit at its end. */
+  .merchant-products__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .merchant-products__row .at-row__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: var(--space-4);
+  }
+
+  .merchant-products__row .at-row__meta {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  @media (hover: hover) {
+    .merchant-products__recent-row:hover,
+    .merchant-products__list-row:hover {
+      background: var(--color-sunken);
+    }
+  }
+}
+
+@media (min-width: 64rem) {
+  .merchant-products {
+    --screen-max: 64rem;
+  }
+
+  .merchant-products__content {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+    grid-template-areas:
+      'tax tax'
+      'all recent';
+    align-items: start;
+    column-gap: var(--space-8);
+  }
+
+  .merchant-products__missing-tax {
+    grid-area: tax;
+  }
+
+  .merchant-products__all {
+    grid-area: all;
+  }
+
+  .merchant-products__recent {
+    grid-area: recent;
+    position: sticky;
+    inset-block-start: 0;
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--color-sunken);
+  }
+
+  .merchant-products__actions {
+    justify-content: end;
+    grid-template-columns: repeat(2, minmax(0, 16rem));
+  }
+}

@@ -552,3 +552,64 @@
   font-size: var(--text-small);
   text-wrap: pretty;
 }
+
+/* ---------- Tablet and desktop (#374, DESIGN.md "Responsive") ----------
+ * Support reads this screen on a laptop. The column widens and every long list (stores, sellers,
+ * reviewers) becomes a grid of cards, so a glance covers a whole row of stores instead of one.
+ * On desktop the totals card puts the sales figure beside the per-role counts. Contacts stay
+ * masked exactly as on the phone: these rules only move boxes. */
+@media (min-width: 48rem) {
+  .admin {
+    --screen-max: 48rem;
+  }
+
+  .admin__store-list,
+  .admin__seller-list,
+  .admin__reviewer-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    align-items: start;
+  }
+
+  .admin__accounts-search {
+    max-inline-size: 28rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .admin {
+    --screen-max: 72rem;
+  }
+
+  .admin__content {
+    gap: var(--space-6);
+    padding-block-start: var(--space-8);
+  }
+
+  .admin__stack,
+  .admin__accounts-directory {
+    gap: var(--space-8);
+  }
+
+  .admin__summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--space-8);
+    padding: var(--space-6);
+  }
+
+  .admin__summary > * {
+    grid-column: 1 / -1;
+  }
+
+  /* The headline figure and the role counts share the row under the title. */
+  .admin__summary > :is(.admin__sales, .admin__demonstration, .admin__stats) {
+    grid-column: 1;
+  }
+
+  /* Title and lede take rows 1 and 2; the counts sit beside the three figure rows. */
+  .admin__summary > .admin__accounts {
+    grid-column: 2;
+    grid-row: 3 / span 3;
+    align-self: start;
+    margin-block-start: var(--space-2);
+  }
+}
