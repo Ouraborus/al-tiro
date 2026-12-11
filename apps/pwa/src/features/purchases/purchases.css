@@ -181,3 +181,42 @@
 .purchase-not-found {
   margin-block-start: var(--space-8);
 }
+
+/* ---------- Tablet and desktop (#370, DESIGN.md "Responsive") ----------
+ * On a wider screen each purchase reads as one table line: store, date and receipt status side
+ * by side, the total at the end in tabular figures. The detail stays a receipt-sized column. */
+@media (min-width: 48rem) {
+  .purchases {
+    --screen-max: 48rem;
+  }
+
+  .purchase-detail {
+    --screen-max: 32rem;
+  }
+
+  .purchases__content,
+  .purchase-detail__content {
+    padding-block-start: var(--space-8);
+  }
+
+  .purchases__purchase .at-row__body {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: var(--space-4);
+  }
+
+  .purchases__status {
+    margin-block-start: 0;
+  }
+
+  .purchases__trail {
+    min-inline-size: 6rem;
+    text-align: end;
+  }
+
+  @media (hover: hover) {
+    .purchases__purchase:hover {
+      background: var(--color-sunken);
+    }
+  }
+}
