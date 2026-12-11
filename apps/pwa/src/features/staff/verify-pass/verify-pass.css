@@ -214,3 +214,20 @@
 .staff-verify at-error-state {
   align-self: center;
 }
+
+/* ---------- Tablet and desktop (#373, DESIGN.md "Responsive") ----------
+ * The camera stays a contained frame in the centred column instead of a 55 % slab of a tall
+ * window, and the screen gets the same breathing room as the rest of the app. The verdict panel
+ * keeps its size: it has to read from a distance. */
+@media (min-width: 48rem) {
+  .staff-verify {
+    padding-block-start: var(--space-8);
+  }
+
+  .staff-verify__stage {
+    align-self: start;
+    min-block-size: 0;
+    aspect-ratio: 4 / 3;
+    max-block-size: 70dvh;
+  }
+}
