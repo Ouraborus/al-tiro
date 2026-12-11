@@ -471,3 +471,60 @@
 .merchant-metrics__products {
   --icon-size: 1.125rem;
 }
+
+/* ---------- Tablet and desktop (#372, DESIGN.md "Responsive") ----------
+ * The dashboard is the screen a seller opens on a laptop, so it is the one that uses the width:
+ * a wider column on tablet, and on desktop the two number cards side by side with the hourly
+ * chart below them across the whole column. Phones never reach these rules. */
+@media (min-width: 48rem) {
+  .merchant-metrics {
+    --screen-max: 48rem;
+  }
+
+  /* A three-way segmented control does not need the whole column. */
+  .merchant-metrics__periods {
+    inline-size: min(100%, 26rem);
+  }
+
+  .merchant-metrics__actions {
+    justify-items: start;
+  }
+
+  .merchant-metrics__actions .at-button--block {
+    inline-size: auto;
+    padding-inline: var(--space-8);
+  }
+}
+
+@media (min-width: 64rem) {
+  .merchant-metrics {
+    --screen-max: 72rem;
+  }
+
+  .merchant-metrics__content {
+    gap: var(--space-6);
+    padding-block-start: var(--space-8);
+  }
+
+  /* Sales and exit checks share a row; everything else spans it. `dense` lets the checks card
+     fill the cell next to sales even though the chart comes between them in the source. */
+  .merchant-metrics__stack {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row dense;
+    gap: var(--space-6);
+  }
+
+  .merchant-metrics__stack > :not(.merchant-metrics__sales, .merchant-metrics__checks) {
+    grid-column: 1 / -1;
+  }
+
+  .merchant-metrics__sales,
+  .merchant-metrics__checks {
+    align-content: start;
+    padding: var(--space-6);
+  }
+
+  .merchant-metrics__bars {
+    block-size: 14rem;
+  }
+}
