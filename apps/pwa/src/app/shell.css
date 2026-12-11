@@ -28,6 +28,30 @@ at-toast-region {
   outline: none;
 }
 
+/* Tablet and desktop: the message is a centred column under the full-bleed band, vertically
+   centred in the space below it. The way back keeps its own compact width instead of stretching
+   across the window. Phones keep the full-width action of the reference layout. */
+@media (min-width: 48rem) {
+  .shell-message {
+    --screen-max: 40rem;
+  }
+
+  .shell-message > :not(.at-band) {
+    justify-self: center;
+    inline-size: 100%;
+    max-inline-size: var(--screen-max);
+  }
+
+  .shell-message > at-error-state {
+    align-self: center;
+  }
+
+  .shell-message .at-error__actions {
+    inline-size: fit-content;
+    min-inline-size: 12rem;
+  }
+}
+
 /* ---------- App menu (#155) ----------
  * One sheet for the whole app: a titled list of destinations with an icon, a one-line hint and
  * the current page marked. Rows are the standard `.at-row`; the sheet is a bottom sheet.

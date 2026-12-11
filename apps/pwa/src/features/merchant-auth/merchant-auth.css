@@ -192,3 +192,29 @@
   color: var(--color-ink-subtle);
   font-size: var(--text-small);
 }
+
+/*
+ * Tablet and desktop: the form is a card centred under the full-bleed band. `--screen-max` on the
+ * screen root narrows the column and lines the band's copy up with the card; the phone keeps its
+ * 30rem column and the thumb-zone layout. The switch stays a real button, so the keyboard path is
+ * unchanged.
+ */
+@media (min-width: 48rem) {
+  .merchant-auth {
+    --screen-max: 28rem;
+  }
+
+  .merchant-auth__content {
+    align-self: center;
+    align-content: start;
+    gap: var(--space-5);
+    margin-block: var(--space-8);
+    padding: var(--space-8);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow:
+      var(--highlight-inset),
+      var(--shadow-1),
+      inset 0 0 0 1px color-mix(in srgb, var(--color-line) 55%, transparent);
+  }
+}
