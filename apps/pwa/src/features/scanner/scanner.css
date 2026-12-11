@@ -437,3 +437,60 @@
     animation: none;
   }
 }
+
+/* Tablet and desktop: a camera stretched across a laptop screen reads as a mistake. The stage
+   becomes a contained, centred viewport with the same deep shade, and the header, feedback and
+   dock sit above and below it in one calm column. Phones keep the full-screen camera. */
+@media (min-width: 48rem) {
+  .scanner {
+    --screen-max: 44rem;
+
+    grid-template-rows: auto auto auto auto;
+    align-content: start;
+    justify-items: center;
+    gap: var(--space-3);
+    padding-block-end: var(--space-6);
+  }
+
+  .scanner__top,
+  .scanner__heading,
+  .scanner__bottom {
+    inline-size: min(calc(100% - 2 * var(--page-gutter)), var(--screen-max));
+    margin-inline: auto;
+  }
+
+  .scanner__top {
+    grid-row: 1;
+  }
+
+  .scanner__heading {
+    grid-row: 2;
+    padding-block: var(--space-2) 0;
+  }
+
+  .scanner__stage {
+    grid-row: 3;
+    position: relative;
+    inset: auto;
+    justify-self: center;
+    inline-size: min(calc(100% - 2 * var(--page-gutter)), var(--screen-max));
+    block-size: min(48vh, 30rem);
+    border-radius: var(--radius-xl);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--color-on-band) 16%, transparent),
+      var(--shadow-2);
+  }
+
+  .scanner__frame {
+    inset-block-start: 50%;
+  }
+
+  .scanner__bottom {
+    grid-row: 4;
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    max-inline-size: var(--screen-max);
+    margin-block-start: var(--space-1);
+  }
+}

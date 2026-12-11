@@ -645,8 +645,9 @@ export class CartView extends HTMLElement implements FeatureView {
     this.undoCard = el('div', 'at-surface cart__undo');
     this.undoCard.hidden = true;
 
-    // The dock: scan again, see the running total, pay. Fixed in the thumb zone (DESIGN.md).
-    this.dock = el('nav', 'at-dock cart__dock');
+    // The dock: scan again, see the running total, pay. Floating in the thumb zone on a phone and
+    // a tablet; from 64rem it is the sticky summary aside beside the list (DESIGN.md "Responsive").
+    this.dock = el('nav', 'at-dock cart__dock at-split__aside');
     this.dock.setAttribute('aria-label', copy.heading);
     const scanAgain = el('a', 'at-scan-button cart__scan');
     scanAgain.href = PATHS.scanner;
@@ -667,7 +668,11 @@ export class CartView extends HTMLElement implements FeatureView {
 
     this.announcer = announcer();
 
-    this.replaceChildren(band, content, this.undoCard, this.dock, this.announcer);
+    // One wrapper for the two-column layout: on a phone it is a single column with the same
+    // content, so the markup change alone never moves the mobile screen.
+    const split = el('div', 'cart__split at-split');
+    split.append(content, this.dock);
+    this.replaceChildren(band, split, this.undoCard, this.announcer);
   }
 
   private renderNoSession(copy: Copy): void {

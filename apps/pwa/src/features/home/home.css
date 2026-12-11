@@ -149,3 +149,42 @@
   font-size: var(--text-small);
   text-underline-offset: 0.2em;
 }
+
+/* Tablet and desktop: the directory gets the wide column and becomes a grid of store cards —
+   two columns on an iPad, three on a laptop. Phones keep the single list. */
+@media (min-width: 48rem) {
+  .home {
+    --screen-max: 64rem;
+  }
+
+  .home__content {
+    gap: var(--space-8);
+    padding-block: var(--space-8) var(--space-12);
+  }
+
+  .home__store-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .home__store {
+    min-block-size: 7rem;
+    padding: var(--space-5);
+  }
+
+  .home__store-skeleton {
+    min-block-size: 7rem;
+    padding: var(--space-5);
+  }
+
+  /* A read failure is one message for the whole directory, not a card in one slot. */
+  .home__store-list > .home__stores-problem {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 64rem) {
+  .home__store-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
