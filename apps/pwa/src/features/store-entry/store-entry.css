@@ -179,3 +179,30 @@
   font-size: var(--text-title-2);
   font-weight: var(--weight-bold);
 }
+
+/*
+ * Tablet and desktop: the store card sits centred in the space between the full-bleed band and
+ * the action bar, so the decision reads as one screen. The phone keeps its top-aligned 30rem
+ * layout; only the wider window gets this composition.
+ */
+@media (min-width: 48rem) {
+  .store-entry {
+    --screen-max: 40rem;
+  }
+
+  .store-entry__content {
+    align-content: center;
+    justify-items: center;
+    padding-block-start: var(--space-8);
+  }
+
+  .store-entry__content > .at-bezel,
+  .store-entry__content > .store-entry__skeleton {
+    inline-size: 100%;
+    max-inline-size: 32rem;
+  }
+
+  .store-entry > at-error-state {
+    align-self: center;
+  }
+}
