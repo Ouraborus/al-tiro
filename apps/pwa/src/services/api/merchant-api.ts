@@ -1,4 +1,5 @@
 import {
+  ArchivedStoreDto,
   ENDPOINTS,
   ErrorDto,
   MERCHANT_CSRF_HEADER,
@@ -10,6 +11,7 @@ import {
   MerchantSignedOutResponse,
   MerchantStaffResponse,
   MerchantStaffReviewerDto,
+  MerchantStoreDto,
   MerchantStoresResponse,
   PaymentAccountDto,
   StoreMetricsDto,
@@ -98,6 +100,16 @@ export interface MerchantApi {
   refreshPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>>;
   /** Offboarding: deletes the store's pey credentials and returns it to the simulated provider. */
   disconnectPaymentAccount(storeId: string): Promise<ApiResult<PaymentAccountDto>>;
+  /** Renames a store the session owns; the entry code never changes (#385). */
+  renameStore(
+    storeId: string,
+    input: { name: string; branch: string | null },
+  ): Promise<ApiResult<MerchantStoreDto>>;
+  /**
+   * Archives a store the session owns (#385): out of every list, its QR opens nothing, its pey
+   * credentials are deleted; receipts stay verifiable. Idempotent.
+   */
+  archiveStore(storeId: string, reason: string | null): Promise<ApiResult<ArchivedStoreDto>>;
   /** Sales, peak hours and exit-check numbers of the store in the window. */
   getMetrics(window: MetricsWindowInput): Promise<ApiResult<StoreMetricsDto>>;
   /** The store's products with their tax data (the catalog screen's full list, #334). */
@@ -229,6 +241,14 @@ export class HttpMerchantApi implements MerchantApi {
     return this.send(ENDPOINTS.disconnectPaymentAccount, PaymentAccountDto, {
       params: { storeId },
     });
+  }
+
+  renameStore(storeId: string, input: { name: string; branch: string | null }) {
+    return this.send(ENDPOINTS.updateStore, MerchantStoreDto, { params: { storeId }, body: input });
+  }
+
+  archiveStore(storeId: string, reason: string | null) {
+    return this.send(ENDPOINTS.archiveStore, ArchivedStoreDto, { params: { storeId }, body: { reason } });
   }
 
   getMetrics(window: MetricsWindowInput) {

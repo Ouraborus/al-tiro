@@ -212,6 +212,13 @@ Do this once per deployment that must charge real CoDi; the `demo` store stays s
 
 1. Deploy the build that includes #340 (migration 23 archives the old `store-katia` row and frees
    the entry code `katia`; its charges and receipts stay in the database as evidence).
+   **The store must exist exactly once.** Before registering it, sign in as the platform admin,
+   open `/admin` and archive every test or duplicate store (**Archivar tienda**, with a reason,
+   #385): on the public demo that is "Kati" (`kati`), "Tienda Kati CDMX" (`tienda-kati-cdmx`) and
+   the ownerless "Tienda de Katia" (`katia-archivo`). An archived store leaves the directory and
+   every list, its entry code opens nothing but stays reserved, its pey credentials are deleted
+   and its receipts stay verifiable. A seller can do the same for their own stores from `/alta`
+   (**Archivar**), and rename a store there (**Editar**) without changing its entry code.
 2. Open `/entrar` → **Crear cuenta** and sign up as **Vendedor** with email and password. Sign in
    with Google also creates sellers (ADR-0020); the email + password account is easier to hand to
    the team.
@@ -948,6 +955,21 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
 - Staff access is **not** a separate credential: `/v1/staff/*` authenticates the signed-in
   account's session (cookie in the browser, account bearer token for API clients), and signing the
   account out revokes it like any other (ADR-0022).
+
+## Archiving stores (#385)
+
+- **Seller:** `/alta` → a store's **Editar** (name and branch; the entry code and QR never change)
+  or **Archivar** (optional reason). API: `PATCH /v1/merchant/stores/{storeId}`,
+  `POST /v1/merchant/stores/{storeId}/archive`.
+- **Platform admin:** `/admin` → **Archivar tienda** with a required reason (3–200 characters),
+  for test, duplicate or abandoned stores. API: `POST /v1/admin/stores/{storeId}/archive`. It is
+  the admin role's only write; the seeded demonstration store offers no archive button.
+- **What archiving does:** deletes the store's pey credentials first (same order as
+  disconnecting), forgets the account, returns it to demo mode and records who, when and why.
+  The store leaves the buyer directory, the seller's lists, reviewer assignments and the staff
+  stores; `POST /v1/sessions` with its entry code answers `store-not-found`. The entry code stays
+  reserved, and receipts, checkouts and metrics stay in the database. Idempotent: archiving twice
+  keeps the first record. There is no unarchive in the product; restoring one is a database task.
 
 ## Platform admin account (#359)
 

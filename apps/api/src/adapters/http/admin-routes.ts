@@ -1,4 +1,10 @@
-import { AdminOverviewQuery, ENDPOINTS, type AdminAccountsDto } from '@al-tiro/contracts';
+import {
+  AdminArchiveStoreRequest,
+  AdminOverviewQuery,
+  ENDPOINTS,
+  type AdminAccountsDto,
+  type ErrorCode,
+} from '@al-tiro/contracts';
 import { Router } from 'express';
 import type { Clock } from '../../application/ports/clock.js';
 import type { MerchantAuthenticator } from '../../application/ports/merchant-authenticator.js';
@@ -7,7 +13,9 @@ import type {
   ReadPlatformAccounts,
 } from '../../application/use-cases/admin/read-platform-accounts.js';
 import type { ReadPlatformOverview } from '../../application/use-cases/admin/read-platform-overview.js';
-import { adminIdentity, query, route, sendError } from './http-support.js';
+import type { ArchiveStore, ArchiveStoreError } from '../../application/use-cases/merchant/manage-store.js';
+import { archivedStoreDto } from './merchant/stores.js';
+import { adminIdentity, body, query, route, sendError, storeParam } from './http-support.js';
 import { adminOverviewToDto } from './dto-mappers.js';
 
 export interface AdminRoutesDependencies {
@@ -17,13 +25,21 @@ export interface AdminRoutesDependencies {
   /** The read-only account directory behind the overview (#344). */
   readonly accounts: ReadPlatformAccounts;
   readonly clock: Clock;
+  /** The admin's one write: archiving a store for support, with a reason (#385). */
+  readonly archiveStore: ArchiveStore;
 }
+
+const ARCHIVE_ERRORS: Record<ArchiveStoreError, ErrorCode> = {
+  'store-not-found': 'store-not-found',
+  'invalid-reason': 'validation-failed',
+  'internal-error': 'internal-error',
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_WINDOW_DAYS = 30;
 
 /**
- * The admin surface (ADR-0020): read-only, platform wide. Every route goes through
+ * The admin surface (ADR-0020): platform wide, read-only except archiving a store for support (#385). Every route goes through
  * `adminIdentity`, which loads the account and rejects any role but `admin` with `403`, so a
  * buyer or a seller session cannot reach another tenant's numbers.
  */
@@ -50,6 +66,22 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     if (!admin) return;
     // Same read-only contract as the overview: never cached, and no account is mutated.
     res.set('cache-control', 'no-store').json(adminAccountsToDto(await deps.accounts.execute()));
+  });
+
+  router.post(route(ENDPOINTS.adminArchiveStore), async (req, res) => {
+    const admin = await adminIdentity(req, res, deps.auth);
+    if (!admin) return;
+    const storeIdValue = storeParam(req, res);
+    if (!storeIdValue) return;
+    const input = body(AdminArchiveStoreRequest, req, res);
+    if (!input) return;
+    const result = await deps.archiveStore.execute({
+      by: { kind: 'admin', accountId: admin.id },
+      storeId: storeIdValue,
+      reason: input.reason,
+    });
+    if (!result.ok) return sendError(res, ARCHIVE_ERRORS[result.error], 'Could not archive the store');
+    res.set('cache-control', 'no-store').json(archivedStoreDto(result.value));
   });
 
   return router;

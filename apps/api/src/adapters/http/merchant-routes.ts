@@ -22,6 +22,7 @@ import type {
   ListMerchantProducts,
 } from '../../application/use-cases/catalog/merchant-products.js';
 import type { ListMerchantStores } from '../../application/use-cases/merchant/list-merchant-stores.js';
+import type { ArchiveStore, RenameStore } from '../../application/use-cases/merchant/manage-store.js';
 import type { SignInMerchant } from '../../application/use-cases/merchant/sign-in-merchant.js';
 import type { SignInMerchantWithGoogle } from '../../application/use-cases/merchant/sign-in-merchant-with-google.js';
 import type { SignOutMerchant } from '../../application/use-cases/merchant/sign-out-merchant.js';
@@ -50,6 +51,9 @@ export interface MerchantRoutesDependencies {
   /** Rate limiting for the anonymous credential routes (#110). */
   readonly throttle: AuthThrottle;
   readonly listMerchantStores: ListMerchantStores;
+  /** The owner renames or archives a store (#385). */
+  readonly renameStore: RenameStore;
+  readonly archiveStore: ArchiveStore;
   /** The seller's review staff (#336). */
   readonly listStaff: ListStaff;
   readonly createReviewer: CreateReviewer;
@@ -110,6 +114,8 @@ export function merchantRoutes(deps: MerchantRoutesDependencies): Router {
       auth: deps.auth,
       listMerchantStores: deps.listMerchantStores,
       livePayments: deps.livePayments,
+      renameStore: deps.renameStore,
+      archiveStore: deps.archiveStore,
     }),
   );
   router.use(

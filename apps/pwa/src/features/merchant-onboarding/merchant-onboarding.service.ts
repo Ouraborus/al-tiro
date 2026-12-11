@@ -59,6 +59,41 @@ export class OnboardingService {
     return { ok: true, stores: result.value.stores };
   }
 
+  /**
+   * Renames a store (#385). `'session'` sends the owner back to sign in; any other failure keeps
+   * the sheet open with its message.
+   */
+  async rename(
+    storeId: string,
+    name: string,
+    branch: string,
+  ): Promise<'ok' | 'session' | 'invalid' | 'failed'> {
+    const result = await this.services.merchantApi.renameStore(storeId, {
+      name: name.trim(),
+      branch: branch.trim() || null,
+    });
+    if (result.ok) return 'ok';
+    if (isSessionInvalid(result.error)) {
+      clearMerchantState(this.services);
+      return 'session';
+    }
+    return result.error === 'validation-failed' ? 'invalid' : 'failed';
+  }
+
+  /** Archives a store (#385) and forgets it on this device when it was the remembered one. */
+  async archive(storeId: string, reason: string): Promise<'ok' | 'session' | 'failed'> {
+    const result = await this.services.merchantApi.archiveStore(storeId, reason.trim() || null);
+    if (result.ok) {
+      if (this.services.merchantStoreRecord.find(storeId)) this.services.merchantStoreRecord.clear();
+      return 'ok';
+    }
+    if (isSessionInvalid(result.error)) {
+      clearMerchantState(this.services);
+      return 'session';
+    }
+    return 'failed';
+  }
+
   async create(name: string, branch: string): Promise<CreateStoreResult> {
     if (nameProblem(name)) return { ok: false, failure: { kind: 'field', field: 'name' } };
 

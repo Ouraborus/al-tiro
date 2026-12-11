@@ -66,7 +66,10 @@ export class ReadPlatformAccounts {
         id: seller.id,
         ...this.contact(seller),
         createdAt: seller.createdAt,
-        stores: stores.filter((store) => store.merchantId === seller.id).sort(byStoreName),
+        // Archived stores are listed apart in the overview (#385), not as a seller's live stores.
+        stores: stores
+          .filter((store) => store.merchantId === seller.id && !store.isArchived)
+          .sort(byStoreName),
       }));
 
     const reviewerViews = await Promise.all(

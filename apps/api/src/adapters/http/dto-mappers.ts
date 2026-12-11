@@ -106,6 +106,7 @@ export const adminOverviewToDto = (overview: PlatformOverview): AdminOverviewDto
     transactions,
     checks,
     createdAt: store.createdAt.toISOString(),
+    archivedAt: store.archive?.at.toISOString() ?? null,
   })),
 });
 

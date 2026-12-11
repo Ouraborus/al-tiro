@@ -60,7 +60,23 @@ export interface StoreSnapshot {
    * snapshots written before the seed existed restore; those are `false`.
    */
   readonly demoData?: boolean;
+  /**
+   * When the store left Al Tiro (#385): its owner or the platform admin archived it. An archived
+   * store is out of every list and its entry code opens nothing, but the code stays reserved (a
+   * printed QR must never point at another store) and its receipts stay verifiable. Optional so
+   * snapshots written before archiving existed restore as active.
+   */
+  readonly archive?: StoreArchive | null;
 }
+
+/** Who archived a store, when, and why (#385). `by` is the merchant or admin account id. */
+export interface StoreArchive {
+  readonly at: Date;
+  readonly by: string;
+  readonly reason: string | null;
+}
+
+export const MAX_ARCHIVE_REASON = 200;
 
 /** Where a store's provider credentials live in the secret store, unless the account says otherwise. */
 export function defaultSecretRef(id: StoreId): string {
@@ -77,6 +93,18 @@ export function ownsSecretRef(id: StoreId, ref: string): boolean {
   return ref.startsWith(own) && ref.length > own.length;
 }
 
+/** The trimmed, single-spaced name and branch a store is registered or renamed with. */
+function storeLabel(
+  nameInput: string,
+  branchInput: string | null | undefined,
+): Result<{ name: string; branch: string | null }, StoreError> {
+  const name = nameInput.trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > MAX_STORE_NAME) return err('invalid-name');
+  const branch = branchInput?.trim().replace(/\s+/g, ' ') || null;
+  if (branch !== null && branch.length > MAX_BRANCH_NAME) return err('invalid-branch');
+  return ok({ name, branch });
+}
+
 /** A merchant's store: the tenant everything else is scoped to. */
 export class Store {
   private constructor(private readonly state: StoreSnapshot) {}
@@ -91,6 +119,8 @@ export class Store {
       invoicing: snapshot.invoicing ?? null,
       // Only the demonstration seed marks a store; every other snapshot is real data.
       demoData: snapshot.demoData ?? false,
+      // Snapshots written before archiving existed are active stores.
+      archive: snapshot.archive ?? null,
       // Accounts saved before credentials were per store carry only the key ids.
       paymentAccount:
         account === null
@@ -121,11 +151,9 @@ export class Store {
     /** The owning merchant. Absent only for seeded demonstration stores. */
     readonly merchantId?: MerchantId | null;
   }): Result<Store, StoreError> {
-    const name = props.name.trim().replace(/\s+/g, ' ');
-    if (name.length < 2 || name.length > MAX_STORE_NAME) return err('invalid-name');
-
-    const branch = props.branch?.trim().replace(/\s+/g, ' ') || null;
-    if (branch !== null && branch.length > MAX_BRANCH_NAME) return err('invalid-branch');
+    const label = storeLabel(props.name, props.branch);
+    if (!label.ok) return err(label.error);
+    const { name, branch } = label.value;
 
     return ok(
       new Store({
@@ -138,6 +166,7 @@ export class Store {
         merchantId: props.merchantId ?? null,
         paymentAccount: null,
         invoicing: null,
+        archive: null,
       }),
     );
   }
@@ -274,6 +303,46 @@ export class Store {
     if (current === null) throw new Error('Cannot record a certificate before the invoicing profile');
     if (current.issuer.rfc !== certificate.rfc) throw new Error('The certificate belongs to another RFC');
     return new Store({ ...this.state, invoicing: { ...current, certificate, updatedAt: now } });
+  }
+
+  /** Whether the store left Al Tiro (#385): out of every list, its entry code opens nothing. */
+  get isArchived(): boolean {
+    return (this.state.archive ?? null) !== null;
+  }
+
+  get archive(): StoreArchive | null {
+    return this.state.archive ?? null;
+  }
+
+  /**
+   * Changes the name and branch the shoppers and the staff see (#385). The entry code does not
+   * change: it is printed on the door. Same rules as registering; an archived store is frozen.
+   */
+  rename(nameInput: string, branchInput: string | null): Result<Store, StoreError | 'store-archived'> {
+    if (this.isArchived) return err('store-archived');
+    const label = storeLabel(nameInput, branchInput);
+    if (!label.ok) return err(label.error);
+    return ok(new Store({ ...this.state, ...label.value }));
+  }
+
+  /**
+   * Takes the store out of Al Tiro (#385). The caller deletes the provider credentials first
+   * (offboarding, same as disconnecting); here the account is forgotten and the store returns to
+   * the simulated provider, so nothing can charge through it again. Idempotent: archiving an
+   * archived store keeps the first record.
+   */
+  archiveBy(by: string, reason: string | null, now: Date): Result<Store, 'invalid-reason'> {
+    if (this.isArchived) return ok(this);
+    const trimmed = reason?.trim().replace(/\s+/g, ' ') || null;
+    if (trimmed !== null && trimmed.length > MAX_ARCHIVE_REASON) return err('invalid-reason');
+    return ok(
+      new Store({
+        ...this.state,
+        paymentAccount: null,
+        paymentMode: 'demo',
+        archive: { at: now, by, reason: trimmed },
+      }),
+    );
   }
 
   /** "Súper Al Tiro Demo · Centro" for screens that need one line. */

@@ -72,7 +72,8 @@ const normalizeFilter = (value: string): string =>
  * verify in. One text filter narrows both lists by name or email; it runs on the device, so it
  * never sends a shopper's or a seller's search to the API.
  *
- * Nothing here mutates a store, an account or a payment: the role is an observer. The window and
+ * The one write is archiving a store for support (#385), behind a confirmation that asks why;
+ * nothing else mutates a store, an account or a payment. The window and
  * the amounts are the API's, never computed on the device; the screen only formats them, and a
  * store the demonstration seed loaded is labelled as demonstration data (#108).
  *
@@ -325,13 +326,17 @@ export class AdminView extends HTMLElement implements FeatureView {
     const list = el('ul', 'admin__store-list');
     // `display: grid` + `list-style: none` drop list semantics in Safari; restore them.
     list.setAttribute('role', 'list');
-    for (const store of stores) list.append(this.storeCard(copy, store));
+    // Archived stores (#385) go last: the live ones are what support looks at first.
+    const ordered = [...stores].sort((a, b) => Number(a.archivedAt !== null) - Number(b.archivedAt !== null));
+    for (const store of ordered) list.append(this.storeCard(copy, store));
     section.append(list);
     return section;
   }
 
   private storeCard(copy: Copy, store: AdminStoreDto): HTMLElement {
     const item = el('li', 'at-surface admin__store');
+    item.dataset['storeId'] = store.id;
+    if (store.archivedAt !== null) item.classList.add('admin__store--archived');
 
     const top = el('div', 'admin__store-top');
     top.append(el('h3', 'admin__store-name', store.name));
@@ -341,12 +346,134 @@ export class AdminView extends HTMLElement implements FeatureView {
       badge.append(icon('info'), copy.stores.demoData);
       top.append(badge);
     }
+    if (store.archivedAt !== null) {
+      const badge = el('span', 'at-badge admin__store-archived', copy.stores.archived);
+      top.append(badge);
+    }
     item.append(top);
     if (store.branch !== null && store.branch.length > 0) {
       item.append(el('p', 'admin__store-branch', store.branch));
     }
     item.append(this.owner(copy, store), this.facts(copy, store));
+    if (store.archivedAt !== null) {
+      const date = new Date(store.archivedAt).toLocaleDateString('es-MX', { dateStyle: 'medium' });
+      item.append(el('p', 'admin__store-archived-on', copy.stores.archivedOn(date)));
+    } else if (!store.demoData) {
+      // The seeded demonstration store stays: it is the judges' sandbox.
+      const archive = el(
+        'button',
+        'at-button at-button--secondary admin__store-archive',
+        copy.stores.archive,
+      );
+      archive.type = 'button';
+      archive.setAttribute('aria-label', copy.stores.archiveLabel(store.name));
+      archive.addEventListener('click', () => this.openArchiveSheet(copy, store));
+      item.append(archive);
+    }
     return item;
+  }
+
+  /** Asks why before archiving (#385): the reason is kept with the store. */
+  private openArchiveSheet(copy: Copy, store: AdminStoreDto): void {
+    const strings = copy.archive;
+    const sheet = document.createElement('at-bottom-sheet') as HTMLElement & {
+      show(): void;
+      close(): void;
+    };
+    const dialog = document.createElement('dialog');
+    dialog.className = 'admin__sheet';
+    const titleId = `admin-archive-${store.id}-title`;
+    dialog.setAttribute('aria-labelledby', titleId);
+    const heading = el('h2', 'admin__sheet-title', strings.title(store.name));
+    heading.id = titleId;
+
+    const form = el('form', 'admin__sheet-form');
+    form.noValidate = true;
+    const field = createField({
+      id: `admin-archive-${store.id}-reason`,
+      type: 'text',
+      label: strings.reason,
+      hint: strings.reasonHint,
+      name: 'reason',
+      autocomplete: 'off',
+      maxLength: 200,
+      error: true,
+    });
+    field.error.hidden = true;
+    const setError = (message: string | null): void => {
+      field.error.textContent = message ?? '';
+      field.error.hidden = message === null;
+      if (message === null) field.input.removeAttribute('aria-invalid');
+      else field.input.setAttribute('aria-invalid', 'true');
+    };
+    const failure = el('p', 'admin__sheet-error');
+    failure.setAttribute('role', 'status');
+    failure.hidden = true;
+
+    const confirm = el('button', 'at-button at-button--danger at-button--block', strings.confirm);
+    confirm.type = 'submit';
+    const cancel = el('button', 'at-button at-button--secondary at-button--block', strings.cancel);
+    cancel.type = 'button';
+
+    const close = (): void => {
+      sheet.close();
+      sheet.remove();
+    };
+    cancel.addEventListener('click', close);
+    dialog.addEventListener('close', () => sheet.remove());
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const reason = field.input.value.trim();
+      if (reason.length < 3 || reason.length > 200) {
+        setError(strings.reasonError);
+        field.input.focus();
+        return;
+      }
+      setError(null);
+      confirm.disabled = true;
+      confirm.setAttribute('aria-busy', 'true');
+      void this.archive(store, reason, { close, failure, confirm, copy });
+    });
+
+    form.append(field.field, failure, confirm, cancel);
+    dialog.append(heading, el('p', 'admin__sheet-body', strings.body), form);
+    sheet.append(dialog);
+    this.append(sheet);
+    sheet.show();
+    // A destructive confirmation never lands on the destructive action.
+    field.input.focus({ preventScroll: true });
+  }
+
+  private async archive(
+    store: AdminStoreDto,
+    reason: string,
+    sheet: {
+      readonly close: () => void;
+      readonly failure: HTMLElement;
+      readonly confirm: HTMLButtonElement;
+      readonly copy: Copy;
+    },
+  ): Promise<void> {
+    const service = this.service;
+    if (!service) return;
+    const result = await service.archiveStore(store.id, reason);
+    if (!result.ok && result.error === 'session') {
+      sheet.close();
+      const back = encodeURIComponent(PATHS.admin);
+      void this.context?.navigate(`${PATHS.access}?motivo=sesion&volver=${back}`, { replace: true });
+      return;
+    }
+    if (!result.ok) {
+      sheet.confirm.disabled = false;
+      sheet.confirm.removeAttribute('aria-busy');
+      sheet.failure.hidden = false;
+      sheet.failure.textContent = sheet.copy.archive.failed;
+      return;
+    }
+    sheet.close();
+    await this.load();
+    this.announce(sheet.copy.archive.done(store.name));
   }
 
   private owner(copy: Copy, store: AdminStoreDto): HTMLElement {

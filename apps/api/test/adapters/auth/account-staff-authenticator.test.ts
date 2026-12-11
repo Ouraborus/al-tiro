@@ -67,6 +67,28 @@ describe('AccountStaffAuthenticator', () => {
     return new AccountStaffAuthenticator(accounts, repositories.reviewerAssignments, repositories.stores);
   };
 
+  it('leaves archived stores out for sellers and reviewers (#385)', async () => {
+    const archived = store('store-closed', SELLER, NOW).archiveBy(SELLER, null, NOW);
+    if (!archived.ok) throw new Error('fixture');
+    await repositories.stores.save(archived.value);
+    await repositories.stores.save(store('store-open', SELLER, new Date('2026-12-02T12:00:00.000Z')));
+    await repositories.reviewerAssignments.replace(
+      REVIEWER,
+      [storeId('store-closed'), storeId('store-open')],
+      SELLER,
+      NOW,
+    );
+
+    expect(await authenticatorFor(sellerAccount()).authenticate(TOKEN)).toEqual({
+      accountId: SELLER,
+      storeIds: [storeId('store-open')],
+    });
+    expect(await authenticatorFor(accountWithRole(REVIEWER, 'reviewer')).authenticate(TOKEN)).toEqual({
+      accountId: REVIEWER,
+      storeIds: [storeId('store-open')],
+    });
+  });
+
   it('resolves a seller to every store it owns, oldest first', async () => {
     await repositories.stores.save(store('store-b', SELLER, new Date('2026-12-02T12:00:00.000Z')));
     await repositories.stores.save(store('store-a', SELLER, new Date('2026-12-01T12:00:00.000Z')));

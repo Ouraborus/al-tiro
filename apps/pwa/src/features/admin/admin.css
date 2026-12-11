@@ -613,3 +613,46 @@
     margin-block-start: var(--space-2);
   }
 }
+
+/* ---------- Archiving a store (#385) ---------- */
+
+.admin__store-archive {
+  justify-self: start;
+}
+
+/* An archived store keeps its history on screen, quieter than the live ones. */
+.admin__store--archived {
+  background: var(--color-sunken);
+  box-shadow: none;
+}
+
+.admin__store-archived-on {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.admin__sheet-title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-title-2);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.admin__sheet-body {
+  margin: 0 0 var(--space-4);
+  color: var(--color-ink-muted);
+}
+
+.admin__sheet-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.admin__sheet-error {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-weight: var(--weight-medium);
+}

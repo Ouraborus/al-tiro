@@ -56,6 +56,7 @@ const OVERVIEW: AdminOverviewDto = {
       transactions: 3,
       checks: { total: 2, matched: 2, mismatch: 0 },
       createdAt: '2026-01-05T12:00:00.000Z',
+      archivedAt: null,
     },
     {
       id: 'store-demo',
@@ -69,6 +70,7 @@ const OVERVIEW: AdminOverviewDto = {
       transactions: 1,
       checks: { total: 1, matched: 0, mismatch: 1 },
       createdAt: '2026-01-04T12:00:00.000Z',
+      archivedAt: null,
     },
   ],
 };
@@ -167,6 +169,9 @@ const fakeApi = (
 ): AdminApi => ({
   overview: vi.fn(overviewHandler),
   accounts: vi.fn(accountsHandler),
+  archiveStore: vi.fn(async (storeId: string) =>
+    success({ id: storeId, archivedAt: '2026-12-11T18:00:00.000Z' }),
+  ),
 });
 
 const successApi = (overview: AdminOverviewDto): AdminApi => fakeApi(async () => success(overview));
@@ -291,6 +296,7 @@ describe('AdminView', () => {
     const { view } = mount({
       overview: () => pending,
       accounts: async () => success(ACCOUNTS),
+      archiveStore: vi.fn(),
     });
 
     const content = view.querySelector('.admin__content');
@@ -543,5 +549,78 @@ describe('AdminView', () => {
       expect(view.querySelectorAll('.admin__seller')).toHaveLength(2);
     });
     expect(accountsCalls).toBe(2);
+  });
+});
+
+describe('archiving a store for support (#385)', () => {
+  const archivedOverview: AdminOverviewDto = {
+    ...OVERVIEW,
+    stores: OVERVIEW.stores.map((store) =>
+      store.id === 'store-esquina' ? { ...store, archivedAt: '2026-12-11T18:00:00.000Z' } : store,
+    ),
+  };
+
+  it('offers "Archivar tienda" on real stores only, never on the demonstration store', async () => {
+    const { view } = mount(successApi(OVERVIEW));
+    await settle(view);
+    const real = view.querySelector<HTMLElement>('[data-store-id="store-esquina"]');
+    const demo = view.querySelector<HTMLElement>('[data-store-id="store-demo"]');
+    expect(real?.querySelector('.admin__store-archive')?.getAttribute('aria-label')).toBe(
+      'Archivar Abarrotes La Esquina',
+    );
+    expect(demo?.querySelector('.admin__store-archive')).toBeNull();
+  });
+
+  it('asks for a reason, archives through the port and reloads the overview', async () => {
+    let calls = 0;
+    const api = fakeApi(async () => success(calls++ === 0 ? OVERVIEW : archivedOverview));
+    const { view } = mount(api);
+    await settle(view);
+
+    view.querySelector<HTMLButtonElement>('[data-store-id="store-esquina"] .admin__store-archive')?.click();
+    const dialog = view.querySelector<HTMLDialogElement>('dialog.admin__sheet');
+    expect(dialog?.querySelector('h2')?.textContent).toBe('¿Archivar Abarrotes La Esquina?');
+
+    const form = dialog?.querySelector('form');
+    form?.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(dialog?.querySelector('.at-field__error')?.textContent).toBe(esMX.admin.archive.reasonError);
+    expect(api.archiveStore).not.toHaveBeenCalled();
+
+    const input = dialog?.querySelector<HTMLInputElement>('input[name="reason"]');
+    if (!input) throw new Error('reason input missing');
+    input.value = 'Tienda de prueba del equipo';
+    form?.dispatchEvent(new Event('submit', { cancelable: true }));
+
+    await vi.waitFor(() =>
+      expect(api.archiveStore).toHaveBeenCalledWith('store-esquina', 'Tienda de prueba del equipo'),
+    );
+    await vi.waitFor(() =>
+      expect(view.querySelector('[data-store-id="store-esquina"] .admin__store-archived')?.textContent).toBe(
+        'Archivada',
+      ),
+    );
+    // The archived store keeps its history but offers no second archive, and goes last.
+    expect(view.querySelector('[data-store-id="store-esquina"] .admin__store-archive')).toBeNull();
+    const ids = [...view.querySelectorAll<HTMLElement>('.admin__store')].map(
+      (card) => card.dataset['storeId'],
+    );
+    expect(ids).toEqual(['store-demo', 'store-esquina']);
+  });
+
+  it('keeps the sheet open and says so when the archive fails', async () => {
+    const api = fakeApi(async () => success(OVERVIEW));
+    vi.mocked(api.archiveStore).mockResolvedValueOnce(failure('network-unavailable', 0));
+    const { view } = mount(api);
+    await settle(view);
+    view.querySelector<HTMLButtonElement>('[data-store-id="store-esquina"] .admin__store-archive')?.click();
+    const dialog = view.querySelector<HTMLDialogElement>('dialog.admin__sheet');
+    const input = dialog?.querySelector<HTMLInputElement>('input[name="reason"]');
+    if (!input) throw new Error('reason input missing');
+    input.value = 'Duplicada';
+    dialog?.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() =>
+      expect(dialog?.querySelector('.admin__sheet-error')?.textContent).toBe(esMX.admin.archive.failed),
+    );
+    expect(view.querySelector('dialog.admin__sheet')).not.toBeNull();
   });
 });

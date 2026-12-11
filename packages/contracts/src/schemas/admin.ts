@@ -35,8 +35,22 @@ export const AdminStoreDto = z.object({
   transactions: z.int().check(z.nonnegative()),
   checks: MetricsChecksDto,
   createdAt: Instant,
+  /**
+   * When the store left Al Tiro (#385), by its owner or by the platform admin; `null` while it is
+   * active. An archived store is out of the directory and its entry code opens nothing.
+   */
+  archivedAt: z.nullable(Instant),
 });
 export type AdminStoreDto = z.infer<typeof AdminStoreDto>;
+
+/**
+ * The admin archives a store for support (#385): a test store, an abandoned one, a duplicate.
+ * The reason is required and kept with the store; it is the only write the admin role has.
+ */
+export const AdminArchiveStoreRequest = z.object({
+  reason: z.string().check(z.minLength(3), z.maxLength(200)),
+});
+export type AdminArchiveStoreRequest = z.infer<typeof AdminArchiveStoreRequest>;
 
 /** One count per role, so the panel can say who uses the platform without listing people. */
 export const AdminAccountCountsDto = z.object({
