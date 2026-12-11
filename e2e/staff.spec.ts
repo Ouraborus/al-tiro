@@ -129,6 +129,24 @@ test('the reviewer session survives a reload and one sign out closes the account
   await expect(page).toHaveURL(/\/entrar\?volver=%2Fstaff$/);
 });
 
+test('a seller can open and reload the verification screen directly (#388)', async ({ page }) => {
+  // The seller lands on the panel, never on /staff, so this tab holds no staff stores yet.
+  await signInSeller(page);
+  await page.goto('/staff/verificar');
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el comprobante' })).toBeVisible();
+  await expect(page.getByText('Buscando el QR')).toBeVisible();
+  await expect(page.getByText('Tu sesión terminó')).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el comprobante' })).toBeVisible();
+
+  // A new tab (no session storage) on the same signed-in browser: still the scanner.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea el comprobante' })).toBeVisible();
+  await expect(page.getByText('Tu sesión terminó')).toHaveCount(0);
+});
+
 test('a buyer cannot open the reviewer screens', async ({ page }) => {
   await signInBuyer(page);
   await page.goto('/staff');

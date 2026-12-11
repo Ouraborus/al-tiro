@@ -136,14 +136,31 @@ const camera = (fakeQr: unknown) => {
 };
 
 describe('staff verify screen', () => {
-  it('sends staff to sign in when there is no session', () => {
-    const { view } = mount({}, false);
+  it('sends staff to sign in when the account session is gone', async () => {
+    const { view } = mount({ staffApi: new InMemoryStaffApi({ meFail: 'unauthorized' }) }, false);
     const login = `${PATHS.access}?motivo=sesion&volver=${encodeURIComponent(PATHS.staff)}`;
 
-    expect(errorTitle(view)).toBe(copy.sessionLost.title);
+    await vi.waitFor(() => expect(errorTitle(view)).toBe(copy.sessionLost.title));
     // Never `/staff`: its sessionStorage hint would send the reviewer straight back here (#304).
     expect(view.querySelector('at-error-state a')?.getAttribute('href')).toBe(login);
     expect(view.querySelector('video')).toBeNull();
+  });
+
+  it('opened directly, reads the stores from the account and starts scanning (#388)', async () => {
+    const { view, services, fakeQr } = mount({}, false);
+
+    await vi.waitFor(() => expect(camera(fakeQr).starts).toBe(1));
+    expect(services.staffSession.load()?.stores.length).toBeGreaterThan(0);
+    expect(errorTitle(view)).toBeUndefined();
+  });
+
+  it('opened directly while offline, offers a retry instead of signing staff out (#388)', async () => {
+    const staffApi = new InMemoryStaffApi({ meFail: 'network-unavailable' });
+    const { view, fakeQr } = mount({ staffApi }, false);
+
+    await vi.waitFor(() => expect(errorTitle(view)).toBeTruthy());
+    expect(errorTitle(view)).not.toBe(copy.sessionLost.title);
+    expect(camera(fakeQr).starts).toBe(0);
   });
 
   it('hides the scanner when the account has no store to verify (#339)', async () => {
