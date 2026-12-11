@@ -268,3 +268,60 @@
     animation: none;
   }
 }
+
+/* Desktop: the ticket opens into two halves — the CoDi amount on the left, the phone form or the
+   bank instructions on the right — inside a calm centred column. Phones and tablets keep the
+   vertical paper ticket. */
+@media (min-width: 64rem) {
+  .checkout {
+    --screen-max: 48rem;
+
+    /* The action follows the ticket instead of waiting at the bottom of a tall window. */
+    grid-template-rows: auto auto auto;
+    align-content: start;
+  }
+
+  .checkout__content {
+    gap: var(--space-6);
+  }
+
+  .checkout__content .at-ticket {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  /* Side-by-side halves need side notches, not the top/bottom perforation of the phone ticket. */
+  .checkout__content .at-ticket__part:first-child {
+    border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+    mask: none;
+  }
+
+  .checkout__content .at-ticket__part:last-child {
+    border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+    mask: none;
+  }
+
+  .checkout__content .at-ticket__part:last-child::before {
+    inset: var(--space-2) auto var(--space-2) 0;
+    border-block-start: 0;
+    border-inline-start: 2px dashed var(--color-line);
+  }
+
+  /* A ticket with one half (queued scans) stays a single, narrower sheet. */
+  .checkout__content .at-ticket__part:only-child {
+    inline-size: min(100%, 34rem);
+    justify-self: center;
+    border-radius: var(--radius-lg);
+  }
+
+  .checkout__content .at-ticket__part:only-child::before {
+    content: none;
+  }
+
+  /* The primary action keeps a comfortable measure instead of spanning the window. */
+  .checkout__actions {
+    justify-self: center;
+    inline-size: min(calc(100% - 2 * var(--page-gutter)), 32rem);
+    padding-inline: 0;
+  }
+}
