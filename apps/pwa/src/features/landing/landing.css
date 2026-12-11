@@ -351,26 +351,23 @@
 .landing__demo-password {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-on-band-muted);
 }
 
-.landing__demo-label {
-  font-weight: var(--weight-semibold);
+.landing__demo-password at-copy-value {
+  display: inline-block;
 }
 
-.landing__demo-code {
-  padding: 0.15rem 0.5rem;
-  border-radius: var(--radius-pill);
-  background: color-mix(in oklab, var(--color-on-band) 14%, transparent);
-  color: var(--color-on-band);
-  font-family: var(--font-text);
-  font-size: var(--text-small);
+.landing__demo-body at-copy-value {
+  justify-self: start;
+}
+
+.landing__demo-label {
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.02em;
 }
 
 .landing__demo-list {
@@ -409,13 +406,6 @@
 
 .landing__demo-role {
   font-weight: var(--weight-semibold);
-}
-
-.landing__demo-email {
-  color: var(--color-on-band-muted);
-  font-family: var(--font-text);
-  font-size: var(--text-small);
-  overflow-wrap: anywhere;
 }
 
 .landing__demo-shows {

@@ -12,6 +12,7 @@ import { esMX } from './es-MX';
 /** The documented top-level namespaces, in journey order (#194). */
 const EXPECTED = [
   'app',
+  'demoAccounts',
   'errorSystem',
   'pricing',
   'landing',

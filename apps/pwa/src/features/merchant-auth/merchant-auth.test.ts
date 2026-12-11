@@ -6,7 +6,7 @@ import { esMX } from '../../i18n/es-MX';
 import { InMemoryMerchantApi } from '../../services/api/in-memory-merchant-api';
 import { FakeGoogleSignIn } from '../../services/google-sign-in';
 import type { GoogleSignIn } from '../../services/google-sign-in';
-import { defineElements } from '../../ui';
+import { defineElements, type AtDemoAccounts } from '../../ui';
 import {
   emailProblem,
   googleAuthError,
@@ -52,6 +52,26 @@ const mount = (
   view.context = context;
   document.body.replaceChildren(view);
   return { view, merchantApi, navigate, ...setup };
+};
+
+/** Runs `run` with a matchMedia that matches only `(min-width: 48rem)` (or not). */
+const withMatchMedia = <T>(matches: boolean, run: () => T): T => {
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query === '(min-width: 48rem)' ? matches : false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(() => false),
+  })) as unknown as typeof window.matchMedia;
+  try {
+    return run();
+  } finally {
+    window.matchMedia = original;
+  }
 };
 
 const setValue = (view: HTMLElement, name: string, value: string): void => {
@@ -234,6 +254,96 @@ describe('merchant auth screen', () => {
     const link = view.querySelector<HTMLAnchorElement>('.merchant-auth__privacy');
     expect(link?.getAttribute('href')).toBe('/privacidad');
     expect(link?.textContent).toBe(copy.privacyLink);
+  });
+
+  it('publishes the demo accounts on sign in and keeps them on sign up', () => {
+    const { view } = mount();
+    const element = view.querySelector('at-demo-accounts') as AtDemoAccounts | null;
+    if (!element) throw new Error('expected the demo accounts card');
+
+    expect(element.getAttribute('title')).toBe(esMX.demoAccounts.title);
+    expect(element.getAttribute('lede')).toBe(esMX.demoAccounts.lede);
+    expect(element.getAttribute('password')).toBe('al-tiro-demo');
+    expect(element.accounts.map((account) => account.email)).toEqual([
+      'comprador@al-tiro.mx',
+      'demo@al-tiro.mx',
+      'revisor@al-tiro.mx',
+      'admin@al-tiro.mx',
+    ]);
+    expect(view.querySelectorAll('at-demo-accounts')).toHaveLength(1);
+
+    switchMode(view);
+
+    // A mode switch re-renders the form but moves the same card; it is never duplicated.
+    expect(view.querySelector('at-demo-accounts')).toBe(element);
+    expect(view.querySelectorAll('at-demo-accounts')).toHaveLength(1);
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ] as const)(
+    'defaults the demo accounts card with matches=%s to collapsed=%s when nothing is stored',
+    (matches, collapsed) => {
+      withMatchMedia(matches, () => {
+        const { view } = mount();
+        const element = view.querySelector('at-demo-accounts') as AtDemoAccounts | null;
+        if (!element) throw new Error('expected the demo accounts card');
+        expect(element.collapsed).toBe(collapsed);
+        expect(element.querySelector<HTMLElement>('.at-demo-accounts__card')?.hidden).toBe(collapsed);
+        expect(element.querySelector<HTMLElement>('.at-demo-accounts__chip')?.hidden).toBe(!collapsed);
+      });
+    },
+  );
+
+  it('remembers a collapse for the session, across a mode switch and a remount', () => {
+    const { view, services } = mount();
+    const element = view.querySelector('at-demo-accounts') as AtDemoAccounts | null;
+    if (!element) throw new Error('expected the demo accounts card');
+
+    // Establish an explicit choice whichever width default happy-dom applies.
+    const chip = element.querySelector<HTMLButtonElement>('.at-demo-accounts__chip');
+    const collapse = element.querySelector<HTMLButtonElement>('.at-demo-accounts__collapse');
+    if (!element.collapsed) collapse?.click();
+    expect(element.collapsed).toBe(true);
+    expect(services.demoAccountsPreference.isCollapsed()).toBe(true);
+
+    // Expanding from the chip is also a choice, and the session keeps it.
+    chip?.click();
+    expect(element.collapsed).toBe(false);
+    expect(services.demoAccountsPreference.isCollapsed()).toBe(false);
+
+    collapse?.click();
+    expect(element.collapsed).toBe(true);
+    expect(services.demoAccountsPreference.isCollapsed()).toBe(true);
+
+    switchMode(view);
+    expect(view.querySelector('at-demo-accounts')).toBe(element);
+    expect(element.collapsed).toBe(true);
+
+    // A fresh screen on the same session reads the choice, not the width default.
+    const remounted = document.createElement('at-merchant-auth') as MerchantAuthView;
+    remounted.context = {
+      params: {},
+      query: new URLSearchParams(),
+      strings: esMX,
+      services,
+      navigate: vi.fn(() => Promise.resolve()),
+    };
+    document.body.replaceChildren(remounted);
+    const again = remounted.querySelector('at-demo-accounts') as AtDemoAccounts | null;
+    if (!again) throw new Error('expected the demo accounts card');
+    expect(again).not.toBe(element);
+    expect(again.collapsed).toBe(true);
+  });
+
+  it('removes the demo accounts card when the view disconnects', () => {
+    const { view } = mount();
+    expect(view.querySelector('at-demo-accounts')).not.toBeNull();
+
+    view.remove();
+
+    expect(document.querySelector('at-demo-accounts')).toBeNull();
   });
 
   it('starts on sign in and offers creating an account', () => {

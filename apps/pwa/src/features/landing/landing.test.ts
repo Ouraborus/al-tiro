@@ -6,7 +6,7 @@ import { roleHome } from '../../app/roles';
 import { testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
 import { defineElements } from '../../ui';
-import { DEMO_ACCOUNTS, DEMO_PASSWORD } from './demo-accounts';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../../app/demo-accounts';
 import { landingFeature } from './index';
 import { LandingView } from './landing-view';
 
@@ -81,11 +81,20 @@ describe('landing screen (#362)', () => {
     expect(calls).toHaveLength(3);
     expect(calls.map((call) => call.getAttribute('href'))).toEqual(['/entrar', '/entrar', '/entrar']);
 
-    // The four demo accounts and the shared password are published for the judges.
-    expect([...view.querySelectorAll('.landing__demo-email')].map((email) => email.textContent)).toEqual(
-      DEMO_ACCOUNTS.map((account) => account.email),
-    );
-    expect(view.querySelector('.landing__demo-code')?.textContent).toBe(DEMO_PASSWORD);
+    // The four demo accounts and the shared password are published for the judges as copy
+    // buttons (#383): password first, then one email per role, in the shared order.
+    const demoCopy = esMX.demoAccounts;
+    const copyValues = [...view.querySelectorAll('at-copy-value')];
+    expect(copyValues.map((value) => value.getAttribute('value'))).toEqual([
+      DEMO_PASSWORD,
+      ...DEMO_ACCOUNTS.map((account) => account.email),
+    ]);
+    expect(copyValues.map((value) => value.getAttribute('label'))).toEqual([
+      demoCopy.copyPassword(DEMO_PASSWORD),
+      ...DEMO_ACCOUNTS.map((account) => demoCopy.copyEmail(demoCopy.roles[account.role], account.email)),
+    ]);
+    expect(view.querySelector('.landing__demo .landing__section-title')?.textContent).toBe(demoCopy.title);
+    expect(view.querySelector('.landing__section-lede')?.textContent).toBe(copy.demo.lede);
     expect(view.querySelector('.landing__demo-note')?.textContent).toBe(copy.demo.note);
 
     // The footer links to the public repository and the privacy notice.

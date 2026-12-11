@@ -171,6 +171,268 @@ at-toast-region {
   }
 }
 
+/* ---------- Copy value (<at-copy-value>) ----------
+ * One tap copies the value. The value itself is visible in monospace (it is meant to be read and
+ * typed), the icon is decorative, and the accessible name is the label the screen passes. */
+at-copy-value {
+  display: block;
+  min-inline-size: 0;
+}
+
+.at-copy-value__button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  min-block-size: var(--tap-min);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    transform var(--duration-fast) var(--ease-spring);
+}
+
+.at-copy-value__value {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.at-copy-value__icon {
+  flex: none;
+  --icon-size: 1.1em;
+}
+
+.at-copy-value--copied .at-copy-value__icon {
+  color: var(--color-inverse-success);
+}
+
+.at-copy-value__button:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .at-copy-value__button:hover {
+    background: color-mix(in srgb, currentColor 20%, transparent);
+  }
+}
+
+.at-copy-value__button:active {
+  transform: scale(0.98);
+}
+
+/* ---------- Demo accounts (<at-demo-accounts>) ----------
+ * The four published accounts on the login (#383). It reuses the demo notice's ink surface,
+ * radius, shadow, layer and chip. On phones it floats at the top end, out of the form's way; from
+ * 48rem it sits in the page flow below the login card, and from 64rem beside it at the top end. */
+at-demo-accounts {
+  position: fixed;
+  z-index: var(--layer-notice);
+  /* The band's top row: its top padding, then one 44 px control, then a small gap. */
+  inset-block-start: calc(var(--safe-top) + var(--space-4) + var(--tap-min) + var(--space-2));
+  inset-inline: max(var(--page-gutter), var(--safe-left)) max(var(--page-gutter), var(--safe-right));
+  display: grid;
+  justify-items: end;
+  pointer-events: none;
+}
+
+at-demo-accounts[hidden] {
+  display: none;
+}
+
+/* Collapsed on a phone, the chip waits in the band's top row, just before the menu button, so it
+   never covers the screen title or the form. Opening it drops the card below that row. */
+@media (max-width: 47.999rem) {
+  at-demo-accounts[collapsed] {
+    inset-block-start: calc(var(--safe-top) + var(--space-4));
+    inset-inline-end: calc(max(var(--page-gutter), var(--safe-right)) + var(--tap-min) + var(--space-2));
+  }
+}
+
+.at-demo-accounts__chip,
+.at-demo-accounts__card {
+  color: var(--color-canvas);
+  background: var(--color-ink);
+  box-shadow: var(--shadow-2);
+  pointer-events: auto;
+  transition:
+    display var(--duration-base),
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-spring);
+  transition-behavior: allow-discrete;
+}
+
+.at-demo-accounts__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap-min);
+  min-inline-size: var(--tap-min);
+  padding-inline: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.at-demo-accounts__chip:focus-visible,
+.at-demo-accounts__collapse:focus-visible {
+  outline: 3px solid var(--color-inverse-success);
+  outline-offset: 2px;
+}
+
+.at-demo-accounts__icon {
+  color: var(--color-inverse-success);
+}
+
+.at-demo-accounts__card {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: min(24rem, 100%);
+  /* At 200 % text the card needs most of a phone screen; cap it so it never reaches the thumb
+     zone, and scroll inside for the full list. */
+  max-block-size: min(28rem, 55dvh);
+  display: grid;
+  gap: var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4);
+  border-radius: var(--radius-row);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.98);
+  }
+}
+
+.at-demo-accounts__card[hidden],
+.at-demo-accounts__chip[hidden] {
+  display: none;
+  opacity: 0;
+}
+
+.at-demo-accounts__title {
+  font-family: var(--font-display);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  text-wrap: balance;
+}
+
+.at-demo-accounts__lede {
+  color: color-mix(in srgb, var(--color-canvas) 82%, var(--color-ink));
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+.at-demo-accounts__password {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.at-demo-accounts__label,
+.at-demo-accounts__role {
+  color: color-mix(in srgb, var(--color-canvas) 82%, var(--color-ink));
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.at-demo-accounts__card at-copy-value .at-copy-value__button {
+  inline-size: 100%;
+}
+
+.at-demo-accounts__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.at-demo-accounts__row {
+  display: grid;
+  gap: var(--space-1);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid color-mix(in srgb, var(--color-canvas) 16%, transparent);
+}
+
+.at-demo-accounts__collapse {
+  justify-self: end;
+  max-inline-size: 100%;
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-4);
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--color-canvas);
+  background: color-mix(in srgb, var(--color-canvas) 14%, transparent);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast) var(--ease-spring),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+.at-demo-accounts__chip:active,
+.at-demo-accounts__collapse:active {
+  transform: scale(0.98);
+}
+
+/* Tablet: in the page flow below the login card, so it can never cover the form. */
+@media (min-width: 48rem) {
+  at-demo-accounts {
+    position: static;
+    z-index: auto;
+    inset: auto;
+    inline-size: 100%;
+    justify-items: stretch;
+  }
+
+  .at-demo-accounts__card {
+    max-inline-size: none;
+    max-block-size: none;
+  }
+
+  .at-demo-accounts__chip {
+    justify-self: end;
+  }
+}
+
+/* Desktop: back to the floating card, at the window's top end, in the side gutter the centred
+   28rem login card leaves free. The width cap keeps a real gap from the card at 1024 px. */
+@media (min-width: 64rem) {
+  at-demo-accounts {
+    position: fixed;
+    z-index: var(--layer-notice);
+    inset-block-start: calc(var(--safe-top) + var(--space-4) + var(--tap-min) + var(--space-2));
+    inset-inline: auto max(var(--page-gutter), var(--safe-right));
+    inline-size: min(20rem, calc((100% - var(--screen-max)) / 2 - var(--page-gutter) - var(--space-3)));
+    justify-items: end;
+  }
+
+  .at-demo-accounts__card {
+    /* Tall enough for the whole list on a laptop; scrolls inside on a short window. */
+    max-block-size: calc(
+      100dvh - var(--safe-top) - var(--space-4) - var(--tap-min) - var(--space-2) - var(--space-6)
+    );
+  }
+}
+
 /* ---------- Reduced motion: keep fades, drop movement ---------- */
 @media (prefers-reduced-motion: reduce) {
   .at-button[aria-busy='true']::after,
@@ -184,6 +446,23 @@ at-toast-region {
   at-bottom-sheet dialog,
   at-bottom-sheet dialog[open] {
     transform: none;
+  }
+  .at-copy-value__button,
+  .at-demo-accounts__chip,
+  .at-demo-accounts__card,
+  .at-demo-accounts__collapse {
+    transition: none;
+  }
+  .at-copy-value__button:active,
+  .at-demo-accounts__chip:active,
+  .at-demo-accounts__collapse:active {
+    transform: none;
+  }
+  .at-demo-accounts__chip,
+  .at-demo-accounts__card {
+    @starting-style {
+      transform: none;
+    }
   }
 }
 

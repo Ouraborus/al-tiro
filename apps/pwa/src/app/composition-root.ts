@@ -19,6 +19,7 @@ import { ScanQueue } from '../services/scan-queue';
 import { ShopperSessionStore } from '../services/shopper-session-store';
 import { StaffSessionStore } from '../services/staff-session';
 import { LocalStorageStore, type KeyValueStore } from '../services/storage/key-value-store';
+import { DemoAccountsPreference } from './demo-accounts-preference';
 import { EventBus } from './event-bus';
 import { InstallController } from './install';
 
@@ -62,6 +63,8 @@ export interface AppServices {
   readonly demoBank: DemoBank;
   /** Whether the demo-mode notice is collapsed, for this browsing session only (#213). */
   readonly demoNotice: DemoNoticePreference;
+  /** Whether the login's floating demo accounts card is collapsed, for this session only (#383). */
+  readonly demoAccountsPreference: DemoAccountsPreference;
   readonly bus: EventBus;
   readonly install: InstallController;
 }
@@ -148,6 +151,8 @@ export function createAppServices(
     demoBank: overrides.demoBank ?? new HttpDemoBank(config.apiBaseUrl),
     // Session-scoped on purpose: a collapsed notice comes back on the next visit.
     demoNotice: new DemoNoticePreference(staffStore),
+    // Same session pattern: a collapse of the demo accounts card lasts for this visit only.
+    demoAccountsPreference: new DemoAccountsPreference(staffStore),
     bus,
     install: new InstallController(win, bus),
   };

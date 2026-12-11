@@ -48,15 +48,8 @@ export const landing = {
     },
   },
   demo: {
-    title: 'Prueba la demo',
+    /** Title, password label and role names are shared in `demoAccounts` (#383). */
     lede: 'Cuatro cuentas, una por rol, con la misma contraseña.',
-    passwordLabel: 'Contraseña',
-    roles: {
-      buyer: 'Comprador',
-      seller: 'Vendedor',
-      reviewer: 'Revisor',
-      admin: 'Administrador',
-    },
     shows: {
       buyer: 'Tiendas y compras',
       seller: 'Alta, productos y panel',
