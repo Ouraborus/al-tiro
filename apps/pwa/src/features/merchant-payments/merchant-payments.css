@@ -267,3 +267,53 @@
     animation: none;
   }
 }
+
+/* ---------- Tablet and desktop (#371, DESIGN.md "Responsive") ----------
+ * The credential form keeps a 36 rem measure. From 64 rem the instructions sit in the sticky aside
+ * and the form takes the main column, so the merchant reads one and types in the other without
+ * scrolling back and forth. Phones never reach these rules. */
+@media (min-width: 48rem) {
+  .merchant-payments {
+    --screen-max: 40rem;
+  }
+
+  .merchant-payments__content {
+    gap: var(--space-6);
+    padding-block-start: var(--space-8);
+  }
+
+  .merchant-payments__form-fields {
+    inline-size: 100%;
+    max-inline-size: 36rem;
+    justify-self: center;
+  }
+
+  .merchant-payments__status-card {
+    padding: var(--space-6);
+  }
+}
+
+@media (min-width: 64rem) {
+  .merchant-payments {
+    --screen-max: 64rem;
+  }
+
+  /* Source order stays instructions → form for the phone; the grid puts the form on the left and
+     the instructions in the right column. */
+  .merchant-payments__form > .merchant-payments__form-fields {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    align-self: start;
+  }
+
+  .merchant-payments__form > .merchant-payments__webhook,
+  .merchant-payments__form > .merchant-payments__activation,
+  .merchant-payments__form > .merchant-payments__rotate,
+  .merchant-payments__form > .merchant-payments__note {
+    grid-column: 2;
+  }
+
+  .merchant-payments__status > .merchant-payments__actions {
+    align-self: start;
+  }
+}

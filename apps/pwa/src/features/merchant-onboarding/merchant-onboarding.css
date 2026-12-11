@@ -219,6 +219,62 @@
   color: var(--color-accent-text);
 }
 
+/* ---------- Tablet and desktop (#371, DESIGN.md "Responsive") ----------
+ * The stores read as a card grid (two columns on an iPad, three on a laptop) and the create form
+ * becomes one 36 rem card so the fields keep a comfortable measure. Phones never reach these
+ * rules. */
+@media (min-width: 48rem) {
+  .onboarding {
+    --screen-max: 64rem;
+  }
+
+  /* Start-aligned: the form lines up with the "Tus tiendas" heading above it. */
+  .onboarding__content {
+    justify-items: start;
+    gap: var(--space-6);
+    padding-block-start: var(--space-8);
+  }
+
+  .onboarding__stores,
+  .onboarding__store-list,
+  .onboarding__stores-stack {
+    inline-size: 100%;
+  }
+
+  .onboarding__store-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .onboarding__store {
+    align-content: start;
+  }
+
+  /* One task per card: the store form stops stretching with the window. */
+  .onboarding__form {
+    inline-size: 100%;
+    max-inline-size: 36rem;
+    padding: var(--space-6);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow:
+      var(--highlight-inset),
+      var(--shadow-1),
+      inset 0 0 0 1px color-mix(in srgb, var(--color-line) 55%, transparent);
+  }
+
+  /* The just-created store's poster keeps the same reading width as the form. */
+  .onboarding__done {
+    inline-size: 100%;
+    max-inline-size: 36rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .onboarding__store-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Printing: only the card, so the QR comes out clean. */
 @media print {
   .onboarding__band,

@@ -180,7 +180,9 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
     const rotate = state.mode === 'rotate';
     // HACKATHON(#31): remove after Hackatón México 2026
     const demo = !state.account.livePaymentsAllowed;
-    const content = el('div', 'merchant-payments__content merchant-payments__form');
+    // The instructions stay before the form in the source (the phone order); from 64rem the grid
+    // moves them to the aside and the form to the wider main column (#371).
+    const content = el('div', 'merchant-payments__content merchant-payments__form at-split');
     const url = state.account.webhookUrl ?? '';
     if (rotate) {
       // Explain the overlap window *before* the merchant sends the new credentials.
@@ -265,22 +267,21 @@ export class MerchantPaymentsView extends HTMLElement implements FeatureView {
 
   private statusBody(copy: Copy, state: Extract<PaymentsState, { kind: 'status' }>): HTMLElement {
     const phase = accountPhase(state.account);
-    const content = el('div', 'merchant-payments__content merchant-payments__status');
+    const content = el('div', 'merchant-payments__content merchant-payments__status at-split');
     content.dataset['phase'] = phase;
     const record = this.service?.storeRecord() ?? null;
     const store = record && record.id === this.storeId ? record : null;
-    content.append(
-      statusCard(copy, state, this.errorText),
-      statusActions(copy, phase, state, {
-        store,
-        storeId: this.storeId,
-        onRefresh: () => void this.refresh(),
-        onRotate: (account) => this.startRotate(account),
-        onStartDisconnect: () => this.startDisconnect(),
-        onConfirmDisconnect: () => void this.confirmDisconnect(),
-        onCancelDisconnect: () => this.cancelDisconnect(),
-      }),
-    );
+    const actions = statusActions(copy, phase, state, {
+      store,
+      storeId: this.storeId,
+      onRefresh: () => void this.refresh(),
+      onRotate: (account) => this.startRotate(account),
+      onStartDisconnect: () => this.startDisconnect(),
+      onConfirmDisconnect: () => void this.confirmDisconnect(),
+      onCancelDisconnect: () => this.cancelDisconnect(),
+    });
+    actions.classList.add('at-split__aside');
+    content.append(statusCard(copy, state, this.errorText), actions);
     return content;
   }
 

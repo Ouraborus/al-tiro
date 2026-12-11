@@ -251,3 +251,58 @@
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
+
+/* ---------- Tablet and desktop (#371, DESIGN.md "Responsive") ----------
+ * The band is inside the content wrapper on this screen, so the wrapper breaks out to full width
+ * and the list keeps the centred column. From 64 rem the reviewers sit on the left and the add
+ * panel on the sticky right. The store choices read in two columns from 48 rem. Phones never
+ * reach these rules. */
+@media (min-width: 48rem) {
+  .merchant-staff {
+    --screen-max: 48rem;
+  }
+
+  .at-screen.merchant-staff > .merchant-staff__content {
+    inline-size: 100%;
+    max-inline-size: none;
+    gap: 0;
+    padding: 0;
+  }
+
+  .merchant-staff__main {
+    inline-size: 100%;
+    max-inline-size: var(--screen-max);
+    margin-inline: auto;
+    gap: var(--space-4);
+    padding: var(--space-6) var(--page-gutter) var(--space-8);
+    padding-block-end: max(var(--space-8), var(--safe-bottom));
+  }
+
+  .merchant-staff__stores-field {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .merchant-staff__legend,
+  .merchant-staff__hint {
+    grid-column: 1 / -1;
+  }
+
+  .merchant-staff__store-option {
+    min-inline-size: 0;
+  }
+}
+
+@media (min-width: 64rem) {
+  .merchant-staff {
+    --screen-max: 64rem;
+  }
+
+  .merchant-staff__main > .merchant-staff__list-panel {
+    grid-area: 1 / 1;
+  }
+
+  .merchant-staff__main > .merchant-staff__panel {
+    grid-area: 1 / 2;
+    align-content: start;
+  }
+}
