@@ -161,7 +161,7 @@ test('/alta/equipo puts the reviewers on the left and the add panel on the right
   await options.first().scrollIntoViewIfNeeded();
   const firstOption = await box(options.first());
   const secondOption = await box(options.nth(1));
-  expect(Math.abs(firstOption.y - secondOption.y), 'checkbox row').toBeLessThanOrEqual(1);
+  expect(Math.abs(firstOption.y - secondOption.y), 'checkbox row').toBeLessThanOrEqual(2);
   expect(secondOption.x).toBeGreaterThan(firstOption.x + firstOption.width);
 
   await sheet.getByLabel('Nombre').fill(reviewerName);

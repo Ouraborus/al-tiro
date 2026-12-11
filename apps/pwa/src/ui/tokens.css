@@ -129,6 +129,8 @@
   /* ---------- Typography ---------- */
   --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
   --font-text: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Values that are copied or compared character by character (demo emails and passwords). */
+  --font-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 
   /* rem-based so the OS / browser text size is respected (never override the root size). */
   --text-display: clamp(2.25rem, 1.7rem + 2.6vw, 3rem);

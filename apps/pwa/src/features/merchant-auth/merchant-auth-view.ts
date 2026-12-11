@@ -1,4 +1,5 @@
 import { createMenuTrigger } from '../../app/app-menu';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, defaultDemoAccountsCollapsed } from '../../app/demo-accounts';
 import {
   presentError,
   renderErrorState,
@@ -11,7 +12,15 @@ import { PATHS } from '../../app/paths';
 import { roleHome } from '../../app/roles';
 import type { MerchantSession } from '../../services/merchant-session';
 import type { GoogleSignIn, GoogleSignInFailure } from '../../services/google-sign-in';
-import { createBand, createField, el, type FieldParts } from '../../ui';
+import {
+  createBand,
+  createField,
+  DEMO_ACCOUNTS_TOGGLE,
+  el,
+  type AtDemoAccounts,
+  type DemoAccountsToggleDetail,
+  type FieldParts,
+} from '../../ui';
 import {
   EMPTY_AUTH,
   googleEmailHint,
@@ -58,6 +67,8 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   private googleMessage: HTMLElement | null = null;
   private googleCleanup: (() => void) | null = null;
   private googleMounted = false;
+  /** The floating demo accounts card, kept between renders and removed with the view (#383). */
+  private demoAccountsElement: AtDemoAccounts | null = null;
 
   connectedCallback(): void {
     const context = this.context;
@@ -86,6 +97,8 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     this.googleMessage = null;
     this.googleMounted = false;
     this.google = null;
+    this.demoAccountsElement?.remove();
+    this.demoAccountsElement = null;
   }
 
   private setState(next: AuthState): void {
@@ -98,10 +111,22 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     if (!context) return;
     const copy = context.strings.access;
     this.inputs = {};
-    this.replaceChildren(this.band(copy), this.content(copy));
+    this.replaceChildren(this.band(copy), this.main(copy));
     // After insertion: Google's button needs a laid-out container to measure its width.
     this.updateGoogleMessage(copy);
     this.mountGoogleOnce();
+  }
+
+  /**
+   * The main column: the login card and, on tablet widths, the demo accounts card below it. From
+   * 64rem the accounts card is fixed beside the page (CSS), so the wrapper holds only the card.
+   */
+  private main(copy: Copy): HTMLElement {
+    const main = el('div', 'merchant-auth__main');
+    main.append(this.content(copy));
+    const accounts = this.demoAccounts();
+    if (accounts) main.append(accounts);
+    return main;
   }
 
   private content(copy: Copy): HTMLElement {
@@ -112,6 +137,47 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     privacy.href = PATHS.privacy;
     content.append(this.form(copy), privacy);
     return content;
+  }
+
+  /**
+   * The four published accounts for the judges (#383). Built once and moved between renders, so a
+   * collapse and a mode switch do not rebuild it. The session preference comes from the
+   * composition root; without a choice the screen defaults to collapsed below 48rem.
+   */
+  private demoAccounts(): AtDemoAccounts | null {
+    const context = this.context;
+    if (!context) return null;
+    if (this.demoAccountsElement) return this.demoAccountsElement;
+    const copy = context.strings.demoAccounts;
+    const element = document.createElement('at-demo-accounts') as AtDemoAccounts;
+    element.setAttribute('title', copy.title);
+    element.setAttribute('lede', copy.lede);
+    element.setAttribute('password', DEMO_PASSWORD);
+    element.setAttribute('password-label', copy.passwordLabel);
+    element.setAttribute('password-copy-label', copy.copyPassword(DEMO_PASSWORD));
+    element.setAttribute('password-copied-label', copy.copiedPassword);
+    element.setAttribute('email-copied-label', copy.copiedEmail);
+    element.setAttribute('fallback-label', copy.fallback);
+    element.setAttribute('chip-label', copy.chip);
+    element.setAttribute('collapse-label', copy.collapse);
+    element.setAttribute('expand-label', copy.expand);
+    element.accounts = DEMO_ACCOUNTS.map((account) => {
+      const roleLabel = copy.roles[account.role];
+      return {
+        roleLabel,
+        email: account.email,
+        copyLabel: copy.copyEmail(roleLabel, account.email),
+      };
+    });
+    const stored = context.services.demoAccountsPreference.isCollapsed();
+    element.collapsed = stored ?? defaultDemoAccountsCollapsed();
+    element.addEventListener(DEMO_ACCOUNTS_TOGGLE, (event) => {
+      context.services.demoAccountsPreference.setCollapsed(
+        (event as CustomEvent<DemoAccountsToggleDetail>).detail.collapsed,
+      );
+    });
+    this.demoAccountsElement = element;
+    return element;
   }
 
   /** The Google block, or `null` when the build has no client id (the screen is exactly as before). */

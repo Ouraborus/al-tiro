@@ -16,6 +16,8 @@ import './components/content.css';
 import './components/feedback.css';
 import './forms.css';
 import { AtBottomSheet } from './elements/bottom-sheet';
+import { AtCopyValue } from './elements/copy-value';
+import { AtDemoAccounts } from './elements/demo-accounts';
 import { AtDemoNotice } from './elements/demo-notice';
 import { AtErrorState } from './elements/error-state';
 import { AtPrice } from './elements/price';
@@ -32,8 +34,22 @@ export { createField } from './field';
 export type { FieldOptions, FieldParts, FieldPartsWithError } from './field';
 export { logoMarkHtml } from './brand/logo-mark';
 export { renderQrSvg } from './qr';
-export { AtBottomSheet, AtDemoNotice, AtErrorState, AtPrice, AtQuantityStepper, AtToastRegion };
+export {
+  AtBottomSheet,
+  AtCopyValue,
+  AtDemoAccounts,
+  AtDemoNotice,
+  AtErrorState,
+  AtPrice,
+  AtQuantityStepper,
+  AtToastRegion,
+};
 export { DEMO_NOTICE_TOGGLE, type DemoNoticeToggleDetail } from './elements/demo-notice';
+export {
+  DEMO_ACCOUNTS_TOGGLE,
+  type DemoAccountsToggleDetail,
+  type DemoAccountItem,
+} from './elements/demo-accounts';
 export type { ErrorStateHeadingLevel, ErrorStateTone } from './elements/error-state';
 export type { ToastOptions, ToastTone } from './elements/toast-region';
 
@@ -44,6 +60,8 @@ const ELEMENTS: Record<string, CustomElementConstructor> = {
   'at-toast-region': AtToastRegion,
   'at-error-state': AtErrorState,
   'at-demo-notice': AtDemoNotice,
+  'at-copy-value': AtCopyValue,
+  'at-demo-accounts': AtDemoAccounts,
 };
 
 /** Registers every custom element once (safe to call more than once). */
@@ -61,5 +79,7 @@ declare global {
     'at-toast-region': AtToastRegion;
     'at-error-state': AtErrorState;
     'at-demo-notice': AtDemoNotice;
+    'at-copy-value': AtCopyValue;
+    'at-demo-accounts': AtDemoAccounts;
   }
 }

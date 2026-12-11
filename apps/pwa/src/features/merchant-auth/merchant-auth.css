@@ -8,6 +8,12 @@
   outline: none;
 }
 
+/* The wrapper holds the login card and the demo accounts card. On phones it disappears from the
+   layout so the card keeps its thumb-zone position and the accounts card floats (shared CSS). */
+.merchant-auth__main {
+  display: contents;
+}
+
 .merchant-auth__content {
   display: grid;
   align-content: end;
@@ -204,11 +210,24 @@
     --screen-max: 28rem;
   }
 
+  /* The wrapper becomes the centred column. Below 64rem the demo accounts card sits in the same
+     column, below the login card, so it never covers the form. From 64rem that card is fixed
+     beside the column by the shared feedback CSS and the wrapper holds only the card. */
+  .merchant-auth__main {
+    display: grid;
+    align-content: center;
+    justify-items: stretch;
+    gap: var(--space-5);
+    margin-block: var(--space-8);
+    min-inline-size: 0;
+  }
+
   .merchant-auth__content {
     align-self: center;
     align-content: start;
     gap: var(--space-5);
-    margin-block: var(--space-8);
+    inline-size: 100%;
+    margin-block: 0;
     padding: var(--space-8);
     border-radius: var(--radius-lg);
     background: var(--color-surface);

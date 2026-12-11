@@ -3,7 +3,7 @@ import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { roleHome } from '../../app/roles';
 import { createWordmark, el, icon } from '../../ui';
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, type DemoAccountRole } from './demo-accounts';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, type DemoAccountRole } from '../../app/demo-accounts';
 
 type Copy = ViewContext['strings']['landing'];
 type VideosCopy = Copy['videos'];
@@ -88,7 +88,7 @@ export class LandingView extends HTMLElement implements FeatureView {
       this.videosPlaceholder(),
       this.howSection(copy),
       this.audienceSection(copy),
-      this.demoSection(copy),
+      this.demoSection(context),
       this.finalSection(context),
     );
     this.replaceChildren(main, this.footer(copy));
@@ -311,28 +311,41 @@ export class LandingView extends HTMLElement implements FeatureView {
     return card;
   }
 
-  private demoSection(copy: Copy): HTMLElement {
+  private demoSection(context: ViewContext): HTMLElement {
+    const copy = context.strings.landing;
+    const accounts = context.strings.demoAccounts;
     const section = el('section', 'landing__section landing__demo');
     section.setAttribute('aria-labelledby', 'landing-demo-title');
-    const heading = el('h2', 'landing__section-title', copy.demo.title);
+    const heading = el('h2', 'landing__section-title', accounts.title);
     heading.id = 'landing-demo-title';
 
     const card = el('div', 'landing__demo-card');
     const password = el('p', 'landing__demo-password');
     password.append(
-      el('span', 'landing__demo-label', copy.demo.passwordLabel),
-      el('code', 'landing__demo-code', DEMO_PASSWORD),
+      el('span', 'landing__demo-label', accounts.passwordLabel),
+      this.copyValue(
+        DEMO_PASSWORD,
+        accounts.copyPassword(DEMO_PASSWORD),
+        accounts.copiedPassword,
+        accounts.fallback,
+      ),
     );
 
     const list = el('ul', 'landing__demo-list');
     for (const account of DEMO_ACCOUNTS) {
+      const role = accounts.roles[account.role];
       const item = el('li', 'landing__demo-row');
       const lead = el('span', 'landing__demo-lead');
       lead.append(icon(ROLE_ICONS[account.role]));
       const body = el('span', 'landing__demo-body');
       body.append(
-        el('span', 'landing__demo-role', copy.demo.roles[account.role]),
-        el('code', 'landing__demo-email', account.email),
+        el('span', 'landing__demo-role', role),
+        this.copyValue(
+          account.email,
+          accounts.copyEmail(role, account.email),
+          accounts.copiedEmail,
+          accounts.fallback,
+        ),
       );
       item.append(lead, body, el('span', 'landing__demo-shows', copy.demo.shows[account.role]));
       list.append(item);
@@ -341,6 +354,16 @@ export class LandingView extends HTMLElement implements FeatureView {
     card.append(password, list, el('p', 'landing__demo-note', copy.demo.note));
     section.append(heading, el('p', 'landing__section-lede', copy.demo.lede), card);
     return section;
+  }
+
+  /** The shared copy primitive, wired with this screen's labels and HACKATHON(#31) data. */
+  private copyValue(value: string, label: string, copiedLabel: string, fallback: string): HTMLElement {
+    const copy = document.createElement('at-copy-value');
+    copy.setAttribute('value', value);
+    copy.setAttribute('label', label);
+    copy.setAttribute('copied-label', copiedLabel);
+    copy.setAttribute('fallback-label', fallback);
+    return copy;
   }
 
   private finalSection(context: ViewContext): HTMLElement {

@@ -8,6 +8,32 @@ export const app = {
 } as const;
 
 /**
+ * The four public demo accounts (#362, #383), shared by the landing's "Prueba la demo" section
+ * and the floating card on the one login. Role names, copy labels and announcements live here
+ * once so both screens say the same thing. HACKATHON(#31): remove after Hackatón México 2026.
+ */
+export const demoAccounts = {
+  title: 'Prueba la demo',
+  lede: 'Toca un correo o la contraseña para copiarlo.',
+  chip: 'Cuentas',
+  expand: 'Ver las cuentas de prueba',
+  collapse: 'Ocultar las cuentas',
+  passwordLabel: 'Contraseña',
+  /** Accessible names: what is copied, including the visible value (WCAG 2.5.3). */
+  copyPassword: (password: string) => `Copiar la contraseña: ${password}`,
+  copyEmail: (role: string, email: string) => `Copiar el correo del ${role}: ${email}`,
+  copiedEmail: 'Correo copiado',
+  copiedPassword: 'Contraseña copiada',
+  fallback: 'No se pudo copiar. Ya está seleccionado: cópialo a mano.',
+  roles: {
+    buyer: 'Comprador',
+    seller: 'Vendedor',
+    reviewer: 'Revisor',
+    admin: 'Administrador',
+  },
+} as const;
+
+/**
  * Shared error UI (`src/app/errors/`). Screens keep the copy for their own failures; this is
  * what every error shares: the fallback wording when a screen has none, the support reference
  * and the last-resort screen for a bug. Rules: `docs/UX_WRITING.md`, ADR-0015.

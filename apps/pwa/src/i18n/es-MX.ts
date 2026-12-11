@@ -4,7 +4,7 @@
  * (or `Strings`) from this file only — the namespace modules under `./es-MX/` are an
  * implementation detail of this single public surface (#194).
  */
-import { app, errorSystem, shell } from './es-MX/app';
+import { app, demoAccounts, errorSystem, shell } from './es-MX/app';
 import { pricing } from './es-MX/pricing';
 import { home, storeEntry, scanner, cart, checkout, exitPass, purchases } from './es-MX/shopper';
 import { landing } from './es-MX/landing';
@@ -23,6 +23,7 @@ import { privacy } from './es-MX/legal';
 
 export const esMX = {
   app,
+  demoAccounts,
   errorSystem,
   pricing,
   landing,

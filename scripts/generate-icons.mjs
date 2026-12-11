@@ -20,6 +20,7 @@ const ICONS = {
   minus: ['bold', 'minus'],
   trash: ['regular', 'trash'],
   check: ['bold', 'check'],
+  copy: ['regular', 'copy'],
   'check-circle': ['fill', 'check-circle'],
   close: ['bold', 'x'],
   'arrow-right': ['bold', 'arrow-right'],
