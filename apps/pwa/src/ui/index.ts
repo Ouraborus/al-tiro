@@ -46,7 +46,9 @@ export {
 };
 export { DEMO_NOTICE_TOGGLE, type DemoNoticeToggleDetail } from './elements/demo-notice';
 export {
+  DEMO_ACCOUNT_PICK,
   DEMO_ACCOUNTS_TOGGLE,
+  type DemoAccountPickDetail,
   type DemoAccountsToggleDetail,
   type DemoAccountItem,
 } from './elements/demo-accounts';

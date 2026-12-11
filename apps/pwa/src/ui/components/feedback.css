@@ -363,6 +363,74 @@ at-demo-accounts[hidden] {
   list-style: none;
 }
 
+/* With \`pick\` (the login, #393): the whole row is one button that fills the form. */
+.at-demo-accounts__pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'role icon'
+    'email icon';
+  align-items: center;
+  column-gap: var(--space-2);
+  inline-size: 100%;
+  min-block-size: var(--tap-min);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.at-demo-accounts__pick .at-demo-accounts__role {
+  grid-area: role;
+}
+
+.at-demo-accounts__email {
+  grid-area: email;
+  min-inline-size: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.at-demo-accounts__pick-icon {
+  grid-area: icon;
+  color: var(--color-inverse-success);
+}
+
+.at-demo-accounts__pick:focus-visible {
+  outline: 3px solid var(--color-inverse-success);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .at-demo-accounts__pick:hover {
+    background: color-mix(in srgb, currentColor 20%, transparent);
+  }
+}
+
+/* The pick rows are their own pills: no divider between them. */
+at-demo-accounts[pick] .at-demo-accounts__row {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+/* On a phone a pick folds the card at once, so while it is open it may cover more of the form
+   and show all four accounts and its close control without scrolling. */
+@media not (min-width: 48rem) {
+  at-demo-accounts[pick] .at-demo-accounts__card {
+    max-block-size: min(34rem, 80dvh);
+  }
+}
+
+.at-demo-accounts__password[hidden] {
+  display: none;
+}
+
 .at-demo-accounts__row {
   display: grid;
   gap: var(--space-1);

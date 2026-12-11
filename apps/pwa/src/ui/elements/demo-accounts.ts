@@ -5,7 +5,18 @@ export interface DemoAccountItem {
   readonly roleLabel: string;
   readonly email: string;
   readonly copyLabel: string;
+  /** With `pick`: the row button's accessible name; it starts with the visible role and email. */
+  readonly pickLabel?: string;
+  /** With `pick`: what is announced once the row filled the form. */
+  readonly pickedLabel?: string;
 }
+
+/** Fired with `pick` when the visitor taps an account: the screen fills its sign-in form. */
+export interface DemoAccountPickDetail {
+  readonly email: string;
+}
+
+export const DEMO_ACCOUNT_PICK = 'at-demo-account-pick';
 
 /** Fired when the visitor collapses or expands the card. */
 export interface DemoAccountsToggleDetail {
@@ -26,6 +37,8 @@ let instances = 0;
  * - Collapsed: a 44 px chip with `chip-label` that opens it again.
  * - The element owns no copy and no persistence: every label is an attribute, `accounts` carries
  *   the shared data, and `at-demo-accounts-toggle` lets the app remember the choice.
+ * - With `pick` (the login, #393) every account row is one button that fills the sign-in form
+ *   through `at-demo-account-pick`: no copying, so the shared password row is not shown.
  * - Its placement lives in the shared feedback stylesheet: top end on phones like the demo notice,
  *   in flow below the login card on tablets and fixed beside it from 64rem.
  */
@@ -43,6 +56,7 @@ export class AtDemoAccounts extends HTMLElement {
     'collapse-label',
     'expand-label',
     'collapsed',
+    'pick',
   ];
 
   private readonly key = `at-demo-accounts-${++instances}`;
@@ -52,6 +66,7 @@ export class AtDemoAccounts extends HTMLElement {
   private ledeNode: HTMLElement | null = null;
   private passwordLabelNode: HTMLElement | null = null;
   private passwordCopy: HTMLElement | null = null;
+  private passwordRow: HTMLElement | null = null;
   private list: HTMLElement | null = null;
   private collapseButton: HTMLButtonElement | null = null;
   private chip: HTMLButtonElement | null = null;
@@ -68,6 +83,11 @@ export class AtDemoAccounts extends HTMLElement {
   set accounts(accounts: readonly DemoAccountItem[]) {
     this.accountItems = accounts;
     if (this.card) this.sync();
+  }
+
+  /** Rows fill the screen's form instead of copying (#393). */
+  get pick(): boolean {
+    return this.hasAttribute('pick');
   }
 
   get collapsed(): boolean {
@@ -184,6 +204,7 @@ export class AtDemoAccounts extends HTMLElement {
     this.ledeNode = lede;
     this.passwordLabelNode = passwordLabel;
     this.passwordCopy = passwordCopy;
+    this.passwordRow = password;
     this.list = list;
     this.collapseButton = collapse;
     this.chip = chip;
@@ -211,6 +232,8 @@ export class AtDemoAccounts extends HTMLElement {
     if (this.chipLabel) this.chipLabel.textContent = this.getAttribute('chip-label') ?? '';
     const hint = this.getAttribute('expand-label');
     if (this.chipHint) this.chipHint.textContent = hint ? `. ${hint}` : '';
+    // Picking fills the password too, so the row that only exists to copy it goes away.
+    if (this.passwordRow) this.passwordRow.hidden = this.pick;
     this.renderAccounts();
     if (this.card) this.card.hidden = collapsed;
     if (this.chip) {
@@ -231,6 +254,22 @@ export class AtDemoAccounts extends HTMLElement {
         const role = document.createElement('span');
         role.className = 'at-demo-accounts__role';
         role.textContent = account.roleLabel;
+        if (this.pick) {
+          // One target per account: role and email inside the button, the whole row is tappable.
+          const pick = document.createElement('button');
+          pick.type = 'button';
+          pick.className = 'at-demo-accounts__pick';
+          if (account.pickLabel) pick.setAttribute('aria-label', account.pickLabel);
+          const email = document.createElement('span');
+          email.className = 'at-demo-accounts__email';
+          email.textContent = account.email;
+          const arrow = icon('arrow-right');
+          arrow.classList.add('at-demo-accounts__pick-icon');
+          pick.append(role, email, arrow);
+          pick.addEventListener('click', () => this.picked(account));
+          item.append(pick);
+          return item;
+        }
         const copy = document.createElement('at-copy-value');
         copy.setAttribute('value', account.email);
         copy.setAttribute('label', account.copyLabel);
@@ -240,6 +279,23 @@ export class AtDemoAccounts extends HTMLElement {
         return item;
       }),
     );
+  }
+
+  private picked(account: DemoAccountItem): void {
+    this.dispatchEvent(
+      new CustomEvent<DemoAccountPickDetail>(DEMO_ACCOUNT_PICK, {
+        detail: { email: account.email },
+        bubbles: true,
+      }),
+    );
+    const live = this.live;
+    if (!live || !account.pickedLabel) return;
+    live.textContent = '';
+    clearTimeout(this.announceTimer);
+    const text = account.pickedLabel;
+    this.announceTimer = setTimeout(() => {
+      live.textContent = text;
+    }, 100);
   }
 
   private emit(): void {

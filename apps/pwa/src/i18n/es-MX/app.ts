@@ -25,6 +25,10 @@ export const demoAccounts = {
   copiedEmail: 'Correo copiado',
   copiedPassword: 'Contraseña copiada',
   fallback: 'No se pudo copiar. Ya está seleccionado: cópialo a mano.',
+  /** On the login (#393): a tap fills the form instead of copying. */
+  pickLede: 'Toca una cuenta y llenamos el correo y la contraseña por ti.',
+  pickEmail: (role: string, email: string) => `${role}: ${email}. Llenar el acceso con esta cuenta`,
+  picked: (role: string) => `Listo, llenamos la cuenta del ${role}. Toca Entrar.`,
   roles: {
     buyer: 'Comprador',
     seller: 'Vendedor',

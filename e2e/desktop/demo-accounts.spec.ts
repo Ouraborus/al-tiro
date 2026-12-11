@@ -1,9 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { box, expectNoHorizontalOverflow } from '../support/layout';
 
 /**
  * The demo accounts from 48rem up (#383): expanded by default, never covering the login card at
- * any promised width, and still copyable. The spec loops the real widths instead of trusting one
+ * any promised width, and a tap still fills the login. The spec loops the real widths instead of trusting one
  * project viewport, because the card moves from the page flow (tablet) to the window's top end
  * (desktop) at 64rem.
  */
@@ -27,16 +27,7 @@ interface Rect {
 const intersects = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-const expectClipboard = async (page: Page, value: string): Promise<void> => {
-  await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toBe(value);
-};
-
-test('the demo accounts stay expanded and clear of the login card at every wide width', async ({
-  page,
-  context,
-}) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-
+test('the demo accounts stay expanded and clear of the login card at every wide width', async ({ page }) => {
   for (const size of SIZES) {
     await page.setViewportSize(size);
     await page.goto('/entrar');
@@ -59,7 +50,11 @@ test('the demo accounts stay expanded and clear of the login card at every wide 
     await expectNoHorizontalOverflow(page);
   }
 
-  // The copy gesture works from the wide layout too.
-  await page.getByRole('button', { name: 'Copiar el correo del Comprador: comprador@al-tiro.mx' }).click();
-  await expectClipboard(page, 'comprador@al-tiro.mx');
+  // A tap fills the login from the wide layout too, and the card stays open beside it (#393).
+  await page
+    .getByRole('button', { name: 'Comprador: comprador@al-tiro.mx. Llenar el acceso con esta cuenta' })
+    .click();
+  await expect(page.getByLabel('Correo electrónico')).toHaveValue('comprador@al-tiro.mx');
+  await expect(page.getByLabel('Contraseña', { exact: true })).toHaveValue('al-tiro-demo');
+  await expect(page.locator('at-demo-accounts .at-demo-accounts__card')).toBeVisible();
 });
