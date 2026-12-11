@@ -971,6 +971,26 @@ using `Authorization: Bearer <token>`; the explicit bearer wins over the cookie.
   reserved, and receipts, checkouts and metrics stay in the database. Idempotent: archiving twice
   keeps the first record. There is no unarchive in the product; restoring one is a database task.
 
+## Seller self-service: what a seller can do without us
+
+A seller never needs an operator for the normal lifecycle (#387). Every step lives on the seller
+screens at `/alta` and `/panel`; `e2e/seller-lifecycle.spec.ts` runs the same sequence on a phone
+with the fake adapters, from a fresh sign-up to an archived store.
+
+| Step | Seller screen | What happens |
+|---|---|---|
+| Register a store | `/alta` → **Crear mi tienda** | Gets the entry code and QR; the store appears in the buyer directory (`GET /v1/stores/directory`) and `/s/<code>` opens the scanner. |
+| Rename it | `/alta` → **Editar `<name>`** | Sheet **Editar tienda**; the name and branch change, the entry code and QR do not. |
+| Load the catalog | `/panel/productos` → **Escribir código** | Add a unit product by barcode and price, reprice or rename it on the same sheet, or **Quitar del catálogo** behind a confirmation. |
+| Manage review staff | `/alta/equipo` | **Agregar revisor** creates the account with a temporary password and assigned stores; **Quitar acceso** closes it and keeps its audit history. |
+| Connect collections | `/alta/pagos/<storeId>` | Paste the merchant's own key and webhook secret and **Probar la conexión**. In the hackathon demo mode the keys are neither sent to pey nor stored; **Dar de baja mi cuenta de cobro** returns the store to the connect form. |
+| Sell and see the sale | Buyer `/s/<code>` → `/panel` | The shopper pays with the simulated bank; the seller's dashboard shows the sale without asking support for numbers. |
+| Archive it | `/alta` → **Archivar `<name>`** | The store leaves the directory, its QR shows "No encontramos esta tienda" and its sales and receipts stay in the database. |
+
+The only things the seller still cannot do from the app are the tasks listed in
+[Archiving stores](#archiving-stores-385) (there is no unarchive) and the platform-admin actions in
+[Platform admin account](#platform-admin-account-359).
+
 ## Platform admin account (#359)
 
 The platform has **one** admin, `admin@al-tiro.mx` ([ADR-0026](adr/0026-one-platform-admin.md)).
