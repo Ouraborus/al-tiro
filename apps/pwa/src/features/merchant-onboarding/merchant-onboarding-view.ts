@@ -64,6 +64,8 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
   /** The stores container is updated on its own so an async list never wipes the form draft. */
   private storesSection: HTMLElement | null = null;
   private draft = { name: '', branch: '' };
+  /** Polite live region for "saved" and "archived" (#385), outside the re-rendered sections. */
+  private announcer: HTMLElement | null = null;
 
   connectedCallback(): void {
     const context = this.context;
@@ -141,7 +143,10 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     stores.setAttribute('aria-labelledby', 'onboarding-stores-heading');
     this.storesSection = stores;
     content.append(stores, this.form(copy));
-    this.replaceChildren(this.band(copy), content);
+    const announcer = el('p', 'at-visually-hidden');
+    announcer.setAttribute('role', 'status');
+    this.announcer = announcer;
+    this.replaceChildren(this.band(copy), content, announcer);
     this.renderStores();
   }
 
@@ -171,7 +176,8 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       children.push(
         stores.record ? this.storesNote(copy, copy.stores.offline) : this.storesPanel(copy, null),
       );
-      if (stores.record) children.push(this.storeList(copy, [storeFromRecord(stores.record)]));
+      // The device record is read-only: editing needs the API, so no edit or archive is offered.
+      if (stores.record) children.push(this.storeList(copy, [storeFromRecord(stores.record)], false));
       section.replaceChildren(...children);
       return;
     }
@@ -241,13 +247,13 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     );
   }
 
-  private storeList(copy: Copy, stores: readonly MerchantStoreDto[]): HTMLElement {
+  private storeList(copy: Copy, stores: readonly MerchantStoreDto[], manageable = true): HTMLElement {
     const list = el('ul', 'onboarding__store-list');
-    for (const store of stores) list.append(this.storeRow(copy, store));
+    for (const store of stores) list.append(this.storeRow(copy, store, manageable));
     return list;
   }
 
-  private storeRow(copy: Copy, store: MerchantStoreDto): HTMLLIElement {
+  private storeRow(copy: Copy, store: MerchantStoreDto, manageable: boolean): HTMLLIElement {
     const item = el('li', 'at-surface onboarding__store');
     const head = el('div', 'onboarding__store-head');
     head.append(el('h3', 'onboarding__store-name', store.name));
@@ -275,7 +281,183 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       ),
     );
     item.append(actions);
+    if (manageable) {
+      // Rename and archive (#385): quieter than the store's daily actions, on their own row.
+      const manage = el('div', 'onboarding__store-manage');
+      const edit = el('button', 'at-button at-button--ghost onboarding__store-edit', copy.stores.edit);
+      edit.type = 'button';
+      edit.setAttribute('aria-label', copy.stores.editLabel(store.name));
+      edit.addEventListener('click', () => this.openEditSheet(copy, store));
+      const archive = el(
+        'button',
+        'at-button at-button--ghost onboarding__store-archive',
+        copy.stores.archive,
+      );
+      archive.type = 'button';
+      archive.setAttribute('aria-label', copy.stores.archiveLabel(store.name));
+      archive.addEventListener('click', () => this.openArchiveSheet(copy, store));
+      manage.append(edit, archive);
+      item.append(manage);
+    }
     return item;
+  }
+
+  /* ---------- Rename and archive sheets (#385) ---------- */
+
+  private openSheet(kind: 'edit' | 'archive', storeId: string, title: string) {
+    const sheet = document.createElement('at-bottom-sheet') as HTMLElement & { show(): void; close(): void };
+    const dialog = document.createElement('dialog');
+    dialog.className = 'onboarding__sheet';
+    dialog.dataset['sheet'] = kind;
+    const titleId = `onboarding-${kind}-${storeId}-title`;
+    dialog.setAttribute('aria-labelledby', titleId);
+    const heading = el('h2', 'onboarding__sheet-title', title);
+    heading.id = titleId;
+    const form = el('form', 'onboarding__sheet-form');
+    form.noValidate = true;
+    const failure = el('p', 'onboarding__sheet-error');
+    failure.setAttribute('role', 'status');
+    failure.hidden = true;
+    dialog.append(heading, form);
+    sheet.append(dialog);
+    const close = (): void => {
+      sheet.close();
+      sheet.remove();
+    };
+    dialog.addEventListener('close', () => sheet.remove());
+    this.append(sheet);
+    sheet.show();
+    return { dialog, form, failure, close };
+  }
+
+  private openEditSheet(copy: Copy, store: MerchantStoreDto): void {
+    const strings = copy.stores.editSheet;
+    const { form, failure, close } = this.openSheet('edit', store.id, strings.title);
+    const name = createField({
+      id: `onboarding-edit-${store.id}-name`,
+      type: 'text',
+      name: 'name',
+      label: strings.name,
+      hint: strings.hint,
+      value: store.name,
+      maxLength: 80,
+      autocomplete: 'organization',
+      error: true,
+    });
+    name.error.hidden = true;
+    const branch = createField({
+      id: `onboarding-edit-${store.id}-branch`,
+      type: 'text',
+      name: 'branch',
+      label: strings.branch,
+      value: store.branch ?? '',
+      maxLength: 60,
+      autocomplete: 'off',
+    });
+    const save = el('button', 'at-button at-button--primary at-button--block', strings.save);
+    save.type = 'submit';
+    const cancel = el('button', 'at-button at-button--secondary at-button--block', strings.cancel);
+    cancel.type = 'button';
+    cancel.addEventListener('click', close);
+
+    const showNameError = (show: boolean): void => {
+      name.error.textContent = show ? strings.nameError : '';
+      name.error.hidden = !show;
+      if (show) name.input.setAttribute('aria-invalid', 'true');
+      else name.input.removeAttribute('aria-invalid');
+    };
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = name.input.value.trim();
+      if (value.length < 2 || value.length > 80) {
+        showNameError(true);
+        name.input.focus();
+        return;
+      }
+      showNameError(false);
+      failure.hidden = true;
+      save.disabled = true;
+      save.setAttribute('aria-busy', 'true');
+      void (async () => {
+        const outcome = await this.service?.rename(store.id, value, branch.input.value);
+        if (outcome === 'ok') {
+          close();
+          await this.loadStores();
+          this.announce(copy.stores.renamed(value));
+          return;
+        }
+        if (outcome === 'session') {
+          close();
+          void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
+          return;
+        }
+        save.disabled = false;
+        save.removeAttribute('aria-busy');
+        if (outcome === 'invalid') {
+          showNameError(true);
+          name.input.focus();
+          return;
+        }
+        failure.hidden = false;
+        failure.textContent = strings.failed;
+      })();
+    });
+
+    form.append(name.field, branch.field, failure, save, cancel);
+    name.input.focus({ preventScroll: true });
+  }
+
+  private openArchiveSheet(copy: Copy, store: MerchantStoreDto): void {
+    const strings = copy.stores.archiveSheet;
+    const { dialog, form, failure, close } = this.openSheet('archive', store.id, strings.title(store.name));
+    dialog.insertBefore(el('p', 'onboarding__sheet-body', strings.body), form);
+    const reason = createField({
+      id: `onboarding-archive-${store.id}-reason`,
+      type: 'text',
+      name: 'reason',
+      label: strings.reason,
+      maxLength: 200,
+      autocomplete: 'off',
+    });
+    const confirm = el('button', 'at-button at-button--danger at-button--block', strings.confirm);
+    confirm.type = 'submit';
+    const cancel = el('button', 'at-button at-button--secondary at-button--block', strings.cancel);
+    cancel.type = 'button';
+    cancel.addEventListener('click', close);
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      failure.hidden = true;
+      confirm.disabled = true;
+      confirm.setAttribute('aria-busy', 'true');
+      void (async () => {
+        const outcome = await this.service?.archive(store.id, reason.input.value);
+        if (outcome === 'ok') {
+          close();
+          await this.loadStores();
+          this.announce(copy.stores.archived(store.name));
+          return;
+        }
+        if (outcome === 'session') {
+          close();
+          void this.context?.navigate(`${PATHS.merchantAuth}?motivo=sesion`, { replace: true });
+          return;
+        }
+        confirm.disabled = false;
+        confirm.removeAttribute('aria-busy');
+        failure.hidden = false;
+        failure.textContent = strings.failed;
+      })();
+    });
+
+    form.append(reason.field, failure, confirm, cancel);
+    // A destructive confirmation never lands on the destructive action.
+    cancel.focus({ preventScroll: true });
+  }
+
+  private announce(text: string): void {
+    if (this.announcer) this.announcer.textContent = text;
   }
 
   private band(copy: Copy): HTMLElement {

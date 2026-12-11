@@ -17,7 +17,12 @@ import {
 import { NeedsReviewPaymentsDto } from './schemas/operations.js';
 import { SessionDto, StartSessionRequest } from './schemas/session.js';
 import { StaffStoreQuery, StaffStoresDto } from './schemas/staff.js';
-import { AdminAccountsDto, AdminOverviewDto, AdminOverviewQuery } from './schemas/admin.js';
+import {
+  AdminAccountsDto,
+  AdminArchiveStoreRequest,
+  AdminOverviewDto,
+  AdminOverviewQuery,
+} from './schemas/admin.js';
 import {
   AssignReviewerStoresRequest,
   ConnectPaymentAccountRequest,
@@ -30,11 +35,19 @@ import {
   MerchantSignedOutResponse,
   MerchantStaffResponse,
   MerchantStaffReviewerDto,
+  MerchantStoreDto,
   MerchantStoresResponse,
   PaymentAccountDto,
   RotatePaymentAccountRequest,
 } from './schemas/merchant.js';
-import { CreateStoreRequest, StoreDirectoryResponse, StoreProfileDto } from './schemas/store.js';
+import {
+  ArchiveStoreRequest,
+  ArchivedStoreDto,
+  CreateStoreRequest,
+  StoreDirectoryResponse,
+  StoreProfileDto,
+  UpdateStoreRequest,
+} from './schemas/store.js';
 import { LandingVideosResponse } from './schemas/landing.js';
 import { MerchantMetricsQuery, StoreMetricsDto } from './schemas/metrics.js';
 import {
@@ -305,6 +318,26 @@ export const ENDPOINTS = {
       'unauthorized',
       'forbidden',
     ],
+  },
+  updateStore: {
+    method: 'PATCH',
+    path: '/v1/merchant/stores/{storeId}',
+    summary:
+      "Rename one of the signed-in merchant's stores (name and branch; the entry code never changes) (#385)",
+    audience: 'merchant',
+    request: UpdateStoreRequest,
+    response: MerchantStoreDto,
+    errors: ['validation-failed', 'unauthorized', 'forbidden', 'store-not-found'],
+  },
+  archiveStore: {
+    method: 'POST',
+    path: '/v1/merchant/stores/{storeId}/archive',
+    summary:
+      "Archive one of the signed-in merchant's stores: out of every list, its QR opens nothing, its pey credentials are deleted, receipts stay verifiable (idempotent) (#385)",
+    audience: 'merchant',
+    request: ArchiveStoreRequest,
+    response: ArchivedStoreDto,
+    errors: ['validation-failed', 'unauthorized', 'forbidden', 'store-not-found', 'internal-error'],
   },
   getPaymentAccount: {
     method: 'GET',
@@ -584,6 +617,15 @@ export const ENDPOINTS = {
     query: AdminOverviewQuery,
     response: AdminOverviewDto,
     errors: ['validation-failed', 'unauthorized', 'forbidden'],
+  },
+  adminArchiveStore: {
+    method: 'POST',
+    path: '/v1/admin/stores/{storeId}/archive',
+    summary: 'Archive any store for support, with a required reason (admin only, idempotent) (#385)',
+    audience: 'admin',
+    request: AdminArchiveStoreRequest,
+    response: ArchivedStoreDto,
+    errors: ['validation-failed', 'unauthorized', 'forbidden', 'store-not-found', 'internal-error'],
   },
   adminAccounts: {
     method: 'GET',

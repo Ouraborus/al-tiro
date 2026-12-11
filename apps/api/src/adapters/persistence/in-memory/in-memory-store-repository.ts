@@ -46,7 +46,8 @@ export class InMemoryStoreRepository implements StoreRepository {
     return (
       [...this.stores.values()]
         // A suspended store cannot charge, so it never offers itself to a new buyer (#341).
-        .filter((store) => !store.isSuspended)
+        // An archived store left Al Tiro (#385).
+        .filter((store) => !store.isSuspended && !store.isArchived)
         .sort((a, b) => a.name.localeCompare(b.name, 'es'))
         .slice(0, limit)
     );

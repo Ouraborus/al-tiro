@@ -54,6 +54,26 @@ export type StoreDirectoryEntryDto = z.infer<typeof StoreDirectoryEntryDto>;
 export const StoreDirectoryResponse = z.object({ stores: z.array(StoreDirectoryEntryDto) });
 export type StoreDirectoryResponse = z.infer<typeof StoreDirectoryResponse>;
 
+/** The owner renames a store (#385). Same rules as registering; the entry code never changes. */
+export const UpdateStoreRequest = z.object({
+  name: z.string().check(z.minLength(2), z.maxLength(80)),
+  branch: z.nullable(z.string().check(z.maxLength(60))),
+});
+export type UpdateStoreRequest = z.infer<typeof UpdateStoreRequest>;
+
+/** The owner archives a store (#385). The reason is optional for the owner. */
+export const ArchiveStoreRequest = z.object({
+  reason: z.optional(z.nullable(z.string().check(z.maxLength(200)))),
+});
+export type ArchiveStoreRequest = z.infer<typeof ArchiveStoreRequest>;
+
+/** The result of archiving: which store and since when. */
+export const ArchivedStoreDto = z.object({
+  id: Id,
+  archivedAt: z.string(),
+});
+export type ArchivedStoreDto = z.infer<typeof ArchivedStoreDto>;
+
 export const StoreProfileDto = z.object({
   id: Id,
   name: z.string(),

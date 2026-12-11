@@ -1,5 +1,6 @@
 import {
   AdminAccountsDto,
+  ArchivedStoreDto,
   AdminOverviewDto,
   ENDPOINTS,
   ErrorDto,
@@ -31,6 +32,11 @@ export interface AdminApi {
    * employer and assigned stores. No page lists buyers (their count comes with it).
    */
   accounts(): Promise<ApiResult<AdminAccountsDto>>;
+  /**
+   * The admin's one write (#385): archives any store for support, with a required reason (3 to
+   * 200 characters). Idempotent: archiving again answers the first record.
+   */
+  archiveStore(storeId: string, reason: string): Promise<ApiResult<ArchivedStoreDto>>;
 }
 
 export interface HttpAdminApiOptions {
@@ -64,19 +70,35 @@ export class HttpAdminApi implements AdminApi {
     return this.get(`${this.base}${ENDPOINTS.adminAccounts.path}`, AdminAccountsDto);
   }
 
+  async archiveStore(storeId: string, reason: string): Promise<ApiResult<ArchivedStoreDto>> {
+    const path = ENDPOINTS.adminArchiveStore.path.replace('{storeId}', encodeURIComponent(storeId));
+    return this.request(`${this.base}${path}`, ArchivedStoreDto, 'POST', { reason });
+  }
+
   private get base(): string {
     return this.options.baseUrl.replace(/\/+$/, '');
   }
 
   /** One admin GET: the cookie carries the session, the contract validates the answer. */
-  private async get<T>(url: string, schema: ResponseParser<T>): Promise<ApiResult<T>> {
+  private get<T>(url: string, schema: ResponseParser<T>): Promise<ApiResult<T>> {
+    return this.request(url, schema, 'GET');
+  }
+
+  /** One admin call. The CSRF header is what lets a cookie-authenticated POST through. */
+  private async request<T>(
+    url: string,
+    schema: ResponseParser<T>,
+    method: 'GET' | 'POST',
+    body?: unknown,
+  ): Promise<ApiResult<T>> {
     const headers: Record<string, string> = {
       accept: 'application/json',
-      // Harmless on a GET and required if a future admin call mutates with the cookie.
       [MERCHANT_CSRF_HEADER]: MERCHANT_CSRF_HEADER_VALUE,
     };
+    if (body !== undefined) headers['content-type'] = 'application/json';
     const init: RequestInit = {
-      method: 'GET',
+      method,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       headers,
       credentials: 'same-origin',
     };
