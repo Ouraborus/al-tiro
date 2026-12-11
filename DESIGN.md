@@ -130,11 +130,34 @@ Rules
 ## Layout
 
 - **Base unit 4 px.** Tokens `--space-1` (4) … `--space-16` (64). Page gutter 20 px.
-- **Reference viewport 360 × 780.** Then 390 × 844 and 430 × 932. Content max width 30 rem.
+- **Reference viewport 360 × 780.** Then 390 × 844 and 430 × 932. Content max width 30 rem on phones (see Responsive).
 - **Thumb zone:** the primary action is the last element on screen, full width, 56 px tall,
   above the safe area (`env(safe-area-inset-bottom)`).
 - **Touch targets:** ≥ 44 × 44 px for everything, 56 px for the main action.
-- Single column always; no hover-only affordances; `100dvh`, never `100vh`.
+- Single column on phones; no hover-only affordances; `100dvh`, never `100vh`.
+
+### Responsive (tablet and desktop)
+
+The phone is the reference; larger screens get their own layout without changing it (#367).
+
+- **Two breakpoints, in rem** so OS text scale still applies: tablet `@media (min-width: 48rem)`
+  (iPad portrait, 768 px) and desktop `@media (min-width: 64rem)` (1024 px). No other
+  breakpoints. Below 48rem nothing changes; `tests/architecture/responsive-css.test.ts` fails if
+  `--screen-max` is used outside these two queries.
+- **Screen column.** From 48rem `.at-screen` spans the window and centres every child except the
+  band and the dock in a column of `--screen-max` (40rem by default). A screen that needs more
+  room sets `--screen-max` on its own root class (forms stay narrow, the panel and admin go wide).
+- **Full-bleed band.** From 48rem `.at-band` runs edge to edge with square corners and pads its
+  content to line up with the column.
+- **`.at-split`.** One column below 64rem; from 64rem a main column plus a sticky aside
+  (`.at-split__aside`, 18–24rem) for a summary, a form or a detail next to a list.
+- **Overlays.** From 48rem `<at-bottom-sheet>` opens as a centred dialog (no grab handle), toasts
+  gather at the top end of the window, the demo notice narrows to the window's top end, and the
+  dock follows the screen's `--screen-max`.
+- **iPad is touch.** Targets stay ≥ 44 px at every width; hover styles only under
+  `@media (hover: hover)`.
+- **Checked by** the `tablet` (834 × 1194) and `desktop` (1280 × 800) Playwright projects, which
+  run `e2e/desktop/**` with the shared `e2e/support/layout.ts` helpers.
 
 ## Elevation and depth
 
