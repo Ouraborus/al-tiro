@@ -273,3 +273,65 @@
 .cart__pay[hidden] {
   display: none;
 }
+
+/* Desktop: the list and the price breakdown share the left column, and the dock becomes the
+   sticky summary aside on the right. The tablet keeps the floating dock; nothing changes on a
+   phone. There is still one total and one "Pagar": the same dock element, only repositioned. */
+@media (min-width: 64rem) {
+  .cart {
+    --screen-max: 64rem;
+  }
+
+  .cart__content {
+    padding-block-end: var(--space-8);
+  }
+
+  /* The list keeps its own gutter; the aside gets the same one on the window side. */
+  .cart__split {
+    padding-inline-end: var(--page-gutter);
+  }
+
+  .cart__dock {
+    position: sticky;
+    inset: auto;
+    inset-block-start: var(--space-6);
+    z-index: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: stretch;
+    gap: var(--space-4);
+    inline-size: 100%;
+    max-inline-size: none;
+    margin: var(--space-5) 0 0;
+    padding: var(--space-5);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--highlight-inset), var(--shadow-2);
+    backdrop-filter: none;
+  }
+
+  /* The band's back arrow already returns to the scanner; the aside is for paying. */
+  .cart__dock .cart__scan {
+    display: none;
+  }
+
+  .cart__dock .at-dock__summary {
+    grid-area: auto;
+    justify-self: start;
+  }
+
+  .cart__dock .at-dock__summary at-price {
+    font-size: var(--text-title-1);
+  }
+
+  .cart__dock .cart__pay {
+    grid-area: auto;
+    inline-size: 100%;
+  }
+
+  /* An empty cart has nothing to summarize: let the empty state use the whole column. */
+  .cart__split:has(.cart__dock[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

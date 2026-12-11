@@ -33,8 +33,9 @@
     max-inline-size: none;
   }
 
-  /* A child that only hosts the band (a re-render host) is full-bleed too. */
-  .at-screen > :not(.at-band, .at-dock, .at-screen__bleed, :has(> .at-band:only-child)) {
+  /* A child that only hosts the band (a re-render host) is full-bleed too. `:where` keeps this
+     at the specificity of one class, so a screen's own rule for one of its children wins. */
+  .at-screen > :where(:not(.at-band, .at-dock, .at-screen__bleed, :has(> .at-band:only-child))) {
     justify-self: center;
     inline-size: 100%;
     max-inline-size: var(--screen-max);
