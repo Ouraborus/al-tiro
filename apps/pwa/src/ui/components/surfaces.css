@@ -25,6 +25,43 @@
   min-inline-size: 0;
 }
 
+/* Tablet and desktop (DESIGN.md "Responsive"): the screen spans the window so the band can run
+   full-bleed, and every other child sits in a centred column of --screen-max. Phones never reach
+   this rule, so the mobile layout stays exactly as it was. */
+@media (min-width: 48rem) {
+  .at-screen {
+    max-inline-size: none;
+  }
+
+  /* A child that only hosts the band (a re-render host) is full-bleed too. */
+  .at-screen > :not(.at-band, .at-dock, .at-screen__bleed, :has(> .at-band:only-child)) {
+    justify-self: center;
+    inline-size: 100%;
+    max-inline-size: var(--screen-max);
+  }
+}
+
+/* Two columns on desktop: the main content and an aside (a summary, a form, a detail) that stays
+   in view while the main column scrolls. One column below 64rem, in source order. */
+.at-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (min-width: 64rem) {
+  .at-split {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+    gap: var(--space-8);
+  }
+
+  .at-split__aside {
+    position: sticky;
+    inset-block-start: var(--space-6);
+  }
+}
+
 /* Double-bezel: a surface seated in a tray. Reserved for the moment that matters on a screen
    (the total to pay, the digital receipt). */
 .at-bezel {

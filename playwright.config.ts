@@ -53,7 +53,7 @@ export default defineConfig({
   projects: [
     {
       name: 'mobile-360',
-      testIgnore: /(\.camera\.spec|security-headers\.spec)\.ts$/,
+      testIgnore: [/(\.camera\.spec|security-headers\.spec)\.ts$/, /desktop\//],
       use: {
         ...MOBILE,
         // A fake camera that answers the permission prompt with "allow" (shows a test pattern).
@@ -64,6 +64,18 @@ export default defineConfig({
       name: 'mobile-360-camera',
       testMatch: /\.camera\.spec\.ts$/,
       use: { ...MOBILE, launchOptions: { args: REAL_BARCODE_CAMERA } },
+    },
+    // Tablet and desktop layouts (#367): only the specs under e2e/desktop/, at an iPad portrait
+    // and a laptop window. The phone suite above stays the reference for every journey.
+    {
+      name: 'tablet',
+      testMatch: /desktop\/.*\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 834, height: 1194 }, hasTouch: true },
+    },
+    {
+      name: 'desktop',
+      testMatch: /desktop\/.*\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },
     {
       name: 'security-headers',

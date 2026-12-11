@@ -22,6 +22,16 @@
   --color-focus: var(--color-on-band);
 }
 
+/* Tablet and desktop: the band runs edge to edge and pads its content so it lines up with the
+   screen's --screen-max column. Rounded corners at the window edge would read as a gap, so the
+   band squares off. The percentage resolves against the band's own width (the window). */
+@media (min-width: 48rem) {
+  .at-band {
+    padding-inline: max(var(--page-gutter), (100% - var(--screen-max)) / 2 + var(--page-gutter));
+    border-radius: 0;
+  }
+}
+
 /* Barcode texture: thin and thick bars, faded towards the text so it never fights it. */
 .at-band::before {
   content: '';
@@ -226,6 +236,14 @@
 /* At 200 % text the three-up island no longer fits: the running total moves to its own row and
  * the two actions share the row below, each still a full ≥44 px target. The threshold is in em,
  * so it only fires when the text (not the device) is large. */
+/* Tablet and desktop: the island follows the width of the screen it belongs to (it inherits the
+   screen's --screen-max), minus the same inset it keeps from the window edge on a phone. */
+@media (min-width: 48rem) {
+  .at-dock {
+    max-inline-size: calc(var(--screen-max) - 2 * var(--space-3));
+  }
+}
+
 @container dock (max-width: 18em) {
   .at-dock {
     grid-template-columns: auto minmax(0, 1fr);

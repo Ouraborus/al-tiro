@@ -58,6 +58,38 @@ at-bottom-sheet dialog[open]::backdrop {
   }
 }
 
+/* Tablet and desktop: a bottom sheet glued to the bottom of a wide window is a long way from the
+   pointer and reads as a broken layout, so it opens as a centred dialog instead: all corners
+   rounded, no grab handle, a short rise instead of a slide from the edge. */
+@media (min-width: 48rem) {
+  at-bottom-sheet dialog {
+    inset: 0;
+    inline-size: calc(100% - 2 * var(--page-gutter));
+    max-inline-size: 28rem;
+    block-size: fit-content;
+    margin: auto;
+    padding: var(--space-6);
+    border-radius: var(--radius-xl);
+    opacity: 0;
+    transform: translateY(var(--space-4));
+    transition-property: transform, opacity, display, overlay;
+  }
+
+  at-bottom-sheet dialog[open] {
+    opacity: 1;
+    transform: none;
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(var(--space-4));
+    }
+  }
+
+  at-bottom-sheet dialog::before {
+    content: none;
+  }
+}
+
 /* ---------- Toasts (<at-toast-region>) ---------- */
 at-toast-region {
   position: fixed;
@@ -68,6 +100,13 @@ at-toast-region {
   justify-items: center;
   gap: var(--space-2);
   pointer-events: none;
+}
+
+/* Tablet and desktop: toasts gather at the top end of the window instead of the middle. */
+@media (min-width: 48rem) {
+  at-toast-region {
+    justify-items: end;
+  }
 }
 
 .at-toast {
@@ -259,6 +298,17 @@ at-demo-notice {
 
 at-demo-notice[hidden] {
   display: none;
+}
+
+/* Tablet and desktop: the notice moves to the window's top end, outside the screen column where
+   the window is wide enough, and narrows, so it leaves the band's title (at the column's start)
+   readable. */
+@media (min-width: 48rem) {
+  at-demo-notice {
+    inset-inline: auto max(var(--page-gutter), var(--safe-right));
+    inline-size: min(20rem, 100% - 2 * var(--page-gutter));
+    justify-items: end;
+  }
 }
 
 .at-demo-notice__chip,
