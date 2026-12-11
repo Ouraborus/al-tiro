@@ -1,6 +1,7 @@
-import { apiError } from '../../../app/errors';
+import { apiError, type AppError } from '../../../app/errors';
 import type { AppServices } from '../../../app/composition-root';
 import { clearMerchantState } from '../../../services/merchant-state';
+import { isSessionInvalid } from '../../../services/merchant-session';
 import type { StaffSession } from '../../../services/staff-session';
 import { resultState, type VerifyState } from './verify-pass-state';
 
@@ -22,6 +23,23 @@ export class VerifyPassService {
 
   session(): StaffSession | null {
     return this.services.staffSession.load();
+  }
+
+  /**
+   * The account's staff stores, read from the account session when this device does not hold
+   * them yet (#388): a direct open or a reload of `/staff/verificar` must not depend on having
+   * passed through `/staff`. `'session'` means the account is signed out or is not staff; any
+   * other failure is an `AppError` the screen offers to retry (offline must not sign anyone out).
+   */
+  async provision(): Promise<'ok' | 'session' | AppError> {
+    if (this.session()) return 'ok';
+    const result = await this.services.staffApi.me();
+    if (result.ok) {
+      this.services.staffSession.save(result.value);
+      return 'ok';
+    }
+    if (isSessionInvalid(result.error) || result.error === 'forbidden') return 'session';
+    return apiError(result.error, result.status, result);
   }
 
   /** Records what the count found. Failure is silent: it must never block the exit. */

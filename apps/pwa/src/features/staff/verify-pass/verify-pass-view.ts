@@ -47,7 +47,28 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     this.classList.add('staff-verify', 'at-screen');
     this.service = new VerifyPassService(context.services);
     this.render();
-    const session = this.service.session();
+    void this.boot();
+  }
+
+  /**
+   * Opened directly (typed URL, reload, bookmark), the device may not hold the staff stores yet:
+   * only `/staff` used to read them. Read them from the account session first (#388), so a
+   * signed-in seller or reviewer lands on the scanner instead of "Tu sesión terminó".
+   */
+  private async boot(): Promise<void> {
+    const service = this.service;
+    if (!service) return;
+    const provisioned = await service.provision();
+    if (!this.isConnected) return;
+    if (provisioned === 'session') {
+      this.setState({ kind: 'unauthorized' });
+      return;
+    }
+    if (provisioned !== 'ok') {
+      this.setState({ kind: 'failure', error: provisioned });
+      return;
+    }
+    const session = service.session();
     if (!session) this.setState({ kind: 'unauthorized' });
     else if (session.stores.length === 0) this.setState({ kind: 'no-stores' });
     else void this.startCamera();
@@ -111,6 +132,12 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
   }
 
   private retry(): void {
+    // A failure while reading the stores (offline on a direct open) retries that read first.
+    if (!this.service?.session()) {
+      this.setState({ kind: 'scanning' });
+      void this.boot();
+      return;
+    }
     this.stopCamera();
     this.setState({ kind: 'scanning' });
     this.render();
