@@ -16,10 +16,20 @@ const copy = esMX.merchantEntry;
 
 /** A seller with `count` stores, signed in, and the screen mounted on the first store. */
 const mount = async (
-  options: { readonly storeId?: string; readonly signIn?: boolean; readonly stores?: number } = {},
+  options: {
+    readonly storeId?: string;
+    readonly signIn?: boolean;
+    readonly stores?: number;
+    readonly merchantApi?: InMemoryMerchantApi;
+    /** Collects the shell signals the screen reports, for the demo-mode notice. */
+    readonly signals?: unknown[];
+  } = {},
 ) => {
-  const merchantApi = new InMemoryMerchantApi();
+  const merchantApi = options.merchantApi ?? new InMemoryMerchantApi();
   const setup = testServices(true, 'granted', null, { merchantApi });
+  if (options.signals !== undefined) {
+    setup.services.bus.on('demo-mode', (signal) => options.signals?.push(signal));
+  }
   const created: string[] = [];
   if (options.signIn !== false) {
     await signInTestMerchant(merchantApi, setup.services);
@@ -47,6 +57,20 @@ const mount = async (
 const h1 = (view: HTMLElement) => view.querySelector('h1')?.textContent;
 
 describe('merchant entry preview screen', () => {
+  // HACKATHON(#31): remove after Hackatón México 2026
+  it('tells the shell the store is a hackathon demo so its notice can follow', async () => {
+    const signals: unknown[] = [];
+    await mount({ merchantApi: new InMemoryMerchantApi({ livePaymentsAllowed: false }), signals });
+    await vi.waitFor(() => expect(signals).toContainEqual({ audience: 'merchant', simulated: true }));
+  });
+
+  // HACKATHON(#31): remove after Hackatón México 2026
+  it('reports a live store without the demo signal', async () => {
+    const signals: unknown[] = [];
+    await mount({ merchantApi: new InMemoryMerchantApi({ livePaymentsAllowed: true }), signals });
+    await vi.waitFor(() => expect(signals).toContainEqual({ audience: 'merchant', simulated: false }));
+  });
+
   it('shows the QR, the code and the link of the store the seller picked', async () => {
     const { view, merchantApi, created } = await mount();
     const stores = await merchantApi.listStores();

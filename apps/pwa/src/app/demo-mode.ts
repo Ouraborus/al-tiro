@@ -72,17 +72,22 @@ export function createDemoNotice(options: {
   let audience: DemoAudience | null = null;
 
   /**
-   * Seats the notice inside the current screen's band, after the band's own content. The band is
-   * a block/grid container of its own, so the extra child is in the normal flow; it never changes
-   * the screen root's grid rows (which every screen fixes: band, content, action). The camera
-   * scanner paints its own dark header instead of using `.at-band`: there the notice goes inside
-   * the block that holds its `h1`, under the title, and still in flow.
+   * Seats the notice inside the current screen's band heading block (or at the end of the band
+   * when it has no title), after the band's own content. The band is a block/grid container of
+   * its own, so the extra child is in the normal flow; it never changes the screen root's grid
+   * rows (which every screen fixes: band, content, action). The camera scanner paints its own
+   * dark header instead of using `.at-band`: there the notice goes inside the block that holds
+   * its `h1`, under the title, and still in flow.
    */
   const place = (): void => {
     const view = outlet.firstElementChild as HTMLElement | null;
     if (view === null) return;
     const band = view.querySelector<HTMLElement>('.at-band');
-    const host = band ?? view.querySelector<HTMLElement>('h1')?.parentElement ?? view;
+    const host =
+      band?.querySelector<HTMLElement>('.at-band__body') ??
+      band ??
+      view.querySelector<HTMLElement>('h1')?.parentElement ??
+      view;
     if (element.parentElement !== host) host.append(element);
   };
   const observer = new MutationObserver(() => place());

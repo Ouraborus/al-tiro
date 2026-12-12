@@ -8,6 +8,7 @@ import {
   type AppError,
   type ErrorCopy,
 } from '../../app/errors';
+import { merchantDemoMode } from '../../app/demo-mode';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import {
@@ -95,6 +96,9 @@ export class MerchantStaffView extends HTMLElement implements FeatureView {
       return;
     }
     this.stores = stores.value;
+    // The shell's demo-mode notice follows the store this screen lists, like every merchant screen.
+    // HACKATHON(#31): remove after Hackatón México 2026
+    this.context?.services.bus.emit('demo-mode', merchantDemoMode(this.stores));
     this.setState({ kind: 'ready', reviewers: reviewers.value });
   }
 

@@ -24,13 +24,18 @@ const mountScreen = (outlet: HTMLElement) => {
   view.className = 'at-screen';
   const band = document.createElement('header');
   band.className = 'at-band';
+  const top = document.createElement('div');
+  top.className = 'at-band__top';
+  const body = document.createElement('div');
+  body.className = 'at-band__body';
   const heading = document.createElement('h1');
   heading.textContent = 'Pantalla';
-  band.append(heading);
+  body.append(heading);
+  band.append(top, body);
   const content = document.createElement('div');
   view.append(band, content);
   outlet.replaceChildren(view);
-  return { view, band, content };
+  return { view, band, body, content };
 };
 
 const setup = async (paymentMode: 'demo' | 'live' = 'demo', withSession = true) => {
@@ -79,8 +84,9 @@ describe('demo-mode notice controller', () => {
   it('seats the notice in the screen band, after its title, instead of floating over it', async () => {
     const { notice, screen } = await setup('demo');
     expect(notice.hidden).toBe(true);
-    // One instance, inside the header band: in flow, never positioned over the content.
-    expect(notice.parentElement).toBe(screen.band);
+    // One instance, inside the band's heading block: in flow, never positioned over the content.
+    expect(notice.parentElement).toBe(screen.body);
+    expect(screen.body.lastElementChild).toBe(notice);
     expect(screen.view.querySelectorAll('at-demo-notice')).toHaveLength(1);
   });
 
@@ -206,9 +212,14 @@ describe('demo-mode notice controller', () => {
         this.className = 'at-screen';
         const band = document.createElement('header');
         band.className = 'at-band';
+        const top = document.createElement('div');
+        top.className = 'at-band__top';
+        const body = document.createElement('div');
+        body.className = 'at-band__body';
         const heading = document.createElement('h1');
         heading.textContent = 'carrito';
-        band.append(heading);
+        body.append(heading);
+        band.append(top, body);
         this.replaceChildren(band, document.createElement('div'));
       }
     }
@@ -236,19 +247,19 @@ describe('demo-mode notice controller', () => {
 
     const view = document.querySelector('.at-screen') as BandScreen;
     const notice = document.querySelector('at-demo-notice') as HTMLElementTagNameMap['at-demo-notice'];
-    const firstBand = view.querySelector('.at-band');
+    const firstBody = view.querySelector('.at-band__body');
     expect(notice).not.toBeNull();
     expect(notice.hidden).toBe(false);
-    expect(notice.parentElement).toBe(firstBand);
+    expect(notice.parentElement).toBe(firstBody);
 
     // A full re-render builds a new band; the shell re-homes the same notice in it.
     const announce = vi.spyOn(notice, 'announce');
     view.render();
     await flushMutations();
-    const secondBand = view.querySelector('.at-band');
-    expect(secondBand).not.toBe(firstBand);
+    const secondBody = view.querySelector('.at-band__body');
+    expect(secondBody).not.toBe(firstBody);
     expect(document.querySelectorAll('at-demo-notice')).toHaveLength(1);
-    expect(notice.parentElement).toBe(secondBand);
+    expect(notice.parentElement).toBe(secondBody);
     expect(announce).not.toHaveBeenCalled();
 
     await shell.router.navigate('/');

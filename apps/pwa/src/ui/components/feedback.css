@@ -652,9 +652,14 @@ at-demo-notice {
   text-align: start;
 }
 
-/* Inside a band the notice lines up with the band's content, not with the window centre. */
-.at-band at-demo-notice {
+/* Inside a band the notice lines up with the band's content, not with the window centre; the
+   band's own grid gap already separates it from the title. The heading block caps every child at
+   100% for the 200 % text case, so the notice's own 40rem cap needs one more class to win. */
+.at-band at-demo-notice,
+.at-band .at-band__body > at-demo-notice {
   justify-self: start;
+  max-inline-size: 40rem;
+  margin-block-start: 0;
   margin-inline: 0 auto;
 }
 
@@ -760,6 +765,26 @@ at-demo-notice[hidden] {
   font-weight: var(--weight-semibold);
   cursor: pointer;
   transition: background-color var(--duration-base) var(--ease-out);
+}
+
+/* From 48rem the card has the width for one row: icon, copy and the collapse control side by
+   side, so it adds as little height as the collapsed strip does on a laptop. */
+@media (min-width: 48rem) {
+  .at-demo-notice__card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    row-gap: 0;
+    padding: var(--space-3);
+  }
+
+  .at-demo-notice__card > .at-demo-notice__icon {
+    margin-block-start: 0;
+  }
+
+  .at-demo-notice__collapse {
+    grid-column: auto;
+    justify-self: end;
+  }
 }
 
 @media (hover: hover) {

@@ -185,8 +185,10 @@ export class AtDemoNotice extends HTMLElement {
 
     const live = document.createElement('p');
     live.className = 'at-visually-hidden';
-    live.setAttribute('role', 'status');
+    // `aria-live` without `role="status"`: the notice can live inside a screen that has its own
+    // status region (the scanner), and two `[role="status"]` would break those selectors.
     live.setAttribute('aria-live', 'polite');
+    live.setAttribute('aria-atomic', 'true');
 
     this.append(strip, card, live);
     this.card = card;

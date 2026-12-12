@@ -51,10 +51,17 @@ const mount = async (
     readonly reviewers?: readonly ReviewerSetup[];
     readonly checks?: number;
     readonly services?: AppServices;
+    readonly merchantApi?: InMemoryMerchantApi;
+    /** Collects the shell signals the screen reports, for the demo-mode notice. */
+    readonly signals?: unknown[];
   } = {},
 ) => {
-  const merchantApi = new InMemoryMerchantApi({ staffChecksInWindow: options.checks ?? 0 });
+  const merchantApi =
+    options.merchantApi ?? new InMemoryMerchantApi({ staffChecksInWindow: options.checks ?? 0 });
   const services = options.services ?? testServices(true, 'granted', null, { merchantApi }).services;
+  if (options.signals !== undefined) {
+    services.bus.on('demo-mode', (signal) => options.signals?.push(signal));
+  }
   await signInTestMerchant(merchantApi, services);
   const stores: StoreProfileDto[] = [];
   for (const name of options.storeNames ?? ['Súper Al Tiro Demo']) {
@@ -140,6 +147,24 @@ const submit = (dialog: HTMLDialogElement): void => {
 };
 
 describe('merchant staff screen', () => {
+  // HACKATHON(#31): remove after Hackatón México 2026
+  it('tells the shell the store is a hackathon demo so its notice can follow', async () => {
+    const signals: unknown[] = [];
+    const merchantApi = new InMemoryMerchantApi({ livePaymentsAllowed: false });
+    const { view } = await mount({ merchantApi, storeNames: ['Abarrotes Demo'], signals });
+    await settle(view);
+    expect(signals).toContainEqual({ audience: 'merchant', simulated: true });
+  });
+
+  // HACKATHON(#31): remove after Hackatón México 2026
+  it('reports a live store without the demo signal', async () => {
+    const signals: unknown[] = [];
+    const merchantApi = new InMemoryMerchantApi({ livePaymentsAllowed: true });
+    const { view } = await mount({ merchantApi, storeNames: ['Abarrotes Real'], signals });
+    await settle(view);
+    expect(signals).toContainEqual({ audience: 'merchant', simulated: false });
+  });
+
   it('shows the empty state and its way to add the first reviewer', async () => {
     const { view } = await mount();
     await settle(view);

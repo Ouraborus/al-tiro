@@ -270,7 +270,7 @@ describe('<at-demo-notice>', () => {
     strip: notice.querySelector<HTMLButtonElement>('.at-demo-notice__strip'),
     stripLabel: notice.querySelector<HTMLElement>('.at-demo-notice__strip-label'),
     collapse: notice.querySelector<HTMLButtonElement>('.at-demo-notice__collapse'),
-    live: notice.querySelector<HTMLElement>('[role="status"]'),
+    live: notice.querySelector<HTMLElement>('[aria-live="polite"]'),
   });
 
   it('renders the copy it receives as an expanded, labelled card and hides the strip', () => {
