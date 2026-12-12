@@ -1,5 +1,6 @@
 import type { MexicanTimeZone, StoreId } from '@al-tiro/domain';
 import type {
+  MetricsReadOptions,
   MetricsRepository,
   MetricsSample,
   MetricsWindow,
@@ -24,7 +25,13 @@ export class InMemoryMetricsRepository implements MetricsRepository {
     },
   ) {}
 
-  async read(storeId: StoreId, window: MetricsWindow, timeZone: MexicanTimeZone): Promise<MetricsSample> {
+  async read(
+    storeId: StoreId,
+    window: MetricsWindow,
+    timeZone: MexicanTimeZone,
+    options: MetricsReadOptions = {},
+  ): Promise<MetricsSample> {
+    const includeSimulated = options.includeSimulated === true;
     const inWindow = (instant: Date): boolean =>
       instant.getTime() >= window.from.getTime() && instant.getTime() < window.to.getTime();
 
@@ -44,10 +51,11 @@ export class InMemoryMetricsRepository implements MetricsRepository {
       if (receipt.storeId !== storeId || !inWindow(receipt.issuedAt)) continue;
       const centavos = receipt.total.centavos;
       if (receipt.simulated) {
-        // Simulated money is counted in its own bucket and never in a real number (#397).
+        // Simulated money is always reported in its own bucket; a demo store's dashboard also
+        // counts it as its sale because everything it does is simulated (#397).
         simulatedSalesCentavos += centavos;
         simulatedTransactions += 1;
-        continue;
+        if (!includeSimulated) continue;
       }
       salesCentavos += centavos;
       transactions += 1;
@@ -63,8 +71,9 @@ export class InMemoryMetricsRepository implements MetricsRepository {
     for (const check of this.deps.auditChecks.all()) {
       if (check.storeId !== storeId || !inWindow(check.checkedAt)) continue;
       // Same rule as the SQL adapter: exit checks of simulated receipts are not real-sale
-      // evidence. A check whose receipt is gone predates the flag and stays real.
-      if (simulatedReceipts.has(check.receiptId)) continue;
+      // evidence, except inside a demo store's own dashboard. A check whose receipt is gone
+      // predates the flag and stays real.
+      if (!includeSimulated && simulatedReceipts.has(check.receiptId)) continue;
       total += 1;
       if (check.outcome === 'matched') matched += 1;
       else mismatch += 1;

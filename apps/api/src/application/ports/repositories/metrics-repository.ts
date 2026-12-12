@@ -46,11 +46,27 @@ export interface MetricsSample {
   };
 }
 
+/** How a store's own dashboard reads simulated receipts (#397). */
+export interface MetricsReadOptions {
+  /**
+   * Count simulated receipts in the main fields (sales, transactions, byHour, checks) as well as
+   * in the simulated split. A store in `demo` payment mode has no other kind of sale: its
+   * dashboard keeps showing its flow as before. A live store leaves it `false` so simulated
+   * payments never enter a real-sales number; they are only reported apart.
+   */
+  readonly includeSimulated?: boolean;
+}
+
 export interface MetricsRepository {
   /**
    * Aggregates one store's window. `timeZone` is the store's zone (#146): adapters bucket each
    * receipt by its local hour at `issuedAt`, so a border store's daylight-saving change is
-   * followed inside the window.
+   * followed inside the window. `options.includeSimulated` is the demo-store rule of #397.
    */
-  read(storeId: StoreId, window: MetricsWindow, timeZone: MexicanTimeZone): Promise<MetricsSample>;
+  read(
+    storeId: StoreId,
+    window: MetricsWindow,
+    timeZone: MexicanTimeZone,
+    options?: MetricsReadOptions,
+  ): Promise<MetricsSample>;
 }

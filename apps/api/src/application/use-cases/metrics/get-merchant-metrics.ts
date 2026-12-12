@@ -90,7 +90,12 @@ export class GetMerchantMetrics {
     if (!store.ok) return store;
 
     const timezone = invoicingTimeZone(store.value.invoicing);
-    const sample = await this.deps.metrics.read(store.value.id, window, timezone);
+    // A store that only simulates payments (demo mode) keeps showing its own flow as before: its
+    // dashboard counts simulated receipts, because every sale it makes is simulated. A live
+    // store's real numbers exclude them and report the simulated ones apart (#397).
+    const sample = await this.deps.metrics.read(store.value.id, window, timezone, {
+      includeSimulated: store.value.paymentMode === 'demo',
+    });
     return {
       ok: true,
       value: {

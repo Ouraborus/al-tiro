@@ -135,7 +135,12 @@ export class ReadPlatformOverview {
     const simulated = emptyTotals();
     const rows: PlatformStoreOverview[] = [];
     for (const store of stores) {
-      const sample = await this.deps.metrics.read(store.id, window, invoicingTimeZone(store.invoicing));
+      // A store that only simulates payments (demo mode) is demonstration data as a whole: its
+      // own numbers stay as they were. A live store's simulated receipts are split out (#397).
+      const demoStore = store.hasDemoData || store.paymentMode === 'demo';
+      const sample = await this.deps.metrics.read(store.id, window, invoicingTimeZone(store.invoicing), {
+        includeSimulated: demoStore,
+      });
       const owner = store.merchantId === null ? null : (byId.get(store.merchantId) ?? null);
       rows.push({
         store,
@@ -148,14 +153,17 @@ export class ReadPlatformOverview {
       });
       // A store is demonstration when it carries the seeded week or still charges simulated
       // money (#300): mixing those with real CoDi sales would be an unverifiable number.
-      addTo(store.hasDemoData || store.paymentMode === 'demo' ? demonstration : real, sample);
-      // Simulated receipts are never part of a real or demonstration sale (#397). The checks
-      // bucket stays at zero: exit checks are already reported against the store's real sales.
-      addTo(simulated, {
-        salesCentavos: sample.simulatedSalesCentavos,
-        transactions: sample.simulatedTransactions,
-        checks: { total: 0, matched: 0, mismatch: 0 },
-      });
+      addTo(demoStore ? demonstration : real, sample);
+      // A demo store's simulated receipts already belong to its demonstration totals (#397);
+      // only a live store's simulated payments need the honest bucket of their own, and they are
+      // never part of `real`. Checks stay at zero here, they are not simulated-sale evidence.
+      if (!demoStore) {
+        addTo(simulated, {
+          salesCentavos: sample.simulatedSalesCentavos,
+          transactions: sample.simulatedTransactions,
+          checks: { total: 0, matched: 0, mismatch: 0 },
+        });
+      }
     }
 
     const accounts: Record<AccountRole, number> = { buyer: 0, seller: 0, reviewer: 0, admin: 0 };

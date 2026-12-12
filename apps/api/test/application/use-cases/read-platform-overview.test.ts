@@ -209,6 +209,34 @@ describe('ReadPlatformOverview', () => {
     });
     expect(value.totals.demonstration.salesCentavos).toBe(0);
   });
+
+  it('splits simulated money by store mode: live to its own bucket, demo into demonstration (#397)', async () => {
+    await repos.stores.save(aStore(STORE_A, { paymentMode: 'live' }));
+    await repos.stores.save(aStore(STORE_B)); // demo mode
+    await seedSale(repos, 'live-real', STORE_A, new Date('2026-12-02T18:00:00.000Z'), 5_300);
+    await seedSale(repos, 'live-sim', STORE_A, new Date('2026-12-02T18:10:00.000Z'), 1, true);
+    await seedSale(repos, 'demo-sim', STORE_B, new Date('2026-12-02T18:20:00.000Z'), 1_000, true);
+
+    const result = await read();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const { totals } = result.value;
+    // A live store's real money excludes its simulated centavo; nothing simulated is in `real`.
+    expect(totals.real).toEqual({
+      salesCentavos: 5_300,
+      transactions: 1,
+      checks: { total: 0, matched: 0, mismatch: 0 },
+    });
+    // A demo store's simulated sale stays in the demonstration bucket, as before.
+    expect(totals.demonstration.salesCentavos).toBe(1_000);
+    expect(totals.demonstration.transactions).toBe(1);
+    // The separate simulated bucket only carries a live store's simulated payments.
+    expect(totals.simulated).toEqual({
+      salesCentavos: 1,
+      transactions: 1,
+      checks: { total: 0, matched: 0, mismatch: 0 },
+    });
+  });
   it('adds one row per store with its own metrics and totals that equal the rows', async () => {
     await repos.merchants.save(anAccount(OWNER, 'seller'));
     await repos.stores.save(aStore(STORE_A, { name: 'Abarrotes Norte', owner: OWNER, paymentMode: 'live' }));

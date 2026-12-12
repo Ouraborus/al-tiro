@@ -8,7 +8,6 @@ import {
   paymentAccount,
   productId,
   storeId,
-  type StoreId,
 } from '@al-tiro/domain';
 import { BARCODES, FixedClock, SequentialIds } from '@al-tiro/testing';
 import { afterAll, describe, expect, it } from 'vitest';

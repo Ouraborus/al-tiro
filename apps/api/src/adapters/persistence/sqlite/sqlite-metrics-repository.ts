@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { MexicanTimeZone, StoreId } from '@al-tiro/domain';
 import type {
   HourlySales,
+  MetricsReadOptions,
   MetricsRepository,
   MetricsSample,
   MetricsWindow,
@@ -17,6 +18,16 @@ import { localHourOfDay } from '../../../application/services/metrics-window.js'
 export const RECEIPTS_IN_WINDOW_SQL = `SELECT issued_at, total_centavos, simulated
 FROM receipts
 WHERE store_id = ? AND issued_at >= ? AND issued_at < ?`;
+
+/**
+ * Exit checks of the window for a store that only simulates payments (demo mode): its own
+ * dashboard keeps every check (#397), the same numbers it had before the split.
+ */
+export const AUDIT_CHECKS_ALL_SQL = `SELECT COUNT(*) AS total,
+       COALESCE(SUM(outcome = 'matched'), 0) AS matched,
+       COALESCE(SUM(outcome = 'mismatch'), 0) AS mismatch
+FROM audit_checks
+WHERE store_id = ? AND checked_at >= ? AND checked_at < ?`;
 
 /**
  * Exit checks of the window, from the table the staff verify flow already writes. A check of a
@@ -54,7 +65,13 @@ interface ChecksRow {
 export class SqliteMetricsRepository implements MetricsRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  async read(storeId: StoreId, window: MetricsWindow, timeZone: MexicanTimeZone): Promise<MetricsSample> {
+  async read(
+    storeId: StoreId,
+    window: MetricsWindow,
+    timeZone: MexicanTimeZone,
+    options: MetricsReadOptions = {},
+  ): Promise<MetricsSample> {
+    const includeSimulated = options.includeSimulated === true;
     const from = window.from.toISOString();
     const to = window.to.toISOString();
 
@@ -72,10 +89,11 @@ export class SqliteMetricsRepository implements MetricsRepository {
       .all(storeId, from, to) as unknown as ReceiptRow[]) {
       const centavos = Number(row.total_centavos);
       if (Number(row.simulated) === 1) {
-        // Simulated money is counted in its own bucket and never in a real number (#397).
+        // Simulated money is always reported in its own bucket; a demo store's dashboard also
+        // counts it as its sale because everything it does is simulated (#397).
         simulatedSalesCentavos += centavos;
         simulatedTransactions += 1;
-        continue;
+        if (!includeSimulated) continue;
       }
       salesCentavos += centavos;
       transactions += 1;
@@ -89,7 +107,11 @@ export class SqliteMetricsRepository implements MetricsRepository {
       };
     }
 
-    const checks = this.db.prepare(AUDIT_CHECKS_SQL).get(storeId, from, to) as unknown as ChecksRow;
+    // The same rule as the receipts loop: a demo store's own dashboard counts its checks, a live
+    // store's does not count the checks of simulated passes (#397).
+    const checks = this.db
+      .prepare(includeSimulated ? AUDIT_CHECKS_ALL_SQL : AUDIT_CHECKS_SQL)
+      .get(storeId, from, to) as unknown as ChecksRow;
     return {
       salesCentavos,
       transactions,
