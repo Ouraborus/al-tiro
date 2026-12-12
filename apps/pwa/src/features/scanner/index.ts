@@ -7,6 +7,8 @@ export const scannerFeature: FeatureDefinition = {
   order: 20,
   access: 'buyer',
   audience: 'shopper',
+  // The camera is the screen: the notice starts folded so it never covers the viewfinder (#398).
+  demoNotice: 'collapsed',
   title: (strings) => strings.scanner.title,
   load: async () => {
     const [{ ScannerView }] = await Promise.all([import('./scanner-view'), import('./scanner.css')]);

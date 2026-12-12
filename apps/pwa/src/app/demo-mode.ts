@@ -41,26 +41,68 @@ export interface DemoNoticeController {
 }
 
 /**
- * Owns the single `<at-demo-notice>` of the app. On every navigation it resets to what the new
- * screen's audience allows: a shopper screen reads the stored session at once, a merchant screen
- * waits for the screen to report its store, any other screen hides it. Screens report through
- * the `demo-mode` bus event. Staying on the same side keeps the notice as it is, so it is not
- * announced again on every step of the journey. Collapsing lasts for the browsing session.
+ * Owns the single `<at-demo-notice>` of the app (#213, #398). On every navigation it resets to
+ * what the new screen's audience allows: a shopper screen reads the stored session at once, a
+ * merchant screen waits for the screen to report its store, any other screen hides it. Screens
+ * report through the `demo-mode` bus event. Staying on the same side keeps the notice as it is,
+ * so it is not announced again on every step of the journey. Collapsing lasts for the browsing
+ * session.
+ *
+ * The notice is part of the layout: the shell hands the router's outlet and the controller seats
+ * the element at the end of the current screen's band (under its title). A screen that replaces
+ * all of its children rebuilds the band too, so a `MutationObserver` re-homes the notice after
+ * any re-render; the element is the same instance, so the collapse state and the announcement
+ * survive. Nothing is ever positioned over the content.
  */
 export function createDemoNotice(options: {
   readonly doc: Document;
   readonly strings: Strings;
   readonly services: AppServices;
+  /** The element the router mounts screens into. */
+  readonly outlet: HTMLElement;
 }): DemoNoticeController {
-  const { doc, strings, services } = options;
+  const { doc, strings, services, outlet } = options;
   const copy = strings.shell.demoNotice;
   const element = doc.createElement('at-demo-notice');
   element.hidden = true;
-  element.setAttribute('chip-label', copy.chip);
+  element.setAttribute('strip-label', copy.strip);
   element.setAttribute('collapse-label', copy.collapse);
   element.setAttribute('expand-label', copy.expand);
 
   let audience: DemoAudience | null = null;
+  /** The current screen asks for the folded strip (the camera scanner, whose content is full-screen). */
+  let preferStrip = false;
+
+  /**
+   * Seats the notice inside the current screen's band heading block (or at the end of the band
+   * when it has no title), after the band's own content. The band is a block/grid container of
+   * its own, so the extra child is in the normal flow; it never changes the screen root's grid
+   * rows (which every screen fixes: band, content, action).
+   *
+   * The camera scanner paints its own dark header instead of using `.at-band`, with its controls
+   * fixed over the screen: there the notice goes **above the title**, as the first row of the
+   * block that holds the `h1`. It stays in flow, and at 200 % text it cannot end up behind the
+   * fixed dock, where a pointer user could not touch it.
+   */
+  const place = (): void => {
+    const view = outlet.firstElementChild as HTMLElement | null;
+    if (view === null) return;
+    const band = view.querySelector<HTMLElement>('.at-band');
+    if (band !== null) {
+      const host = band.querySelector<HTMLElement>('.at-band__body') ?? band;
+      if (element.parentElement !== host) host.append(element);
+      return;
+    }
+    const heading = view.querySelector<HTMLElement>('h1')?.parentElement ?? null;
+    if (heading !== null) {
+      // Idempotent: prepending an element that is already first would loop the observer.
+      if (heading.firstElementChild !== element) heading.prepend(element);
+      return;
+    }
+    if (element.parentElement !== view) view.append(element);
+  };
+  const observer = new MutationObserver(() => place());
+  observer.observe(outlet, { childList: true, subtree: true });
 
   const show = (signal: DemoModeSignal | null): void => {
     if (signal === null || !signal.simulated) {
@@ -70,10 +112,10 @@ export function createDemoNotice(options: {
     const text = copy[signal.audience];
     element.setAttribute('heading', text.heading);
     element.setAttribute('body', text.body);
-    element.collapsed = services.demoNotice.isCollapsed(signal.audience);
+    element.collapsed = preferStrip || services.demoNotice.isCollapsed(signal.audience);
     const appearing = element.hidden;
     element.hidden = false;
-    // A notice that just appeared is announced once; a collapsed one stays quiet (the chip is enough).
+    // A notice that just appeared is announced once; a collapsed one stays quiet (the strip is enough).
     if (appearing && !element.collapsed) element.announce();
   };
 
@@ -95,8 +137,18 @@ export function createDemoNotice(options: {
     element,
     navigated(feature) {
       const next = feature?.audience ?? null;
-      if (next === audience) return;
+      const strip = feature?.demoNotice === 'collapsed';
+      if (next === audience) {
+        preferStrip = strip;
+        // Moving between screens of the same side keeps the user's choice, except on a screen
+        // that must not be covered: there the notice folds again until the next screen.
+        if (next !== null && !element.hidden) {
+          element.collapsed = strip || services.demoNotice.isCollapsed(next);
+        }
+        return;
+      }
       audience = next;
+      preferStrip = strip;
       if (next === 'shopper') {
         const session = services.session.load();
         show(session ? shopperDemoMode(session.store) : null);
@@ -107,6 +159,7 @@ export function createDemoNotice(options: {
     destroy() {
       stopSignal();
       element.removeEventListener(DEMO_NOTICE_TOGGLE, onToggle);
+      observer.disconnect();
       element.remove();
     },
   };

@@ -180,10 +180,8 @@ test('a seller opens "Verificar salida" and verifies a receipt at the exit', asy
   // on the shared fake API, so the header is read tolerantly: both forms are valid (#339).
   await expect(page.getByRole('heading', { level: 1, name: /^Verificas en / })).toBeVisible();
 
-  // Screenshot artifact: the multi-store staff home (dismiss the demo notice so it does not
-  // cover the header; the chip stays and is part of the real screen).
-  const demoDismiss = page.getByRole('button', { name: 'Ocultar el aviso' });
-  if (await demoDismiss.isVisible()) await demoDismiss.click();
+  // Screenshot artifact: the multi-store staff home as the seller sees it. The demo-mode notice
+  // belongs to merchant and shopper screens, not to this staff screen, so there is nothing to fold.
   await page.screenshot({ path: 'docs/screenshots/staff-seller-home.png', fullPage: true });
 
   // The seller's account session is the staff credential, and the screen never asks for a store

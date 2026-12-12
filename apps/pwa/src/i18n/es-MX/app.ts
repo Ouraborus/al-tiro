@@ -149,11 +149,13 @@ export const shell = {
   /** Read by screen readers when a screen is still loading its code. */
   loading: 'Cargando',
   /**
-   * The floating demo-mode notice (#213): shown on the screens of a store whose payments are
-   * simulated. Collapsing it leaves a small chip for the rest of the session.
+   * The demo-mode notice (#213, #398): part of the band of every screen of a store whose payments
+   * are simulated. Collapsing it leaves a labelled strip for the rest of the session. The strip
+   * names the mode, never just "Demo", so it stays easy to find and understand.
    */
   demoNotice: {
-    chip: 'Demo',
+    /** The collapsed strip's visible label; it is the start of the button's accessible name. */
+    strip: 'Modo demostración · pagos simulados',
     collapse: 'Ocultar el aviso',
     expand: 'Ver el aviso de demostración',
     /** Shopper screens of any simulated store, including `demo`. */

@@ -25,6 +25,13 @@ root.innerHTML = `
     <h1 class="at-display">Escanea, paga y sal.</h1>
     <p class="at-band__lede">Escanea cada producto con tu cámara y paga con CoDi desde la app de tu banco.</p>
   </div>
+  <at-demo-notice
+    heading="Estás en una tienda de demostración"
+    body="Aquí los pagos son simulados: no se te cobra nada."
+    strip-label="Modo demostración · pagos simulados"
+    collapse-label="Ocultar el aviso"
+    expand-label="Ver el aviso de demostración"
+  ></at-demo-notice>
 </header>
 
 <div class="g-content">
@@ -171,14 +178,6 @@ root.innerHTML = `
     Pagar<span class="at-icon" style="--icon: var(--icon-arrow-right)" aria-hidden="true"></span>
   </a>
 </nav>
-
-<at-demo-notice
-  heading="Estás en una tienda de demostración"
-  body="Aquí los pagos son simulados: no se te cobra nada."
-  chip-label="Demo"
-  collapse-label="Entendido"
-  expand-label="Ver aviso de demostración"
-></at-demo-notice>
 
 <at-bottom-sheet>
   <dialog aria-labelledby="g-sheet-title">

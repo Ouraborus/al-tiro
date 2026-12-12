@@ -24,6 +24,8 @@ test('the panel uses the width: sales and exit checks side by side on desktop', 
   } else {
     expect(checksBox.y).toBeGreaterThan(salesBox.y);
   }
+  // The demo-mode notice is expanded above the numbers (#398); the panel still keeps its amount
+  // in the first screen with it, so this asserts the real screen, not a folded variant.
   await expectAboveTheFold(page, page.locator('.merchant-metrics__amount'));
   await expectNoHorizontalOverflow(page);
 });

@@ -82,6 +82,8 @@ test('the scanner keeps a contained camera frame with the controls under it', as
 
   const manual = page.locator('.scanner__manual-button');
   await expect(manual).toBeVisible();
+  // The demo notice starts as the folded strip on the scanner (#398), and the scanner's own
+  // controls still fit the first screen with it.
   await expectAboveTheFold(page, manual);
   const manualBox = await box(manual);
   expect(manualBox.width).toBeGreaterThanOrEqual(44);

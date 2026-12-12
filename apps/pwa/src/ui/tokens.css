@@ -216,7 +216,8 @@
   /* ---------- Layers ---------- */
   --layer-sticky: 10;
   --layer-dock: 20;
-  /* The demo-mode notice floats over content and the dock's layer, under toasts. */
+  /* The login's floating demo-accounts card, over content and the dock's layer, under toasts.
+     The demo-mode notice itself is in the band's flow and needs no layer (#398). */
   --layer-notice: 30;
   --layer-toast: 40;
 

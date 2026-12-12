@@ -7,6 +7,7 @@ import {
   type ErrorAction,
   type ErrorIcon,
 } from '../../app/errors';
+import { merchantDemoMode } from '../../app/demo-mode';
 import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { createBand, el, icon, renderQrSvg } from '../../ui';
@@ -55,6 +56,11 @@ export class MerchantEntryView extends HTMLElement implements FeatureView {
     if (!this.isConnected || request !== this.request) return;
     this.state = state;
     this.render();
+    // The shell's demo-mode notice follows the store whose entry QR is on screen.
+    // HACKATHON(#31): remove after Hackatón México 2026
+    if (state.kind === 'ready') {
+      this.context?.services.bus.emit('demo-mode', merchantDemoMode([state.store]));
+    }
     if (state.kind === 'session') {
       const back = encodeURIComponent(PATHS.merchantEntry(this.context?.params['storeId'] ?? ''));
       void this.context?.navigate(`${PATHS.access}?motivo=sesion&volver=${back}`, { replace: true });

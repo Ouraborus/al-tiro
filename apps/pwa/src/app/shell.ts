@@ -78,10 +78,10 @@ export function startShell({ root, strings, services, features, win = window }: 
     }
   });
 
-  // One demo-mode notice for the whole app (#213): it follows the screen's audience and the
-  // `demo-mode` signal screens report from the API, never a per-screen guess.
-  const demoNotice = createDemoNotice({ doc, strings, services });
-  doc.body.append(demoNotice.element);
+  // One demo-mode notice for the whole app (#213, #398): it follows the screen's audience and the
+  // `demo-mode` signal screens report from the API, never a per-screen guess. The controller seats
+  // it in the current screen's band and re-homes it when a screen re-renders, so it stays in flow.
+  const demoNotice = createDemoNotice({ doc, strings, services, outlet });
 
   // Installed before the first screen renders, so a screen that throws has somewhere to land.
   const errors = installErrorBoundary({ win, root, strings });

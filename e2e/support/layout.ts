@@ -11,7 +11,7 @@ export const expectNoHorizontalOverflow = async (page: Page): Promise<void> => {
   expect(overflow, 'horizontal overflow in px').toBeLessThanOrEqual(1);
 };
 
-/** The element's box, in CSS px. */
+/** The element's box, in CSS px. Throws instead of guessing when the element has no layout box. */
 export const box = async (locator: Locator) => {
   const rect = await locator.boundingBox();
   if (!rect) throw new Error('element has no layout box');
@@ -30,4 +30,38 @@ export const expectAboveTheFold = async (page: Page, locator: Locator): Promise<
   const rect = await box(locator);
   const { height } = viewport(page);
   expect(rect.y + rect.height, 'bottom edge inside the first viewport').toBeLessThanOrEqual(height);
+};
+
+/** The element is in the normal flow: not fixed or absolutely positioned over the content. */
+export const expectInFlow = async (locator: Locator): Promise<void> => {
+  const position = await locator.evaluate((node) => getComputedStyle(node).position);
+  expect(position, 'the element is in flow, not an overlay').toBe('static');
+};
+
+/**
+ * The two boxes share at least one pixel. Both must have a layout box: a target that is missing
+ * or hidden is a failure, never a vacuous pass (review M2, #398).
+ */
+export const intersects = async (a: Locator, b: Locator): Promise<boolean> => {
+  const [first, second] = await Promise.all([box(a), box(b)]);
+  return (
+    first.x < second.x + second.width &&
+    second.x < first.x + first.width &&
+    first.y < second.y + second.height &&
+    second.y < first.y + first.height
+  );
+};
+
+/**
+ * Neither box covers the other: the notice never sits over the title, a total or an action. Both
+ * elements must be visible and have a layout box, so a missing target fails instead of passing.
+ */
+export const expectNoIntersection = async (
+  a: Locator,
+  b: Locator,
+  message = 'the two boxes must not overlap',
+): Promise<void> => {
+  await expect(a, message).toBeVisible();
+  await expect(b, message).toBeVisible();
+  expect(await intersects(a, b), message).toBe(false);
 };

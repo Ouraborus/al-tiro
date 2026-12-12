@@ -64,6 +64,12 @@ export interface FeatureDefinition {
    * apply (#213). Screens without one (home, sign-in, staff) never show it.
    */
   readonly audience?: DemoAudience;
+  /**
+   * A screen whose content is the whole screen (the camera scanner) can ask the demo notice to
+   * start as its labelled strip, so the notice never sits on that content (#398). Omitted means
+   * the usual expanded card; the user's collapse choice for the session still applies.
+   */
+  readonly demoNotice?: 'collapsed';
   /** Who may open this screen; omitted means `public` (only the legal and login screens). */
   readonly access?: RouteAccess;
   /** Document title for the screen (the shell appends the app name). */
