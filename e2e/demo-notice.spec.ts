@@ -1,58 +1,141 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { enterStore, signInBuyer } from './support/roles';
+import {
+  box,
+  expectAboveTheFold,
+  expectInFlow,
+  expectNoHorizontalOverflow,
+  expectNoIntersection,
+} from './support/layout';
 
-/** The two boxes share at least one pixel. */
-const overlaps = async (a: Locator, b: Locator): Promise<boolean> => {
-  const [x, y] = [await a.boundingBox(), await b.boundingBox()];
-  if (!x || !y) return false;
-  return x.x < y.x + y.width && y.x < x.x + x.width && x.y < y.y + y.height && y.y < x.y + x.height;
-};
+/**
+ * #398: the demo notice is part of the layout at the reference viewport (360×780), for shopper
+ * and merchant screens alike. It sits in the screen header, under the title, so it never covers
+ * the h1 or a primary action; collapsed it is a labelled, 44 px+ strip that reopens the full text
+ * and lasts the browsing session. The tablet (834) and desktop (1280) projects cover it in
+ * `e2e/desktop/demo-notice.spec.ts`.
+ */
 
-test('a simulated store shows the demo notice above the thumb zone, and a collapse lasts the session', async ({
+const ALPURA = '7501055901425'; // $28.50; the demo discount charges MXN 0.01
+
+const notice = (page: Page) => page.locator('at-demo-notice');
+const card = (page: Page) => notice(page).locator('.at-demo-notice__card');
+const strip = (page: Page) => notice(page).locator('.at-demo-notice__strip');
+
+async function scanByTyping(page: Page, code: string): Promise<void> {
+  await page.getByRole('button', { name: 'Escribir código' }).first().click();
+  await page.getByLabel('Número del código de barras').fill(code);
+  await page.getByRole('button', { name: 'Agregar producto' }).click();
+  await expect(page.getByRole('dialog', { name: 'Escribe el código' })).toBeHidden();
+}
+
+/**
+ * The notice is one instance, in flow and above the fold. Screens with the shared band seat it
+ * inside `.at-band`; the camera scanner paints its own header, so there it lives next to its h1.
+ */
+async function expectNoticeInFlow(page: Page, inBand = true): Promise<void> {
+  await expect(notice(page)).toBeVisible();
+  await expect(notice(page)).toHaveCount(1);
+  if (inBand) await expect(page.locator('.at-band at-demo-notice')).toHaveCount(1);
+  await expectInFlow(notice(page));
+  await expectAboveTheFold(page, notice(page));
+  await expectNoHorizontalOverflow(page);
+}
+
+test('the demo notice sits in the header, never over the title or the cart action, and a collapse lasts the session', async ({
   page,
 }) => {
   // The store QR drops the signed-in buyer straight into the scanner (#341); the shell's notice
   // about the simulated store follows the visit there.
   await enterStore(page, 'demo');
   await expect(page).toHaveURL(/\/escanear$/);
-  const notice = page.locator('at-demo-notice');
-  const card = notice.locator('.at-demo-notice__card');
-  await expect(card).toBeVisible();
-  await expect(card).toContainText('Tienda de demostración');
-  await expect(card).toContainText('no se te cobra nada');
-  // The store entry no longer repeats it on its own: one notice, one place.
-  await expect(page.locator('.store-entry__demo-note')).toHaveCount(0);
 
-  // It never covers the primary action, and stays out of the bottom third of 360×780.
+  // Notice and screen title both visible, in that order, without touching.
+  await expect(card(page)).toBeVisible();
+  await expect(card(page)).toContainText('Tienda de demostración');
+  await expect(card(page)).toContainText('no se te cobra nada');
+  await expect(strip(page)).toBeHidden();
+  const heading = page.getByRole('heading', { level: 1, name: 'Escanea tus productos' });
+  await expect(heading).toBeVisible();
+  await expectNoticeInFlow(page, false);
+  await expectNoIntersection(notice(page), heading, 'the notice must not cover the h1');
+  const noticeBox = await box(notice(page));
+  const headingBox = await box(heading);
+  expect(noticeBox.y, 'the notice is below the title').toBeGreaterThanOrEqual(
+    headingBox.y + headingBox.height,
+  );
+
+  // The primary action of the scanner is the dock's way to the cart: the notice stays clear of it.
   const primary = page.getByRole('link', { name: 'Ver carrito' });
-  await expect(primary).toBeInViewport();
-  expect(await overlaps(card, primary)).toBe(false);
-  const box = await card.boundingBox();
-  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan((780 * 2) / 3);
-  // The band's controls (the menu) stay reachable while it is open.
-  expect(await overlaps(card, page.getByRole('button', { name: 'Abrir el menú' }))).toBe(false);
+  await expect(primary).toBeVisible();
+  await expectNoIntersection(notice(page), primary, 'the notice must not cover the primary action');
 
-  await notice.getByRole('button', { name: 'Ocultar el aviso' }).click();
-  const chip = notice.getByRole('button', { name: /^Demo/ });
-  await expect(chip).toBeVisible();
-  await expect(chip).toBeFocused();
-  await expect(card).toBeHidden();
-  const chipBox = await chip.boundingBox();
-  expect(chipBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+  // Collapsed: a labelled, full-width strip in the flow, focused, never a tiny "Demo" chip.
+  await notice(page).getByRole('button', { name: 'Ocultar el aviso' }).click();
+  await expect(card(page)).toBeHidden();
+  await expect(strip(page)).toBeVisible();
+  await expect(strip(page)).toContainText('Modo demostración · pagos simulados');
+  await expect(strip(page)).toBeFocused();
+  const stripBox = await box(strip(page));
+  expect(stripBox.height, 'the strip keeps a 44 px target').toBeGreaterThanOrEqual(44);
+  expect(stripBox.width, 'the strip is a full row, not a chip').toBeGreaterThanOrEqual(280);
+  await expectInFlow(notice(page));
+  await expectNoIntersection(notice(page), heading, 'the collapsed strip must not cover the h1');
+  await expectNoIntersection(notice(page), primary, 'the collapsed strip must not cover the action');
 
-  // The rest of the visit keeps the chip; the scanner and the cart are the same store.
-  await expect(page).toHaveURL(/\/escanear$/);
-  await expect(chip).toBeVisible();
+  // The rest of the visit keeps the strip; a reload (same browsing session) does too.
+  await scanByTyping(page, ALPURA);
+  await page.getByRole('link', { name: 'Ver carrito' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tu carrito' })).toBeFocused();
+  await expect(strip(page)).toBeVisible();
   await page.reload();
-  await expect(chip).toBeVisible();
+  await expect(strip(page)).toBeVisible();
 
-  await chip.click();
-  await expect(card).toBeVisible();
-  await expect(notice.getByRole('button', { name: 'Ocultar el aviso' })).toBeFocused();
+  // One tap on the strip reopens the full text and keeps the keyboard on the collapse control.
+  await strip(page).click();
+  await expect(card(page)).toBeVisible();
+  await expect(notice(page).getByRole('button', { name: 'Ocultar el aviso' })).toBeFocused();
+});
+
+test('the cart and the pay screen keep the notice clear of the total and the primary action', async ({
+  page,
+}) => {
+  await enterStore(page, 'demo');
+  await scanByTyping(page, ALPURA);
+  await page.getByRole('link', { name: 'Ver carrito' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tu carrito' })).toBeFocused();
+  await expectNoticeInFlow(page);
+  await expectNoIntersection(notice(page), page.locator('.cart__total').first());
+  await expectNoIntersection(notice(page), page.getByRole('button', { name: /^Pagar \$/ }).first());
+
+  await page
+    .getByRole('button', { name: /^Pagar \$/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/pagar$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Paga con CoDi' })).toBeVisible();
+  await expectNoticeInFlow(page);
+  await expectNoIntersection(notice(page), page.getByRole('heading', { level: 1 }));
+  await expectNoIntersection(notice(page), page.getByRole('button', { name: /^Pagar \$/ }).first());
+});
+
+test('at 200 % text the notice stays in flow and never widens the page', async ({ page }) => {
+  await enterStore(page, 'demo');
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+  await expectNoticeInFlow(page, false);
+  await expectNoIntersection(notice(page), page.getByRole('heading', { level: 1 }));
+
+  // The collapsed strip grows with the text and keeps its 44 px target; nothing overflows.
+  await expect(card(page)).toBeVisible();
+  await notice(page).getByRole('button', { name: 'Ocultar el aviso' }).click();
+  await expect(strip(page)).toBeVisible();
+  expect((await box(strip(page))).height).toBeGreaterThanOrEqual(44);
+  await expectNoHorizontalOverflow(page);
 });
 
 test('pages that are not a store, like the landing page, show no demo notice', async ({ page }) => {
   await signInBuyer(page);
-  await expect(page.locator('at-demo-notice .at-demo-notice__card')).toBeHidden();
-  await expect(page.locator('at-demo-notice .at-demo-notice__chip')).toBeHidden();
+  await expect(page.locator('at-demo-notice')).toBeHidden();
 });

@@ -31,3 +31,30 @@ export const expectAboveTheFold = async (page: Page, locator: Locator): Promise<
   const { height } = viewport(page);
   expect(rect.y + rect.height, 'bottom edge inside the first viewport').toBeLessThanOrEqual(height);
 };
+
+/** The element is in the normal flow: not fixed or absolutely positioned over the content. */
+export const expectInFlow = async (locator: Locator): Promise<void> => {
+  const position = await locator.evaluate((node) => getComputedStyle(node).position);
+  expect(position, 'the element is in flow, not an overlay').toBe('static');
+};
+
+/** The two boxes share at least one pixel. */
+export const intersects = async (a: Locator, b: Locator): Promise<boolean> => {
+  const [first, second] = await Promise.all([a.boundingBox(), b.boundingBox()]);
+  if (!first || !second) return false;
+  return (
+    first.x < second.x + second.width &&
+    second.x < first.x + first.width &&
+    first.y < second.y + second.height &&
+    second.y < first.y + first.height
+  );
+};
+
+/** Neither box covers the other: the notice never sits over the title, a total or an action. */
+export const expectNoIntersection = async (
+  a: Locator,
+  b: Locator,
+  message = 'the two boxes must not overlap',
+): Promise<void> => {
+  expect(await intersects(a, b), message).toBe(false);
+};

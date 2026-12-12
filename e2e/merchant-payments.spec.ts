@@ -24,7 +24,7 @@ test('a merchant tries the pey connection in hackathon demo mode, told so before
   ).toBeVisible();
   await expect(page.getByText(/Tus llaves no se envían a pey ni se guardan/)).toBeVisible();
   await expect(page.getByText('CoDi tarda hasta 5 días hábiles')).toHaveCount(0);
-  // The floating notice says the same on every merchant screen of this store.
+  // The notice in the band says the same on every merchant screen of this store.
   await expect(page.locator('at-demo-notice')).toContainText('Estás en modo demostración');
 
   await page.getByLabel('Llave de API de pey').fill('pk_test_e2e_123456');

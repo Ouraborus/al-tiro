@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enterStore } from './support/roles';
 
-// The demo-notice card animates when collapsed; the artifact should not catch it mid-fade.
+// The demo notice now sits in the band and does not animate; the screenshots still skip motion.
 test.use({ reducedMotion: 'reduce' });
 
 // The shelf price of the one product, in centavos: the demo discount (#330) charges MXN 0.01 on
