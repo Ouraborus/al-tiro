@@ -146,6 +146,7 @@ Set in **Render → service → Environment**. Secrets are never in the reposito
 | `RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS` | No | — | Previous signing keys still accepted while their receipts are live: kid=PUBLIC_PEM;kid=PUBLIC_PEM. |
 | `RECEIPT_HMAC_SECRET` | Yes (ADAPTERS != fake (without Ed25519)) | — | HMAC secret (at least 32 characters) used when no Ed25519 key is set. Required outside fake mode. Secret: never commit or log it. |
 | `FAKE_WEBHOOK_SECRET` | No | — | Secret the simulated provider signs its own webhooks with. Unset: a published development value with ADAPTERS=fake, a random one per boot otherwise (nothing outside the process ever needs it). Secret: never commit or log it. |
+| `FAKE_ACCOUNT_CODI_STATUS` | No | — | ADAPTERS=fake only: CoDi status the simulated account checker answers (PENDING, PROCESSING, ACTIVE or ERROR). The live-payments E2E sets ACTIVE so a test store can reach live mode without pey. |
 | `PEY_API_KEY` | Yes (ADAPTERS != fake) | — | The deployment’s pey API key (portal.pey.mx → Developer). Required with ADAPTERS=production; every live store charges with its own key saved from the app, never with this one (#340). Secret: never commit or log it. |
 | `PEY_API_BASE_URL` | No | `https://api.pey.mx` | pey API base URL; must use HTTPS. Defaults to https://api.pey.mx. |
 | `PEY_WEBHOOK_SECRET` | Yes (ADAPTERS != fake) | — | whsec_… secret of the deployment’s pey key. Required outside fake mode; each store’s webhook is verified with the secret saved for that store from the app (#340). Secret: never commit or log it. |

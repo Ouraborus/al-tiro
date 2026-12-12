@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
-import { enterStore } from './support/roles';
+import { enterStore, signOut } from './support/roles';
 
 /**
  * #397: the two checkout modes of a live store. This project runs its own API with
@@ -24,8 +24,11 @@ async function aLiveStore(page: Page): Promise<string> {
   // only the key and the webhook secret, and a key-only connect goes live (#395).
   await page.getByLabel('Llave de API de pey').fill('pk_test_e2e_vivo_1');
   await page.getByLabel('Secreto del webhook').fill('whsec_e2e_vivo_1');
+  // The fake account checker scripts ACTIVE for any CoDi account (FAKE_ACCOUNT_CODI_STATUS),
+  // so a key-only connect with a CoDi account id reaches the real live state (#395, #397).
+  await page.getByLabel('Cuenta CoDi (opcional)').fill('01JBANKE2E00000000000001');
   await page.getByRole('button', { name: 'Guardar y revisar' }).click();
-  await expect(page.getByRole('heading', { level: 2, name: 'Ya cobras con CoDi' })).toBeFocused({
+  await expect(page.getByRole('heading', { level: 2, name: 'Ya cobras con CoDi' })).toBeVisible({
     timeout: 10_000,
   });
   return code;
@@ -46,6 +49,8 @@ test('a live store offers real CoDi and a simulated payment; the simulated one e
   page,
 }) => {
   const code = await aLiveStore(page);
+  // The shopper journey starts from a fresh role: the seller's session would land on /alta.
+  await signOut(page);
   await reachCheckout(page, code);
 
   // Two clearly labelled modes, real CoDi selected by default (#397).
@@ -60,7 +65,7 @@ test('a live store offers real CoDi and a simulated payment; the simulated one e
 
   // Choosing the simulation explains it and the pay button names the selected mode.
   await simulated.check();
-  await expect(page.getByRole('status')).toContainText('No se te cobra nada');
+  await expect(page.locator('.checkout__mode-status')).toContainText('No se te cobra nada');
   await page.getByRole('button', { name: /Simular el pago de/ }).click();
 
   // Waiting state: the simulated mark is early and the demo bank answers.

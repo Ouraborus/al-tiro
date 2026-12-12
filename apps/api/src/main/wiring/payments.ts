@@ -124,7 +124,13 @@ export function wirePayments({ config, overrides, runtime, persistence }: Paymen
 
   // Fake mode gets the scriptable stand-in; sandbox/production ask pey with the merchant's key.
   const fakePaymentAccountVerifier =
-    config.adapters === 'fake' ? new FakePaymentAccountVerifier({ defaultCodiStatus: 'PENDING' }) : null;
+    config.adapters === 'fake'
+      ? new FakePaymentAccountVerifier({
+          // PENDING is what a freshly registered pey account looks like; the live-payments E2E
+          // scripts ACTIVE so a store can reach `live` without pey.
+          defaultCodiStatus: config.fakeAccountCodiStatus ?? 'PENDING',
+        })
+      : null;
   const paymentAccountVerifier: PaymentAccountVerifier =
     fakePaymentAccountVerifier ??
     new PeyPaymentAccountVerifier({

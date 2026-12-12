@@ -195,6 +195,15 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ LIVE_PAYMENT_STORES: ' , , ' })).toThrow(/LIVE_PAYMENT_STORES/);
   });
 
+  it('parses the simulated account status: unset by default, as a typed CoDi status otherwise', () => {
+    expect(loadConfig({}).fakeAccountCodiStatus).toBeNull();
+    expect(loadConfig({ FAKE_ACCOUNT_CODI_STATUS: 'ACTIVE' }).fakeAccountCodiStatus).toBe('ACTIVE');
+    // The live-payments E2E relies on this to reach a `live` store without pey.
+    expect(() => loadConfig({ FAKE_ACCOUNT_CODI_STATUS: 'active' })).toThrow(
+      /Invalid FAKE_ACCOUNT_CODI_STATUS/,
+    );
+  });
+
   it('rejects unknown adapter modes', () => {
     expect(() => loadConfig({ ADAPTERS: 'mock' })).toThrow(/Invalid ADAPTERS/);
   });

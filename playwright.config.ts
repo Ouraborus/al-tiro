@@ -143,6 +143,8 @@ export default defineConfig({
         APP_ENV: 'debug',
         SEED_DEMO_SALES: 'true',
         LIVE_PAYMENT_STORES: '*',
+        // The simulated account checker answers ACTIVE so the registered store reaches `live`.
+        FAKE_ACCOUNT_CODI_STATUS: 'ACTIVE',
         ...THROTTLE_ENV,
       },
       url: `http://localhost:${LIVE_PAYMENTS_API_PORT}/health`,
