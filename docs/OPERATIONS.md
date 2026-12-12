@@ -447,6 +447,13 @@ Constraints that come with it:
   derived columns from migration 8 (`receipts.issued_at`, `receipts.total_centavos`,
   `checkouts.paid_at`) are copies of values already in the snapshots, so they need no separate
   backup and no analytics store exists to restore.
+- **Simulated checkouts are marked in the database (#397).** Migration 26 adds
+  `checkouts.simulated` and `receipts.simulated` as derived copies of the immutable snapshot
+  flag, default 0 for every existing row. There is no data migration: rows written before the
+  feature are real, and a demo-store checkout in flight during the deploy stops settling through
+  the demo bank until it expires (no money is involved). The metrics split (a live store's real
+  numbers exclude simulated receipts; a demo store's own dashboard counts them) only reads those
+  columns, so no historical number changes for a demo store.
 - **Disk loss is data loss.** Backups below are the only answer; the secrets master key is part
   of the backup set.
 

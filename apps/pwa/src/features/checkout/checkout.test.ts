@@ -20,7 +20,11 @@ const copy = esMX.checkout;
 const PHONE = '5512345678';
 
 /** An open visit with one milk ($26.50) in the cart. */
-const withVisit = async ({ online = true, items = 1, paymentMode }: { online?: boolean; items?: number; paymentMode?: 'live' | 'demo' } = {}) => {
+const withVisit = async ({
+  online = true,
+  items = 1,
+  paymentMode,
+}: { online?: boolean; items?: number; paymentMode?: 'live' | 'demo' } = {}) => {
   const setup = testServices(true, 'granted', null, paymentMode === undefined ? {} : { paymentMode });
   const session = await setup.api.startSession('demo');
   if (!session.ok) throw new Error(session.error);
@@ -414,7 +418,6 @@ describe('checkout screen', () => {
     expect(navigate).toHaveBeenCalledWith(PATHS.receipt, { replace: true });
     vi.useRealTimers();
   });
-
 
   it('offers real CoDi and a simulated payment in a live store, with CoDi selected (#397)', async () => {
     const setup = await withVisit({ paymentMode: 'live' });

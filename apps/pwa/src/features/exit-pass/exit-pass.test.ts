@@ -239,7 +239,6 @@ describe('exit pass screen', () => {
     expect(view.querySelector('.exit-pass__clock')?.textContent).not.toBe(clock);
   });
 
-
   it('marks a simulated purchase with the copy that says no money moved (#397)', async () => {
     const paid = await paidVisit();
     const simulated: ReceiptDto = { ...receiptExpiringIn(30 * 60_000), simulated: true };

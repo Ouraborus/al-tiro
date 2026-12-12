@@ -218,7 +218,6 @@ describe('staff verify screen', () => {
     expect(qr.running).toBe(false);
   });
 
-
   it('marks a simulated pass so staff never read it as a real charge (#397)', async () => {
     const staffApi = new InMemoryStaffApi({
       verification: (): VerificationDto => ({

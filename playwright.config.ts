@@ -149,7 +149,8 @@ export default defineConfig({
       reuseExistingServer: !process.env['CI'],
     },
     {
-      command: `npm run preview --workspace @al-tiro/pwa -- --port ${LIVE_PAYMENTS_PWA_PORT} --strictPort`,
+      // --bypass-lock: Vite 8 refuses two previews of the same project (4173 already runs).
+      command: `npm run preview --workspace @al-tiro/pwa -- --port ${LIVE_PAYMENTS_PWA_PORT} --strictPort --bypass-lock`,
       env: { API_ORIGIN: `http://localhost:${LIVE_PAYMENTS_API_PORT}` },
       url: `http://localhost:${LIVE_PAYMENTS_PWA_PORT}`,
       reuseExistingServer: !process.env['CI'],
