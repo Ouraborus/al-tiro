@@ -3,8 +3,9 @@ import { signInBuyer } from './support/roles';
 
 /**
  * The public presentation page at `/` (#362): what Al Tiro is, the demo accounts for the judges
- * and the "Inicio" button into the platform. The buyer home moved to `/tiendas`, so every
- * sign-in and menu link that meant "home" lands there now.
+ * and the two hero actions into the platform: "Probar la demo" (#399), which opens the one login
+ * with the four published accounts visible, and the role-aware "Inicio". The buyer home moved to
+ * `/tiendas`, so every sign-in and menu link that meant "home" lands there now.
  *
  * The test API runs without `MEDIA_PATH`, exactly like a deployment with no media: the videos
  * section must be absent, not an empty player. Media itself is covered by the API tests, which
@@ -22,10 +23,23 @@ test('a visitor understands Al Tiro and reaches the login in one tap', async ({ 
     ),
   ).toBeVisible();
 
-  // The hero's primary action is visible without scrolling at 360×780.
-  const inicio = page.locator('.landing__hero-copy').getByRole('link', { name: 'Inicio' });
+  // The hero's primary action is "Probar la demo" (#399): a 56 px pill, visible without scrolling
+  // at 360×780, and it opens the login with the demo accounts expanded.
+  const hero = page.locator('.landing__hero-copy');
+  const demo = hero.getByRole('link', { name: 'Probar la demo' });
+  await expect(demo).toBeVisible();
+  await expect(demo).toBeInViewport();
+  await expect(demo).toHaveAttribute('href', '/entrar?cuentas=abiertas');
+  expect((await demo.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  // "Inicio" stays next to it in the hero, and the band's top row keeps its own way in.
+  const inicio = hero.getByRole('link', { name: 'Inicio' });
   await expect(inicio).toBeInViewport();
   await expect(inicio).toHaveAttribute('href', '/entrar');
+  await expect(page.locator('.landing__top').getByRole('link', { name: 'Inicio' })).toHaveAttribute(
+    'href',
+    '/entrar',
+  );
 
   // The paid moment loops on its stage: muted, decorative, with a poster of the same frame.
   const loop = page.locator('.landing__loop');
@@ -45,7 +59,22 @@ test('a visitor understands Al Tiro and reaches the login in one tap', async ({ 
 
   await page.screenshot({ path: 'docs/screenshots/landing.png', fullPage: true, scale: 'css' });
 
-  await inicio.click();
+  // The demo action lands on the login with the four accounts open, in the page flow.
+  await demo.click();
+  await expect(page).toHaveURL(/\/entrar\?cuentas=abiertas$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
+  const accountsCard = page.locator('at-demo-accounts .at-demo-accounts__card');
+  await expect(accountsCard).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Comprador: comprador@al-tiro.mx. Llenar el acceso con esta cuenta' }),
+  ).toBeVisible();
+  await expect(page.locator('at-demo-accounts .at-demo-accounts__chip')).toBeHidden();
+
+  // The address is a normal history entry: back returns to the presentation, and the plain
+  // "Inicio" still lands on the login without the flag.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await hero.getByRole('link', { name: 'Inicio' }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
 
@@ -56,6 +85,7 @@ test('a visitor understands Al Tiro and reaches the login in one tap', async ({ 
     page.getByRole('heading', { level: 1, name: 'Escanea, paga con CoDi y sal sin hacer fila' }),
   ).toBeVisible();
   await expect(page.locator('.landing__stage')).toBeInViewport();
+  await expect(hero.getByRole('link', { name: 'Probar la demo' })).toBeVisible();
   await page.screenshot({ path: 'docs/screenshots/landing-desktop.png', fullPage: true, scale: 'css' });
 });
 
@@ -79,4 +109,9 @@ test('a signed-in account can come back to the presentation and Inicio adapts', 
   // With an account hint, Inicio goes to the role home instead of the login.
   await expect(page.getByRole('link', { name: 'Inicio' }).first()).toHaveAttribute('href', '/tiendas');
   await expect(page.getByRole('link', { name: 'Inicio' }).first()).toBeInViewport();
+  // The demo action always opens the published accounts: the login itself forwards a session.
+  await expect(page.getByRole('link', { name: 'Probar la demo' })).toHaveAttribute(
+    'href',
+    '/entrar?cuentas=abiertas',
+  );
 });

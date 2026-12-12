@@ -33,6 +33,30 @@ const expectCentred = async (page: Page, locator: Locator): Promise<number> => {
   return rect.width;
 };
 
+test('the landing hero offers "Probar la demo" above the fold at tablet and desktop (#399)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Escanea, paga con CoDi y sal sin hacer fila' }),
+  ).toBeVisible();
+
+  // The primary hero action is visible without scrolling at both wide viewports, and it opens the
+  // login with the four demo accounts already expanded.
+  const hero = page.locator('.landing__hero-copy');
+  const demo = hero.getByRole('link', { name: 'Probar la demo' });
+  await expect(demo).toBeVisible();
+  await expectAboveTheFold(page, demo);
+  await expect(demo).toHaveAttribute('href', '/entrar?cuentas=abiertas');
+  await expect(hero.getByRole('link', { name: 'Inicio' })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  await demo.click();
+  await expect(page).toHaveURL(/\/entrar\?cuentas=abiertas$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
+  await expect(page.locator('at-demo-accounts .at-demo-accounts__card')).toBeVisible();
+});
+
 test('/entrar is a 28rem card under the full-bleed band and the switcher works from the keyboard', async ({
   page,
 }) => {

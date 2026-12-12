@@ -2,10 +2,10 @@ import { expect, test } from '@playwright/test';
 import { box, expectNoHorizontalOverflow } from '../support/layout';
 
 /**
- * The demo accounts from 48rem up (#383): expanded by default, never covering the login card at
- * any promised width, and a tap still fills the login. The spec loops the real widths instead of trusting one
- * project viewport, because the card moves from the page flow (tablet) to the window's top end
- * (desktop) at 64rem.
+ * The demo accounts from 48rem up (#383, #399): expanded by default, never covering the login
+ * card at any promised width, and a tap still fills the login. The spec loops the real widths
+ * instead of trusting one project viewport, because the card moves from the page flow (tablet) to
+ * the window's top end (desktop) at 64rem.
  */
 
 /** Every width the responsive foundation promises, with a realistic height for each. */
@@ -35,7 +35,7 @@ test('the demo accounts stay expanded and clear of the login card at every wide 
 
     const accounts = page.locator('at-demo-accounts');
     const card = accounts.locator('.at-demo-accounts__card');
-    // Expanded by default from 48rem, at every width in the loop.
+    // Expanded by default from 48rem, at every width in the loop (#399).
     await expect(card).toBeVisible();
     await expect(accounts.locator('.at-demo-accounts__chip')).toBeHidden();
     await expect(card).toContainText('Prueba la demo');
