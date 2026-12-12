@@ -36,8 +36,9 @@ pey ni se guarda (`LIVE_PAYMENT_STORES`, [decisión de reglas](docs/BUSINESS_MOD
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 
 En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com). La raíz es la página de
-presentación pública: explica el producto, lista las cuatro cuentas demo de abajo y su botón
-**Inicio** entra a la app. La pantalla del comprador es `/tiendas`.
+presentación pública: explica el producto y el botón **Probar la demo** de su portada abre el
+acceso con las cuatro cuentas demo a la vista, cada una llena el formulario con un toque. **Inicio**
+entra a la app. La pantalla del comprador es `/tiendas`.
 
 | Tienda | Enlace | Cómo cobra |
 |---|---|---|

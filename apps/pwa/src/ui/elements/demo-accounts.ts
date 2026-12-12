@@ -32,15 +32,18 @@ let instances = 0;
  * email-copied-label fallback-label chip-label collapse-label expand-label [collapsed]>`: the
  * published demo accounts as a compact floating card (#383), owned by the login screen.
  *
- * - Expanded: the title, a one-line lede, the shared password and the four accounts, each value a
- *   `<at-copy-value>` button, plus a control that collapses the card.
+ * - Expanded: a header with the title and the fold control, a one-line lede, the shared password
+ *   and the four accounts, each value a `<at-copy-value>` button.
  * - Collapsed: a 44 px chip with `chip-label` that opens it again.
  * - The element owns no copy and no persistence: every label is an attribute, `accounts` carries
  *   the shared data, and `at-demo-accounts-toggle` lets the app remember the choice.
  * - With `pick` (the login, #393) every account row is one button that fills the sign-in form
  *   through `at-demo-account-pick`: no copying, so the shared password row is not shown.
- * - Its placement lives in the shared feedback stylesheet: top end on phones like the demo notice,
- *   in flow below the login card on tablets and fixed beside it from 64rem.
+ * - Its placement lives in the shared feedback stylesheet (#399): in the page flow on phones, open
+ *   by default and folded to the "Cuentas de prueba" chip in the same place; in flow below the
+ *   login card on tablets and fixed beside it from 64rem. On a phone the card is compact (2×2 role
+ *   buttons, the email stays in the accessible name and shows from 48rem), its header keeps the
+ *   fold control reachable and its height is capped so 200 % text scrolls inside it.
  */
 export class AtDemoAccounts extends HTMLElement {
   static readonly observedAttributes = [
@@ -69,6 +72,7 @@ export class AtDemoAccounts extends HTMLElement {
   private passwordRow: HTMLElement | null = null;
   private list: HTMLElement | null = null;
   private collapseButton: HTMLButtonElement | null = null;
+  private collapseLabelNode: HTMLElement | null = null;
   private chip: HTMLButtonElement | null = null;
   private chipLabel: HTMLElement | null = null;
   private chipHint: HTMLElement | null = null;
@@ -156,9 +160,26 @@ export class AtDemoAccounts extends HTMLElement {
     card.id = `${this.key}-card`;
     card.setAttribute('aria-labelledby', `${this.key}-title`);
 
+    const head = document.createElement('div');
+    head.className = 'at-demo-accounts__head';
+
     const title = document.createElement('p');
     title.className = 'at-demo-accounts__title';
     title.id = `${this.key}-title`;
+
+    // The fold control lives in the header (#399): a phone card is height-capped and scrolls
+    // inside, so the way out has to sit at the top, not at the end of a long list. On a phone it
+    // is a 44 px icon button; from 48rem the full label shows inside a pill.
+    const collapse = document.createElement('button');
+    collapse.type = 'button';
+    collapse.className = 'at-demo-accounts__collapse';
+    collapse.addEventListener('click', () => this.collapse());
+    const collapseIcon = icon('caret-right');
+    collapseIcon.classList.add('at-demo-accounts__collapse-icon');
+    const collapseLabel = document.createElement('span');
+    collapseLabel.className = 'at-demo-accounts__collapse-label';
+    collapse.append(collapseIcon, collapseLabel);
+    head.append(title, collapse);
 
     const lede = document.createElement('p');
     lede.className = 'at-demo-accounts__lede';
@@ -173,12 +194,7 @@ export class AtDemoAccounts extends HTMLElement {
     const list = document.createElement('ul');
     list.className = 'at-demo-accounts__list';
 
-    const collapse = document.createElement('button');
-    collapse.type = 'button';
-    collapse.className = 'at-demo-accounts__collapse';
-    collapse.addEventListener('click', () => this.collapse());
-
-    card.append(title, lede, password, list, collapse);
+    card.append(head, lede, password, list);
 
     const chip = document.createElement('button');
     chip.type = 'button';
@@ -207,6 +223,7 @@ export class AtDemoAccounts extends HTMLElement {
     this.passwordRow = password;
     this.list = list;
     this.collapseButton = collapse;
+    this.collapseLabelNode = collapseLabel;
     this.chip = chip;
     this.chipLabel = chipLabel;
     this.chipHint = chipHint;
@@ -226,8 +243,8 @@ export class AtDemoAccounts extends HTMLElement {
       this.passwordCopy.setAttribute('copied-label', this.getAttribute('password-copied-label') ?? '');
       this.passwordCopy.setAttribute('fallback-label', this.getAttribute('fallback-label') ?? '');
     }
-    if (this.collapseButton) {
-      this.collapseButton.textContent = this.getAttribute('collapse-label') ?? '';
+    if (this.collapseLabelNode) {
+      this.collapseLabelNode.textContent = this.getAttribute('collapse-label') ?? '';
     }
     if (this.chipLabel) this.chipLabel.textContent = this.getAttribute('chip-label') ?? '';
     const hint = this.getAttribute('expand-label');

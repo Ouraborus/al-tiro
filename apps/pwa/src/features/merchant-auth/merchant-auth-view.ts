@@ -1,5 +1,11 @@
 import { createMenuTrigger } from '../../app/app-menu';
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, defaultDemoAccountsCollapsed } from '../../app/demo-accounts';
+import {
+  DEMO_ACCOUNTS,
+  DEMO_ACCOUNTS_OPEN_BY_DEFAULT,
+  DEMO_ACCOUNTS_OPEN_QUERY,
+  DEMO_ACCOUNTS_OPEN_VALUE,
+  DEMO_PASSWORD,
+} from '../../app/demo-accounts';
 import {
   presentError,
   renderErrorState,
@@ -120,14 +126,16 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   }
 
   /**
-   * The main column: the login card and, on tablet widths, the demo accounts card below it. From
-   * 64rem the accounts card is fixed beside the page (CSS), so the wrapper holds only the card.
+   * The main column: the demo accounts card first, then the login card. On a phone (#399) the
+   * accounts are in the page flow right after the heading and open by default, so a visitor sees
+   * the four published accounts without a tap; the CSS places the login card above them again from
+   * 48rem and takes the accounts out of the flow beside the card from 64rem.
    */
   private main(copy: Copy): HTMLElement {
     const main = el('div', 'merchant-auth__main');
-    main.append(this.content(copy));
     const accounts = this.demoAccounts();
     if (accounts) main.append(accounts);
+    main.append(this.content(copy));
     return main;
   }
 
@@ -142,9 +150,10 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
   }
 
   /**
-   * The four published accounts for the judges (#383). Built once and moved between renders, so a
-   * collapse and a mode switch do not rebuild it. The session preference comes from the
-   * composition root; without a choice the screen defaults to collapsed below 48rem.
+   * The four published accounts for the judges (#383, #399). Built once and moved between renders,
+   * so a collapse and a mode switch do not rebuild it. The session preference comes from the
+   * composition root and the default is open at every width; the landing's "Probar la demo"
+   * arrives with the open flag, which wins over a collapse the visitor made earlier.
    */
   private demoAccounts(): AtDemoAccounts | null {
     const context = this.context;
@@ -178,8 +187,10 @@ export class MerchantAuthView extends HTMLElement implements FeatureView {
     element.addEventListener(DEMO_ACCOUNT_PICK, (event) => {
       this.fillDemoAccount((event as CustomEvent<DemoAccountPickDetail>).detail.email, element);
     });
+    // The landing's CTA promised the accounts on screen, so it wins over a remembered collapse.
+    const requestedOpen = context.query.get(DEMO_ACCOUNTS_OPEN_QUERY) === DEMO_ACCOUNTS_OPEN_VALUE;
     const stored = context.services.demoAccountsPreference.isCollapsed();
-    element.collapsed = stored ?? defaultDemoAccountsCollapsed();
+    element.collapsed = requestedOpen ? false : (stored ?? !DEMO_ACCOUNTS_OPEN_BY_DEFAULT);
     element.addEventListener(DEMO_ACCOUNTS_TOGGLE, (event) => {
       context.services.demoAccountsPreference.setCollapsed(
         (event as CustomEvent<DemoAccountsToggleDetail>).detail.collapsed,

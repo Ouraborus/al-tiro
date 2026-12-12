@@ -6,7 +6,7 @@ import { roleHome } from '../../app/roles';
 import { testServices } from '../../app/test-support';
 import { esMX } from '../../i18n/es-MX';
 import { defineElements } from '../../ui';
-import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../../app/demo-accounts';
+import { DEMO_ACCOUNTS, DEMO_ACCOUNTS_OPEN_HREF, DEMO_PASSWORD } from '../../app/demo-accounts';
 import { landingFeature } from './index';
 import { LandingView } from './landing-view';
 
@@ -76,6 +76,16 @@ describe('landing screen (#362)', () => {
     expect(view.querySelector('main.landing__main')).not.toBeNull();
     expect(view.querySelector('footer.landing__footer')).not.toBeNull();
 
+    // The hero's primary action is "Probar la demo" (#399): it opens the login with the accounts
+    // visible. "Inicio" stays as the quiet second action, and the band's top row keeps its own.
+    const heroLinks = [...view.querySelectorAll<HTMLAnchorElement>('.landing__hero-copy a')];
+    expect(heroLinks.map((link) => link.textContent)).toEqual([copy.hero.demoCta, copy.hero.cta]);
+    expect(heroLinks[0]?.getAttribute('href')).toBe(DEMO_ACCOUNTS_OPEN_HREF);
+    expect(DEMO_ACCOUNTS_OPEN_HREF).toBe('/entrar?cuentas=abiertas');
+    expect(heroLinks[0]?.classList.contains('at-button--primary')).toBe(true);
+    expect(heroLinks[1]?.classList.contains('at-button--ghost')).toBe(true);
+    expect(view.querySelector('.landing__hero-actions')).not.toBeNull();
+
     // One intent, one label: "Inicio" in the band's top row, in the hero and at the end.
     const calls = inicioCalls(view);
     expect(calls).toHaveLength(3);
@@ -115,6 +125,11 @@ describe('landing screen (#362)', () => {
 
     expect(home).toBe(roleHome(role));
     expect(inicioCalls(view).map((call) => call.getAttribute('href'))).toEqual([home, home, home]);
+    // "Probar la demo" is about the published accounts, not the role home: it always opens the
+    // login with the flag, and the login itself forwards an already signed-in account (§399).
+    expect(view.querySelector<HTMLAnchorElement>('.landing__hero-copy a')?.getAttribute('href')).toBe(
+      DEMO_ACCOUNTS_OPEN_HREF,
+    );
   });
 
   it('loops the paid moment as a muted, decorative clip with a poster on its stage', () => {

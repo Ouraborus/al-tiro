@@ -263,6 +263,9 @@ describe('merchant auth screen', () => {
 
     expect(element.getAttribute('title')).toBe(esMX.demoAccounts.title);
     expect(element.getAttribute('lede')).toBe(esMX.demoAccounts.pickLede);
+    // The folded control names what it opens (#399), never a vague "Cuentas".
+    expect(element.getAttribute('chip-label')).toBe('Cuentas de prueba');
+    expect(element.getAttribute('chip-label')).toBe(esMX.demoAccounts.chip);
     expect(element.hasAttribute('pick')).toBe(true);
     expect(element.getAttribute('password')).toBe('al-tiro-demo');
     expect(element.accounts.map((account) => account.email)).toEqual([
@@ -327,22 +330,62 @@ describe('merchant auth screen', () => {
     expect(element.collapsed).toBe(false);
   });
 
-  it.each([
-    [false, true],
-    [true, false],
-  ] as const)(
-    'defaults the demo accounts card with matches=%s to collapsed=%s when nothing is stored',
-    (matches, collapsed) => {
+  it.each([false, true] as const)(
+    'starts the demo accounts card open by default with matches=%s when nothing is stored (#399)',
+    (matches) => {
       withMatchMedia(matches, () => {
         const { view } = mount();
         const element = view.querySelector('at-demo-accounts') as AtDemoAccounts | null;
         if (!element) throw new Error('expected the demo accounts card');
-        expect(element.collapsed).toBe(collapsed);
-        expect(element.querySelector<HTMLElement>('.at-demo-accounts__card')?.hidden).toBe(collapsed);
-        expect(element.querySelector<HTMLElement>('.at-demo-accounts__chip')?.hidden).toBe(!collapsed);
+        expect(element.collapsed).toBe(false);
+        expect(element.querySelector<HTMLElement>('.at-demo-accounts__card')?.hidden).toBe(false);
+        expect(element.querySelector<HTMLElement>('.at-demo-accounts__chip')?.hidden).toBe(true);
       });
     },
   );
+
+  it('places the demo accounts in reading order right after the heading, before the form (#399)', () => {
+    const { view } = mount();
+    const heading = view.querySelector('h1');
+    const accounts = view.querySelector('at-demo-accounts');
+    const form = view.querySelector('form');
+    const main = view.querySelector('.merchant-auth__main');
+    if (!heading || !accounts || !form || !main) throw new Error('expected the login screen');
+
+    // The card is the first thing in the page flow after the band's heading, so a screen reader
+    // meets the four accounts before the form and they can never float over it.
+    expect(main.firstElementChild).toBe(accounts);
+    expect(heading.compareDocumentPosition(accounts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(accounts.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('opens the demo accounts card from the landing flag even after a stored collapse (#399)', () => {
+    const { view, services } = mount();
+    const element = view.querySelector('at-demo-accounts') as AtDemoAccounts | null;
+    if (!element) throw new Error('expected the demo accounts card');
+    const collapse = element.querySelector<HTMLButtonElement>('.at-demo-accounts__collapse');
+    const card = element.querySelector<HTMLElement>('.at-demo-accounts__card');
+    collapse?.click();
+    expect(services.demoAccountsPreference.isCollapsed()).toBe(true);
+    expect(card?.hidden).toBe(true);
+
+    // The landing's "Probar la demo" promised the accounts: the flag wins over the stored collapse.
+    const forced = document.createElement('at-merchant-auth') as MerchantAuthView;
+    forced.context = {
+      params: {},
+      query: new URLSearchParams('cuentas=abiertas'),
+      strings: esMX,
+      services,
+      navigate: vi.fn(() => Promise.resolve()),
+    };
+    document.body.replaceChildren(forced);
+    const again = forced.querySelector('at-demo-accounts') as AtDemoAccounts | null;
+    if (!again) throw new Error('expected the demo accounts card');
+    expect(again.collapsed).toBe(false);
+    expect(again.querySelector<HTMLElement>('.at-demo-accounts__card')?.hidden).toBe(false);
+    // Opening on request is not a new choice: the visitor's stored collapse survives.
+    expect(services.demoAccountsPreference.isCollapsed()).toBe(true);
+  });
 
   it('remembers a collapse for the session, across a mode switch and a remount', () => {
     const { view, services } = mount();

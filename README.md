@@ -36,8 +36,9 @@ mode**: simulated payments, and no keys are sent to pey or kept (`LIVE_PAYMENT_S
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 
 On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com). The root is the public
-presentation page: it explains the product, lists the four demo accounts below and its **Inicio**
-button takes you into the app. The buyer home is `/tiendas`.
+presentation page: it explains the product and its hero's **Probar la demo** button opens the one
+login with the four demo accounts on screen, one tap each to fill it. **Inicio** takes you into the
+app. The buyer home is `/tiendas`.
 
 | Store | Link | How it charges |
 |---|---|---|

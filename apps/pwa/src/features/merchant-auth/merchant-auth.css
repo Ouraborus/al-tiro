@@ -8,21 +8,30 @@
   outline: none;
 }
 
-/* The wrapper holds the login card and the demo accounts card. On phones it disappears from the
-   layout so the card keeps its thumb-zone position and the accounts card floats (shared CSS). */
+/*
+ * The wrapper holds the demo accounts card and the login card (#399). On a phone the accounts are
+ * in the page flow right after the band, open by default, and the form follows them (a tap on an
+ * account folds the card, so the form comes back into view); from 48rem the login card comes first
+ * in the column and the accounts sit below it, and from 64rem the shared CSS takes the accounts
+ * card out of the flow beside the column.
+ */
 .merchant-auth__main {
-  display: contents;
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-4) var(--page-gutter) var(--space-8);
+  padding-block-end: max(var(--space-8), var(--safe-bottom));
 }
 
 .merchant-auth__content {
   display: grid;
-  align-content: end;
+  align-content: start;
   gap: var(--space-4);
-  padding: var(--space-5) var(--page-gutter) var(--space-8);
-  padding-block-end: max(var(--space-8), var(--safe-bottom));
+  min-inline-size: 0;
 }
 
-/* The main action lives in the thumb zone: the form ends at the bottom of the screen. */
+/* One column of fields and actions; the submit is the last 56 px pill before the switch. */
 .merchant-auth__form {
   display: grid;
   align-content: end;
@@ -210,19 +219,27 @@
     --screen-max: 28rem;
   }
 
-  /* The wrapper becomes the centred column. Below 64rem the demo accounts card sits in the same
-     column, below the login card, so it never covers the form. From 64rem that card is fixed
-     beside the column by the shared feedback CSS and the wrapper holds only the card. */
+  /* The wrapper becomes the centred column, login card first. Below 64rem the demo accounts card
+     sits in the same column below the login card, so it never covers the form (the source order is
+     accounts first for the phone flow, the visual order is restored here). From 64rem that card is
+     fixed beside the column by the shared feedback CSS and the wrapper holds only the card. */
   .merchant-auth__main {
     display: grid;
     align-content: center;
     justify-items: stretch;
     gap: var(--space-5);
     margin-block: var(--space-8);
+    padding: 0;
     min-inline-size: 0;
   }
 
+  /* Source order is accounts-first for the phone flow; from here the login card comes first. */
+  .merchant-auth__main > at-demo-accounts {
+    order: 2;
+  }
+
   .merchant-auth__content {
+    order: 1;
     align-self: center;
     align-content: start;
     gap: var(--space-5);

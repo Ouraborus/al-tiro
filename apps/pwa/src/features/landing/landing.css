@@ -128,17 +128,49 @@
   text-wrap: pretty;
 }
 
+/* The two hero actions share one row that wraps at 200 % text: the demo first, "Inicio" next. */
+.landing__hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  max-inline-size: 100%;
+  margin-block-start: var(--space-8);
+}
+
 /* On the band the brand green would sink into the monte; the band's own bright green carries
    the action instead, with the band colour as text (5.5:1, DESIGN.md band-brand pair). */
 .landing__hero .landing__cta {
-  margin-block-start: var(--space-8);
-  min-inline-size: 12rem;
+  /* The 12rem floor keeps the two actions balanced; at 200 % text the button may never be wider
+     than the column it lives in, so its label wraps instead of scrolling the page sideways. */
+  min-inline-size: min(12rem, 100%);
+  max-inline-size: 100%;
   background: var(--color-band-brand);
   color: var(--color-band);
 }
 
 .landing__hero .landing__cta:active {
   background: color-mix(in oklab, var(--color-band-brand) 82%, var(--color-on-band));
+}
+
+/* The way in stays a quiet outline on the band: never a second brand fill competing with the
+   primary demo action. */
+.landing__hero .landing__cta--secondary {
+  min-inline-size: 0;
+  border: 1px solid color-mix(in oklab, var(--color-on-band) 38%, transparent);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-on-band);
+}
+
+.landing__hero .landing__cta--secondary:active {
+  background: color-mix(in oklab, var(--color-on-band) 12%, transparent);
+}
+
+@media (hover: hover) {
+  .landing__hero .landing__cta--secondary:hover {
+    background: color-mix(in oklab, var(--color-on-band) 12%, transparent);
+  }
 }
 
 .landing__qr-hint {
