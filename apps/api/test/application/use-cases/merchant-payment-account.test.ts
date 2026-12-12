@@ -110,6 +110,59 @@ describe('merchant payment account', () => {
     expect(JSON.stringify(result.value.toSnapshot())).not.toContain(WEBHOOK_SECRET);
   });
 
+  describe('a store named in LIVE_PAYMENT_STORES without a CoDi account id (#395)', () => {
+    // pey only lets a key read the bank accounts registered with it; an account created in the
+    // portal answers BANK_ACCOUNT_NOT_FOUND, yet pey charges into the account linked to the key.
+    const named = new AllowlistLivePayments([STORE]);
+    let namedConnect: ConnectPaymentAccount;
+    let namedRefresh: RefreshPaymentAccount;
+
+    beforeEach(() => {
+      namedConnect = new ConnectPaymentAccount({
+        stores: repos.stores,
+        secrets,
+        verifier,
+        simulatedVerifier,
+        clock,
+        livePayments: named,
+      });
+      namedRefresh = new RefreshPaymentAccount({
+        stores: repos.stores,
+        secrets,
+        verifier,
+        clock,
+        livePayments: named,
+      });
+    });
+
+    it('goes live on a verified key alone, and stays live on refresh', async () => {
+      await seedStore();
+      const connected = await namedConnect.execute(connectInput({ bankAccountId: null }));
+      if (!connected.ok) throw new Error(connected.error);
+      expect(connected.value.paymentMode).toBe('live');
+      expect(connected.value.paymentAccount?.codiStatus).toBeNull();
+
+      const refreshed = await namedRefresh.execute({ merchantId: OWNER, storeId: STORE });
+      if (!refreshed.ok) throw new Error(refreshed.error);
+      expect(refreshed.value.paymentMode).toBe('live');
+    });
+
+    it('still refuses a key pey does not accept', async () => {
+      await seedStore();
+      verifier.acceptKey('key_ok');
+      const connected = await namedConnect.execute(connectInput({ bankAccountId: null }));
+      expect(connected).toEqual({ ok: false, error: 'payment-rejected' });
+      expect((await repos.stores.findById(STORE))?.paymentMode).toBe('demo');
+    });
+
+    it('still waits for ACTIVE when a CoDi account id is given', async () => {
+      await seedStore();
+      const connected = await namedConnect.execute(connectInput());
+      if (!connected.ok) throw new Error(connected.error);
+      expect(connected.value.paymentMode).toBe('demo');
+    });
+  });
+
   it('keeps the store simulated while pey reports the bank account PENDING', async () => {
     await seedStore();
     const result = await connect.execute(connectInput());
