@@ -40,7 +40,7 @@ const mount = (attributes: Record<string, string> = {}): HTMLElementTagNameMap['
     'email-copied-label': 'Correo copiado',
     'fallback-label': 'No se pudo copiar. Ya está seleccionado: cópialo a mano.',
     'chip-label': 'Cuentas de prueba',
-    'collapse-label': 'Ocultar las cuentas',
+    'collapse-label': 'Ocultar las cuentas de prueba',
     'expand-label': 'Ver las cuentas de prueba',
     ...attributes,
   };
@@ -71,7 +71,9 @@ describe('<at-demo-accounts>', () => {
       'Toca un correo o la contraseña para copiarlo.',
     );
     expect(card.querySelector('.at-demo-accounts__label')?.textContent).toBe('Contraseña');
-    expect(card.querySelector('.at-demo-accounts__collapse')?.textContent).toBe('Ocultar las cuentas');
+    expect(card.querySelector('.at-demo-accounts__collapse')?.textContent).toBe(
+      'Ocultar las cuentas de prueba',
+    );
 
     const copies = [...card.querySelectorAll('at-copy-value')];
     expect(copies.map((copy) => copy.getAttribute('value'))).toEqual([
@@ -85,6 +87,24 @@ describe('<at-demo-accounts>', () => {
     expect(card.querySelectorAll('.at-demo-accounts__role')).toHaveLength(2);
     expect(chip.textContent).toContain('Cuentas de prueba');
     expect(chip.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps the fold control in the card header, before the account list (#399)', () => {
+    const element = mount();
+    const { card } = parts(element);
+    const head = card.querySelector('.at-demo-accounts__head');
+    const collapse = card.querySelector<HTMLButtonElement>('.at-demo-accounts__collapse');
+    const list = card.querySelector('.at-demo-accounts__list');
+    if (!head || !collapse || !list) throw new Error('demo accounts did not build');
+
+    // A height-capped card scrolls inside, so the way out must be reachable at the top.
+    expect(head.contains(collapse)).toBe(true);
+    expect(collapse.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(collapse.querySelector('.at-demo-accounts__collapse-label')?.textContent).toBe(
+      'Ocultar las cuentas de prueba',
+    );
+    // The icon is decorative: the label is the control's accessible name.
+    expect(collapse.querySelector('.at-icon')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('collapses to the chip and expands back, emitting the choice and keeping focus', () => {

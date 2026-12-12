@@ -232,10 +232,11 @@ at-copy-value {
 
 /* ---------- Demo accounts (<at-demo-accounts>) ----------
  * The four published accounts on the login (#383, #399). It reuses the demo notice's ink surface,
- * radius, shadow and chip. On phones the card is in the page flow, right after the band: open by
- * default, so the four accounts are visible without a tap and never cover the form. Folding it
- * leaves the 44 px "Cuentas de prueba" chip in the same place in the flow. From 48rem the card
- * sits below the login card and from 64rem beside it at the top end. */
+ * radius, shadow and chip. On phones the card is compact and in the page flow, right after the
+ * band: a 2×2 grid of role buttons, open by default, with the fold control in the header (a 44 px
+ * icon button; the full label shows from 48rem) and a height cap so 200 % text scrolls inside it
+ * instead of pushing the fold control away. From 48rem the card lists each account with its email
+ * below the login card, and from 64rem beside it at the top end. */
 at-demo-accounts {
   position: static;
   z-index: auto;
@@ -295,8 +296,12 @@ at-demo-accounts[hidden] {
   inline-size: 100%;
   min-inline-size: 0;
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: var(--space-2);
+  /* Only 200 % text needs a cap: at the default size the whole card is ~10rem tall. */
+  max-block-size: min(26rem, 58dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3);
   border-radius: var(--radius-row);
 
   @starting-style {
@@ -305,20 +310,80 @@ at-demo-accounts[hidden] {
   }
 }
 
+/* `display` on the card and chip above would beat the UA's [hidden] rule: keep them truly removed. */
 .at-demo-accounts__card[hidden],
 .at-demo-accounts__chip[hidden] {
   display: none;
   opacity: 0;
 }
 
+/* The header keeps the title and the fold control together: whatever the card's height, the way
+ * out is at the top. On a phone the control is icon-only so a 44 px target never wraps the row. */
+.at-demo-accounts__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  min-inline-size: 0;
+}
+
 .at-demo-accounts__title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
   font-family: var(--font-display);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-snug);
   text-wrap: balance;
 }
 
+.at-demo-accounts__collapse {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap-min);
+  min-inline-size: var(--tap-min);
+  padding-inline: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--color-canvas);
+  background: color-mix(in srgb, var(--color-canvas) 14%, transparent);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast) var(--ease-spring),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+.at-demo-accounts__collapse:active {
+  transform: scale(0.98);
+}
+
+/* caret-right turned to point up: the card folds upwards into its chip. */
+.at-demo-accounts__collapse-icon {
+  --icon-size: 1.25rem;
+  transform: rotate(-90deg);
+}
+
+/* Visually hidden on phones, where the control is icon-only; the text stays its accessible name
+ * and shows in the pill from 48rem. */
+.at-demo-accounts__collapse-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .at-demo-accounts__lede {
+  display: none;
   color: color-mix(in srgb, var(--color-canvas) 82%, var(--color-ink));
   font-size: var(--text-small);
   text-wrap: pretty;
@@ -340,9 +405,12 @@ at-demo-accounts[hidden] {
   inline-size: 100%;
 }
 
+/* Phone: 2×2 role buttons. `auto-fit` with a rem floor turns the grid into one readable column
+ * when the OS text scale doubles, instead of squeezing two 8rem columns into 5rem. */
 .at-demo-accounts__list {
   display: grid;
-  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -352,9 +420,7 @@ at-demo-accounts[hidden] {
 .at-demo-accounts__pick {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'role icon'
-    'email icon';
+  grid-template-areas: 'role icon';
   align-items: center;
   column-gap: var(--space-2);
   inline-size: 100%;
@@ -372,9 +438,13 @@ at-demo-accounts[hidden] {
 
 .at-demo-accounts__pick .at-demo-accounts__role {
   grid-area: role;
+  overflow-wrap: anywhere;
 }
 
+/* The phone button shows the role; the email is part of its accessible name (`pickLabel`) and
+ * appears visually from 48rem, where the card has room for it. */
 .at-demo-accounts__email {
+  display: none;
   grid-area: email;
   min-inline-size: 0;
   font-family: var(--font-mono);
@@ -415,38 +485,55 @@ at-demo-accounts[pick] .at-demo-accounts__row {
   border-block-start: 1px solid color-mix(in srgb, var(--color-canvas) 16%, transparent);
 }
 
-.at-demo-accounts__collapse {
-  justify-self: end;
-  max-inline-size: 100%;
-  min-block-size: var(--tap-min);
-  padding-inline: var(--space-4);
-  overflow-wrap: anywhere;
-  border: 0;
-  border-radius: var(--radius-pill);
-  color: var(--color-canvas);
-  background: color-mix(in srgb, var(--color-canvas) 14%, transparent);
-  font: inherit;
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-  transition:
-    transform var(--duration-fast) var(--ease-spring),
-    background-color var(--duration-base) var(--ease-out);
-}
-
-.at-demo-accounts__chip:active,
-.at-demo-accounts__collapse:active {
+.at-demo-accounts__chip:active {
   transform: scale(0.98);
 }
 
-/* Tablet: in the page flow below the login card, so it can never cover the form. */
+/* Tablet: in the page flow below the login card, so it can never cover the form. The list goes
+ * back to one row per account: role and email, with room for both. */
 @media (min-width: 48rem) {
   at-demo-accounts {
     justify-items: stretch;
   }
 
   .at-demo-accounts__card {
-    max-inline-size: none;
+    gap: var(--space-3);
     max-block-size: none;
+    overflow-y: visible;
+    padding: var(--space-4);
+  }
+
+  .at-demo-accounts__collapse {
+    padding-inline: var(--space-4);
+  }
+
+  .at-demo-accounts__collapse-label {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+
+  .at-demo-accounts__lede {
+    display: block;
+  }
+
+  .at-demo-accounts__list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .at-demo-accounts__pick {
+    grid-template-areas:
+      'role icon'
+      'email icon';
+  }
+
+  .at-demo-accounts__email {
+    display: block;
   }
 
   .at-demo-accounts__chip {
@@ -467,11 +554,13 @@ at-demo-accounts[pick] .at-demo-accounts__row {
   }
 
   .at-demo-accounts__card {
+    gap: var(--space-2);
     max-block-size: calc(
       100dvh - var(--safe-top) - var(--space-4) - var(--tap-min) - var(--space-2) - var(--space-6)
     );
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding: var(--space-3);
   }
 }
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectAboveTheFold, expectNoHorizontalOverflow } from './support/layout';
 import { signInBuyer } from './support/roles';
 
 /**
@@ -28,13 +29,13 @@ test('a visitor understands Al Tiro and reaches the login in one tap', async ({ 
   const hero = page.locator('.landing__hero-copy');
   const demo = hero.getByRole('link', { name: 'Probar la demo' });
   await expect(demo).toBeVisible();
-  await expect(demo).toBeInViewport();
+  await expectAboveTheFold(page, demo);
   await expect(demo).toHaveAttribute('href', '/entrar?cuentas=abiertas');
   expect((await demo.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 
   // "Inicio" stays next to it in the hero, and the band's top row keeps its own way in.
   const inicio = hero.getByRole('link', { name: 'Inicio' });
-  await expect(inicio).toBeInViewport();
+  await expectAboveTheFold(page, inicio);
   await expect(inicio).toHaveAttribute('href', '/entrar');
   await expect(page.locator('.landing__top').getByRole('link', { name: 'Inicio' })).toHaveAttribute(
     'href',
@@ -85,8 +86,21 @@ test('a visitor understands Al Tiro and reaches the login in one tap', async ({ 
     page.getByRole('heading', { level: 1, name: 'Escanea, paga con CoDi y sal sin hacer fila' }),
   ).toBeVisible();
   await expect(page.locator('.landing__stage')).toBeInViewport();
-  await expect(hero.getByRole('link', { name: 'Probar la demo' })).toBeVisible();
+  await expectAboveTheFold(page, hero.getByRole('link', { name: 'Probar la demo' }));
   await page.screenshot({ path: 'docs/screenshots/landing-desktop.png', fullPage: true, scale: 'css' });
+});
+
+test('the landing keeps its hero actions inside the column at 200 % text (#399)', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+
+  // Both actions stay visible and wrap inside their column instead of scrolling the page sideways.
+  const hero = page.locator('.landing__hero-copy');
+  await expect(hero.getByRole('link', { name: 'Probar la demo' })).toBeVisible();
+  await expect(hero.getByRole('link', { name: 'Inicio' })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 });
 
 test('a buyer signs in and lands on the new home, /tiendas', async ({ page }) => {
@@ -108,7 +122,7 @@ test('a signed-in account can come back to the presentation and Inicio adapts', 
   ).toBeVisible();
   // With an account hint, Inicio goes to the role home instead of the login.
   await expect(page.getByRole('link', { name: 'Inicio' }).first()).toHaveAttribute('href', '/tiendas');
-  await expect(page.getByRole('link', { name: 'Inicio' }).first()).toBeInViewport();
+  await expectAboveTheFold(page, page.getByRole('link', { name: 'Inicio' }).first());
   // The demo action always opens the published accounts: the login itself forwards a session.
   await expect(page.getByRole('link', { name: 'Probar la demo' })).toHaveAttribute(
     'href',
