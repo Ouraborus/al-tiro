@@ -14,6 +14,7 @@ const requested: CheckoutDto = {
   paymentRequest: { channel: 'push', expiresAt: '2026-12-01T12:05:00.000Z', link: null, qrPayload: null },
   receiptId: null,
   failureReason: null,
+  simulated: false,
 };
 const paid: CheckoutDto = { ...requested, status: 'paid', receiptId: 'receipt-1' };
 

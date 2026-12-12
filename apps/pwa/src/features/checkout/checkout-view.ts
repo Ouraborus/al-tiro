@@ -54,6 +54,8 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
   /** The number as typed, kept when the screen rebuilds after a failure. */
   private draftPhone = '';
   private draftRemember = true;
+  /** The shopper's explicit choice on a live store (#397): default is real CoDi. */
+  private simulatedChoice = false;
 
   connectedCallback(): void {
     const context = this.context;
@@ -161,7 +163,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
         this.renderWaiting(copy, state.checkout);
         return;
       case 'paid':
-        this.renderPaid(copy);
+        this.renderPaid(copy, state.checkout);
         return;
       case 'expired':
       case 'failed':
@@ -289,6 +291,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
       // Only rewrite text that fits a national number. An unrecognised longer string stays as
       // pasted, so the inline error can explain it instead of silently becoming a wrong number.
       if (normalized.length <= 10) input.value = normalized;
+      this.draftPhone = input.value;
       input.removeAttribute('aria-invalid');
       error.textContent = '';
     });
@@ -302,8 +305,11 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     form.append(field);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      void this.submit(copy, input, error, checkbox, payableCentavos);
+      void this.submit(copy, input, error, checkbox, payableCentavos, field);
     });
+    const modeChoice = this.service?.simulatedAvailable()
+      ? [this.modeChoice(copy, field, payableCentavos)]
+      : [];
     ticket.append(
       this.ticketTop(
         copy,
@@ -314,6 +320,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
         },
         copy.items(items),
       ),
+      ...modeChoice,
       form,
     );
     content.append(ticket);
@@ -338,7 +345,13 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const pay = el('button', 'at-button at-button--primary at-button--block checkout__pay');
     pay.type = 'submit';
     pay.setAttribute('form', 'checkout-form');
-    const payLabel = el('span', '', copy.pay(formatMoney(payableCentavos)));
+    const payLabel = el(
+      'span',
+      '',
+      this.simulatedChoice
+        ? copy.simulated.pay(formatMoney(payableCentavos))
+        : copy.pay(formatMoney(payableCentavos)),
+    );
     const trail = el('span', 'at-button__trail');
     trail.append(icon('arrow-right'));
     pay.append(payLabel, trail);
@@ -348,6 +361,48 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
 
     this.replaceChildren(this.band(copy.heading, copy.lede), content, actions);
     this.renderConnectivity();
+  }
+
+  /**
+   * The two payment modes of a live store (#397): real CoDi (the default) or a simulated payment
+   * that moves no money. The choice is announced, each option is a 44px+ target, and the pay
+   * button says which mode will run. A store whose payments are simulated never sees this.
+   */
+  private modeChoice(copy: Copy, phoneField: HTMLElement, totalCentavos: number): HTMLElement {
+    const fieldset = el('fieldset', 'checkout__modes');
+    fieldset.append(el('legend', 'checkout__modes-legend', copy.simulated.legend));
+    const option = (simulated: boolean, label: string, help: string) => {
+      const wrapper = el('label', 'checkout__mode');
+      const radio = el('input', 'checkout__mode-input');
+      radio.type = 'radio';
+      radio.name = 'checkout-mode';
+      radio.value = simulated ? 'simulated' : 'codi';
+      radio.checked = this.simulatedChoice === simulated;
+      radio.addEventListener('change', () => {
+        if (!radio.checked) return;
+        this.simulatedChoice = simulated;
+        phoneField.hidden = simulated;
+        this.payError = null;
+        // Re-renders the ticket so the pay button and the explanation match the selection; the
+        // typed phone survives in `draftPhone`.
+        this.render();
+      });
+      const text = el('span', 'checkout__mode-text');
+      text.append(el('strong', 'checkout__mode-label', label), el('span', 'checkout__mode-help', help));
+      wrapper.append(radio, text);
+      return wrapper;
+    };
+    fieldset.append(
+      option(false, copy.simulated.codi, copy.simulated.codiHelp),
+      option(true, copy.simulated.option, copy.simulated.optionHelp),
+    );
+    if (this.simulatedChoice) {
+      const status = el('p', 'checkout__mode-status', copy.simulated.noCharge);
+      status.setAttribute('role', 'status');
+      fieldset.append(status);
+    }
+    fieldset.dataset['total'] = String(totalCentavos);
+    return fieldset;
   }
 
   /**
@@ -390,37 +445,47 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     error: HTMLElement,
     remember: HTMLInputElement,
     totalCentavos: number,
+    phoneField: HTMLElement,
   ): Promise<void> {
     if (this.paying) return;
+    // A simulated checkout needs no phone: the fake bank answers it, no bank app is involved.
+    const simulated = this.simulatedChoice;
+    phoneField.hidden = simulated;
     const phone = normalizePhone(input.value);
-    if (!isValidPhone(phone)) {
+    if (!simulated && !isValidPhone(phone)) {
       input.setAttribute('aria-invalid', 'true');
       error.textContent = copy.phone.invalid;
       input.focus();
       return;
     }
-    input.value = phone;
-    input.removeAttribute('aria-invalid');
-    error.textContent = '';
-    this.draftPhone = phone;
+    if (!simulated) {
+      input.value = phone;
+      input.removeAttribute('aria-invalid');
+      error.textContent = '';
+      this.draftPhone = phone;
+    }
     this.draftRemember = remember.checked;
     const pay = this.querySelector<HTMLButtonElement>('.checkout__pay');
     const payLabel = pay?.querySelector<HTMLElement>('span');
     pay?.setAttribute('aria-busy', 'true');
     if (payLabel) payLabel.textContent = copy.sending;
-    await this.attemptPay(phone, remember.checked);
+    await this.attemptPay(phone, remember.checked, simulated);
     // A failed charge replaced the actions with the error state; touching the detached nodes is
     // harmless.
     pay?.removeAttribute('aria-busy');
-    if (payLabel) payLabel.textContent = copy.pay(formatMoney(totalCentavos));
+    if (payLabel) {
+      payLabel.textContent = simulated
+        ? copy.simulated.pay(formatMoney(totalCentavos))
+        : copy.pay(formatMoney(totalCentavos));
+    }
   }
 
   /** Sends the CoDi request and turns a refusal into the shared error state. */
-  private async attemptPay(phone: string, remember: boolean): Promise<void> {
+  private async attemptPay(phone: string, remember: boolean, simulated = false): Promise<void> {
     if (!this.service || this.paying) return;
     this.paying = true;
     try {
-      const result = await this.service.pay(phone, remember);
+      const result = await this.service.pay(phone, remember, simulated);
       if (!this.isConnected) return;
       if (result.ok) {
         this.payError = null;
@@ -475,7 +540,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     if (fieldError) fieldError.textContent = '';
     this.draftPhone = phone;
     this.draftRemember = remember?.checked ?? true;
-    await this.attemptPay(phone, this.draftRemember);
+    await this.attemptPay(phone, this.draftRemember, this.simulatedChoice);
   }
 
   /**
@@ -603,6 +668,13 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     );
     content.append(ticket);
 
+    // The simulated mark shows early, while the shopper waits for the demo bank (#397).
+    if (checkout.simulated) {
+      const mark = el('p', 'checkout__simulated-mark', copy.simulated.waitingMark);
+      mark.setAttribute('role', 'status');
+      content.append(mark);
+    }
+
     const offline = el('p', 'checkout__offline');
     offline.dataset['connectivityNote'] = '';
     offline.append(icon('offline'), el('span', '', copy.waiting.offline));
@@ -610,7 +682,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
 
     const demo = el('section', 'checkout__demo');
     demo.hidden = true;
-    if (this.service?.demoAvailable() === true) {
+    if (checkout.simulated) {
       demo.hidden = false;
       const title = el('h2', 'checkout__demo-title', copy.demo.title);
       const buttons = el('div', 'checkout__demo-buttons');
@@ -671,7 +743,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
    * The paid moment is its own mark (a 6rem brand disc that springs in), not the standard empty
    * state, so it keeps local markup while the two quieter result states use `createEmptyState`.
    */
-  private renderPaid(copy: Copy): void {
+  private renderPaid(copy: Copy, checkout: CheckoutDto): void {
     const body = el('section', 'checkout__result checkout__result--paid');
     const mark = el('span', 'checkout__check');
     mark.append(icon('check'));
@@ -680,7 +752,17 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const open = el('button', 'at-button at-button--primary at-button--block', copy.paid.action);
     open.type = 'button';
     open.addEventListener('click', () => void this.openReceipt());
-    body.append(mark, h1, el('p', 'checkout__result-body', copy.paid.body), open);
+    body.append(mark, h1);
+    // A simulated purchase is marked at the paid moment too (#397): nothing was charged.
+    if (checkout.simulated) {
+      const simulatedMark = el('p', 'checkout__simulated-mark', copy.simulated.waitingMark);
+      simulatedMark.setAttribute('role', 'status');
+      body.append(simulatedMark);
+    }
+    body.append(
+      el('p', 'checkout__result-body', checkout.simulated ? copy.simulated.paidBody : copy.paid.body),
+      open,
+    );
     this.replaceChildren(body);
   }
 

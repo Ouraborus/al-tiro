@@ -25,9 +25,18 @@ export interface HourlySales {
 }
 
 export interface MetricsSample {
+  /** Real sales only (#397): receipts of purchases that charged money. */
   readonly salesCentavos: number;
+  /** Real transactions only: the denominator of the average ticket and the check rate. */
   readonly transactions: number;
-  /** Exactly 24 buckets, in hour order; 0 when the store had no sales in the window. */
+  /**
+   * Simulated receipts of the window, kept apart from every real number (#397). A simulated
+   * checkout never charges money, so it is exposed for the dashboard to say "N pagos simulados
+   * no cuentan como ventas", never added to `salesCentavos` or `transactions`.
+   */
+  readonly simulatedSalesCentavos: number;
+  readonly simulatedTransactions: number;
+  /** Exactly 24 real buckets, in hour order; 0 when the store had no real sales in the window. */
   readonly byHour: readonly HourlySales[];
   /** Exit checks performed in the window. */
   readonly checks: {
@@ -37,11 +46,27 @@ export interface MetricsSample {
   };
 }
 
+/** How a store's own dashboard reads simulated receipts (#397). */
+export interface MetricsReadOptions {
+  /**
+   * Count simulated receipts in the main fields (sales, transactions, byHour, checks) as well as
+   * in the simulated split. A store in `demo` payment mode has no other kind of sale: its
+   * dashboard keeps showing its flow as before. A live store leaves it `false` so simulated
+   * payments never enter a real-sales number; they are only reported apart.
+   */
+  readonly includeSimulated?: boolean;
+}
+
 export interface MetricsRepository {
   /**
    * Aggregates one store's window. `timeZone` is the store's zone (#146): adapters bucket each
    * receipt by its local hour at `issuedAt`, so a border store's daylight-saving change is
-   * followed inside the window.
+   * followed inside the window. `options.includeSimulated` is the demo-store rule of #397.
    */
-  read(storeId: StoreId, window: MetricsWindow, timeZone: MexicanTimeZone): Promise<MetricsSample>;
+  read(
+    storeId: StoreId,
+    window: MetricsWindow,
+    timeZone: MexicanTimeZone,
+    options?: MetricsReadOptions,
+  ): Promise<MetricsSample>;
 }

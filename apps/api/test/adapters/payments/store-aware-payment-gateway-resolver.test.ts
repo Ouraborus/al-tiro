@@ -59,6 +59,31 @@ describe('StoreAwarePaymentGatewayResolver', () => {
     expect(await resolver.forStore(storeId('store-a'))).toEqual({ ok: true, value: liveA });
   });
 
+  it('serves a simulated checkout the simulated provider, even when its store has no live one (#397)', async () => {
+    const fakeMode = await setup(null);
+    expect(await fakeMode.forCheckout({ storeId: storeId('store-a'), simulated: true })).toEqual({
+      ok: true,
+      value: demo,
+    });
+    // A real checkout keeps today's answer: a live store without a usable account is not connected.
+    expect(await fakeMode.forCheckout({ storeId: storeId('store-a'), simulated: false })).toEqual({
+      ok: false,
+      error: 'store-not-connected',
+    });
+  });
+
+  it('serves a real checkout with the store gateway, never the simulated one (#397)', async () => {
+    const factory: LiveGatewayFactory = { forStore: async () => liveA };
+    const resolver = await setup(factory);
+    expect(await resolver.forCheckout({ storeId: storeId('store-a'), simulated: false })).toEqual({
+      ok: true,
+      value: liveA,
+    });
+    expect(await resolver.forCheckout({ storeId: storeId('store-a'), simulated: true })).toEqual({
+      ok: true,
+      value: demo,
+    });
+  });
   it('never falls back to another account: a live store without its own is not connected', async () => {
     const resolver = await setup({ forStore: async () => null });
     expect(await resolver.forStore(storeId('store-b'))).toEqual({ ok: false, error: 'store-not-connected' });

@@ -3,8 +3,12 @@ import { Router } from 'express';
 import * as z from 'zod/mini';
 import { body, sendError } from './http-support.js';
 
-/** Why the demo bank refused to settle; the route answers a 409 for it, never a 500 (#295). */
-export type SimulatePaymentRefusal = 'unknown-request' | 'already-settled';
+/**
+ * Why the demo bank refused to settle; the route answers a 409 for it, never a 500 (#295).
+ * `not-simulated` (#397) is the invariant that matters: a checkout created as real can never be
+ * marked paid from the development route, no matter which id a caller crafts.
+ */
+export type SimulatePaymentRefusal = 'unknown-request' | 'already-settled' | 'not-simulated';
 
 /** The settlement answer, or the demo bank's typed refusal. */
 export type SimulatedPayment = { readonly status: string } | { readonly refused: SimulatePaymentRefusal };
@@ -31,11 +35,17 @@ const REFUSAL_MESSAGES: Record<SimulatePaymentRefusal, string> = {
   'unknown-request':
     'The demo bank does not know this payment request: it was created before the process restarted',
   'already-settled': 'The payment request is already settled with another outcome',
+  'not-simulated': 'Only a checkout created as simulated can be settled by the demo bank',
 };
 
 /**
- * Development only (`ADAPTERS=fake`): plays the shopper's bank so the PWA can be demoed before
- * pey credentials exist. Never mounted with real payment adapters. Not part of the public contract.
+ * Plays the shopper's bank in the demo: it answers a checkout **created as simulated**, and nothing
+ * else (#397). The router IS mounted in every deployment on purpose (a live store offers the
+ * simulated payment next to real CoDi at checkout; a demo store only simulates), so its guard is
+ * the checkout's immutable `simulated` flag, not the adapter mode. A real checkout can never be
+ * marked paid here. Not part of the public contract.
+ *
+ * HACKATHON(#31): remove after Hackatón México 2026 (judges' no-money demo of the real flow).
  */
 export function devRoutes(simulate: SimulatePayment, simulateSession?: SimulateSessionPayment): Router {
   const router = Router();

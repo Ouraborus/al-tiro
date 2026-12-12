@@ -34,7 +34,10 @@ const SECRET_A = 'secret-a';
 const SECRET_B = 'secret-b';
 
 /** A stand-in provider: the "signature" is the secret itself, the event carries `accountId`. */
-const gatewaySignedWith = (secret: string): PaymentGateway => ({
+const gatewaySignedWith = (secret: string, simulated = false): PaymentGateway => ({
+  // The discriminator is explicit (required by the port since #397): the simulated provider's
+  // deliveries only settle simulated checkouts, and a real store's gateway never claims to be it.
+  simulated,
   createRequest: () => {
     throw new Error('not used');
   },
@@ -85,18 +88,21 @@ describe('HandlePaymentWebhook routing by provider account', () => {
     },
   } as unknown as PaymentSettlement;
 
-  const handler = () =>
-    new HandlePaymentWebhook({
+  const handler = (simulatedStores: readonly StoreId[] = []) => {
+    const gatewayFor = (id: StoreId, secret: string) =>
+      gatewaySignedWith(secret, simulatedStores.includes(id));
+    return new HandlePaymentWebhook({
       repos,
       gateways: new StaticPaymentGatewayResolver([
-        [STORE_A, gatewaySignedWith(SECRET_A)],
-        [STORE_B, gatewaySignedWith(SECRET_B)],
+        [STORE_A, gatewayFor(STORE_A, SECRET_A)],
+        [STORE_B, gatewayFor(STORE_B, SECRET_B)],
       ]),
       settlement,
       logger,
       accountHint: new PeyWebhookAccountHint(),
       clock: new FixedClock(),
     });
+  };
 
   const saveStore = async (
     id: StoreId,
@@ -200,16 +206,20 @@ describe('HandlePaymentWebhook routing by provider account', () => {
     });
   });
 
-  it('settles a simulated delivery for a demo store without pey ids, and rejects a leftover key id (#31)', async () => {
+  it('settles a simulated checkout for a demo store without pey ids, and rejects a leftover key id (#31)', async () => {
     // A store outside LIVE_PAYMENT_STORES carries a simulated account with no pey ids (the boot and
-    // maintenance purge drops legacy ones): the simulated provider stamps no account, so it settles.
+    // maintenance purge drops legacy ones): its simulated provider stamps no account, so a
+    // checkout created simulated settles (#397).
     await saveStore(STORE_A, 'tienda-a', null, 'demo');
-    expect(await handler().execute(STORE_A, delivery(SECRET_A))).toEqual({ status: 'applied' });
+    await repos.checkouts.save(aRequestedCheckout(undefined, { simulated: true }));
+    expect(await handler([STORE_A]).execute(STORE_A, delivery(SECRET_A))).toEqual({
+      status: 'applied',
+    });
     expect(settled.map((s) => s.store)).toEqual([STORE_A]);
     // There is no demo exception any more: a store that still records a key id must see that key,
     // so a forged simulated event cannot settle it before the purge runs.
     await saveStore(STORE_A, 'tienda-a', 'key_a', 'demo');
-    expect(await handler().execute(STORE_A, delivery(SECRET_A))).toEqual({
+    expect(await handler([STORE_A]).execute(STORE_A, delivery(SECRET_A))).toEqual({
       status: 'rejected',
       reason: 'invalid-webhook',
     });

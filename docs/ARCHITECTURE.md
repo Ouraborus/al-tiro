@@ -91,9 +91,9 @@ Nothing inside `domain` or `application` imports an adapter.
 | `Product` | entity | `storeId`, barcode, name, price |
 | `Cart` | aggregate | lines and totals, no item limit; belongs to a shopping session |
 | `ShoppingSession` | aggregate | started from a store entry QR |
-| `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed`; an `expired` checkout still becomes `paid` on a late confirmation; `subtotal` is the value of the goods and `amount` what the payment request charges, after discounts |
+| `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed`; an `expired` checkout still becomes `paid` on a late confirmation; `subtotal` is the value of the goods and `amount` what the payment request charges, after discounts; the immutable `simulated` flag (#397) says whether it charges real CoDi or the simulated bank at checkout |
 | `Merchant`, `Store` | aggregates | tenant root; each store links its own pey payment account |
-| `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count and the first scan's idempotency key; carries the checkout's `subtotal` and `discounts`, and `netLineTotals` spreads the discount so an invoice adds up to what was paid |
+| `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count and the first scan's idempotency key; carries the checkout's `subtotal`, `discounts` and `simulated` mark, and `netLineTotals` spreads the discount so an invoice adds up to what was paid |
 | `AuditPolicy` | strategy | decides random audits (risk-weighted by history) |
 | `DiscountPolicy` | strategy | pure pricing: `priceBasket` prices a basket and `demoDiscount` charges a fixed amount (wired only in debug deployments, [ADR-0024](adr/0024-demo-discount-in-debug.md), #330); `noDiscounts` is the default (#329) |
 
@@ -165,7 +165,7 @@ the list when the wiring split landed (#184), and the payments view left it in #
 | `Clock`, `IdGenerator`, `Random` | system | deterministic |
 | `StoreRepository` (tenants) | SQLite | in-memory |
 | `StoreDirectory` (entry code / id → profile) | `RepositoryStoreDirectory` over the SQLite stores | the same adapter over in-memory repositories |
-| `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` → `PeyGatewayFactory` builds a `PeyCodiGateway` for that store; `demo` → `FakePaymentGateway`. A `live` store outside `LivePaymentsPolicy` is treated as `demo`, the last guard (#31) | `FakePaymentGateway` for every store |
+| `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` → `PeyGatewayFactory` builds a `PeyCodiGateway` for that store; `demo` → `FakePaymentGateway`. A `live` store outside `LivePaymentsPolicy` is treated as `demo`, the last guard (#31). Since #397 `forStore` also answers `forCheckout(storeId, simulated)`: a checkout created simulated always gets the simulated provider, so no path can route it to the merchant's pey account | `FakePaymentGateway` for every store |
 | `LivePaymentsPolicy` (may this store use its merchant's own pey account?) | `AllowlistLivePayments` (`LIVE_PAYMENT_STORES`, default `store-katia`), `AllowAllLivePayments` (`*`) | the same two adapters. The exception to the real/fake pair rule: it is a pure configuration policy with no I/O, so there is nothing to fake. <!-- HACKATHON(#31): remove after Hackatón México 2026 --> |
 | `ReceiptSigner` | `Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is set (several public keys, so keys rotate); `HmacReceiptSigner` otherwise. The public Render blueprint signs with HMAC | HMAC signer with a development secret (same implementation) |
 | `SecretStore` / `SecretReader` (merchant pey keys and webhook secrets by opaque ref) | `EncryptedSecretStore`: AES-256-GCM, random 96-bit IV, AAD = ref, versioned master keys, ciphertext in SQLite ([ADR-0006](adr/0006-secret-store-encryption.md)); `EnvSecretStore` (read-only, environment variables) | `InMemorySecretStore` (`durable: false`; production refuses to boot without `SECRETS_MASTER_KEY`, #177) |
@@ -179,7 +179,7 @@ the list when the wiring split landed (#184), and the payments view left it in #
 | `GlobalInvoiceRepository` (global invoice status per store and period: pending, blocked, stamped, empty, cancelled) | SQLite `global_invoices` (migration 12) | in-memory |
 | `JobLease` (one instance at a time per scheduled job) | SQLite `job_leases` (migration 12), one atomic upsert per acquire; every job in `startRecurring` acquires one with this process's `instanceId` and a TTL above its longest run (#221) | in-memory (single process) |
 | `AuthAttemptStore` (fixed-window authentication failures by hashed identity and client IP) | SQLite `auth_throttle` (migration 10), window expiry index for the maintenance job | in-memory |
-| `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window, bucketed in the store's zone) | `SqliteMetricsRepository`: indexed range scan of `receipts` (sales and hourly series, bucketed in application code) and aggregate SQL over `audit_checks` (checks), using the derived columns and indexes of migration 8 | in-memory scan of the same receipts/checks |
+| `MetricsRepository` (sales, average ticket, peak hours and exit-check numbers of one store in a window, bucketed in the store's zone) | `SqliteMetricsRepository`: indexed range scan of `receipts` (sales and hourly series, bucketed in application code) and aggregate SQL over `audit_checks` (checks), using the derived columns and indexes of migrations 8 and 26. `read(…, options.includeSimulated)` is the demo-store rule of #397: a demo store's own dashboard counts simulated receipts, a live store's excludes them from every real number and reports them apart | in-memory scan of the same receipts/checks |
 | `PasswordHasher`, `MerchantTokens`, `MerchantAuthenticator` | `ScryptPasswordHasher` (N=16384, per-account salt), `HashedMerchantTokens` (SHA-256 digest, 12 h TTL), `SessionMerchantAuthenticator` | scripted in tests |
 | `EventPublisher` (domain events) | `InMemoryEventBus` + Server-Sent Events to the PWA | `RecordingEventPublisher` (test double in `@al-tiro/testing`, not app wiring) |
 | PWA `ShopperApi` | `HttpShopperApi` (shared `ENDPOINTS`, runtime-validated) | `InMemoryShopperApi` (domain `Cart`) |
@@ -698,6 +698,14 @@ Sources and guarantees:
 - Sales, transactions, average ticket and the hourly series come from `receipts` (a receipt
   exists only for a paid purchase). `checkRate` is `checks.total ÷ transactions` as an integer
   percentage (0–100), so no metric is ever a float; money stays integer centavos.
+- **Simulated payments never count as real sales (#397).** A checkout carries an immutable
+  `simulated` flag decided at creation (a demo store forces it, a live store defaults to real
+  CoDi). `receipts.simulated` is the derived copy metrics read. A **live** store's
+  `salesCentavos`, `transactions`, `byHour` and `checks` count real receipts only, and
+  `simulatedSalesCentavos`/`simulatedTransactions` report the simulated ones apart, so the
+  screen can say they do not count as sales. A **demo** store is entirely simulated, so its own
+  dashboard keeps its numbers as before (the store-mode rule lives in `GetMerchantMetrics`, not
+  in the adapters). Exit checks of simulated receipts are not real-sale evidence.
 - Exit checks come from `audit_checks`, the same table the staff verify flow writes.
 - The window is half-open `[from, to)` in UTC instants and is capped at **366 days**, the same
   floor as the receipt retention implemented by #105: `RETENTION_RECEIPT_DAYS` cannot be set below
@@ -712,6 +720,9 @@ Sources and guarantees:
   and its local-day window were computed in the same zone; the zone travels to the PWA in
   `MerchantStoreDto.timeZone`. Tested at 23:30 local in two zones, on both sides of the US DST
   change, and with the in-memory and SQLite adapters agreeing for every zone.
+- Migration 26 adds the derived `simulated` columns (`checkouts.simulated`,
+  `receipts.simulated`) with default 0 for existing rows, so the metrics query splits real and
+  simulated money without decoding every snapshot and the upgrade needs no data migration.
 - Migration 8 adds derived columns (`receipts.issued_at`, `receipts.total_centavos`,
   `checkouts.paid_at`) backfilled from the snapshots and kept in sync on save, plus the indexes
   `(store_id, issued_at)` and `(store_id, status, paid_at)`. The columns are copies, not a second

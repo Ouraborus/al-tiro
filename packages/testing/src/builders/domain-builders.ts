@@ -83,14 +83,23 @@ export function aLockedCart(): Cart {
 
 export const PAYMENT_REQUEST = paymentRequestId('pr-1');
 
+/** A checkout fixture: `simulated` marks a purchase created against the simulated bank (#397). */
+export interface CheckoutFixtureOptions {
+  readonly simulated?: boolean;
+}
+
 /** A checkout whose CoDi request was created and is waiting for confirmation. */
-export function aRequestedCheckout(now = new Date('2026-12-01T12:00:00.000Z')): Checkout {
+export function aRequestedCheckout(
+  now = new Date('2026-12-01T12:00:00.000Z'),
+  options: CheckoutFixtureOptions = {},
+): Checkout {
   const created = unwrap(
     Checkout.open({
       id: checkoutId('co-1'),
       cart: aLockedCart(),
       now,
       discounts: noDiscounts,
+      simulated: options.simulated ?? false,
     }),
   );
   const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
@@ -103,8 +112,11 @@ export function aRequestedCheckout(now = new Date('2026-12-01T12:00:00.000Z')): 
 }
 
 /** A checkout confirmed by the payment provider. */
-export function aPaidCheckout(now = new Date('2026-12-01T12:01:00.000Z')): Checkout {
-  const requested = aRequestedCheckout();
+export function aPaidCheckout(
+  now = new Date('2026-12-01T12:01:00.000Z'),
+  options: CheckoutFixtureOptions = {},
+): Checkout {
+  const requested = aRequestedCheckout(undefined, options);
   return unwrap(
     requested.confirmPayment(
       { paymentRequestId: PAYMENT_REQUEST, amount: requested.amount, reference: 'SPEI-TRACK-1', paidAt: now },

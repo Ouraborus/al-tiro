@@ -55,6 +55,13 @@ export interface ReceiptSnapshot {
   readonly firstVerifiedAt: Date | null;
   /** Absent on receipts written before #298; restored as `null` (never scanned twice). */
   readonly firstScan?: ReceiptFirstScan | null;
+  /**
+   * True when the purchase behind this receipt was created against the simulated bank (#397): no
+   * money moved and staff/the buyer must see it marked. Copied from the checkout, never derived
+   * from the store's current mode. Absent on receipts written before the flag existed; restored
+   * as `false` (a real purchase).
+   */
+  readonly simulated?: boolean;
   /** Monotonic write version (#175): a save must state the version it loaded. */
   readonly version?: number;
 }
@@ -78,6 +85,8 @@ export class Receipt {
     readonly verificationCount: number,
     readonly firstVerifiedAt: Date | null,
     readonly firstScan: ReceiptFirstScan | null,
+    /** The immutable simulated mark copied from the checkout (#397). */
+    readonly simulated: boolean,
     private readonly versionState = 0,
   ) {}
 
@@ -99,6 +108,8 @@ export class Receipt {
       s.firstVerifiedAt,
       // Snapshots written before #298 have no `firstScan`: they were never replayed.
       s.firstScan ?? null,
+      // Snapshots written before #397 have no flag: they are real purchases.
+      s.simulated ?? false,
       s.version ?? 0,
     );
   }
@@ -118,6 +129,7 @@ export class Receipt {
       verificationCount: this.verificationCount,
       firstVerifiedAt: this.firstVerifiedAt,
       firstScan: this.firstScan,
+      simulated: this.simulated,
       version: this.versionState,
     };
   }
@@ -161,6 +173,9 @@ export class Receipt {
       0,
       null,
       null,
+      // The receipt carries the checkout's mode end to end (#397); the store's current mode is
+      // never consulted again.
+      checkout.simulated,
       0,
     );
     return ok({
@@ -207,6 +222,7 @@ export class Receipt {
           this.firstVerifiedAt ?? props.now,
           this.firstScan ??
             (verdict === 'valid' ? { scanId: props.scanId, at: props.now, decision: null } : null),
+          this.simulated,
           this.versionState + 1,
         )
       : this;
@@ -243,6 +259,7 @@ export class Receipt {
       this.verificationCount,
       this.firstVerifiedAt,
       { ...this.firstScan, decision },
+      this.simulated,
       this.versionState + 1,
     );
   }

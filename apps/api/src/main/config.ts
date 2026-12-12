@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import {
+  CODI_STATUSES,
   Money,
   WEBHOOK_SECRET_OVERLAP_MS,
   isValidPaymentAccountId,
   storeId,
+  type CodiStatus,
   type StoreId,
 } from '@al-tiro/domain';
 import * as z from 'zod/mini';
@@ -166,6 +168,20 @@ const choice = <T extends string>(name: string, values: readonly T[], fallback: 
     }),
   );
 
+/** One-of enum where unset means "not configured". */
+const optionalChoice = <T extends string>(name: string, values: readonly T[]) =>
+  z.pipe(
+    z.optional(z.string()),
+    z.transform((raw): T | null => {
+      const value = raw?.trim();
+      if (!value) return null;
+      if (!values.includes(value as T)) {
+        throw new Error(`Invalid ${name}: "${value}". Expected one of: ${values.join(', ')}`);
+      }
+      return value as T;
+    }),
+  );
+
 const yesNo = (name: string) =>
   z.pipe(
     z.optional(z.string()),
@@ -265,6 +281,11 @@ const RawConfigSchema = z.object({
   RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS: text(),
   RECEIPT_HMAC_SECRET: text(),
   FAKE_WEBHOOK_SECRET: text(),
+  /**
+   * The CoDi status the simulated account checker answers (ADAPTERS=fake only). Test deployments
+   * that must reach a real `live` store without pey script it to ACTIVE; unset means PENDING.
+   */
+  FAKE_ACCOUNT_CODI_STATUS: optionalChoice('FAKE_ACCOUNT_CODI_STATUS', CODI_STATUSES),
   GOOGLE_CLIENT_ID: optionalText(),
   WEBHOOK_SECRET_OVERLAP_MS: integer('WEBHOOK_SECRET_OVERLAP_MS', WEBHOOK_SECRET_OVERLAP_MS, {
     min: 0,
@@ -360,6 +381,7 @@ export const CONFIG_VARIABLE_NAMES: readonly string[] = [
   'RECEIPT_ED25519_PREVIOUS_PUBLIC_KEYS',
   'RECEIPT_HMAC_SECRET',
   'FAKE_WEBHOOK_SECRET',
+  'FAKE_ACCOUNT_CODI_STATUS',
   'GOOGLE_CLIENT_ID',
   'WEBHOOK_SECRET_OVERLAP_MS',
   'SUSPENDED_ALERT_AFTER_MS',
@@ -403,6 +425,12 @@ interface Config {
   readonly allowedOrigins: readonly string[];
   readonly receiptSigning: ReceiptSigningConfig;
   readonly fakeWebhookSecret: string;
+  /**
+   * What the simulated account checker answers (ADAPTERS=fake only). `null` keeps the adapter's
+   * own PENDING default; a deployment that exercises a real `live` store without pey (the
+   * live-payments E2E) sets ACTIVE.
+   */
+  readonly fakeAccountCodiStatus: CodiStatus | null;
   readonly googleClientId: string | null;
   readonly seedDemoCatalog: boolean;
   /**
@@ -505,6 +533,7 @@ function buildConfig(env: RawConfig): Config {
     // becomes a random one per boot (HACKATHON(#31) hardening; nothing external ever needs it).
     fakeWebhookSecret:
       env.FAKE_WEBHOOK_SECRET || (dev ? DEV_DEFAULTS.webhookSecret : randomBytes(32).toString('hex')),
+    fakeAccountCodiStatus: env.FAKE_ACCOUNT_CODI_STATUS,
     googleClientId: env.GOOGLE_CLIENT_ID,
     webhookSecretOverlapMs: env.WEBHOOK_SECRET_OVERLAP_MS,
     suspendedAlertAfterMs: env.SUSPENDED_ALERT_AFTER_MS,
@@ -737,6 +766,13 @@ export const ENV_VARIABLES: readonly EnvVariableDoc[] = [
       'Secret the simulated provider signs its own webhooks with. Unset: a published development value with ADAPTERS=fake, a random one per boot otherwise (nothing outside the process ever needs it).',
     example: '',
     secret: true,
+  },
+  {
+    name: 'FAKE_ACCOUNT_CODI_STATUS',
+    group: 'Payments (pey)',
+    description:
+      'ADAPTERS=fake only: CoDi status the simulated account checker answers (PENDING, PROCESSING, ACTIVE or ERROR). The live-payments E2E sets ACTIVE so a test store can reach live mode without pey.',
+    example: '',
   },
   {
     name: 'PEY_API_KEY',

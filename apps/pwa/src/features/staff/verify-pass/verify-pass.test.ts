@@ -52,6 +52,7 @@ const withCheck = (required: boolean): InMemoryStaffApi =>
         paymentReference: 'SPEI-DEMO-1',
         verificationCount: 1,
         firstVerifiedAt: '2026-12-01T12:01:00.000Z',
+        simulated: false,
       },
       check: { required, reason: 'spot-check' },
     }),
@@ -90,6 +91,7 @@ const reusedReceipt = (
   paymentReference: 'SPEI-DEMO-1',
   verificationCount: 2,
   firstVerifiedAt: '2026-12-01T12:01:00.000Z',
+  simulated: false,
   ...overrides,
 });
 
@@ -216,6 +218,46 @@ describe('staff verify screen', () => {
     expect(qr.running).toBe(false);
   });
 
+  it('marks a simulated pass so staff never read it as a real charge (#397)', async () => {
+    const staffApi = new InMemoryStaffApi({
+      verification: (): VerificationDto => ({
+        verdict: 'valid',
+        receipt: {
+          receiptId: 'r-sim',
+          storeName: 'Súper Al Tiro Demo',
+          lines: [
+            {
+              kind: 'unit',
+              key: 'p-leche',
+              productId: 'p-leche',
+              name: 'Leche entera 1 L',
+              unitPriceCentavos: 2_650,
+              quantity: 1,
+              totalCentavos: 2_650,
+            },
+          ],
+          totalCentavos: 2_650,
+          subtotalCentavos: 2_650,
+          discounts: [],
+          paidAt: '2026-12-01T12:01:00.000Z',
+          paymentReference: null,
+          verificationCount: 1,
+          firstVerifiedAt: '2026-12-01T12:02:00.000Z',
+          simulated: true,
+        },
+        check: null,
+      }),
+    });
+    const { view, fakeQr } = mount({ staffApi });
+    const qr = camera(fakeQr);
+    await vi.waitFor(() => expect(qr.running).toBe(true));
+    qr.read('AT1.signed-token');
+
+    await vi.waitFor(() => expect(panelTitle(view)).toBe(copy.pass.title));
+    const simulated = view.querySelector('.staff-verify__fact--simulated');
+    expect(simulated?.textContent).toContain(copy.facts.simulated);
+    expect(simulated?.textContent).toContain(copy.facts.simulatedHelp);
+  });
   it('shows the demo discount in the quick check: the bag is worth more than the shopper paid (#330)', async () => {
     const staffApi = new InMemoryStaffApi({
       verification: (): VerificationDto => ({
@@ -250,6 +292,7 @@ describe('staff verify screen', () => {
           paymentReference: 'SPEI-DEMO-1',
           verificationCount: 1,
           firstVerifiedAt: '2026-12-01T12:01:00.000Z',
+          simulated: false,
         },
         check: { required: true, reason: 'spot-check' },
       }),

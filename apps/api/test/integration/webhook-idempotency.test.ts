@@ -54,6 +54,7 @@ const aPaidEvent = (checkout: Checkout, eventId: string): PaymentWebhookEvent =>
 });
 
 const gatewayReturning = (event: PaymentWebhookEvent): PaymentGateway => ({
+  simulated: false,
   createRequest: () => {
     throw new Error('not used');
   },

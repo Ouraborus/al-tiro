@@ -48,6 +48,7 @@ const aPaidEvent = (overrides: {
 });
 
 const gatewayReturning = (event: PaymentWebhookEvent): PaymentGateway => ({
+  simulated: false,
   createRequest: () => {
     throw new Error('not used');
   },
@@ -119,6 +120,7 @@ describe('HandlePaymentWebhook', () => {
 
   it('rejects a webhook that fails signature verification', async () => {
     const gateway: PaymentGateway = {
+      simulated: false,
       createRequest: () => {
         throw new Error('not used');
       },
@@ -203,6 +205,68 @@ describe('HandlePaymentWebhook', () => {
     expect((await repos.checkouts.findById(CHECKOUT_ID))?.needsReview).toBeNull();
   });
 
+  describe('simulated and real settlements never cross (#397)', () => {
+    let crossingRepos: Repositories;
+    let crossingLogger: MemoryLogger;
+    let crossingOutcomes: PaymentOutcome[];
+    const crossingSettlement = {
+      apply: async (_checkout: Checkout, outcome: PaymentOutcome) => {
+        crossingOutcomes.push(outcome);
+        return 'applied' as const;
+      },
+    } as unknown as PaymentSettlement;
+
+    const handlerFor = (gateway: PaymentGateway) =>
+      new HandlePaymentWebhook({
+        repos: crossingRepos,
+        gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]], { simulated: gateway }),
+        settlement: crossingSettlement,
+        logger: crossingLogger,
+        accountHint: new FakeWebhookAccountHint(),
+        clock: new FixedClock(NOW),
+      });
+
+    const paidEvent = aPaidEvent({ checkoutId: CHECKOUT_ID, paymentRequestId: paymentRequestId('pr-1') });
+    const fakeProvider = (): PaymentGateway => ({ ...gatewayReturning(paidEvent), simulated: true });
+    const liveProvider = (): PaymentGateway => gatewayReturning(paidEvent);
+
+    beforeEach(async () => {
+      crossingRepos = inMemoryRepositories();
+      crossingLogger = new MemoryLogger();
+      crossingOutcomes = [];
+    });
+
+    it('settles a simulated checkout through the demo bank route only', async () => {
+      await crossingRepos.checkouts.save(aRequestedCheckout(undefined, { simulated: true }));
+
+      expect(await handlerFor(fakeProvider()).settleSimulated(DEMO_STORE, rawWebhook)).toEqual({
+        status: 'applied',
+      });
+      expect(crossingOutcomes).toHaveLength(1);
+    });
+
+    it('ignores a real provider webhook for a simulated checkout, writes nothing and logs it', async () => {
+      await crossingRepos.checkouts.save(aRequestedCheckout(undefined, { simulated: true }));
+
+      expect(await handlerFor(liveProvider()).execute(DEMO_STORE, rawWebhook)).toEqual({ status: 'ignored' });
+      expect(crossingOutcomes).toHaveLength(0);
+      expect(
+        crossingLogger.entries.find(
+          (entry) => entry.message === 'webhook provider does not match the checkout payment mode',
+        )?.context,
+      ).toMatchObject({ storeId: DEMO_STORE, checkoutId: CHECKOUT_ID, provider: 'live' });
+    });
+
+    it('ignores a demo-bank settlement of a real checkout and a fake webhook for it', async () => {
+      await crossingRepos.checkouts.save(aRequestedCheckout());
+
+      expect(await handlerFor(fakeProvider()).settleSimulated(DEMO_STORE, rawWebhook)).toEqual({
+        status: 'ignored',
+      });
+      expect(await handlerFor(fakeProvider()).execute(DEMO_STORE, rawWebhook)).toEqual({ status: 'ignored' });
+      expect(crossingOutcomes).toHaveLength(0);
+    });
+  });
   it('releases the claim when settlement throws, so the provider retry processes the delivery (#222)', async () => {
     let attempts = 0;
     const flaky = {

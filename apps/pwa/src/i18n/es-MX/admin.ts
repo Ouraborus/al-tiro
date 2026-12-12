@@ -22,6 +22,10 @@ export const admin = {
     accounts: 'Cuentas',
     accountsLede: 'Quiénes tienen cuenta y con qué rol.',
     demonstration: 'Datos de demostración',
+    /** Live stores' simulated payments (#397): exposed, never added to the real figure. */
+    simulated: 'Pagos simulados',
+    simulatedLine: (sales: string, transactions: number) =>
+      `${sales} en ${transactions === 1 ? '1 compra' : `${transactions} compras`} simuladas. No cuentan como ventas reales.`,
     demonstrationLine: (sales: string, transactions: number, checks: number) =>
       `${sales} en ${transactions === 1 ? '1 compra' : `${transactions} compras`} y ${
         checks === 1 ? '1 revisión' : `${checks} revisiones`

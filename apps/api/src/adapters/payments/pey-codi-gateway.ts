@@ -103,6 +103,8 @@ type Attempt =
  *   (#290). The in-memory map is used for idempotent creates only, so a restart can still poll.
  */
 export class PeyCodiGateway implements PaymentGateway {
+  /** A real provider: this gateway charges the merchant's own pey account (#397). */
+  readonly simulated = false;
   private readonly fetchImpl: typeof fetch;
   private readonly byIdempotencyKey = new Map<string, PaymentRequestCreated>();
 

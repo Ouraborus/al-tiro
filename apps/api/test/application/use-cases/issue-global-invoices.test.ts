@@ -199,6 +199,33 @@ describe('IssueGlobalInvoices', () => {
     expect(status.ok && status.value.state).toBe('active');
   });
 
+  it('leaves a simulated purchase out of the global invoice (#397)', async () => {
+    await sell('r-real', [line('soda', 2_500)], inDay(10));
+    // Same store and period, but the purchase was simulated: no money reached the merchant, so a
+    // global CFDI must not include it (it would not match what pey collected).
+    const simulatedAt = inDay(20);
+    await repos.receipts.save(
+      Receipt.restore({
+        id: receiptId('r-simulated'),
+        storeId: STORE,
+        checkoutId: checkoutId('c-r-simulated'),
+        lines: [line('soda', 999)],
+        total: Money.of(999),
+        paymentReference: null,
+        issuedAt: simulatedAt,
+        expiresAt: new Date(simulatedAt.getTime() + 30 * 60_000),
+        verificationCount: 0,
+        firstVerifiedAt: null,
+        simulated: true,
+      }),
+    );
+
+    await job.execute();
+
+    const stored = await record();
+    expect(stored?.receiptIds).toEqual(['r-real']);
+    expect(stored?.gross.centavos).toBe(2_500);
+  });
   it('stamps once when run twice, and once across two instances', async () => {
     await sell('r-1', [line('soda', 2_500)]);
     await job.execute();

@@ -113,16 +113,23 @@ describe('schema upgrades from the oldest migration (#186)', () => {
     expect((await repos.carts.findBySessionId(SESSION))?.toSnapshot()).toEqual(visitCart);
     const storedCheckout = present(await repos.checkouts.findById(CHECKOUT), 'checkout');
     expect(storedCheckout.status).toBe('paid');
+    // Migration 26: rows written before the simulated flag existed are real, never simulated.
+    expect(storedCheckout.simulated).toBe(false);
     // Migration 2 derives the indexed columns from the snapshot the old code wrote.
     expect(storedCheckout.sessionId).toBe(SESSION);
     expect(storedCheckout.payment?.reference).toBe('SPEI-TRACK-1');
     expect((await repos.receipts.findById(receiptId(RECEIPT)))?.toSnapshot()).toEqual(receipt.toSnapshot());
+    // Migration 26: the legacy receipt is real, never simulated.
+    expect((await repos.receipts.findById(receiptId(RECEIPT)))?.simulated).toBe(false);
 
     // Migration 8 backfills the derived columns, so the read model (the app's metrics query)
     // sees the legacy sale without decoding every snapshot.
     const metrics = await repos.metrics.read(DEMO_STORE, WINDOW, 'America/Mexico_City');
     expect(metrics.transactions).toBe(1);
     expect(metrics.salesCentavos).toBe(5_300);
+    // The legacy sale is real: it never lands in the simulated bucket (#397).
+    expect(metrics.simulatedTransactions).toBe(0);
+    expect(metrics.simulatedSalesCentavos).toBe(0);
 
     const ledger = (db: typeof upgraded) =>
       (
@@ -308,7 +315,9 @@ describe('retired store-katia fixture (#340)', () => {
         >[]
       ).map((row) => {
         const copy = { ...row };
+        // Columns added after #340 (its own PR left this list to the migrations that follow).
         delete copy['buyer_account_id'];
+        delete copy['simulated'];
         return copy;
       }),
     );

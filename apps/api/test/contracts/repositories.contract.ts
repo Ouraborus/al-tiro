@@ -394,6 +394,20 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           failureReason: status === 'failed' ? 'stale-writer' : null,
         });
 
+      it('round-trips the immutable simulated flag and keeps a real checkout real (#397)', async () => {
+        const simulated = Checkout.restore({
+          ...aRequestedCheckout().toSnapshot(),
+          simulated: true,
+        });
+        await repos.checkouts.save(simulated);
+        const found = await repos.checkouts.findById(simulated.id);
+        expect(found?.simulated).toBe(true);
+        expect(found?.toSnapshot().simulated).toBe(true);
+
+        const real = aRequestedCheckout();
+        await repos.checkouts.save(real);
+        expect((await repos.checkouts.findById(real.id))?.simulated).toBe(false);
+      });
       it('finds a checkout by id and by payment request id, with its state machine intact', async () => {
         const requested = aRequestedCheckout();
         await repos.checkouts.save(requested);
@@ -1326,6 +1340,28 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
     });
 
     describe('receipts', () => {
+      it('round-trips the simulated mark of a receipt (#397)', async () => {
+        const simulated = Receipt.issue({
+          id: receiptId('r-simulated'),
+          checkout: aPaidCheckout(undefined, { simulated: true }),
+          now: new Date(),
+        });
+        if (!simulated.ok) throw new Error('setup');
+        expect(await repos.receipts.save(simulated.value.receipt)).toBe('saved');
+        const stored = await repos.receipts.findByCheckoutId(simulated.value.receipt.checkoutId);
+        expect(stored?.simulated).toBe(true);
+        expect(stored?.toSnapshot().simulated).toBe(true);
+
+        // Its own checkout/checkout id, so the one-receipt-per-checkout rule does not hide it.
+        const realCheckout = Checkout.restore({
+          ...aPaidCheckout().toSnapshot(),
+          id: checkoutId('co-real-receipt'),
+        });
+        const real = Receipt.issue({ id: receiptId('r-real'), checkout: realCheckout, now: new Date() });
+        if (!real.ok) throw new Error('setup');
+        await repos.receipts.save(real.value.receipt);
+        expect((await repos.receipts.findById(real.value.receipt.id))?.simulated).toBe(false);
+      });
       it('finds a receipt by id and by checkout, and persists verification count', async () => {
         const issued = Receipt.issue({ id: receiptId('r-1'), checkout: aPaidCheckout(), now: new Date() });
         if (!issued.ok) throw new Error('setup');
@@ -2092,11 +2128,66 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.metrics.read(DEMO_STORE, WINDOW, DEFAULT_TIME_ZONE)).toEqual({
           salesCentavos: 0,
           transactions: 0,
+          simulatedSalesCentavos: 0,
+          simulatedTransactions: 0,
           byHour: emptyHours,
           checks: { total: 0, matched: 0, mismatch: 0 },
         });
       });
 
+      it('splits simulated receipts and their checks from the real numbers (#397)', async () => {
+        const at = (iso: string) => new Date(iso);
+        const realCheckout = paidCheckoutWith('co-real', at('2026-12-02T18:00:00.000Z'));
+        const simulatedCheckout = Checkout.restore({
+          ...aPaidCheckout(at('2026-12-02T18:20:00.000Z'), { simulated: true }).toSnapshot(),
+          id: checkoutId('co-simulated'),
+          storeId: DEMO_STORE,
+        });
+        await repos.receipts.save(receiptFor(realCheckout, 're-real', at('2026-12-02T18:00:00.000Z')));
+        await repos.receipts.save(
+          receiptFor(simulatedCheckout, 're-simulated', at('2026-12-02T18:20:00.000Z')),
+        );
+        for (const [id, receiptIdValue] of [
+          ['check-real', 're-real'],
+          ['check-simulated', 're-simulated'],
+        ] as const) {
+          await repos.auditChecks.upsert({
+            id,
+            storeId: DEMO_STORE,
+            receiptId: receiptIdValue,
+            outcome: 'matched',
+            totalCentavos: 5_300,
+            checkedAt: at('2026-12-02T19:00:00.000Z'),
+          });
+        }
+
+        // A live store's dashboard: real numbers only, simulated reported apart, and the
+        // simulated pass's check is not real-sale evidence.
+        const live = await repos.metrics.read(DEMO_STORE, WINDOW, DEFAULT_TIME_ZONE);
+        expect(live).toEqual({
+          salesCentavos: 5_300,
+          transactions: 1,
+          simulatedSalesCentavos: 5_300,
+          simulatedTransactions: 1,
+          byHour: emptyHours.map((bucket) =>
+            bucket.hour === 12 ? { hour: 12, transactions: 1, salesCentavos: 5_300 } : bucket,
+          ),
+          checks: { total: 1, matched: 1, mismatch: 0 },
+        });
+
+        // A demo store's own dashboard: it only has simulated sales, so they count as before.
+        const demo = await repos.metrics.read(DEMO_STORE, WINDOW, DEFAULT_TIME_ZONE, {
+          includeSimulated: true,
+        });
+        expect(demo).toMatchObject({
+          salesCentavos: 10_600,
+          transactions: 2,
+          simulatedSalesCentavos: 5_300,
+          simulatedTransactions: 1,
+          checks: { total: 2, matched: 2, mismatch: 0 },
+        });
+        expect(demo.byHour[12]).toEqual({ hour: 12, transactions: 2, salesCentavos: 10_600 });
+      });
       it('aggregates sales, local hour buckets and checks inside the half-open window, per store', async () => {
         // 2026-12-03T05:30Z is 23:30 on Dec 2 in Mexico City; 18:15Z is 12:15.
         const evening = receiptFor(

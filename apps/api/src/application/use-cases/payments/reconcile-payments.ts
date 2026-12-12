@@ -125,7 +125,9 @@ export class ReconcilePayments {
     const request = checkout.paymentRequest;
     if (!request) return 'skipped';
     const pastDeadline = now >= request.expiresAt.getTime();
-    const gateway = await this.deps.gateways.forStore(checkout.storeId);
+    // The checkout's immutable mode chooses the gateway (#397): a simulated checkout is polled
+    // through the simulated provider, never through the live store's pey account.
+    const gateway = await this.deps.gateways.forCheckout(checkout);
     if (!gateway.ok) {
       // No gateway to ask (suspended store, or credentials rebuilt away): a requested checkout
       // past its deadline can never be confirmed here, so expire it instead of leaving it

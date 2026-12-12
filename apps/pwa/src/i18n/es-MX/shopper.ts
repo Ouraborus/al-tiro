@@ -361,9 +361,26 @@ export const checkout = {
     body: 'Escanea de nuevo el QR de la entrada para empezar otra compra.',
     action: 'Volver a la entrada',
   },
+  /**
+   * The two checkout modes of a live store and the marks of a simulated purchase (#397). The
+   * choice only appears where payments are live; a simulated store keeps its automatic flow.
+   */
+  simulated: {
+    legend: '¿Cómo quieres pagar?',
+    codi: 'Pagar con CoDi',
+    codiHelp: 'Te llega un cobro a tu banco y el dinero va directo a la tienda.',
+    option: 'Simular el pago',
+    optionHelp: 'No se mueve dinero. Tu comprobante dirá que el pago fue simulado.',
+    /** The short mark while waiting, in the paid moment and at the exit. */
+    waitingMark: 'Pago simulado · no se cobra nada',
+    /** The pay button of the selected mode: it must say which mode will run. */
+    pay: (total: string) => `Simular el pago de ${total}`,
+    noCharge: 'Elegiste un pago simulado. No se te cobra nada y el comprobante dirá que fue simulado.',
+    paidBody: 'El banco simulado confirmó el pago. No se te cobró nada. Ahora te mostramos tu comprobante.',
+  },
   demo: {
     title: 'Banco simulado',
-    body: 'Responde tú por el banco de esta tienda de demostración.',
+    body: 'Este cobro es simulado: aquí respondes tú por el banco y no se mueve dinero.',
     approve: 'Aprobar pago',
     reject: 'Rechazar',
     expire: 'Dejar vencer',
@@ -386,6 +403,13 @@ export const exitPass = {
     paid: 'Pagado a las',
     reference: 'Referencia',
     validUntil: 'Válido hasta',
+  },
+  /**
+   * A simulated purchase is still a valid receipt: the mark says only that no money moved (#397).
+   */
+  simulated: {
+    badge: 'Pago simulado',
+    body: 'No se cobró nada. Tu comprobante es válido para salir de la tienda.',
   },
   items: (count: number) => (count === 1 ? '1 producto' : `${count} productos`),
   showItems: (count: number) => `Ver lo que compraste (${count})`,

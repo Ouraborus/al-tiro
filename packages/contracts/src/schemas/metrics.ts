@@ -52,11 +52,20 @@ export const StoreMetricsDto = z.object({
   to: Instant,
   /** The store's zone (#146), which the hours are bucketed in. */
   timezone: MexicanTimeZoneDto,
+  /** Real sales only: receipts of purchases that charged money (#397 excludes simulated ones). */
   salesCentavos: Centavos,
+  /** Real transactions only, the denominator of the average ticket and the check rate. */
   transactions: z.int().check(z.nonnegative()),
+  /**
+   * Simulated payments of the window, kept apart from every real number (#397): the dashboard
+   * shows them so nobody mistakes a demo for a sale, never adds them to `salesCentavos`.
+   */
+  simulatedSalesCentavos: Centavos,
+  /** Count of simulated receipts in the window; never part of `transactions`. */
+  simulatedTransactions: z.int().check(z.nonnegative()),
   /** `salesCentavos ÷ transactions`, rounded to the nearest centavo; 0 without sales. */
   averageTicketCentavos: Centavos,
-  /** 24 buckets in the store's zone, index 0 = 00:00–00:59 local. */
+  /** 24 buckets in the store's zone, index 0 = 00:00–00:59 local. Real sales only. */
   byHour: z.array(HourlySalesDto).check(z.length(24)),
   checks: MetricsChecksDto,
   /**

@@ -81,8 +81,11 @@ export class HttpShopperApi implements ShopperApi {
     return this.call(ENDPOINTS.removeItem, { sessionId, lineKey }, CartDto);
   }
 
-  createCheckout(sessionId: string, channel: PaymentChannelDto) {
-    return this.call(ENDPOINTS.createCheckout, { sessionId }, CheckoutDto, { channel });
+  createCheckout(sessionId: string, channel: PaymentChannelDto, simulated?: boolean) {
+    return this.call(ENDPOINTS.createCheckout, { sessionId }, CheckoutDto, {
+      channel,
+      ...(simulated === true ? { simulated: true } : {}),
+    });
   }
 
   getCheckout(sessionId: string) {

@@ -33,6 +33,7 @@ const purchase = (checkoutId: string, overrides: Partial<BuyerPurchaseDto> = {})
   totalCentavos: 5_300,
   itemCount: 2,
   receiptStatus: 'valid',
+  simulated: false,
   ...overrides,
 });
 
@@ -73,6 +74,7 @@ const checkoutOf = (id: string): CheckoutDto => ({
   paymentRequest: null,
   receiptId: 'receipt-1',
   failureReason: null,
+  simulated: false,
 });
 
 const buyerSession = {

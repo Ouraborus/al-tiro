@@ -68,6 +68,8 @@ const metrics = {
   checks: { total: 1, matched: 1, mismatch: 0 },
   checkRate: 50,
   demoData: false,
+  simulatedSalesCentavos: 0,
+  simulatedTransactions: 0,
 };
 
 const reviewer = {

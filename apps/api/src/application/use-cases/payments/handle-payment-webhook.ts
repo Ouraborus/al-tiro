@@ -1,6 +1,6 @@
 import type { Checkout, Clock, StoreId } from '@al-tiro/domain';
 import type { Logger } from '../../ports/logger.js';
-import type { PaymentWebhookEvent, RawWebhook } from '../../ports/payment-gateway.js';
+import type { PaymentGateway, PaymentWebhookEvent, RawWebhook } from '../../ports/payment-gateway.js';
 import type { PaymentGatewayResolver } from '../../ports/payment-gateway-resolver.js';
 import { PROVIDER_EVENT_CLAIM_TTL_MS, type ProviderEventIdentity } from '../../ports/provider-event-store.js';
 import type { Repositories } from '../../ports/repositories/index.js';
@@ -74,7 +74,35 @@ export class HandlePaymentWebhook {
     const gateway = await this.deps.gateways.forStore(storeId);
     if (!gateway.ok) return { status: 'rejected', reason: 'store-not-connected' };
 
-    const parsed = gateway.value.parseWebhook(webhook);
+    return this.apply(gateway.value, storeId, route.provider, route.expectedAccountId, webhook);
+  }
+
+  /**
+   * Settles a checkout created against the simulated bank (#397) with the signed webhook the
+   * simulated provider produced. Only the dev/demo-bank route calls it: it resolves the simulated
+   * provider directly, never the store's live gateway, so no simulated settlement can reach a
+   * merchant's pey account. Idempotency, the provider-event claim and the settlement counters are
+   * the same as the real path.
+   */
+  async settleSimulated(storeId: StoreId, webhook: RawWebhook): Promise<WebhookResult> {
+    const gateway = await this.deps.gateways.forCheckout({ storeId, simulated: true });
+    if (!gateway.ok) return { status: 'rejected', reason: 'store-not-connected' };
+    return this.apply(gateway.value, storeId, SIMULATED_PROVIDER, null, webhook);
+  }
+
+  /**
+   * Verifies and applies one delivery with the gateway that must serve it. `expectedAccountId`
+   * is the store's provider key the event must match, or `null` for the simulated provider,
+   * whose deliveries carry no merchant account.
+   */
+  private async apply(
+    gateway: PaymentGateway,
+    storeId: StoreId,
+    provider: string,
+    expectedAccountId: string | null,
+    webhook: RawWebhook,
+  ): Promise<WebhookResult> {
+    const parsed = gateway.parseWebhook(webhook);
     if (!parsed.ok) {
       this.deps.logger.warn('webhook rejected', { storeId, reason: parsed.error });
       // Unsupported event types are acknowledged so the provider does not retry them forever.
@@ -84,7 +112,7 @@ export class HandlePaymentWebhook {
     }
 
     const event = parsed.value;
-    if (route.expectedAccountId !== null && event.accountId !== route.expectedAccountId) {
+    if (expectedAccountId !== null && event.accountId !== expectedAccountId) {
       // A rotation (#109) retires the previous key but keeps its webhook secret for the overlap
       // window: a delivery created before the rotation is signed with that retired secret and
       // names the retired key id. Authentic for this store, so it still settles. Anything else
@@ -93,7 +121,7 @@ export class HandlePaymentWebhook {
         this.deps.logger.info('webhook from the previous payment key', {
           storeId,
           apiKeyId: event.accountId,
-          currentApiKeyId: route.expectedAccountId,
+          currentApiKeyId: expectedAccountId,
           eventId: event.eventId,
         });
       } else {
@@ -113,6 +141,22 @@ export class HandlePaymentWebhook {
       return { status: 'ignored' };
     }
 
+    // The money path never crosses payment modes (#397): a checkout created simulated settles
+    // only through the simulated provider, and a real checkout only through the store's live
+    // provider. A delivery for the other mode is a routing or attack signal: log it, settle
+    // nothing and acknowledge so a real provider stops retrying.
+    const simulatedProvider = gateway.simulated === true;
+    if (checkout.simulated !== simulatedProvider) {
+      this.deps.logger.warn('webhook provider does not match the checkout payment mode', {
+        storeId,
+        checkoutId: checkout.id,
+        eventId: event.eventId,
+        checkoutSimulated: checkout.simulated,
+        provider: simulatedProvider ? 'simulated' : 'live',
+      });
+      return { status: 'ignored' };
+    }
+
     const paymentRequestId = event.paymentRequestId ?? checkout.paymentRequest?.id;
     if (!paymentRequestId) {
       this.deps.logger.warn('webhook cannot be matched to a payment request', {
@@ -129,7 +173,7 @@ export class HandlePaymentWebhook {
     // remain the last line of defence for a replay whose claim expired after a crash.
     const eventIdentity: ProviderEventIdentity = {
       storeId,
-      provider: route.provider,
+      provider,
       eventId: event.eventId,
     };
     const claimed = await this.deps.repos.providerEvents.claim(

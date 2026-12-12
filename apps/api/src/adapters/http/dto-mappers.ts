@@ -93,21 +93,34 @@ export const adminOverviewToDto = (overview: PlatformOverview): AdminOverviewDto
     },
     real: overview.totals.real,
     demonstration: overview.totals.demonstration,
+    simulated: overview.totals.simulated,
   },
-  stores: overview.stores.map(({ store, owner, salesCentavos, transactions, checks }): AdminStoreDto => ({
-    id: store.id,
-    name: store.name,
-    branch: store.branch,
-    entryCode: store.entryCode,
-    paymentMode: store.paymentMode,
-    demoData: store.hasDemoData,
-    owner: owner === null ? null : { id: owner.id, name: owner.name, email: owner.email },
-    salesCentavos,
-    transactions,
-    checks,
-    createdAt: store.createdAt.toISOString(),
-    archivedAt: store.archive?.at.toISOString() ?? null,
-  })),
+  stores: overview.stores.map(
+    ({
+      store,
+      owner,
+      salesCentavos,
+      transactions,
+      simulatedSalesCentavos,
+      simulatedTransactions,
+      checks,
+    }): AdminStoreDto => ({
+      id: store.id,
+      name: store.name,
+      branch: store.branch,
+      entryCode: store.entryCode,
+      paymentMode: store.paymentMode,
+      demoData: store.hasDemoData,
+      owner: owner === null ? null : { id: owner.id, name: owner.name, email: owner.email },
+      salesCentavos,
+      transactions,
+      simulatedSalesCentavos,
+      simulatedTransactions,
+      checks,
+      createdAt: store.createdAt.toISOString(),
+      archivedAt: store.archive?.at.toISOString() ?? null,
+    }),
+  ),
 });
 
 /**
@@ -237,6 +250,9 @@ export const checkoutToDto = (checkout: Checkout, receipt: Receipt | null): Chec
   },
   receiptId: receipt?.id ?? null,
   failureReason: checkout.failureReason,
+  // End to end (#397): the PWA shows the choice and the mark from the server's flag, never from
+  // the store's current mode.
+  simulated: checkout.simulated,
 });
 
 export const receiptToDto = (receipt: Receipt, checkout: Checkout): ReceiptDto => ({
@@ -250,6 +266,8 @@ export const receiptToDto = (receipt: Receipt, checkout: Checkout): ReceiptDto =
   paymentReference: receipt.paymentReference,
   issuedAt: receipt.issuedAt.toISOString(),
   expiresAt: receipt.expiresAt.toISOString(),
+  // The receipt is valid either way; this only says no money moved (#397).
+  simulated: receipt.simulated,
 });
 
 /**
@@ -273,6 +291,8 @@ export const verificationToDto = (
     paymentReference: verification.receipt.paymentReference,
     verificationCount: verification.receipt.verificationCount,
     firstVerifiedAt: verification.receipt.firstVerifiedAt?.toISOString() ?? null,
+    // Staff must see that the pass proves a simulated purchase, not a real charge (#397).
+    simulated: verification.receipt.simulated,
   },
   check: verification.check && {
     required: verification.check.check,
@@ -301,6 +321,7 @@ export const staffReceiptToDto = (receipt: Receipt): StaffReceiptDto => ({
   totalCentavos: receipt.total.centavos,
   subtotalCentavos: receipt.subtotal.centavos,
   discounts: discountsToDto(receipt.discounts),
+  simulated: receipt.simulated,
 });
 
 /** The metrics use case works with Dates; the DTO travels as ISO instants, one level deep. */
@@ -312,6 +333,8 @@ export const metricsToDto = (metrics: MerchantMetrics): StoreMetricsDto => ({
   timezone: metrics.timezone,
   salesCentavos: metrics.salesCentavos,
   transactions: metrics.transactions,
+  simulatedSalesCentavos: metrics.simulatedSalesCentavos,
+  simulatedTransactions: metrics.simulatedTransactions,
   averageTicketCentavos: metrics.averageTicketCentavos,
   byHour: metrics.byHour.map((bucket) => ({
     hour: bucket.hour,
@@ -391,6 +414,8 @@ export const buyerPurchaseToDto = (purchase: BuyerPurchaseSummary): BuyerPurchas
   totalCentavos: purchase.totalCentavos,
   itemCount: purchase.itemCount,
   receiptStatus: purchase.receiptStatus,
+  // The buyer's history also says which purchases charged nothing (#397).
+  simulated: purchase.simulated,
 });
 
 /** The purchase detail: the same summary plus the basket lines that were paid (#342). */

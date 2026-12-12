@@ -103,6 +103,15 @@ describe('VerifyReceipt', () => {
     expect((await receipts.findById(receipt.id))?.verificationCount).toBe(1);
   });
 
+  it('marks a simulated purchase end to end for the staff screen (#397)', async () => {
+    receipt = await issueFor(aPaidCheckout(undefined, { simulated: true }));
+    clock.advance(5_000);
+    const result = await scan();
+    expect(result.verdict).toBe('valid');
+    // The pass is valid; its details say no money moved so staff never read it as a real charge.
+    expect(result.receipt?.simulated).toBe(true);
+    expect((await receipts.findById(receipt.id))?.simulated).toBe(true);
+  });
   it('draws the audit with the value of the goods, not the discounted charge (#330)', async () => {
     clock.advance(5_000);
     // A MXN 0.01 charge for MXN 53.00 of goods is still a high-value basket (#330, ADR-0024).

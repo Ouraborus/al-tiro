@@ -88,6 +88,13 @@ export interface CheckoutSnapshot {
    * anonymous visit (an API client) and for snapshots written before the field existed.
    */
   readonly buyerAccountId?: MerchantId | null;
+  /**
+   * True when the purchase was created against the simulated bank (#397): no money moves, the
+   * receipt and every DTO that transports the purchase say so, and merchant/admin money metrics
+   * never count it as a real sale. Decided once at creation, never changed. Absent on snapshots
+   * written before the flag existed; restored as `false` (a real checkout).
+   */
+  readonly simulated?: boolean;
   /** Monotonic write version (#175): a save must state the version it loaded. */
   readonly version?: number;
 }
@@ -106,6 +113,8 @@ export class Checkout {
       discounts: snapshot.discounts ?? [],
       needsReview: snapshot.needsReview ?? null,
       buyerAccountId: snapshot.buyerAccountId ?? null,
+      // Snapshots written before #397 have no flag: they are real checkouts.
+      simulated: snapshot.simulated ?? false,
       version: snapshot.version ?? 0,
     });
   }
@@ -126,6 +135,11 @@ export class Checkout {
     discounts: DiscountPolicy;
     /** The signed-in buyer that owns the visit; absent for an anonymous API client (#342). */
     buyerAccountId?: MerchantId | null;
+    /**
+     * The immutable payment mode chosen by the server when the checkout is created (#397):
+     * `true` charges nothing through the simulated bank. Defaults to a real checkout.
+     */
+    simulated?: boolean;
   }): Result<Checkout, CheckoutError> {
     const { cart } = props;
     if (cart.isEmpty) return err('empty-cart');
@@ -148,6 +162,7 @@ export class Checkout {
         failureReason: null,
         needsReview: null,
         buyerAccountId: props.buyerAccountId ?? null,
+        simulated: props.simulated ?? false,
         version: 0,
       }),
     );
@@ -206,6 +221,14 @@ export class Checkout {
   /** The buyer account that made this purchase, or `null` for an anonymous visit (#342). */
   get buyerAccountId(): MerchantId | null {
     return this.state.buyerAccountId ?? null;
+  }
+
+  /**
+   * True when this purchase was created against the simulated bank (#397). Read-only: nothing can
+   * turn a real checkout simulated or the other way around after creation.
+   */
+  get simulated(): boolean {
+    return this.state.simulated ?? false;
   }
 
   /** The unresolved provider inconsistency, or `null` when there is nothing to reconcile (#180). */

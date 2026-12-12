@@ -48,6 +48,28 @@ describe('Receipt.issue', () => {
   });
 });
 
+describe('simulated receipt (#397)', () => {
+  it('carries the simulated flag from its checkout into the snapshot', () => {
+    const paid = aPaidCheckout(undefined, { simulated: true });
+    const issued = Receipt.issue({ id: receiptId('r-sim'), checkout: paid, now: issuedAt });
+    if (!issued.ok) throw new Error(issued.error);
+    expect(issued.value.receipt.simulated).toBe(true);
+    expect(issued.value.receipt.toSnapshot().simulated).toBe(true);
+    expect(Receipt.restore(issued.value.receipt.toSnapshot()).simulated).toBe(true);
+    const scan = issued.value.receipt.verify({ storeId: DEMO_STORE, now: after(1_000), scanId: SCAN });
+    expect(scan.receipt.simulated).toBe(true);
+  });
+
+  it('keeps a real purchase real', () => {
+    expect(issue().receipt.simulated).toBe(false);
+  });
+
+  it('restores a receipt written before the flag existed as real', () => {
+    const snapshot = issue().receipt.toSnapshot() as unknown as Record<string, unknown>;
+    delete snapshot['simulated'];
+    expect(Receipt.restore(snapshot as never).simulated).toBe(false);
+  });
+});
 describe('Receipt.verify', () => {
   it('is valid on the first scan by staff of the same store', () => {
     const { receipt } = issue();

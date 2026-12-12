@@ -30,6 +30,12 @@ import type { CheckoutId, Money, PaymentRequestId, Result, StoreId } from '@al-t
  * - Network failures map to `provider-unavailable` or `timeout`; they never throw.
  */
 export interface PaymentGateway {
+  /**
+   * `true` for the deployment's simulated provider (the fake bank), `false` for a real one.
+   * Required, so a new adapter cannot default into the wrong family: the money path keeps the two
+   * apart (#397) and a checkout created simulated settles only through the simulated provider.
+   */
+  readonly simulated: boolean;
   createRequest(input: CreatePaymentRequest): Promise<Result<PaymentRequestCreated, CreateRequestError>>;
   parseWebhook(webhook: RawWebhook): Result<PaymentWebhookEvent, WebhookError>;
   getStatus(query: PaymentStatusQuery): Promise<Result<PaymentStatusSnapshot, StatusError>>;

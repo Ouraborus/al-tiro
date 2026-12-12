@@ -106,6 +106,7 @@ describe('ReconcilePayments', () => {
   let queries: PaymentStatusQuery[];
 
   const gateway: PaymentGateway = {
+    simulated: false,
     createRequest: () => {
       throw new Error('reconciliation never creates requests');
     },
@@ -168,6 +169,52 @@ describe('ReconcilePayments', () => {
     queries = [];
   });
 
+  it('polls a simulated checkout through the simulated provider and unlocks its cart on expiry (#397)', async () => {
+    // The store's own gateway would answer this checkout wrongly: the flag must decide.
+    const checkout = Checkout.restore({
+      ...aRequested({
+        id: 'co-simulated',
+        createdAt: new Date(NOW.getTime() - 60_000),
+        expiresAt: new Date(NOW.getTime() - 120_000),
+      }).toSnapshot(),
+      simulated: true,
+    });
+    await repos.checkouts.save(checkout);
+    await repos.carts.save(aLockedCart());
+    const simulatedPolls: PaymentRequestId[] = [];
+    const simulatedGateway: PaymentGateway = {
+      simulated: true,
+      createRequest: () => {
+        throw new Error('reconciliation never creates requests');
+      },
+      parseWebhook: () => {
+        throw new Error('reconciliation never parses webhooks');
+      },
+      getStatus: async (query: PaymentStatusQuery) => {
+        simulatedPolls.push(query.paymentRequestId);
+        return ok({
+          paymentRequestId: query.paymentRequestId,
+          status: 'pending',
+          amount: Money.of(5_300),
+          reference: null,
+          paidAt: null,
+        });
+      },
+    };
+
+    const result = await build({
+      gateways: new StaticPaymentGatewayResolver([[DEMO_STORE, gateway]], {
+        simulated: simulatedGateway,
+      }),
+    }).execute();
+
+    expect(simulatedPolls).toEqual([paymentRequestId('pr-co-simulated')]);
+    // Nothing was asked to the store's (wrong) gateway; past the deadline the sweep expired it.
+    expect(polled).toHaveLength(0);
+    expect(result).toMatchObject({ checked: 1, applied: 1 });
+    expect((await repos.checkouts.findById(checkoutId('co-simulated')))?.status).toBe('expired');
+    expect((await repos.carts.findById(checkout.cartId))?.status).toBe('open');
+  });
   it('settles a payment that arrived after the request expired (lost webhook)', async () => {
     const expired = anExpiredCheckout({ id: 'co-late', requestId: 'pr-late' });
     await repos.checkouts.save(expired);
@@ -647,6 +694,7 @@ describe('ReconcilePayments', () => {
     let livePolled: PaymentRequestId[];
     const live: PaymentGateway = {
       ...gateway,
+      simulated: false,
       getStatus: async (query: PaymentStatusQuery) => {
         livePolled.push(query.paymentRequestId);
         return ok({

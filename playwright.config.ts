@@ -12,6 +12,13 @@ import { FAKE_CAMERA_FILE } from './e2e/support/fake-camera';
 const PWA_PORT = 4173;
 const API_PORT = 3000;
 const SECURE_API_PORT = 3001;
+/**
+ * The live-payments project (#397) needs its own pair: the default E2E API runs without
+ * `LIVE_PAYMENT_STORES`, so no store can charge real money and a live store does not exist
+ * there. This API allows every store live, and `ADAPTERS=fake` keeps the journey simulated.
+ */
+const LIVE_PAYMENTS_API_PORT = 3100;
+const LIVE_PAYMENTS_PWA_PORT = 4174;
 
 /**
  * The suite's workers share one client IP and create many accounts, so the production rate limits
@@ -53,7 +60,7 @@ export default defineConfig({
   projects: [
     {
       name: 'mobile-360',
-      testIgnore: [/(\.camera\.spec|security-headers\.spec)\.ts$/, /desktop\//],
+      testIgnore: [/(\.camera\.spec|security-headers\.spec|live-payments\.spec)\.ts$/, /desktop\//],
       use: {
         ...MOBILE,
         // A fake camera that answers the permission prompt with "allow" (shows a test pattern).
@@ -76,6 +83,12 @@ export default defineConfig({
       name: 'desktop',
       testMatch: /desktop\/.*\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+    },
+    // #397: the live-store checkout journey, on its own PWA preview and API (ports 4174/3100).
+    {
+      name: 'live-payments',
+      testMatch: /live-payments\.spec\.ts$/,
+      use: { ...MOBILE, baseURL: `http://localhost:${LIVE_PAYMENTS_PWA_PORT}` },
     },
     {
       name: 'security-headers',
@@ -118,6 +131,30 @@ export default defineConfig({
     {
       command: `npm run preview --workspace @al-tiro/pwa -- --port ${PWA_PORT} --strictPort`,
       url: `http://localhost:${PWA_PORT}`,
+      reuseExistingServer: !process.env['CI'],
+    },
+    // #397: the live-payments pair. The API allows every store to go live; the fake adapter keeps
+    // the journey simulated (a real CoDi charge only happens in production).
+    {
+      command: 'node apps/api/dist/main/server.js',
+      env: {
+        PORT: String(LIVE_PAYMENTS_API_PORT),
+        ADAPTERS: 'fake',
+        APP_ENV: 'debug',
+        SEED_DEMO_SALES: 'true',
+        LIVE_PAYMENT_STORES: '*',
+        // The simulated account checker answers ACTIVE so the registered store reaches `live`.
+        FAKE_ACCOUNT_CODI_STATUS: 'ACTIVE',
+        ...THROTTLE_ENV,
+      },
+      url: `http://localhost:${LIVE_PAYMENTS_API_PORT}/health`,
+      reuseExistingServer: !process.env['CI'],
+    },
+    {
+      // --bypass-lock: Vite 8 refuses two previews of the same project (4173 already runs).
+      command: `npm run preview --workspace @al-tiro/pwa -- --port ${LIVE_PAYMENTS_PWA_PORT} --strictPort --bypass-lock`,
+      env: { API_ORIGIN: `http://localhost:${LIVE_PAYMENTS_API_PORT}` },
+      url: `http://localhost:${LIVE_PAYMENTS_PWA_PORT}`,
       reuseExistingServer: !process.env['CI'],
     },
   ],

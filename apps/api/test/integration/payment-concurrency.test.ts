@@ -103,6 +103,7 @@ describe('payment settlement under concurrent writers (#174)', () => {
     const started = new Promise<void>((resolve) => (pollStarted = resolve));
 
     const gateway: PaymentGateway = {
+      simulated: false,
       createRequest: () => {
         throw new Error('not used');
       },
@@ -152,6 +153,7 @@ describe('payment settlement under concurrent writers (#174)', () => {
     const checkout = aRequestedCheckout();
     await repos.checkouts.save(checkout);
     const gateway: PaymentGateway = {
+      simulated: false,
       createRequest: () => {
         throw new Error('not used');
       },
@@ -204,6 +206,7 @@ describe('payment settlement under concurrent writers (#174)', () => {
     await repos.checkouts.save(checkout);
 
     const gateway: PaymentGateway = {
+      simulated: false,
       createRequest: () => {
         throw new Error('not used');
       },

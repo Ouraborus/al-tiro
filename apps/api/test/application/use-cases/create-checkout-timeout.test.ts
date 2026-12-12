@@ -41,6 +41,7 @@ const unwrapCode = (raw: string) => {
 const gatewayFailing = (error: CreateRequestError) => {
   const calls: unknown[] = [];
   const gateway: PaymentGateway = {
+    simulated: false,
     createRequest: (input) => {
       calls.push(input);
       return Promise.resolve(err(error));

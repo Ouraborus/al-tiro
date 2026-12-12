@@ -57,6 +57,8 @@ export interface Payments {
   readonly simulatedPaymentAccountVerifier: FakePaymentAccountVerifier;
   readonly settlement: PaymentSettlement;
   readonly qr: ReceiptQrService;
+  /** The provider webhook entry point (routes payment and bank-account deliveries). Its
+   * `executeSimulated` is how the dev routes settle a checkout created simulated (#397). */
   readonly handleWebhook: HandleProviderWebhook;
   readonly reconcile: ReconcilePayments;
 }
@@ -122,7 +124,13 @@ export function wirePayments({ config, overrides, runtime, persistence }: Paymen
 
   // Fake mode gets the scriptable stand-in; sandbox/production ask pey with the merchant's key.
   const fakePaymentAccountVerifier =
-    config.adapters === 'fake' ? new FakePaymentAccountVerifier({ defaultCodiStatus: 'PENDING' }) : null;
+    config.adapters === 'fake'
+      ? new FakePaymentAccountVerifier({
+          // PENDING is what a freshly registered pey account looks like; the live-payments E2E
+          // scripts ACTIVE so a store can reach `live` without pey.
+          defaultCodiStatus: config.fakeAccountCodiStatus ?? 'PENDING',
+        })
+      : null;
   const paymentAccountVerifier: PaymentAccountVerifier =
     fakePaymentAccountVerifier ??
     new PeyPaymentAccountVerifier({

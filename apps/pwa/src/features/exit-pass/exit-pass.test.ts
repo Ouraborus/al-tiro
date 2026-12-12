@@ -45,6 +45,7 @@ const receipt: ReceiptDto = {
   paymentReference: null,
   issuedAt: '2026-12-01T18:00:00.000Z',
   expiresAt: '2026-12-01T20:00:00.000Z',
+  simulated: false,
 };
 
 /** A receipt whose exit window the test controls, relative to the (possibly faked) clock. */
@@ -59,6 +60,7 @@ const receiptExpiringIn = (ms: number, overrides: Partial<ReceiptDto> = {}): Rec
   paymentReference: null,
   issuedAt: new Date().toISOString(),
   expiresAt: new Date(Date.now() + ms).toISOString(),
+  simulated: false,
   ...overrides,
 });
 
@@ -237,6 +239,16 @@ describe('exit pass screen', () => {
     expect(view.querySelector('.exit-pass__clock')?.textContent).not.toBe(clock);
   });
 
+  it('marks a simulated purchase with the copy that says no money moved (#397)', async () => {
+    const paid = await paidVisit();
+    const simulated: ReceiptDto = { ...receiptExpiringIn(30 * 60_000), simulated: true };
+    vi.spyOn(paid.api, 'getReceipt').mockResolvedValue({ ok: true, value: simulated, status: 200 });
+    const view = mount(paid.services);
+
+    await vi.waitFor(() => expect(view.dataset['state']).toBe('ready'));
+    expect(view.querySelector('.exit-pass__simulated')?.textContent).toBe(copy.simulated.badge);
+    expect(view.querySelector('.exit-pass__simulated-body')?.textContent).toBe(copy.simulated.body);
+  });
   it('shows why the receipt is for MXN 0.01: subtotal, demo discount and amount paid', async () => {
     const paid = await paidVisit();
     const discounted: ReceiptDto = {

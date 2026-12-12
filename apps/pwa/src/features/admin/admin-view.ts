@@ -271,6 +271,23 @@ export class AdminView extends HTMLElement implements FeatureView {
       ),
     );
 
+    // A live store's simulated payments are reported here, apart from every real number (#397).
+    if (totals.simulated.transactions > 0) {
+      const simulated = el('p', 'admin__simulated');
+      simulated.append(
+        el('span', 'admin__demonstration-label', copy.totals.simulated),
+        el(
+          'span',
+          'admin__demonstration-value',
+          copy.totals.simulatedLine(
+            formatMoney(totals.simulated.salesCentavos),
+            totals.simulated.transactions,
+          ),
+        ),
+      );
+      section.append(simulated);
+    }
+
     const stats = el('dl', 'admin__stats');
     stats.append(
       this.stat(counts.format(totals.stores), copy.totals.stores),

@@ -20,8 +20,12 @@ const copy = esMX.checkout;
 const PHONE = '5512345678';
 
 /** An open visit with one milk ($26.50) in the cart. */
-const withVisit = async ({ online = true, items = 1 } = {}) => {
-  const setup = testServices(true, 'granted');
+const withVisit = async ({
+  online = true,
+  items = 1,
+  paymentMode,
+}: { online?: boolean; items?: number; paymentMode?: 'live' | 'demo' } = {}) => {
+  const setup = testServices(true, 'granted', null, paymentMode === undefined ? {} : { paymentMode });
   const session = await setup.api.startSession('demo');
   if (!session.ok) throw new Error(session.error);
   setup.services.session.save(session.value, 'demo');
@@ -42,6 +46,7 @@ const base: CheckoutDto = {
   paymentRequest: null,
   receiptId: null,
   failureReason: null,
+  simulated: false,
 };
 
 /** The demo-priced view of a cart: real lines, MXN 0.01 to pay (#330). */
@@ -65,6 +70,7 @@ const discountedCheckout = (cart: CartDto): CheckoutDto => ({
   },
   receiptId: null,
   failureReason: null,
+  simulated: false,
 });
 
 describe('checkout state', () => {
@@ -413,6 +419,54 @@ describe('checkout screen', () => {
     vi.useRealTimers();
   });
 
+  it('offers real CoDi and a simulated payment in a live store, with CoDi selected (#397)', async () => {
+    const setup = await withVisit({ paymentMode: 'live' });
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+    expect(view.querySelector('.checkout__modes')).not.toBeNull();
+    const radios = [...view.querySelectorAll<HTMLInputElement>('input[name="checkout-mode"]')];
+    expect(radios.map((radio) => radio.value)).toEqual(['codi', 'simulated']);
+    expect(radios[0]?.checked).toBe(true);
+    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$26.50'));
+  });
+
+  it('sends simulated: true and shows the simulated wait with the demo bank (#397)', async () => {
+    const setup = await withVisit({ paymentMode: 'live' });
+    const createCheckout = vi.spyOn(setup.api, 'createCheckout');
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+    const simulated = view.querySelector<HTMLInputElement>('input[value="simulated"]');
+    if (!simulated) throw new Error('no simulated option');
+    simulated.checked = true;
+    simulated.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(view.querySelector('.checkout__mode-status')).not.toBeNull());
+    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.simulated.pay('$26.50'));
+
+    submit(view, PHONE);
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
+    expect(createCheckout).toHaveBeenCalledWith(expect.anything(), { kind: 'qr' }, true);
+    // The simulated mark shows while waiting, and the demo bank answers for it.
+    expect(view.querySelector('.checkout__simulated-mark')?.textContent).toBe(copy.simulated.waitingMark);
+    expect(view.querySelector<HTMLElement>('.checkout__demo')?.hidden).toBe(false);
+  });
+
+  it('keeps the demo store with no choice, always simulated (#397)', async () => {
+    const setup = await withVisit();
+    const createCheckout = vi.spyOn(setup.api, 'createCheckout');
+    const { view } = mount(setup.services);
+    await reviewReady(view);
+    expect(view.querySelector('.checkout__modes')).toBeNull();
+    submit(view, PHONE);
+    await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
+    // The client asks for the real channel; the server (and this fake) force the demo store simulated.
+    expect(createCheckout).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: 'push' }));
+    expect(await setup.api.getCheckout(setup.sessionId)).toMatchObject({
+      ok: true,
+      value: { simulated: true },
+    });
+    expect(view.querySelector('.checkout__simulated-mark')?.textContent).toBe(copy.simulated.waitingMark);
+    expect(view.querySelector<HTMLElement>('.checkout__demo')?.hidden).toBe(false);
+  });
   it('pastes a formatted Mexican number and sends only the national digits', async () => {
     const setup = await withVisit();
     const createCheckout = vi.spyOn(setup.api, 'createCheckout');

@@ -52,8 +52,8 @@ const anOwnedStore = (id: StoreId, owner = OWNER) => ({
   invoicing: null,
 });
 
-const checkoutWith = (id: string, paidAt: Date, amount: number, store = OWNED_STORE) => {
-  const base = aPaidCheckout(paidAt).toSnapshot();
+const checkoutWith = (id: string, paidAt: Date, amount: number, store = OWNED_STORE, simulated = false) => {
+  const base = aPaidCheckout(paidAt, { simulated }).toSnapshot();
   const requestId = paymentRequestId(`pr-${id}`);
   return Checkout.restore({
     ...base,
@@ -151,6 +151,30 @@ describe('GetMerchantMetrics', () => {
     expect(result.value.checkRate).toBe(33); // 1 ÷ 3, integer percent
   });
 
+  it('a demo store keeps counting its simulated payments as its sales (#397)', async () => {
+    // The store's payment mode is demo: everything it sells is simulated, and its dashboard must
+    // keep today's numbers (the seller-lifecycle demo path depends on it).
+    const simulatedCheckout = checkoutWith(
+      'demo-sim',
+      new Date('2026-12-02T18:00:00.000Z'),
+      1,
+      OWNED_STORE,
+      true,
+    );
+    await repos.receipts.save(
+      receiptWith(simulatedCheckout, 're-demo-sim', new Date('2026-12-02T18:00:00.000Z')),
+    );
+
+    const result = await read();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.salesCentavos).toBe(1);
+    expect(result.value.transactions).toBe(1);
+    expect(result.value.byHour[12]).toEqual({ hour: 12, transactions: 1, salesCentavos: 1 });
+    // Still exposed separately, so the screen can say the payment was simulated.
+    expect(result.value.simulatedSalesCentavos).toBe(1);
+    expect(result.value.simulatedTransactions).toBe(1);
+  });
   it('counts one check per receipt, so repeated taps cannot push the rate past 100 (#307)', async () => {
     await seedSale('a', new Date('2026-12-02T18:00:00.000Z'), 5_300);
     await seedSale('b', new Date('2026-12-02T18:05:00.000Z'), 5_300);
@@ -170,6 +194,33 @@ describe('GetMerchantMetrics', () => {
     expect(result.ok && result.value.checkRate).toBe(50);
   });
 
+  it('keeps simulated payments out of every real number of a live store (#397)', async () => {
+    await repos.stores.save(Store.restore({ ...anOwnedStore(OWNED_STORE), paymentMode: 'live' }));
+    await seedSale('real', new Date('2026-12-02T18:00:00.000Z'), 5_300);
+    const simulatedCheckout = checkoutWith('sim', new Date('2026-12-02T18:05:00.000Z'), 1, OWNED_STORE, true);
+    await repos.receipts.save(receiptWith(simulatedCheckout, 're-sim', new Date('2026-12-02T18:05:00.000Z')));
+    // An exit check of the simulated pass is not real-sale evidence either.
+    await repos.auditChecks.upsert({
+      id: 'check-sim',
+      storeId: OWNED_STORE,
+      receiptId: 're-sim',
+      outcome: 'matched',
+      totalCentavos: 1,
+      checkedAt: new Date('2026-12-02T18:10:00.000Z'),
+    });
+
+    const result = await read();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // Real money and counts only: the simulated 1 centavo never enters sales or transactions.
+    expect(result.value.salesCentavos).toBe(5_300);
+    expect(result.value.transactions).toBe(1);
+    expect(result.value.averageTicketCentavos).toBe(5_300);
+    expect(result.value.simulatedSalesCentavos).toBe(1);
+    expect(result.value.simulatedTransactions).toBe(1);
+    expect(result.value.byHour[12]).toEqual({ hour: 12, transactions: 1, salesCentavos: 5_300 });
+    expect(result.value.checks).toEqual({ total: 0, matched: 0, mismatch: 0 });
+  });
   it("answers store-not-found for another merchant's store and for an unknown one", async () => {
     const otherStore = storeId('store-other');
     await repos.stores.save(Store.restore(anOwnedStore(otherStore, OTHER_MERCHANT)));

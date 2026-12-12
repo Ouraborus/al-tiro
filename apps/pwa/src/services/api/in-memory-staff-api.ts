@@ -64,6 +64,7 @@ const VALID_RECEIPT: VerificationDto = {
     paymentReference: 'SPEI-DEMO-1',
     verificationCount: 0,
     firstVerifiedAt: null,
+    simulated: false,
   },
   check: { required: true, reason: 'spot-check' },
 };
