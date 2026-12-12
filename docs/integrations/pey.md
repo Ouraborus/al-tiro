@@ -43,6 +43,13 @@ pey access to the money, and it is exactly the "merchant's own account" of our m
   (§ "Comienza a probar de inmediato"). Payments sent to it are **not refunded**: only
   MXN 0.01.
 
+> **Reading an account needs the key that registered it (#395).** `GET /bank-account/{id}` only
+> answers for accounts registered through the API with the same key; an account created in the
+> portal answers `404 BANK_ACCOUNT_NOT_FOUND` even when it is linked to the key. pey still charges
+> into the account linked to the key when no `bankAccountId` is sent. So a store named explicitly
+> in `LIVE_PAYMENT_STORES` may connect with its key alone (CoDi account id left empty) and goes
+> live on the verified key; `*` never does.
+
 ## Authentication
 
 Bearer token: `Authorization: Bearer <api-key>`

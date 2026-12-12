@@ -93,7 +93,9 @@ export class RefreshPaymentAccount {
     }
 
     const refreshed = codiStatus === null ? account : withCodiStatus(account, codiStatus);
-    const paymentMode = codiStatus === 'ACTIVE' ? 'live' : 'demo';
+    const keyLinked =
+      account.bankAccountId === null && this.deps.livePayments.trustsKeyLinkedAccount(store.id);
+    const paymentMode = codiStatus === 'ACTIVE' || keyLinked ? 'live' : 'demo';
     // Activation clears a suspension; the store only goes live on an explicitly ACTIVE account.
     const connected = store.connectPaymentAccount(refreshed).withPaymentMode(paymentMode);
     const updated = paymentMode === 'live' ? connected.resume() : connected;

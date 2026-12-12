@@ -15,4 +15,14 @@ describe('LivePaymentsPolicy adapters', () => {
     const policy: LivePaymentsPolicy = new AllowAllLivePayments();
     expect(policy.allowsLive(storeId('store-ajena'))).toBe(true);
   });
+
+  it('trusts the key-linked CoDi account only for a store named explicitly (#395)', () => {
+    expect(
+      new AllowlistLivePayments([storeId('store-ejemplo')]).trustsKeyLinkedAccount(storeId('store-ejemplo')),
+    ).toBe(true);
+    expect(
+      new AllowlistLivePayments([storeId('store-ejemplo')]).trustsKeyLinkedAccount(storeId('store-ajena')),
+    ).toBe(false);
+    expect(new AllowAllLivePayments().trustsKeyLinkedAccount()).toBe(false);
+  });
 });

@@ -66,7 +66,9 @@ export interface ConnectPaymentAccountDependencies {
  * 4. The API key and the webhook secret go to the `SecretStore`; the store record keeps only
  *    their ref plus identifiers, never the secrets.
  * 5. The store only goes `live` when pey reports the account `ACTIVE`; otherwise it stays in
- *    `demo` (simulated) while the bank activates it, and `refresh` flips it later.
+ *    `demo` (simulated) while the bank activates it, and `refresh` flips it later. Exception
+ *    (#395): a store named in `LIVE_PAYMENT_STORES` with no CoDi account id goes live on its
+ *    verified key, because pey charges into the account linked to the key.
  *
  * A store outside the `LivePaymentsPolicy` takes the hackathon demo path instead
  * (`hackathon-demo-mode.ts`): no pey call, nothing stored, a simulated `ACTIVE` account, `demo`.
@@ -130,7 +132,10 @@ export class ConnectPaymentAccount {
     ]);
     if (!apiKey.ok || !webhookSecret.ok) return err('internal-error');
 
-    const paymentMode = codiStatus === 'ACTIVE' ? 'live' : 'demo';
+    // #395: a store named in LIVE_PAYMENT_STORES may go live on its verified key alone; pey then
+    // charges into the CoDi account linked to that key.
+    const keyLinked = input.bankAccountId === null && this.deps.livePayments.trustsKeyLinkedAccount(store.id);
+    const paymentMode = codiStatus === 'ACTIVE' || keyLinked ? 'live' : 'demo';
     const connected = store.connectPaymentAccount(account.value).withPaymentMode(paymentMode);
     await this.deps.stores.save(connected);
 
