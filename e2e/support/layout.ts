@@ -11,7 +11,7 @@ export const expectNoHorizontalOverflow = async (page: Page): Promise<void> => {
   expect(overflow, 'horizontal overflow in px').toBeLessThanOrEqual(1);
 };
 
-/** The element's box, in CSS px. */
+/** The element's box, in CSS px. Throws instead of guessing when the element has no layout box. */
 export const box = async (locator: Locator) => {
   const rect = await locator.boundingBox();
   if (!rect) throw new Error('element has no layout box');
@@ -38,10 +38,12 @@ export const expectInFlow = async (locator: Locator): Promise<void> => {
   expect(position, 'the element is in flow, not an overlay').toBe('static');
 };
 
-/** The two boxes share at least one pixel. */
+/**
+ * The two boxes share at least one pixel. Both must have a layout box: a target that is missing
+ * or hidden is a failure, never a vacuous pass (review M2, #398).
+ */
 export const intersects = async (a: Locator, b: Locator): Promise<boolean> => {
-  const [first, second] = await Promise.all([a.boundingBox(), b.boundingBox()]);
-  if (!first || !second) return false;
+  const [first, second] = await Promise.all([box(a), box(b)]);
   return (
     first.x < second.x + second.width &&
     second.x < first.x + first.width &&
@@ -50,28 +52,16 @@ export const intersects = async (a: Locator, b: Locator): Promise<boolean> => {
   );
 };
 
-/** Neither box covers the other: the notice never sits over the title, a total or an action. */
+/**
+ * Neither box covers the other: the notice never sits over the title, a total or an action. Both
+ * elements must be visible and have a layout box, so a missing target fails instead of passing.
+ */
 export const expectNoIntersection = async (
   a: Locator,
   b: Locator,
   message = 'the two boxes must not overlap',
 ): Promise<void> => {
+  await expect(a, message).toBeVisible();
+  await expect(b, message).toBeVisible();
   expect(await intersects(a, b), message).toBe(false);
-};
-
-/**
- * Collapses the demo-mode notice when the screen shows it (#398). The notice is in flow, so it
- * adds height to the band; a spec that measures the screen's own layout folds it first, then
- * asserts the screen's promise instead of the demo-only banner's. It stays collapsed for the
- * browsing session, so no later assertion in the same test sees the expanded card again.
- */
-export const collapseDemoNotice = async (page: Page): Promise<void> => {
-  const notice = page.locator('at-demo-notice');
-  // The audience signal may still be on its way on a just-navigated screen: give it a moment.
-  await notice.waitFor({ state: 'visible', timeout: 2_000 }).catch(() => undefined);
-  if (!(await notice.isVisible())) return;
-  const collapse = notice.getByRole('button', { name: 'Ocultar el aviso' });
-  if (!(await collapse.isVisible())) return;
-  await collapse.click();
-  await expect(notice.locator('.at-demo-notice__strip')).toBeVisible();
 };

@@ -59,8 +59,8 @@ test('a buyer buys in the demo store and finds the purchase, with its lines, in 
   // The receipt was just issued and this phone can open it: the purchase is valid.
   await expect(row.locator('.at-badge')).toHaveText('Vigente');
 
-  // Screenshot artifact for the PR (reference viewport): dismiss the demo notice so the
-  // overlay does not cover the list in the artifact.
+  // Screenshot artifact for the PR (reference viewport): fold the demo notice into its labelled
+  // strip (it is part of the masthead, never an overlay) so the screenshot shows the list clearly.
   await page.getByRole('button', { name: 'Ocultar el aviso' }).click();
   await page.screenshot({ path: 'docs/screenshots/purchases.png', fullPage: true });
 

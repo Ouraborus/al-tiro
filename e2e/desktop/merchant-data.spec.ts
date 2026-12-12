@@ -1,12 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { signInSeller } from '../support/roles';
-import {
-  box,
-  collapseDemoNotice,
-  expectAboveTheFold,
-  expectNoHorizontalOverflow,
-  viewport,
-} from '../support/layout';
+import { box, expectAboveTheFold, expectNoHorizontalOverflow, viewport } from '../support/layout';
 
 /**
  * The seller's panel and catalog on an iPad and a laptop (#372): the panel widens its column and,
@@ -30,9 +24,8 @@ test('the panel uses the width: sales and exit checks side by side on desktop', 
   } else {
     expect(checksBox.y).toBeGreaterThan(salesBox.y);
   }
-  // The demo notice is part of the demo-mode band (#398); fold it so this measures the panel's
-  // own layout promise, not the height of the demo-only banner.
-  await collapseDemoNotice(page);
+  // The demo-mode notice is expanded above the numbers (#398); the panel still keeps its amount
+  // in the first screen with it, so this asserts the real screen, not a folded variant.
   await expectAboveTheFold(page, page.locator('.merchant-metrics__amount'));
   await expectNoHorizontalOverflow(page);
 });
