@@ -114,6 +114,8 @@ function pwaDist(path: string, logger: Logger): { distPath: string } | null {
  * settled here (#397): the guard is the checkout's immutable flag, never the store's current
  * payment mode, so a real checkout can never be marked paid from the development route, and a
  * simulated settlement never resolves the store's live gateway or touches real credentials.
+ *
+ * HACKATHON(#31): remove after Hackatón México 2026 (judges' no-money demo of the real flow).
  */
 function paymentSimulation(
   persistence: Persistence,

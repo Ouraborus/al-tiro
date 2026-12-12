@@ -39,8 +39,13 @@ const REFUSAL_MESSAGES: Record<SimulatePaymentRefusal, string> = {
 };
 
 /**
- * Development only (`ADAPTERS=fake`): plays the shopper's bank so the PWA can be demoed before
- * pey credentials exist. Never mounted with real payment adapters. Not part of the public contract.
+ * Plays the shopper's bank in the demo: it answers a checkout **created as simulated**, and nothing
+ * else (#397). The router IS mounted in every deployment on purpose (a live store offers the
+ * simulated payment next to real CoDi at checkout; a demo store only simulates), so its guard is
+ * the checkout's immutable `simulated` flag, not the adapter mode. A real checkout can never be
+ * marked paid here. Not part of the public contract.
+ *
+ * HACKATHON(#31): remove after Hackatón México 2026 (judges' no-money demo of the real flow).
  */
 export function devRoutes(simulate: SimulatePayment, simulateSession?: SimulateSessionPayment): Router {
   const router = Router();

@@ -20,10 +20,14 @@ async function aLiveStore(page: Page): Promise<string> {
   const code = await createStore(page, `Abarrotes Vivo ${suffix}`);
   await page.getByRole('link', { name: 'Conectar mis cobros con pey' }).click();
   await expect(page).toHaveURL(/\/alta\/pagos\/[\w-]+$/);
+  // With LIVE_PAYMENT_STORES=* the screen takes the real form (not the hackathon demo one):
+  // only the key and the webhook secret, and a key-only connect goes live (#395).
   await page.getByLabel('Llave de API de pey').fill('pk_test_e2e_vivo_1');
   await page.getByLabel('Secreto del webhook').fill('whsec_e2e_vivo_1');
-  await page.getByRole('button', { name: 'Probar la conexión' }).click();
-  await expect(page.getByRole('heading', { level: 2, name: 'Tus cobros ya están listos' })).toBeFocused();
+  await page.getByRole('button', { name: 'Guardar y revisar' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Ya cobras con CoDi' })).toBeFocused({
+    timeout: 10_000,
+  });
   return code;
 }
 

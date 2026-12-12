@@ -38,6 +38,7 @@ const unwrapCode = (raw: string) => {
 const gatewayStub = (result: Awaited<ReturnType<PaymentGateway['createRequest']>>) => {
   const calls: unknown[] = [];
   const gateway: PaymentGateway = {
+    simulated: false,
     createRequest: (input) => {
       calls.push(input);
       return Promise.resolve(result);

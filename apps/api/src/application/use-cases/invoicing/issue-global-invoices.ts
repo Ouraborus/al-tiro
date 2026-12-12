@@ -293,16 +293,19 @@ export class IssueGlobalInvoices {
     frozen: readonly ReceiptId[] | null,
   ): Promise<Built> {
     const inPeriod = await this.deps.receipts.listIssuedBetween(store.id, period.start, period.end);
-    let receipts: readonly Receipt[] = inPeriod;
+    // A simulated purchase never charged the merchant's account, so it is not invoiced: a CFDI
+    // must match what pey actually collected (#397).
+    const invoicedReceipts = inPeriod.filter((receipt) => !receipt.simulated);
+    let receipts: readonly Receipt[] = invoicedReceipts;
     let invoiced: ReadonlySet<ReceiptId> = new Set();
     if (frozen) {
       const keep = new Set(frozen);
-      receipts = inPeriod.filter((receipt) => keep.has(receipt.id));
+      receipts = invoicedReceipts.filter((receipt) => keep.has(receipt.id));
       await this.warnIfInvoicedTwice(store.id, period, frozen);
     } else if (this.deps.nominativelyInvoiced) {
       invoiced = await this.deps.nominativelyInvoiced(
         store.id,
-        inPeriod.map((receipt) => receipt.id),
+        invoicedReceipts.map((receipt) => receipt.id),
       );
     }
 

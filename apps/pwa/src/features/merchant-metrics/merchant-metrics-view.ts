@@ -371,6 +371,8 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
   }
 
   private salesCard(copy: Copy, metrics: StoreMetricsDto): HTMLElement {
+    // A live store's figures exclude simulated payments (#397); a demo store's include them.
+    const liveStore = this.stores.find((store) => store.id === metrics.storeId)?.paymentMode === 'live';
     const card = el('section', 'at-surface merchant-metrics__sales');
     const heading = el('h2', 'merchant-metrics__section-title', copy.sales.heading);
     heading.tabIndex = -1;
@@ -383,6 +385,19 @@ export class MerchantMetricsView extends HTMLElement implements FeatureView {
       this.fact(formatMoney(metrics.averageTicketCentavos), copy.sales.average),
     );
     card.append(facts, el('p', 'merchant-metrics__hint', copy.sales.averageHint));
+    // Simulated payments are never silently dropped from the panel: the line says whether they
+    // count, and it is derived from the store's mode, never guessed from the numbers (#397).
+    if (metrics.simulatedTransactions > 0) {
+      const note = el(
+        'p',
+        'merchant-metrics__simulated',
+        liveStore
+          ? copy.simulated.excluded(metrics.simulatedTransactions)
+          : copy.simulated.included(metrics.simulatedTransactions),
+      );
+      note.setAttribute('role', 'status');
+      card.append(note);
+    }
     return card;
   }
 

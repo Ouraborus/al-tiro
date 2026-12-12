@@ -48,6 +48,7 @@ const aPaidEvent = (overrides: {
 });
 
 const gatewayReturning = (event: PaymentWebhookEvent): PaymentGateway => ({
+  simulated: false,
   createRequest: () => {
     throw new Error('not used');
   },
@@ -119,6 +120,7 @@ describe('HandlePaymentWebhook', () => {
 
   it('rejects a webhook that fails signature verification', async () => {
     const gateway: PaymentGateway = {
+      simulated: false,
       createRequest: () => {
         throw new Error('not used');
       },

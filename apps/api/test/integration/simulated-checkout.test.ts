@@ -159,6 +159,10 @@ describe('a live store with both checkout modes (#397)', () => {
     const settle = await api.post(`/v1/dev/sessions/${sessionId}/checkout/settle`, { outcome: 'paid' });
     expect(settle.status).toBe(409);
     expect(errorCode(settle.body)).toBe('checkout-in-progress');
+    // The typed refusal, not the fake bank's "unknown request": the guard read the checkout flag.
+    expect((settle.body as { error: { message: string } }).error.message).toContain(
+      'Only a checkout created as simulated can be settled by the demo bank',
+    );
     // Nothing settled: the checkout keeps waiting for the real provider.
     const checkout = CheckoutDto.parse((await api.get(`/v1/sessions/${sessionId}/checkout`)).body);
     expect(checkout.status).toBe('requested');

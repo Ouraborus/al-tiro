@@ -375,6 +375,22 @@ export const merchantMetrics = {
     week: '7 días',
     month: '30 días',
   },
+  /**
+   * Simulated payments (#397). A live store's real numbers exclude them, so the panel says they
+   * do not count as sales; a demo store only makes simulated payments and they are already in its
+   * own sales. The line never mixes the two.
+   */
+  simulated: {
+    label: 'Pagos simulados',
+    excluded: (count: number) =>
+      count === 1
+        ? '1 pago simulado en el periodo no cuenta como venta.'
+        : `${count.toLocaleString('es-MX')} pagos simulados en el periodo no cuentan como ventas.`,
+    included: (count: number) =>
+      count === 1
+        ? '1 pago simulado en el periodo: en esta tienda de demostración ya está en tus ventas.'
+        : `${count.toLocaleString('es-MX')} pagos simulados en el periodo: en esta tienda de demostración ya están en tus ventas.`,
+  },
   sales: {
     heading: 'Ventas',
     label: 'Vendiste',

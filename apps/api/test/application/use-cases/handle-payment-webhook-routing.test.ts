@@ -35,6 +35,7 @@ const SECRET_B = 'secret-b';
 
 /** A stand-in provider: the "signature" is the secret itself, the event carries `accountId`. */
 const gatewaySignedWith = (secret: string): PaymentGateway => ({
+  simulated: false,
   createRequest: () => {
     throw new Error('not used');
   },

@@ -31,12 +31,11 @@ import type { CheckoutId, Money, PaymentRequestId, Result, StoreId } from '@al-t
  */
 export interface PaymentGateway {
   /**
-   * `true` for the deployment's simulated provider (the fake bank) and absent for a real
-   * provider. It is how the money path keeps the two families apart (#397): a checkout created
-   * simulated settles only through the simulated provider, and a real provider's webhook never
-   * settles it. Adapters do not need to declare it; only the simulated one must.
+   * `true` for the deployment's simulated provider (the fake bank), `false` for a real one.
+   * Required, so a new adapter cannot default into the wrong family: the money path keeps the two
+   * apart (#397) and a checkout created simulated settles only through the simulated provider.
    */
-  readonly simulated?: boolean;
+  readonly simulated: boolean;
   createRequest(input: CreatePaymentRequest): Promise<Result<PaymentRequestCreated, CreateRequestError>>;
   parseWebhook(webhook: RawWebhook): Result<PaymentWebhookEvent, WebhookError>;
   getStatus(query: PaymentStatusQuery): Promise<Result<PaymentStatusSnapshot, StatusError>>;

@@ -362,6 +362,19 @@ describe('MerchantMetricsView', () => {
     expect(link?.getAttribute('aria-label')).toBe(copy.products);
   });
 
+  it('says whether simulated payments count as sales, from the store mode (#397)', async () => {
+    // The in-memory merchant's store is a demo store: its simulated payments are its sales, and
+    // the note must say so instead of silently dropping them.
+    const { view } = await mount({
+      metrics: { ...METRICS, simulatedSalesCentavos: 100, simulatedTransactions: 1 },
+    });
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('.merchant-metrics__simulated')?.textContent).toBe(
+        copy.simulated.included(1),
+      ),
+    );
+  });
   it('labels the seeded store with a visible demonstration-data banner (#108)', async () => {
     const { view } = await mount({ metrics: { ...METRICS, demoData: true } });
     await settle(view);

@@ -41,7 +41,7 @@ const unwrapCode = (raw: string) => {
 const gatewayStub = (simulated: boolean) => {
   const calls: { readonly simulated: boolean; readonly idempotencyKey: string }[] = [];
   const gateway: PaymentGateway = {
-    ...(simulated ? { simulated: true } : {}),
+    simulated,
     createRequest: (input) => {
       calls.push({ simulated, idempotencyKey: input.idempotencyKey });
       return Promise.resolve({
@@ -182,6 +182,19 @@ describe('CreateCheckout simulated mode (#397)', () => {
     expect(await repos.checkouts.findLatestBySessionId(SESSION)).toBeNull();
   });
 
+  it('forces simulated when the resolved store gateway is the simulated provider (#397)', async () => {
+    await seedStore(LIVE_STORE, 'live');
+    const fakeAsStore = gatewayStub(true);
+
+    const result = await createCheckout(fakeAsStore, fakeAsStore).execute(SESSION, channel, false);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // The live store record resolves to the simulated provider (e.g. outside the live-payments
+    // policy): the server must not create a real checkout the fake bank would settle.
+    expect(result.value.simulated).toBe(true);
+    expect(fakeAsStore.calls).toHaveLength(1);
+  });
   it('forces simulated on a demo store and ignores a client trying to make it real', async () => {
     for (const requested of [undefined, false]) {
       repos = inMemoryRepositories();

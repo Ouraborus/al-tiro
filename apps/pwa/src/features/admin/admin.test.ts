@@ -249,6 +249,21 @@ describe('AdminView', () => {
     );
   });
 
+  it('reports live stores simulated payments apart, never as real sales (#397)', async () => {
+    const simulated = {
+      salesCentavos: 2_650,
+      transactions: 1,
+      checks: { total: 0, matched: 0, mismatch: 0 },
+    };
+    const { view } = mount(successApi({ ...OVERVIEW, totals: { ...OVERVIEW.totals, simulated } }));
+    await settle(view);
+
+    const line = view.querySelector('.admin__simulated');
+    expect(line?.textContent).toContain(copy.totals.simulated);
+    expect(line?.textContent).toContain(copy.totals.simulatedLine('$26.50', 1));
+    // The real figure is untouched by the simulated bucket.
+    expect(view.querySelector('.admin__amount')?.textContent).toBe(formatMoney(160_140));
+  });
   it('renders one card per store with its owner, entry code, payment mode and numbers', async () => {
     const { view } = mount(successApi(OVERVIEW));
     await settle(view);

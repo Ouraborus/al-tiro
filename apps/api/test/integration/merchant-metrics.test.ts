@@ -1,10 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { StoreMetricsDto, StoreProfileDto } from '@al-tiro/contracts';
+import { CheckoutDto, SessionDto, StoreMetricsDto, StoreProfileDto } from '@al-tiro/contracts';
 import {
   Checkout,
-  Money,
   Receipt,
   checkoutId,
   paymentRequestId,
@@ -78,32 +77,24 @@ const setupMerchantWithStore = async (http: HttpClient, name = 'Abarrotes Métri
 };
 
 /**
- * Saves one real paid purchase through the repositories: the store created at `/alta` under
- * `ADAPTERS=fake` runs simulated (#397), so a real CoDi receipt cannot be produced over HTTP
- * here; the endpoint under test is the metrics read, not how the sale happened.
+ * Buys one product through the shopping flow and settles it with the demo bank. Under
+ * `ADAPTERS=fake` a store registered at `/alta` runs in demo mode (#397), so its checkout is
+ * simulated and no money moves — which is exactly the demo-store semantics this endpoint must
+ * keep counting as the store's sales, through the same HTTP path the PWA uses.
  */
-const seedRealSale = async (
-  server: Awaited<ReturnType<typeof startMetricsServer>>,
-  store: StoreProfileDto,
-  centavos: number,
-  paidAt: Date,
-) => {
-  const base = aPaidCheckout(paidAt).toSnapshot();
-  const requestId = paymentRequestId('pr-metrics-http');
-  const checkout = Checkout.restore({
-    ...base,
-    id: checkoutId('co-metrics-http'),
-    storeId: toStoreId(store.id),
-    amount: Money.of(centavos),
-    paymentRequest: base.paymentRequest ? { ...base.paymentRequest, id: requestId } : null,
-    payment: base.payment
-      ? { ...base.payment, paymentRequestId: requestId, amount: Money.of(centavos) }
-      : null,
+const payOneProduct = async (http: HttpClient, store: StoreProfileDto, barcode: string) => {
+  const session = SessionDto.parse((await http.post('/v1/sessions', { storeCode: store.entryCode })).body);
+  const base = `/v1/sessions/${session.sessionId}`;
+  expect((await http.post(`${base}/cart/items`, { barcode })).status).toBe(200);
+  const checkout = CheckoutDto.parse(
+    (await http.post(`${base}/checkout`, { channel: { kind: 'push', phone: '5512345678' } })).body,
+  );
+  // The simulated bank answers for the demo store: no provider exists in ADAPTERS=fake.
+  const settle = await http.post(`/v1/dev/sessions/${session.sessionId}/checkout/settle`, {
+    outcome: 'paid',
   });
-  await server.composed.repositories.checkouts.save(checkout);
-  const issued = Receipt.issue({ id: receiptId('r-metrics-http'), checkout, now: paidAt });
-  if (!issued.ok) throw new Error(`fixture: ${issued.error}`);
-  await server.composed.repositories.receipts.save(issued.value.receipt);
+  expect(settle.status).toBe(200);
+  return checkout;
 };
 
 describe('merchant metrics over HTTP', () => {
@@ -118,7 +109,8 @@ describe('merchant metrics over HTTP', () => {
       expect(product?.pricing.kind).toBe('unit');
       if (!product || product.pricing.kind !== 'unit') throw new Error('no unit product');
       const priceCentavos = product.pricing.price.centavos;
-      await seedRealSale(server, store, priceCentavos, new Date('2026-12-01T12:00:00.000Z'));
+      const checkout = await payOneProduct(http, store, product.barcode?.value ?? '');
+      expect(checkout.simulated).toBe(true);
 
       // 12:00Z is 06:00 in Mexico City, inside the local day of 2026-12-01.
       const response = await http.get(

@@ -49,6 +49,7 @@ const unwrapCode = (raw: string) => {
 const gatewayStub = () => {
   const calls: unknown[] = [];
   const gateway: PaymentGateway = {
+    simulated: false,
     createRequest: (input) => {
       calls.push(input);
       return Promise.resolve({

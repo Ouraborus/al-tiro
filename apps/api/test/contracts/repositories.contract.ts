@@ -2135,6 +2135,59 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         });
       });
 
+      it('splits simulated receipts and their checks from the real numbers (#397)', async () => {
+        const at = (iso: string) => new Date(iso);
+        const realCheckout = paidCheckoutWith('co-real', at('2026-12-02T18:00:00.000Z'));
+        const simulatedCheckout = Checkout.restore({
+          ...aPaidCheckout(at('2026-12-02T18:20:00.000Z'), { simulated: true }).toSnapshot(),
+          id: checkoutId('co-simulated'),
+          storeId: DEMO_STORE,
+        });
+        await repos.receipts.save(receiptFor(realCheckout, 're-real', at('2026-12-02T18:00:00.000Z')));
+        await repos.receipts.save(
+          receiptFor(simulatedCheckout, 're-simulated', at('2026-12-02T18:20:00.000Z')),
+        );
+        for (const [id, receiptIdValue] of [
+          ['check-real', 're-real'],
+          ['check-simulated', 're-simulated'],
+        ] as const) {
+          await repos.auditChecks.upsert({
+            id,
+            storeId: DEMO_STORE,
+            receiptId: receiptIdValue,
+            outcome: 'matched',
+            totalCentavos: 5_300,
+            checkedAt: at('2026-12-02T19:00:00.000Z'),
+          });
+        }
+
+        // A live store's dashboard: real numbers only, simulated reported apart, and the
+        // simulated pass's check is not real-sale evidence.
+        const live = await repos.metrics.read(DEMO_STORE, WINDOW, DEFAULT_TIME_ZONE);
+        expect(live).toEqual({
+          salesCentavos: 5_300,
+          transactions: 1,
+          simulatedSalesCentavos: 5_300,
+          simulatedTransactions: 1,
+          byHour: emptyHours.map((bucket) =>
+            bucket.hour === 12 ? { hour: 12, transactions: 1, salesCentavos: 5_300 } : bucket,
+          ),
+          checks: { total: 1, matched: 1, mismatch: 0 },
+        });
+
+        // A demo store's own dashboard: it only has simulated sales, so they count as before.
+        const demo = await repos.metrics.read(DEMO_STORE, WINDOW, DEFAULT_TIME_ZONE, {
+          includeSimulated: true,
+        });
+        expect(demo).toMatchObject({
+          salesCentavos: 10_600,
+          transactions: 2,
+          simulatedSalesCentavos: 5_300,
+          simulatedTransactions: 1,
+          checks: { total: 2, matched: 2, mismatch: 0 },
+        });
+        expect(demo.byHour[12]).toEqual({ hour: 12, transactions: 2, salesCentavos: 10_600 });
+      });
       it('aggregates sales, local hour buckets and checks inside the half-open window, per store', async () => {
         // 2026-12-03T05:30Z is 23:30 on Dec 2 in Mexico City; 18:15Z is 12:15.
         const evening = receiptFor(
