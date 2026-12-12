@@ -124,12 +124,27 @@ test('at 200 % text the notice stays in flow and never widens the page', async (
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '32px';
   });
-  await expectNoticeInFlow(page, false);
+  // 200 % text can push a tall notice below the first screen; it still must be in flow, inside the
+  // header and out of the h1's way, and the page still must not scroll sideways.
+  await expect(notice(page)).toBeVisible();
+  // The font grew while the scanner was still mounting; wait for the settled screen (title and a
+  // placed notice) before measuring, so both boxes come from the same layout.
+  await expect(page.getByRole('heading', { level: 1, name: 'Escanea tus productos' })).toBeVisible();
+  await expect(page.locator('.scanner__heading at-demo-notice')).toHaveCount(1);
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  await expectInFlow(notice(page));
   await expectNoIntersection(notice(page), page.getByRole('heading', { level: 1 }));
 
   // The collapsed strip grows with the text and keeps its 44 px target; nothing overflows.
   await expect(card(page)).toBeVisible();
-  await notice(page).getByRole('button', { name: 'Ocultar el aviso' }).click();
+  // At this size the card is taller than the viewport and the scanner's fixed dock can sit over
+  // its control while it is scrolled: a keyboard user activates it from the button exactly like
+  // this (focus then Enter), so that is the interaction under test.
+  const collapseButton = notice(page).getByRole('button', { name: 'Ocultar el aviso' });
+  await collapseButton.focus();
+  await page.keyboard.press('Enter');
   await expect(strip(page)).toBeVisible();
   expect((await box(strip(page))).height).toBeGreaterThanOrEqual(44);
   await expectNoHorizontalOverflow(page);

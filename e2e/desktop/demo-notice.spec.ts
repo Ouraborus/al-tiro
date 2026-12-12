@@ -111,7 +111,13 @@ test('merchant screens keep the merchant notice clear of their title and primary
   await expectNoIntersection(notice(page), page.locator('.merchant-metrics__amount').first());
   await expectNoHorizontalOverflow(page);
 
-  await page.goto('/alta/equipo');
+  // The notice follows the merchant journey: from the panel, the same app instance opens the
+  // seller's team screen and the notice stays visible, in the new band.
+  await page.getByRole('button', { name: 'Abrir el menú' }).click();
+  const menu = page.getByRole('dialog', { name: 'Menú' });
+  await expect(menu).toBeVisible();
+  await menu.getByRole('link', { name: 'Equipo' }).click();
+  await expect(page).toHaveURL(/\/alta\/equipo$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Tu equipo' })).toBeVisible();
   await expectNoticeInFlow(page);
   const add = page.getByRole('button', { name: 'Agregar revisor' });
@@ -119,6 +125,13 @@ test('merchant screens keep the merchant notice clear of their title and primary
   await expectNoIntersection(notice(page), page.getByRole('heading', { level: 1 }));
   await expectNoIntersection(notice(page), add, 'the notice must not cover the primary action');
   await expectNoHorizontalOverflow(page);
+
+  // A direct load of the staff screen reports the same store, so the notice follows the seller
+  // instead of only surviving an in-app navigation.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tu equipo' })).toBeVisible();
+  await expectNoticeInFlow(page);
+  await expect(card(page)).toContainText('Estás en modo demostración');
 });
 
 test('the collapsed strip is a labelled, full-width row that survives a reload', async ({ page }) => {
@@ -138,7 +151,8 @@ test('the collapsed strip is a labelled, full-width row that survives a reload',
   const stripBox = await box(strip(page));
   expect(stripBox.height, 'the strip keeps a 44 px target').toBeGreaterThanOrEqual(44);
 
-  // A full-width row of the band, not a chip: it spans the band's content column.
+  // A full-width row of the notice, not a chip: it spans the band's content column, capped at
+  // 40rem on the widest screens so a notice never becomes a full-screen banner.
   const bandContent = await page
     .locator('.at-screen .at-band')
     .first()
@@ -146,7 +160,15 @@ test('the collapsed strip is a labelled, full-width row that survives a reload',
       const style = getComputedStyle(band);
       return band.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     });
-  expect(Math.abs(stripBox.width - bandContent), 'the strip spans the band column').toBeLessThanOrEqual(2);
+  const expectedWidth = Math.min(bandContent, 40 * 16);
+  expect(Math.abs(stripBox.width - expectedWidth), 'the strip fills the notice width').toBeLessThanOrEqual(2);
+  const noticeBox = await box(notice(page));
+  expect(Math.abs(stripBox.width - noticeBox.width), 'the strip uses the whole notice').toBeLessThanOrEqual(
+    2,
+  );
+  // Start-aligned with the band's title, not floating at the window centre.
+  const title = await box(page.getByRole('heading', { level: 1 }));
+  expect(Math.abs(stripBox.x - title.x), 'the strip starts with the title').toBeLessThanOrEqual(2);
   await expectNoIntersection(notice(page), page.getByRole('heading', { level: 1 }));
   await expectNoHorizontalOverflow(page);
 

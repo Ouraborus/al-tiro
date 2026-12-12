@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { enterStore, signInBuyer } from '../support/roles';
-import { box, expectAboveTheFold, expectNoHorizontalOverflow, viewport } from '../support/layout';
+import {
+  box,
+  collapseDemoNotice,
+  expectAboveTheFold,
+  expectNoHorizontalOverflow,
+  viewport,
+} from '../support/layout';
 
 /**
  * The shopper journey on an iPad portrait (`tablet`) and a laptop (`desktop`), #369. Every screen
@@ -82,6 +88,9 @@ test('the scanner keeps a contained camera frame with the controls under it', as
 
   const manual = page.locator('.scanner__manual-button');
   await expect(manual).toBeVisible();
+  // The demo notice sits in the scanner's header (#398); fold it before asserting that the
+  // scanner's own controls fit the first screen.
+  await collapseDemoNotice(page);
   await expectAboveTheFold(page, manual);
   const manualBox = await box(manual);
   expect(manualBox.width).toBeGreaterThanOrEqual(44);

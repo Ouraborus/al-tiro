@@ -58,3 +58,20 @@ export const expectNoIntersection = async (
 ): Promise<void> => {
   expect(await intersects(a, b), message).toBe(false);
 };
+
+/**
+ * Collapses the demo-mode notice when the screen shows it (#398). The notice is in flow, so it
+ * adds height to the band; a spec that measures the screen's own layout folds it first, then
+ * asserts the screen's promise instead of the demo-only banner's. It stays collapsed for the
+ * browsing session, so no later assertion in the same test sees the expanded card again.
+ */
+export const collapseDemoNotice = async (page: Page): Promise<void> => {
+  const notice = page.locator('at-demo-notice');
+  // The audience signal may still be on its way on a just-navigated screen: give it a moment.
+  await notice.waitFor({ state: 'visible', timeout: 2_000 }).catch(() => undefined);
+  if (!(await notice.isVisible())) return;
+  const collapse = notice.getByRole('button', { name: 'Ocultar el aviso' });
+  if (!(await collapse.isVisible())) return;
+  await collapse.click();
+  await expect(notice.locator('.at-demo-notice__strip')).toBeVisible();
+};
