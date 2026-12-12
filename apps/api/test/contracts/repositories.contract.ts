@@ -394,6 +394,20 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
           failureReason: status === 'failed' ? 'stale-writer' : null,
         });
 
+      it('round-trips the immutable simulated flag and keeps a real checkout real (#397)', async () => {
+        const simulated = Checkout.restore({
+          ...aRequestedCheckout().toSnapshot(),
+          simulated: true,
+        });
+        await repos.checkouts.save(simulated);
+        const found = await repos.checkouts.findById(simulated.id);
+        expect(found?.simulated).toBe(true);
+        expect(found?.toSnapshot().simulated).toBe(true);
+
+        const real = aRequestedCheckout();
+        await repos.checkouts.save(real);
+        expect((await repos.checkouts.findById(real.id))?.simulated).toBe(false);
+      });
       it('finds a checkout by id and by payment request id, with its state machine intact', async () => {
         const requested = aRequestedCheckout();
         await repos.checkouts.save(requested);
@@ -1326,6 +1340,28 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
     });
 
     describe('receipts', () => {
+      it('round-trips the simulated mark of a receipt (#397)', async () => {
+        const simulated = Receipt.issue({
+          id: receiptId('r-simulated'),
+          checkout: aPaidCheckout(undefined, { simulated: true }),
+          now: new Date(),
+        });
+        if (!simulated.ok) throw new Error('setup');
+        expect(await repos.receipts.save(simulated.value.receipt)).toBe('saved');
+        const stored = await repos.receipts.findByCheckoutId(simulated.value.receipt.checkoutId);
+        expect(stored?.simulated).toBe(true);
+        expect(stored?.toSnapshot().simulated).toBe(true);
+
+        // Its own checkout/checkout id, so the one-receipt-per-checkout rule does not hide it.
+        const realCheckout = Checkout.restore({
+          ...aPaidCheckout().toSnapshot(),
+          id: checkoutId('co-real-receipt'),
+        });
+        const real = Receipt.issue({ id: receiptId('r-real'), checkout: realCheckout, now: new Date() });
+        if (!real.ok) throw new Error('setup');
+        await repos.receipts.save(real.value.receipt);
+        expect((await repos.receipts.findById(real.value.receipt.id))?.simulated).toBe(false);
+      });
       it('finds a receipt by id and by checkout, and persists verification count', async () => {
         const issued = Receipt.issue({ id: receiptId('r-1'), checkout: aPaidCheckout(), now: new Date() });
         if (!issued.ok) throw new Error('setup');
@@ -2092,6 +2128,8 @@ export function describeRepositoriesContract(name: string, setup: () => Reposito
         expect(await repos.metrics.read(DEMO_STORE, WINDOW, DEFAULT_TIME_ZONE)).toEqual({
           salesCentavos: 0,
           transactions: 0,
+          simulatedSalesCentavos: 0,
+          simulatedTransactions: 0,
           byHour: emptyHours,
           checks: { total: 0, matched: 0, mismatch: 0 },
         });

@@ -72,7 +72,18 @@ export interface CreateCheckoutDependencies {
 export class CreateCheckout {
   constructor(private readonly deps: CreateCheckoutDependencies) {}
 
-  async execute(sessionId: SessionId, channel: PaymentChannelDto): Promise<AppResult<Checkout>> {
+  /**
+   * Opens a checkout and sends its payment request. `simulated` is the shopper's explicit
+   * choice (#397): a checkout created simulated charges nothing through the deployment's
+   * simulated bank and is marked so end to end. A store whose payments are simulated (the demo
+   * store, or a store outside the hackathon live allowlist) forces the flag: no client can create
+   * a real checkout there.
+   */
+  async execute(
+    sessionId: SessionId,
+    channel: PaymentChannelDto,
+    simulatedRequest = false,
+  ): Promise<AppResult<Checkout>> {
     const context = await loadShopperContext(this.deps, sessionId);
     if (!context.ok) return context;
     const { session, store, cart } = context.value;
@@ -89,8 +100,23 @@ export class CreateCheckout {
       return err('checkout-in-progress');
     }
 
-    const gateway = await this.deps.gateways.forStore(store.id);
-    if (!gateway.ok) return err('store-not-connected');
+    // A simulated checkout resolves the simulated provider directly (#397): a live store with no
+    // usable live gateway can still offer the simulation, and a real checkout keeps today's
+    // store-resolved gateway and its `store-not-connected` refusal.
+    const resolved = simulatedRequest
+      ? await this.deps.gateways.forCheckout({ storeId: store.id, simulated: true })
+      : await this.deps.gateways.forStore(store.id);
+    if (!resolved.ok) return err('store-not-connected');
+    const gateway = resolved.value;
+    // The server decides the immutable mode: a demo store (or any store the deployment serves
+    // with the simulated provider) can never create a real checkout, whatever the client asked.
+    const simulated = simulatedRequest || store.paymentMode === 'demo' || gateway.simulated === true;
+    if (simulated && !simulatedRequest) {
+      this.deps.logger.info('checkout forced simulated: the store does not charge real money', {
+        storeId: store.id,
+        paymentMode: store.paymentMode,
+      });
+    }
 
     const lockedCart = await this.lockCart(cart);
     if (!lockedCart.ok) return lockedCart;
@@ -103,6 +129,8 @@ export class CreateCheckout {
       // The purchase keeps the visit's owner (#342): the shopping session is swept by retention,
       // so the checkout is the durable place the buyer's history is read from.
       buyerAccountId: session.buyerAccountId,
+      // Immutable from here on: every settlement and metric path reads this flag (#397).
+      simulated,
     });
     if (!opened.ok) return err('empty-cart');
     const openedSave = await this.deps.repos.checkouts.save(opened.value);
@@ -129,7 +157,7 @@ export class CreateCheckout {
       });
     }
 
-    const request = await gateway.value.createRequest({
+    const request = await gateway.createRequest({
       storeId: store.id,
       checkoutId: opened.value.id,
       amount: opened.value.amount,

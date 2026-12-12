@@ -30,9 +30,12 @@ export const AdminStoreDto = z.object({
       email: z.string(),
     }),
   ),
-  /** The store's numbers over the overview window, in the store's own time zone. */
+  /** The store's real numbers over the overview window, in the store's own time zone. */
   salesCentavos: Centavos,
   transactions: z.int().check(z.nonnegative()),
+  /** Simulated payments of the same window, kept apart from every real number (#397). */
+  simulatedSalesCentavos: Centavos,
+  simulatedTransactions: z.int().check(z.nonnegative()),
   checks: MetricsChecksDto,
   createdAt: Instant,
   /**
@@ -75,10 +78,15 @@ export type AdminTotalsBreakdownDto = z.infer<typeof AdminTotalsBreakdownDto>;
 export const AdminTotalsDto = z.object({
   stores: z.int().check(z.nonnegative()),
   accounts: AdminAccountCountsDto,
-  /** Real money only: stores with a live payment account and no seeded demonstration data. */
+  /** Real money only: paid purchases that charged money, never a simulated one (#397). */
   real: AdminTotalsBreakdownDto,
   /** The seeded demonstration week and stores in simulated (`demo`) payment mode. */
   demonstration: AdminTotalsBreakdownDto,
+  /**
+   * Every simulated purchase of the window, from any store (#397). It is exposed as its own
+   * bucket so no number above mixes real and simulated money.
+   */
+  simulated: AdminTotalsBreakdownDto,
 });
 export type AdminTotalsDto = z.infer<typeof AdminTotalsDto>;
 

@@ -200,6 +200,9 @@ export const staff = {
       paidAt: 'Pagado',
       /** The store the receipt belongs to, so the door sees whose pass it is (#339). */
       store: 'Tienda',
+      /** A simulated purchase is valid; the mark says no money moved (#397). */
+      simulated: 'Pago simulado',
+      simulatedHelp: 'No se cobró nada.',
     },
   },
 } as const;

@@ -25,9 +25,18 @@ export interface HourlySales {
 }
 
 export interface MetricsSample {
+  /** Real sales only (#397): receipts of purchases that charged money. */
   readonly salesCentavos: number;
+  /** Real transactions only: the denominator of the average ticket and the check rate. */
   readonly transactions: number;
-  /** Exactly 24 buckets, in hour order; 0 when the store had no sales in the window. */
+  /**
+   * Simulated receipts of the window, kept apart from every real number (#397). A simulated
+   * checkout never charges money, so it is exposed for the dashboard to say "N pagos simulados
+   * no cuentan como ventas", never added to `salesCentavos` or `transactions`.
+   */
+  readonly simulatedSalesCentavos: number;
+  readonly simulatedTransactions: number;
+  /** Exactly 24 real buckets, in hour order; 0 when the store had no real sales in the window. */
   readonly byHour: readonly HourlySales[];
   /** Exit checks performed in the window. */
   readonly checks: {

@@ -14,20 +14,29 @@ import { localHourOfDay } from '../../../application/services/metrics-window.js'
  * border changes its UTC offset inside a 366-day window, so one fixed shift would bucket some
  * sales wrong. The adapter buckets each row with `localHourOfDay` in application code (#153).
  */
-export const RECEIPTS_IN_WINDOW_SQL = `SELECT issued_at, total_centavos
+export const RECEIPTS_IN_WINDOW_SQL = `SELECT issued_at, total_centavos, simulated
 FROM receipts
 WHERE store_id = ? AND issued_at >= ? AND issued_at < ?`;
 
-/** Exit checks of the window, from the table the staff verify flow already writes. */
+/**
+ * Exit checks of the window, from the table the staff verify flow already writes. A check of a
+ * simulated receipt is not real-sale evidence (#397), so it is excluded: the left join keeps a
+ * check whose receipt was already swept by retention (a row written before the flag existed)
+ * counted as real, exactly like the in-memory adapter.
+ */
 export const AUDIT_CHECKS_SQL = `SELECT COUNT(*) AS total,
-       COALESCE(SUM(outcome = 'matched'), 0) AS matched,
-       COALESCE(SUM(outcome = 'mismatch'), 0) AS mismatch
-FROM audit_checks
-WHERE store_id = ? AND checked_at >= ? AND checked_at < ?`;
+       COALESCE(SUM(ac.outcome = 'matched'), 0) AS matched,
+       COALESCE(SUM(ac.outcome = 'mismatch'), 0) AS mismatch
+FROM audit_checks ac
+LEFT JOIN receipts r ON r.id = ac.receipt_id
+WHERE ac.store_id = ? AND ac.checked_at >= ? AND ac.checked_at < ?
+  AND COALESCE(r.simulated, 0) = 0`;
 
 interface ReceiptRow {
   readonly issued_at: string;
   readonly total_centavos: number;
+  /** 1 for a purchase created against the simulated bank (#397), 0 for a real one. */
+  readonly simulated: number;
 }
 
 interface ChecksRow {
@@ -56,10 +65,18 @@ export class SqliteMetricsRepository implements MetricsRepository {
     }));
     let salesCentavos = 0;
     let transactions = 0;
+    let simulatedSalesCentavos = 0;
+    let simulatedTransactions = 0;
     for (const row of this.db
       .prepare(RECEIPTS_IN_WINDOW_SQL)
       .all(storeId, from, to) as unknown as ReceiptRow[]) {
       const centavos = Number(row.total_centavos);
+      if (Number(row.simulated) === 1) {
+        // Simulated money is counted in its own bucket and never in a real number (#397).
+        simulatedSalesCentavos += centavos;
+        simulatedTransactions += 1;
+        continue;
+      }
       salesCentavos += centavos;
       transactions += 1;
       const hour = localHourOfDay(timeZone, new Date(row.issued_at));
@@ -76,6 +93,8 @@ export class SqliteMetricsRepository implements MetricsRepository {
     return {
       salesCentavos,
       transactions,
+      simulatedSalesCentavos,
+      simulatedTransactions,
       byHour,
       checks: {
         total: Number(checks.total),

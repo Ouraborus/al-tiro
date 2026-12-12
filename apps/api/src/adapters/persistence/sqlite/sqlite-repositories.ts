@@ -380,12 +380,13 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
     try {
       const result = this.db
         .prepare(
-          `INSERT INTO checkouts (id, store_id, session_id, buyer_account_id, created_at, paid_at, payment_request_id, status, needs_review_at, version, data)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO checkouts (id, store_id, session_id, buyer_account_id, created_at, paid_at, payment_request_id, status, needs_review_at, version, simulated, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET payment_request_id = excluded.payment_request_id,
              buyer_account_id = excluded.buyer_account_id,
              status = excluded.status, paid_at = excluded.paid_at,
-             needs_review_at = excluded.needs_review_at, version = excluded.version, data = excluded.data
+             needs_review_at = excluded.needs_review_at, version = excluded.version,
+             simulated = excluded.simulated, data = excluded.data
            -- A paid checkout is terminal (#174) and a versioned write only lands on the version it
            -- loaded (#175); both are defence in depth for the stale-writer race.
            WHERE checkouts.status <> 'paid' AND (? IS NULL OR checkouts.version = ?)`,
@@ -401,6 +402,8 @@ export class SqliteCheckoutRepository implements CheckoutRepository {
           checkout.status,
           checkout.needsReview?.recordedAt.toISOString() ?? null,
           checkout.version,
+          // Derived copy of the immutable snapshot flag (#397); metrics split real from simulated.
+          checkout.simulated ? 1 : 0,
           encode(checkout.toSnapshot()),
           expected,
           expected,
@@ -483,11 +486,11 @@ export class SqliteReceiptRepository implements ReceiptRepository {
     const expected = expectedVersion ?? null;
     const result = this.db
       .prepare(
-        `INSERT INTO receipts (id, store_id, checkout_id, issued_at, total_centavos, version, data)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO receipts (id, store_id, checkout_id, issued_at, total_centavos, version, simulated, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET data = excluded.data,
            issued_at = excluded.issued_at, total_centavos = excluded.total_centavos,
-           version = excluded.version
+           version = excluded.version, simulated = excluded.simulated
          -- A versioned write only lands on the version it loaded (#175).
          WHERE ? IS NULL OR receipts.version = ?
          -- One receipt per checkout: a concurrent delivery that issued another one loses.
@@ -500,6 +503,8 @@ export class SqliteReceiptRepository implements ReceiptRepository {
         receipt.issuedAt.toISOString(),
         receipt.total.centavos,
         receipt.version,
+        // Derived copy of the immutable snapshot flag (#397); metrics split real from simulated.
+        receipt.simulated ? 1 : 0,
         encode(receipt.toSnapshot()),
         expected,
         expected,

@@ -46,6 +46,8 @@ export interface VerifiedReceiptView {
   readonly paymentReference: string | null;
   readonly verificationCount: number;
   readonly firstVerifiedAt: Date | null;
+  /** True when the purchase behind the pass was simulated (#397): valid, but no money moved. */
+  readonly simulated: boolean;
 }
 
 export interface VerifyReceiptInput {
@@ -146,6 +148,7 @@ export class VerifyReceipt {
         paymentReference: viewed.paymentReference,
         verificationCount: viewed.verificationCount,
         firstVerifiedAt: viewed.firstVerifiedAt,
+        simulated: viewed.simulated,
       },
       check: attempt.check,
     };

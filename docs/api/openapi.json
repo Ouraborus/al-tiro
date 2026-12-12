@@ -1311,6 +1311,9 @@
                         ]
                       }
                     ]
+                  },
+                  "simulated": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -1434,6 +1437,9 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "simulated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -1444,7 +1450,8 @@
                     "discounts",
                     "paymentRequest",
                     "receiptId",
-                    "failureReason"
+                    "failureReason",
+                    "simulated"
                   ]
                 }
               }
@@ -1642,6 +1649,9 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "simulated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -1652,7 +1662,8 @@
                     "discounts",
                     "paymentRequest",
                     "receiptId",
-                    "failureReason"
+                    "failureReason",
+                    "simulated"
                   ]
                 }
               }
@@ -1809,6 +1820,9 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "simulated": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -1819,7 +1833,8 @@
                         "discounts",
                         "paymentRequest",
                         "receiptId",
-                        "failureReason"
+                        "failureReason",
+                        "simulated"
                       ]
                     }
                   },
@@ -2023,6 +2038,9 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "simulated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -2035,7 +2053,8 @@
                     "paidAt",
                     "paymentReference",
                     "issuedAt",
-                    "expiresAt"
+                    "expiresAt",
+                    "simulated"
                   ]
                 }
               }
@@ -2322,6 +2341,9 @@
                               "used",
                               "expired"
                             ]
+                          },
+                          "simulated": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -2330,7 +2352,8 @@
                           "paidAt",
                           "totalCentavos",
                           "itemCount",
-                          "receiptStatus"
+                          "receiptStatus",
+                          "simulated"
                         ]
                       }
                     },
@@ -2451,6 +2474,9 @@
                         "expired"
                       ]
                     },
+                    "simulated": {
+                      "type": "boolean"
+                    },
                     "lines": {
                       "type": "array",
                       "items": {
@@ -2552,6 +2578,7 @@
                     "totalCentavos",
                     "itemCount",
                     "receiptStatus",
+                    "simulated",
                     "lines"
                   ]
                 }
@@ -5126,6 +5153,16 @@
                       "minimum": 0,
                       "maximum": 9007199254740991
                     },
+                    "simulatedSalesCentavos": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "simulatedTransactions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "averageTicketCentavos": {
                       "type": "integer",
                       "minimum": 0,
@@ -5203,6 +5240,8 @@
                     "timezone",
                     "salesCentavos",
                     "transactions",
+                    "simulatedSalesCentavos",
+                    "simulatedTransactions",
                     "averageTicketCentavos",
                     "byHour",
                     "checks",
@@ -7292,6 +7331,9 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "simulated": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -7304,7 +7346,8 @@
                             "paidAt",
                             "paymentReference",
                             "verificationCount",
-                            "firstVerifiedAt"
+                            "firstVerifiedAt",
+                            "simulated"
                           ]
                         },
                         {
@@ -7899,6 +7942,9 @@
                           "amountCentavos"
                         ]
                       }
+                    },
+                    "simulated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -7906,7 +7952,8 @@
                     "lines",
                     "totalCentavos",
                     "subtotalCentavos",
-                    "discounts"
+                    "discounts",
+                    "simulated"
                   ]
                 }
               }
@@ -8820,13 +8867,59 @@
                             "transactions",
                             "checks"
                           ]
+                        },
+                        "simulated": {
+                          "type": "object",
+                          "properties": {
+                            "salesCentavos": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "transactions": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "checks": {
+                              "type": "object",
+                              "properties": {
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "matched": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "mismatch": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "total",
+                                "matched",
+                                "mismatch"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "salesCentavos",
+                            "transactions",
+                            "checks"
+                          ]
                         }
                       },
                       "required": [
                         "stores",
                         "accounts",
                         "real",
-                        "demonstration"
+                        "demonstration",
+                        "simulated"
                       ]
                     },
                     "stores": {
@@ -8897,6 +8990,16 @@
                             "minimum": 0,
                             "maximum": 9007199254740991
                           },
+                          "simulatedSalesCentavos": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "simulatedTransactions": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
                           "checks": {
                             "type": "object",
                             "properties": {
@@ -8950,6 +9053,8 @@
                           "owner",
                           "salesCentavos",
                           "transactions",
+                          "simulatedSalesCentavos",
+                          "simulatedTransactions",
                           "checks",
                           "createdAt",
                           "archivedAt"

@@ -471,6 +471,15 @@ export class VerifyPassView extends HTMLElement implements FeatureView {
     const total = el('div', 'staff-verify__fact');
     total.append(el('dt', '', copy.facts.total), el('dd', '', formatMoney(receipt.totalCentavos)));
     facts.append(total);
+    // The pass is valid; staff must see it proves a simulated purchase, not a real charge (#397).
+    if (receipt.simulated) {
+      const simulated = el('div', 'staff-verify__fact staff-verify__fact--simulated');
+      simulated.append(
+        el('dt', '', copy.facts.simulated),
+        el('dd', 'staff-verify__simulated', copy.facts.simulatedHelp),
+      );
+      facts.append(simulated);
+    }
     return facts;
   }
 

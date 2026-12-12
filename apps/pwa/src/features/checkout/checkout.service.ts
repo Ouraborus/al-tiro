@@ -93,9 +93,12 @@ export class CheckoutService {
     return cart.lines.length === 0 ? { kind: 'empty' } : { kind: 'review', cart };
   }
 
-  /** Sends the CoDi request to `phone`. The number is kept on this phone only if asked to. */
-  async pay(phone: string, remember: boolean): Promise<PayResult> {
-    if (!isValidPhone(phone)) return { ok: false, failure: { kind: 'invalid-phone' } };
+  /**
+   * Sends the CoDi request to `phone`, or opens a simulated checkout (#397). A simulated
+   * checkout moves no money, so it needs no phone number; the server marks it end to end.
+   */
+  async pay(phone: string, remember: boolean, simulated = false): Promise<PayResult> {
+    if (!simulated && !isValidPhone(phone)) return { ok: false, failure: { kind: 'invalid-phone' } };
     const session = this.session();
     if (!session) return { ok: false, failure: { kind: 'expired-visit' } };
     if (!this.online) {
@@ -121,9 +124,13 @@ export class CheckoutService {
     const pending = this.services.scans.pending(session.sessionId);
     if (pending > 0) return { ok: false, failure: { kind: 'pending-scans', pending } };
 
-    this.services.preferences.rememberPaymentPhone(remember ? phone : null);
+    if (!simulated) this.services.preferences.rememberPaymentPhone(remember ? phone : null);
 
-    const result = await this.services.api.createCheckout(session.sessionId, { kind: 'push', phone });
+    // A simulated checkout still travels as a normal request (the fake bank answers it), but it
+    // carries the explicit flag and a channel that needs no phone number (#397).
+    const result = simulated
+      ? await this.services.api.createCheckout(session.sessionId, { kind: 'qr' }, true)
+      : await this.services.api.createCheckout(session.sessionId, { kind: 'push', phone });
     if (result.ok) {
       this.services.session.markPaymentRequested();
       return { ok: true, state: stateFor(result.value) };
@@ -177,10 +184,20 @@ export class CheckoutService {
   }
 
   /**
-   * Whether to offer the simulated bank. It follows the store, not the deployment: a store in
-   * `demo` mode simulates payments even on the public instance, and a live store never does.
+   * Whether the checkout offers the two payment modes (#397). Only a live store offers them: the
+   * shopper chooses real CoDi or a simulated payment. A store whose payments are simulated keeps
+   * today's screen and creates simulated checkouts automatically.
    */
-  demoAvailable(): boolean {
+  simulatedAvailable(): boolean {
+    return this.session()?.store.paymentMode === 'live';
+  }
+
+  /**
+   * Whether the checkout is simulated, from the server's flag: a demo store's checkouts always
+   * are, and a live store's only when the shopper chose it.
+   */
+  demoAvailable(checkout?: { readonly simulated?: boolean }): boolean {
+    if (checkout !== undefined) return checkout.simulated === true;
     return this.session()?.store.paymentMode === 'demo';
   }
 

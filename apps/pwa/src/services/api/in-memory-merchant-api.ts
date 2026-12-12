@@ -57,6 +57,9 @@ export interface InMemoryMetricsScript {
   readonly checkRate?: number;
   /** True for the fictional store that shows demonstration data (#108). */
   readonly demoData?: boolean;
+  /** Simulated payments, reported apart from every real number (#397). */
+  readonly simulatedSalesCentavos?: number;
+  readonly simulatedTransactions?: number;
 }
 
 /** What Google would assert for an ID token: the verified name and email (ADR-0012). */
@@ -663,6 +666,8 @@ export class InMemoryMerchantApi implements MerchantApi {
           timezone: this.storeTimeZone(),
           salesCentavos: script?.salesCentavos ?? 0,
           transactions: script?.transactions ?? 0,
+          simulatedSalesCentavos: script?.simulatedSalesCentavos ?? 0,
+          simulatedTransactions: script?.simulatedTransactions ?? 0,
           averageTicketCentavos: script?.averageTicketCentavos ?? 0,
           byHour,
           checks: script?.checks ?? { total: 0, matched: 0, mismatch: 0 },

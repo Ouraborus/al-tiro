@@ -67,6 +67,7 @@ describe('HttpShopperApi', () => {
       paidAt: '2026-12-01T18:00:00.000Z',
       paymentReference: 'DEMO000001',
       issuedAt: '2026-12-01T18:00:00.000Z',
+      simulated: false,
       expiresAt: '2026-12-01T20:00:00.000Z',
     };
     const qr = { token: 'AT1.payload.signature', refreshAt: '2026-12-01T18:00:15.000Z' };

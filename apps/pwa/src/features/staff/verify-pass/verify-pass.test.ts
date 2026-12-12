@@ -52,6 +52,7 @@ const withCheck = (required: boolean): InMemoryStaffApi =>
         paymentReference: 'SPEI-DEMO-1',
         verificationCount: 1,
         firstVerifiedAt: '2026-12-01T12:01:00.000Z',
+        simulated: false,
       },
       check: { required, reason: 'spot-check' },
     }),
@@ -90,6 +91,7 @@ const reusedReceipt = (
   paymentReference: 'SPEI-DEMO-1',
   verificationCount: 2,
   firstVerifiedAt: '2026-12-01T12:01:00.000Z',
+  simulated: false,
   ...overrides,
 });
 
@@ -250,6 +252,7 @@ describe('staff verify screen', () => {
           paymentReference: 'SPEI-DEMO-1',
           verificationCount: 1,
           firstVerifiedAt: '2026-12-01T12:01:00.000Z',
+          simulated: false,
         },
         check: { required: true, reason: 'spot-check' },
       }),

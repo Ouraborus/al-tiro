@@ -287,6 +287,12 @@ export class ExitPassView extends HTMLElement implements FeatureView {
   /** Paid time, reference, validity and the lines bought. */
   private summary(copy: Copy, receipt: ReceiptDto): HTMLElement {
     const section = el('section', 'at-surface exit-pass__summary');
+    // The pass is valid; the mark only says the purchase moved no money (#397).
+    if (receipt.simulated) {
+      const mark = el('p', 'exit-pass__simulated', copy.simulated.badge);
+      mark.setAttribute('role', 'status');
+      section.append(mark, el('p', 'exit-pass__simulated-body', copy.simulated.body));
+    }
     // A discounted receipt says why it is for less than the shelf prices (#330); a normal one
     // keeps exactly the previous summary.
     const pricing = this.context?.strings.pricing;

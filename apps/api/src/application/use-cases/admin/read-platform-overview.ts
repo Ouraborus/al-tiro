@@ -34,8 +34,12 @@ export interface PlatformOwnerOverview {
 export interface PlatformStoreOverview {
   readonly store: Store;
   readonly owner: PlatformOwnerOverview | null;
+  /** Real or demonstration numbers only (never simulated, #397). */
   readonly salesCentavos: number;
   readonly transactions: number;
+  /** Simulated payments of the same window, kept apart from the numbers above (#397). */
+  readonly simulatedSalesCentavos: number;
+  readonly simulatedTransactions: number;
   readonly checks: { readonly total: number; readonly matched: number; readonly mismatch: number };
 }
 
@@ -45,10 +49,14 @@ export interface PlatformOverview {
   readonly to: Date;
   readonly stores: readonly PlatformStoreOverview[];
   readonly accounts: Readonly<Record<AccountRole, number>>;
-  /** Real money and demonstration money, never added together (#300). */
+  /**
+   * Real money and demonstration money, never added together (#300), plus simulated payments as
+   * their own bucket (#397). A number in `real` never includes a simulated receipt.
+   */
   readonly totals: {
     readonly real: PlatformTotals;
     readonly demonstration: PlatformTotals;
+    readonly simulated: PlatformTotals;
   };
 }
 
@@ -123,6 +131,8 @@ export class ReadPlatformOverview {
 
     const real = emptyTotals();
     const demonstration = emptyTotals();
+    // Every simulated purchase of the window, from any store: its own honest bucket (#397).
+    const simulated = emptyTotals();
     const rows: PlatformStoreOverview[] = [];
     for (const store of stores) {
       const sample = await this.deps.metrics.read(store.id, window, invoicingTimeZone(store.invoicing));
@@ -132,11 +142,20 @@ export class ReadPlatformOverview {
         owner: owner === null ? null : ownerOverview(owner, demoAccounts.has(owner.id)),
         salesCentavos: sample.salesCentavos,
         transactions: sample.transactions,
+        simulatedSalesCentavos: sample.simulatedSalesCentavos,
+        simulatedTransactions: sample.simulatedTransactions,
         checks: sample.checks,
       });
       // A store is demonstration when it carries the seeded week or still charges simulated
       // money (#300): mixing those with real CoDi sales would be an unverifiable number.
       addTo(store.hasDemoData || store.paymentMode === 'demo' ? demonstration : real, sample);
+      // Simulated receipts are never part of a real or demonstration sale (#397). The checks
+      // bucket stays at zero: exit checks are already reported against the store's real sales.
+      addTo(simulated, {
+        salesCentavos: sample.simulatedSalesCentavos,
+        transactions: sample.simulatedTransactions,
+        checks: { total: 0, matched: 0, mismatch: 0 },
+      });
     }
 
     const accounts: Record<AccountRole, number> = { buyer: 0, seller: 0, reviewer: 0, admin: 0 };
@@ -150,7 +169,7 @@ export class ReadPlatformOverview {
         to: window.to,
         stores: rows,
         accounts,
-        totals: { real, demonstration },
+        totals: { real, demonstration, simulated },
       },
     };
   }

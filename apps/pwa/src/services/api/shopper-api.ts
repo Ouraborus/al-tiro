@@ -66,8 +66,16 @@ export interface ShopperApi {
   scanItem(sessionId: string, barcode: string, scanId?: string): Promise<ApiResult<CartDto>>;
   updateQuantity(sessionId: string, lineKey: string, quantity: number): Promise<ApiResult<CartDto>>;
   removeItem(sessionId: string, lineKey: string): Promise<ApiResult<CartDto>>;
-  /** Freezes the cart and sends a CoDi payment request to the shopper's bank. */
-  createCheckout(sessionId: string, channel: PaymentChannelDto): Promise<ApiResult<CheckoutDto>>;
+  /**
+   * Freezes the cart and opens a checkout (#397). `simulated` asks for the simulated bank: no
+   * money moves and the server marks the checkout, receipt and exit pass as simulated. Omitted,
+   * the checkout is real CoDi for a live store (the server forces simulated where payments are).
+   */
+  createCheckout(
+    sessionId: string,
+    channel: PaymentChannelDto,
+    simulated?: boolean,
+  ): Promise<ApiResult<CheckoutDto>>;
   /** The visit's latest checkout (`checkout-not-found` before the first one). */
   getCheckout(sessionId: string): Promise<ApiResult<CheckoutDto>>;
   /**

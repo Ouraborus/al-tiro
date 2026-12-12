@@ -3,8 +3,12 @@ import { Router } from 'express';
 import * as z from 'zod/mini';
 import { body, sendError } from './http-support.js';
 
-/** Why the demo bank refused to settle; the route answers a 409 for it, never a 500 (#295). */
-export type SimulatePaymentRefusal = 'unknown-request' | 'already-settled';
+/**
+ * Why the demo bank refused to settle; the route answers a 409 for it, never a 500 (#295).
+ * `not-simulated` (#397) is the invariant that matters: a checkout created as real can never be
+ * marked paid from the development route, no matter which id a caller crafts.
+ */
+export type SimulatePaymentRefusal = 'unknown-request' | 'already-settled' | 'not-simulated';
 
 /** The settlement answer, or the demo bank's typed refusal. */
 export type SimulatedPayment = { readonly status: string } | { readonly refused: SimulatePaymentRefusal };
@@ -31,6 +35,7 @@ const REFUSAL_MESSAGES: Record<SimulatePaymentRefusal, string> = {
   'unknown-request':
     'The demo bank does not know this payment request: it was created before the process restarted',
   'already-settled': 'The payment request is already settled with another outcome',
+  'not-simulated': 'Only a checkout created as simulated can be settled by the demo bank',
 };
 
 /**

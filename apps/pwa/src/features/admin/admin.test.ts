@@ -42,6 +42,7 @@ const OVERVIEW: AdminOverviewDto = {
       transactions: 1,
       checks: { total: 1, matched: 0, mismatch: 1 },
     },
+    simulated: { salesCentavos: 0, transactions: 0, checks: { total: 0, matched: 0, mismatch: 0 } },
   },
   stores: [
     {
@@ -54,6 +55,8 @@ const OVERVIEW: AdminOverviewDto = {
       owner: { id: 'merchant-katia', name: 'Katia López', email: 'katia@ejemplo.mx' },
       salesCentavos: 160_140,
       transactions: 3,
+      simulatedSalesCentavos: 0,
+      simulatedTransactions: 0,
       checks: { total: 2, matched: 2, mismatch: 0 },
       createdAt: '2026-01-05T12:00:00.000Z',
       archivedAt: null,
@@ -68,6 +71,8 @@ const OVERVIEW: AdminOverviewDto = {
       owner: null,
       salesCentavos: 26_500,
       transactions: 1,
+      simulatedSalesCentavos: 0,
+      simulatedTransactions: 0,
       checks: { total: 1, matched: 0, mismatch: 1 },
       createdAt: '2026-01-04T12:00:00.000Z',
       archivedAt: null,

@@ -144,6 +144,7 @@ describe('response schemas', () => {
         },
         receiptId: null,
         failureReason: null,
+        simulated: false,
       }).success,
     ).toBe(true);
     expect(ReceiptQrDto.safeParse({ token: 'AT1.a.b', refreshAt: '2026-12-01T12:05:15.000Z' }).success).toBe(
@@ -172,6 +173,7 @@ describe('response schemas', () => {
       paymentReference: null,
       verificationCount: 0,
       firstVerifiedAt: null,
+      simulated: false,
     };
     expect(VerificationDto.safeParse({ verdict: 'valid', receipt: verified, check: null }).success).toBe(
       true,
@@ -220,6 +222,7 @@ describe('pricing contract (#330)', () => {
         paymentRequest: null,
         receiptId: null,
         failureReason: null,
+        simulated: true,
       }).success,
     ).toBe(true);
     const receipt = {
@@ -233,6 +236,7 @@ describe('pricing contract (#330)', () => {
       paymentReference: null,
       issuedAt: '2026-12-01T12:01:00.000Z',
       expiresAt: '2026-12-01T12:31:00.000Z',
+      simulated: true,
     };
     expect(ReceiptDto.safeParse(receipt).success).toBe(true);
     expect(
@@ -242,6 +246,7 @@ describe('pricing contract (#330)', () => {
         totalCentavos: 96,
         subtotalCentavos: 6_945,
         discounts: [discount],
+        simulated: true,
       }).success,
     ).toBe(true);
   });
@@ -276,6 +281,8 @@ describe('merchant metrics schemas', () => {
     timezone: 'America/Mexico_City',
     salesCentavos: 10_600,
     transactions: 2,
+    simulatedSalesCentavos: 0,
+    simulatedTransactions: 0,
     averageTicketCentavos: 5_300,
     byHour: Array.from({ length: 24 }, (_, hour) => ({
       hour,
@@ -345,6 +352,7 @@ describe('recent differences contract (#85)', () => {
         totalCentavos: 2_650,
         subtotalCentavos: 2_650,
         discounts: [],
+        simulated: false,
         lines: [
           {
             kind: 'unit',

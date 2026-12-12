@@ -80,6 +80,8 @@ const EVENT_TYPES = {
  * webhook pey would send, and `failNextCreate()` to script provider errors.
  */
 export class FakePaymentGateway implements PaymentGateway {
+  /** The simulated provider: checkout settlement routes it to no merchant account (#397). */
+  readonly simulated = true;
   private readonly requests = new Map<string, FakeRequest>();
   private readonly byIdempotencyKey = new Map<string, PaymentRequestId>();
   private scriptedCreateError: CreateRequestError | null = null;

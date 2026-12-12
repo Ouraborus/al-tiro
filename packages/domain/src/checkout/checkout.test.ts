@@ -253,6 +253,45 @@ describe('write versions (#175)', () => {
   });
 });
 
+describe('simulated flag (#397)', () => {
+  const open = (simulated?: boolean) =>
+    value(
+      Checkout.open({
+        id: checkoutId('co-1'),
+        cart: aLockedCart(),
+        now: t0,
+        discounts: noDiscounts,
+        ...(simulated === undefined ? {} : { simulated }),
+      }),
+    );
+
+  it('opens real by default and simulated when the creation says so', () => {
+    expect(open().simulated).toBe(false);
+    expect(open(false).simulated).toBe(false);
+    expect(open(true).simulated).toBe(true);
+  });
+
+  it('keeps the flag through the state machine and the snapshot round-trip', () => {
+    const requested = value(
+      open(true).markRequested(
+        { id: PAYMENT_REQUEST, expiresAt: at(300_000), channel: 'push', link: null, qrPayload: null },
+        t0,
+      ),
+    ).checkout;
+    expect(requested.simulated).toBe(true);
+    const paid = value(requested.confirmPayment(confirmation(requested), at(30_000))).checkout;
+    expect(paid.simulated).toBe(true);
+    expect(paid.toSnapshot().simulated).toBe(true);
+    expect(Checkout.restore(paid.toSnapshot()).simulated).toBe(true);
+  });
+
+  it('restores a snapshot written before the flag existed as a real checkout', () => {
+    const legacy = aRequestedCheckout(t0).toSnapshot() as unknown as Record<string, unknown>;
+    delete legacy['simulated'];
+    expect(Checkout.restore(legacy as never).simulated).toBe(false);
+  });
+});
+
 describe('discounts (#329)', () => {
   const open = (discounts = noDiscounts) =>
     value(Checkout.open({ id: checkoutId('co-1'), cart: aLockedCart(), now: t0, discounts }));

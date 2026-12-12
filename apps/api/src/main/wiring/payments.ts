@@ -57,7 +57,13 @@ export interface Payments {
   readonly simulatedPaymentAccountVerifier: FakePaymentAccountVerifier;
   readonly settlement: PaymentSettlement;
   readonly qr: ReceiptQrService;
+  /** The provider webhook entry point (routes payment and bank-account deliveries). */
   readonly handleWebhook: HandleProviderWebhook;
+  /**
+   * The payment webhook handler itself. The dev routes use its `settleSimulated` to settle a
+   * checkout created as simulated with the simulated provider's signed webhook (#397).
+   */
+  readonly paymentWebhooks: HandlePaymentWebhook;
   readonly reconcile: ReconcilePayments;
 }
 
@@ -202,6 +208,7 @@ export function wirePayments({ config, overrides, runtime, persistence }: Paymen
     settlement,
     qr,
     handleWebhook,
+    paymentWebhooks: handlePaymentsWebhook,
     reconcile,
   };
 }

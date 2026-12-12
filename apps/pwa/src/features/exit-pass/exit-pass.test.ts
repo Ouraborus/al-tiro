@@ -45,6 +45,7 @@ const receipt: ReceiptDto = {
   paymentReference: null,
   issuedAt: '2026-12-01T18:00:00.000Z',
   expiresAt: '2026-12-01T20:00:00.000Z',
+  simulated: false,
 };
 
 /** A receipt whose exit window the test controls, relative to the (possibly faked) clock. */
@@ -59,6 +60,7 @@ const receiptExpiringIn = (ms: number, overrides: Partial<ReceiptDto> = {}): Rec
   paymentReference: null,
   issuedAt: new Date().toISOString(),
   expiresAt: new Date(Date.now() + ms).toISOString(),
+  simulated: false,
   ...overrides,
 });
 

@@ -1,7 +1,10 @@
 import { err, ok, type Result, type StoreId } from '@al-tiro/domain';
 import type { LivePaymentsPolicy } from '../../application/ports/live-payments-policy.js';
 import type { PaymentGateway } from '../../application/ports/payment-gateway.js';
-import type { PaymentGatewayResolver } from '../../application/ports/payment-gateway-resolver.js';
+import type {
+  CheckoutGatewayRef,
+  PaymentGatewayResolver,
+} from '../../application/ports/payment-gateway-resolver.js';
 import type { StoreRepository } from '../../application/ports/repositories/store-repository.js';
 import type { LiveGatewayFactory } from './pey-gateway-factory.js';
 
@@ -28,6 +31,16 @@ export class StoreAwarePaymentGatewayResolver implements PaymentGatewayResolver 
       readonly livePayments: LivePaymentsPolicy;
     },
   ) {}
+
+  /**
+   * A checkout created simulated (#397) is always served by the simulated provider: it never
+   * touches a store's credentials, so it can be settled and reconciled even when its live store
+   * has no usable pey account (e.g. `ADAPTERS=fake`). A real checkout asks the store, as before.
+   */
+  async forCheckout(checkout: CheckoutGatewayRef): Promise<Result<PaymentGateway, 'store-not-connected'>> {
+    if (checkout.simulated) return ok(this.options.demo);
+    return this.forStore(checkout.storeId);
+  }
 
   async forStore(storeId: StoreId): Promise<Result<PaymentGateway, 'store-not-connected'>> {
     const store = await this.options.stores.findById(storeId);

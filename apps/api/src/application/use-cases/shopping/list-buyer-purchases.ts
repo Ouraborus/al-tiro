@@ -32,6 +32,8 @@ export interface BuyerPurchaseSummary {
   /** Items in the purchase, counted like the cart: units add up, a weighed line counts once. */
   readonly itemCount: number;
   readonly receiptStatus: BuyerPurchaseReceiptStatus;
+  /** True when the purchase was paid against the simulated bank (#397): no money moved. */
+  readonly simulated: boolean;
 }
 
 /** A page of the buyer's purchases, newest first. */
@@ -86,6 +88,7 @@ export async function buyerPurchaseOf(
     totalCentavos: checkout.amount.centavos,
     itemCount: checkout.itemCount,
     receiptStatus: receiptStatusOf(receipt, deps.clock.now()),
+    simulated: checkout.simulated,
   };
 }
 

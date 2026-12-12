@@ -126,6 +126,7 @@ describe('buyer purchase history use cases (#342)', () => {
         totalCentavos: checkout.amount.centavos,
         itemCount: checkout.itemCount,
         receiptStatus: 'valid',
+        simulated: false,
       },
     ]);
     expect(checkout.itemCount).toBe(2);

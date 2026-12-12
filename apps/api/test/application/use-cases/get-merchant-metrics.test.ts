@@ -52,8 +52,8 @@ const anOwnedStore = (id: StoreId, owner = OWNER) => ({
   invoicing: null,
 });
 
-const checkoutWith = (id: string, paidAt: Date, amount: number, store = OWNED_STORE) => {
-  const base = aPaidCheckout(paidAt).toSnapshot();
+const checkoutWith = (id: string, paidAt: Date, amount: number, store = OWNED_STORE, simulated = false) => {
+  const base = aPaidCheckout(paidAt, { simulated }).toSnapshot();
   const requestId = paymentRequestId(`pr-${id}`);
   return Checkout.restore({
     ...base,
@@ -170,6 +170,32 @@ describe('GetMerchantMetrics', () => {
     expect(result.ok && result.value.checkRate).toBe(50);
   });
 
+  it('keeps simulated payments out of every real number and reports them apart (#397)', async () => {
+    await seedSale('real', new Date('2026-12-02T18:00:00.000Z'), 5_300);
+    const simulatedCheckout = checkoutWith('sim', new Date('2026-12-02T18:05:00.000Z'), 1, OWNED_STORE, true);
+    await repos.receipts.save(receiptWith(simulatedCheckout, 're-sim', new Date('2026-12-02T18:05:00.000Z')));
+    // An exit check of the simulated pass is not real-sale evidence either.
+    await repos.auditChecks.upsert({
+      id: 'check-sim',
+      storeId: OWNED_STORE,
+      receiptId: 're-sim',
+      outcome: 'matched',
+      totalCentavos: 1,
+      checkedAt: new Date('2026-12-02T18:10:00.000Z'),
+    });
+
+    const result = await read();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // Real money and counts only: the simulated 1 centavo never enters sales or transactions.
+    expect(result.value.salesCentavos).toBe(5_300);
+    expect(result.value.transactions).toBe(1);
+    expect(result.value.averageTicketCentavos).toBe(5_300);
+    expect(result.value.simulatedSalesCentavos).toBe(1);
+    expect(result.value.simulatedTransactions).toBe(1);
+    expect(result.value.byHour[12]).toEqual({ hour: 12, transactions: 1, salesCentavos: 5_300 });
+    expect(result.value.checks).toEqual({ total: 0, matched: 0, mismatch: 0 });
+  });
   it("answers store-not-found for another merchant's store and for an unknown one", async () => {
     const otherStore = storeId('store-other');
     await repos.stores.save(Store.restore(anOwnedStore(otherStore, OTHER_MERCHANT)));

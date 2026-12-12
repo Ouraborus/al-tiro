@@ -70,8 +70,15 @@ const anAccount = (id: string, role: AccountRole, email = `${id}@example.com`) =
 };
 
 /** A paid checkout with its own receipt, saved through the repositories the metrics adapter reads. */
-const seedSale = async (repos: Repositories, id: string, store: StoreId, paidAt: Date, centavos: number) => {
-  const base = aPaidCheckout(paidAt).toSnapshot();
+const seedSale = async (
+  repos: Repositories,
+  id: string,
+  store: StoreId,
+  paidAt: Date,
+  centavos: number,
+  simulated = false,
+) => {
+  const base = aPaidCheckout(paidAt, { simulated }).toSnapshot();
   const requestId = paymentRequestId(`pr-${id}`);
   const checkout = Checkout.restore({
     ...base,
@@ -169,10 +176,39 @@ describe('ReadPlatformOverview', () => {
           transactions: 0,
           checks: { total: 0, matched: 0, mismatch: 0 },
         },
+        simulated: { salesCentavos: 0, transactions: 0, checks: { total: 0, matched: 0, mismatch: 0 } },
       },
     });
   });
 
+  it('keeps simulated money in its own bucket and never in the real totals (#397)', async () => {
+    await repos.stores.save(aStore(STORE_A, { name: 'Abarrotes Norte', paymentMode: 'live' }));
+    await seedSale(repos, 'real', STORE_A, new Date('2026-12-02T18:00:00.000Z'), 5_300);
+    await seedSale(repos, 'simulated', STORE_A, new Date('2026-12-02T18:30:00.000Z'), 1, true);
+
+    const result = await read();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const value = result.value;
+    expect(value.stores[0]).toMatchObject({
+      salesCentavos: 5_300,
+      transactions: 1,
+      simulatedSalesCentavos: 1,
+      simulatedTransactions: 1,
+    });
+    // Real money excludes the simulated centavo; the simulated bucket exposes it honestly.
+    expect(value.totals.real).toEqual({
+      salesCentavos: 5_300,
+      transactions: 1,
+      checks: { total: 0, matched: 0, mismatch: 0 },
+    });
+    expect(value.totals.simulated).toEqual({
+      salesCentavos: 1,
+      transactions: 1,
+      checks: { total: 0, matched: 0, mismatch: 0 },
+    });
+    expect(value.totals.demonstration.salesCentavos).toBe(0);
+  });
   it('adds one row per store with its own metrics and totals that equal the rows', async () => {
     await repos.merchants.save(anAccount(OWNER, 'seller'));
     await repos.stores.save(aStore(STORE_A, { name: 'Abarrotes Norte', owner: OWNER, paymentMode: 'live' }));

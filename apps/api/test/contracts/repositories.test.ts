@@ -311,14 +311,22 @@ describe('audit evidence amounts (#85)', () => {
       file,
       MIGRATIONS.filter((migration) => migration.version < 17),
     );
-    const storage = sqliteRepositories(before);
     const issued = Receipt.issue({
       id: receiptId('r-evidence'),
       checkout: aPaidCheckout(),
       now: new Date('2026-12-01T12:00:00.000Z'),
     });
     if (!issued.ok) throw new Error(issued.error);
-    await storage.receipts.save(issued.value.receipt);
+    // Written by the pre-#85 code, so via SQL against the schema of that version (today's
+    // repository writes columns later migrations added).
+    before
+      .prepare('INSERT INTO receipts (id, store_id, checkout_id, data) VALUES (?, ?, ?, ?)')
+      .run(
+        'r-evidence',
+        DEMO_STORE,
+        issued.value.receipt.checkoutId,
+        encode(issued.value.receipt.toSnapshot()),
+      );
     // A check written by the pre-#85 code: no amount column existed yet.
     const insertLegacy = before.prepare(
       `INSERT INTO audit_checks (id, store_id, receipt_id, outcome, checked_at)

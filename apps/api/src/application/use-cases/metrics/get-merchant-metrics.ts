@@ -29,8 +29,13 @@ export interface MerchantMetrics {
   readonly to: Date;
   /** The store's zone (#146), mirrored so the screen can validate and label the buckets. */
   readonly timezone: MexicanTimeZone;
+  /** Real sales only: simulated receipts never count here (#397). */
   readonly salesCentavos: number;
+  /** Real transactions only: the denominator of the average ticket and the check rate. */
   readonly transactions: number;
+  /** Simulated payments of the window, reported apart so no number mixes them with a sale. */
+  readonly simulatedSalesCentavos: number;
+  readonly simulatedTransactions: number;
   readonly averageTicketCentavos: number;
   readonly byHour: MetricsSample['byHour'];
   readonly checks: MetricsSample['checks'];
@@ -64,7 +69,8 @@ export function metricsWindow(from: Date, to: Date): { from: Date; to: Date } | 
  * The merchant's sales, average ticket, peak hours and exit-check results for one of its stores
  * in a window. Sources (issue #35):
  *
- * - sales, transactions, by hour: `receipts` (a receipt only exists for a paid purchase);
+ * - sales, transactions, by hour: **real** `receipts` (a receipt only exists for a paid
+ *   purchase, and a receipt whose purchase was simulated is reported apart, #397);
  * - revenue is the **charged** amount of each receipt (what the merchant actually received), not
  *   the value of the goods: a demo discount lowers it on purpose (#330, ADR-0024);
  * - exit checks: `audit_checks` of the same window;
@@ -95,6 +101,8 @@ export class GetMerchantMetrics {
         timezone,
         salesCentavos: sample.salesCentavos,
         transactions: sample.transactions,
+        simulatedSalesCentavos: sample.simulatedSalesCentavos,
+        simulatedTransactions: sample.simulatedTransactions,
         averageTicketCentavos:
           sample.transactions === 0 ? 0 : Math.round(sample.salesCentavos / sample.transactions),
         byHour: sample.byHour,

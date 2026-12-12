@@ -42,6 +42,7 @@ const base: CheckoutDto = {
   paymentRequest: null,
   receiptId: null,
   failureReason: null,
+  simulated: false,
 };
 
 /** The demo-priced view of a cart: real lines, MXN 0.01 to pay (#330). */
@@ -65,6 +66,7 @@ const discountedCheckout = (cart: CartDto): CheckoutDto => ({
   },
   receiptId: null,
   failureReason: null,
+  simulated: false,
 });
 
 describe('checkout state', () => {

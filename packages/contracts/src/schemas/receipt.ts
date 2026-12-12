@@ -18,6 +18,11 @@ export const ReceiptDto = z.object({
   paymentReference: z.nullable(z.string()),
   issuedAt: Instant,
   expiresAt: Instant,
+  /**
+   * True when the purchase was made against the simulated bank (#397): no money moved. The
+   * receipt is still valid at staff; it is just labelled as simulated everywhere it travels.
+   */
+  simulated: z.boolean(),
 });
 export type ReceiptDto = z.infer<typeof ReceiptDto>;
 
@@ -114,6 +119,8 @@ export const StaffReceiptDto = z.object({
   subtotalCentavos: Centavos,
   /** Why the total differs from the subtotal (#330). Empty on a normal purchase. */
   discounts: z.array(DiscountDto),
+  /** True for a purchase paid against the simulated bank (#397); nothing was charged. */
+  simulated: z.boolean(),
 });
 export type StaffReceiptDto = z.infer<typeof StaffReceiptDto>;
 
@@ -144,6 +151,11 @@ export const VerificationDto = z.object({
       paymentReference: z.nullable(z.string()),
       verificationCount: z.int().check(z.nonnegative()),
       firstVerifiedAt: z.nullable(Instant),
+      /**
+       * True when the purchase was paid against the simulated bank (#397): the pass is valid,
+       * the receipt is just marked as simulated so staff never read it as real money.
+       */
+      simulated: z.boolean(),
     }),
   ),
   /**

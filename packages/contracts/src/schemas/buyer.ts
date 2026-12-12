@@ -32,6 +32,8 @@ export const BuyerPurchaseDto = z.object({
   /** Items in the purchase: units add up, a weighed line counts once. */
   itemCount: z.int().check(z.nonnegative()),
   receiptStatus: BuyerPurchaseReceiptStatusDto,
+  /** True for a purchase paid against the simulated bank (#397): no money moved. */
+  simulated: z.boolean(),
 });
 export type BuyerPurchaseDto = z.infer<typeof BuyerPurchaseDto>;
 
@@ -51,6 +53,8 @@ export const BuyerPurchaseDetailDto = z.object({
   totalCentavos: Centavos,
   itemCount: z.int().check(z.nonnegative()),
   receiptStatus: BuyerPurchaseReceiptStatusDto,
+  /** True for a purchase paid against the simulated bank (#397): no money moved. */
+  simulated: z.boolean(),
   lines: z.array(CartLineDto),
 });
 export type BuyerPurchaseDetailDto = z.infer<typeof BuyerPurchaseDetailDto>;

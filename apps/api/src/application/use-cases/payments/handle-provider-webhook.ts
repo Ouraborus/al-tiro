@@ -36,6 +36,17 @@ export class HandleProviderWebhook {
   }
 
   /**
+   * Settles a checkout created against the simulated bank (#397) with the signed webhook the
+   * simulated provider produced. The dev/demo-bank route is the only caller; it is counted like
+   * any other delivery, so the money-path counters keep explaining the simulated flow too.
+   */
+  async executeSimulated(storeId: StoreId, webhook: RawWebhook): Promise<WebhookResult> {
+    const result = await this.deps.payments.settleSimulated(storeId, webhook);
+    this.count(result);
+    return result;
+  }
+
+  /**
    * One bucket per delivery so the numbers explain an incident at a glance: a plateau of
    * `accepted` with a rising `rejected` is a provider-side change; `duplicate` means idempotency
    * is doing its job. `needs-review` is counted by `PaymentSettlement` itself, where the cause

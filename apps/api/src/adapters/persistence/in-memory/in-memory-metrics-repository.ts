@@ -35,9 +35,20 @@ export class InMemoryMetricsRepository implements MetricsRepository {
     }));
     let salesCentavos = 0;
     let transactions = 0;
+    let simulatedSalesCentavos = 0;
+    let simulatedTransactions = 0;
+    // Every stored receipt, so a check can be tied to whether its receipt was simulated (#397).
+    const simulatedReceipts = new Set<string>();
     for (const receipt of this.deps.receipts.all()) {
+      if (receipt.simulated) simulatedReceipts.add(receipt.id);
       if (receipt.storeId !== storeId || !inWindow(receipt.issuedAt)) continue;
       const centavos = receipt.total.centavos;
+      if (receipt.simulated) {
+        // Simulated money is counted in its own bucket and never in a real number (#397).
+        simulatedSalesCentavos += centavos;
+        simulatedTransactions += 1;
+        continue;
+      }
       salesCentavos += centavos;
       transactions += 1;
       const bucket = byHour[localHourOfDay(timeZone, receipt.issuedAt)];
@@ -51,11 +62,21 @@ export class InMemoryMetricsRepository implements MetricsRepository {
     let mismatch = 0;
     for (const check of this.deps.auditChecks.all()) {
       if (check.storeId !== storeId || !inWindow(check.checkedAt)) continue;
+      // Same rule as the SQL adapter: exit checks of simulated receipts are not real-sale
+      // evidence. A check whose receipt is gone predates the flag and stays real.
+      if (simulatedReceipts.has(check.receiptId)) continue;
       total += 1;
       if (check.outcome === 'matched') matched += 1;
       else mismatch += 1;
     }
 
-    return { salesCentavos, transactions, byHour, checks: { total, matched, mismatch } };
+    return {
+      salesCentavos,
+      transactions,
+      simulatedSalesCentavos,
+      simulatedTransactions,
+      byHour,
+      checks: { total, matched, mismatch },
+    };
   }
 }

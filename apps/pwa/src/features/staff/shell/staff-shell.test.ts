@@ -384,6 +384,7 @@ describe('recent differences panel (#85)', () => {
       totalCentavos: 4_200,
       subtotalCentavos: 4_200,
       discounts: [],
+      simulated: false,
       lines: [
         {
           kind: 'unit' as const,
@@ -518,6 +519,7 @@ describe('verify pass decision', () => {
       paymentReference: null,
       verificationCount: 0,
       firstVerifiedAt: null,
+      simulated: false,
     },
     check: { required: true, reason: 'high-risk-item' },
   } as VerificationDto;

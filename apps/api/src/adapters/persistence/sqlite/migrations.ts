@@ -524,4 +524,17 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE products ADD COLUMN removed_at TEXT;
     `,
   },
+  {
+    version: 26,
+    name: 'simulated checkout flag',
+    // #397: a checkout created against the simulated bank is marked simulated end to end and its
+    // receipts never count as real sales. The column is a copy of the snapshot's immutable flag,
+    // kept next to the row so the metrics query can split real from simulated money without
+    // decoding every snapshot. Existing rows are real (0): no data migration, and the snapshot
+    // restores a missing flag as `false` too.
+    sql: `
+      ALTER TABLE checkouts ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE receipts ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];

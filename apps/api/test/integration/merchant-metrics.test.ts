@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CheckoutDto, SessionDto, StoreMetricsDto, StoreProfileDto } from '@al-tiro/contracts';
+import { StoreMetricsDto, StoreProfileDto } from '@al-tiro/contracts';
 import {
   Checkout,
+  Money,
   Receipt,
   checkoutId,
   paymentRequestId,
@@ -76,14 +77,33 @@ const setupMerchantWithStore = async (http: HttpClient, name = 'Abarrotes Métri
   return { merchant, store };
 };
 
-const payOneProduct = async (http: HttpClient, store: StoreProfileDto, barcode: string) => {
-  const session = SessionDto.parse((await http.post('/v1/sessions', { storeCode: store.entryCode })).body);
-  const base = `/v1/sessions/${session.sessionId}`;
-  expect((await http.post(`${base}/cart/items`, { barcode })).status).toBe(200);
-  const checkout = CheckoutDto.parse(
-    (await http.post(`${base}/checkout`, { channel: { kind: 'push', phone: '5512345678' } })).body,
-  );
-  return checkout;
+/**
+ * Saves one real paid purchase through the repositories: the store created at `/alta` under
+ * `ADAPTERS=fake` runs simulated (#397), so a real CoDi receipt cannot be produced over HTTP
+ * here; the endpoint under test is the metrics read, not how the sale happened.
+ */
+const seedRealSale = async (
+  server: Awaited<ReturnType<typeof startMetricsServer>>,
+  store: StoreProfileDto,
+  centavos: number,
+  paidAt: Date,
+) => {
+  const base = aPaidCheckout(paidAt).toSnapshot();
+  const requestId = paymentRequestId('pr-metrics-http');
+  const checkout = Checkout.restore({
+    ...base,
+    id: checkoutId('co-metrics-http'),
+    storeId: toStoreId(store.id),
+    amount: Money.of(centavos),
+    paymentRequest: base.paymentRequest ? { ...base.paymentRequest, id: requestId } : null,
+    payment: base.payment
+      ? { ...base.payment, paymentRequestId: requestId, amount: Money.of(centavos) }
+      : null,
+  });
+  await server.composed.repositories.checkouts.save(checkout);
+  const issued = Receipt.issue({ id: receiptId('r-metrics-http'), checkout, now: paidAt });
+  if (!issued.ok) throw new Error(`fixture: ${issued.error}`);
+  await server.composed.repositories.receipts.save(issued.value.receipt);
 };
 
 describe('merchant metrics over HTTP', () => {
@@ -98,16 +118,7 @@ describe('merchant metrics over HTTP', () => {
       expect(product?.pricing.kind).toBe('unit');
       if (!product || product.pricing.kind !== 'unit') throw new Error('no unit product');
       const priceCentavos = product.pricing.price.centavos;
-      expect(product.barcode).not.toBeNull();
-      if (product.barcode === null) throw new Error('no barcode');
-      const checkout = await payOneProduct(http, store, product.barcode.value);
-      const stored = await server.composed.repositories.checkouts.findById(checkoutId(checkout.id));
-      const paymentRequestIdValue = stored?.paymentRequest?.id;
-      expect(paymentRequestIdValue).toBeDefined();
-      const settled = await http.post(`/v1/dev/payments/${paymentRequestIdValue}/settle`, {
-        outcome: 'paid',
-      });
-      expect(settled.status).toBe(200);
+      await seedRealSale(server, store, priceCentavos, new Date('2026-12-01T12:00:00.000Z'));
 
       // 12:00Z is 06:00 in Mexico City, inside the local day of 2026-12-01.
       const response = await http.get(

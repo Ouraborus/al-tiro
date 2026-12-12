@@ -63,6 +63,8 @@ interface StoredPurchase {
   readonly itemCount: number;
   readonly lines: readonly CartLineDto[];
   readonly receiptExpiresAt: string;
+  /** The checkout's immutable mode (#397): a simulated purchase moves no money. */
+  readonly simulated: boolean;
 }
 
 const SESSION_MINUTES = 90;
@@ -174,7 +176,14 @@ export class InMemoryShopperApi implements ShopperApi {
     return this.withCart(sessionId, true, (cart) => cart.removeLine(lineKey));
   }
 
-  async createCheckout(sessionId: string, channel: PaymentChannelDto): Promise<ApiResult<CheckoutDto>> {
+  async createCheckout(
+    sessionId: string,
+    channel: PaymentChannelDto,
+    requestedSimulated = false,
+  ): Promise<ApiResult<CheckoutDto>> {
+    // Same rule as the API (#397): a store whose payments are simulated always produces a
+    // simulated checkout; only a live store may charge real money.
+    const simulated = requestedSimulated || this.store.paymentMode === 'demo';
     const found = this.sessionState(sessionId);
     if (!found.ok) return failure(found.error, found.status);
     const cart = found.cart;
@@ -199,6 +208,7 @@ export class InMemoryShopperApi implements ShopperApi {
       },
       receiptId: null,
       failureReason: null,
+      simulated,
     };
     this.publish(sessionId, checkout);
     return success(checkout, 201);
@@ -242,6 +252,7 @@ export class InMemoryShopperApi implements ShopperApi {
         paidAt: now.toISOString(),
         paymentReference: `DEMO${String(this.sequence).padStart(6, '0')}`,
         issuedAt: now.toISOString(),
+        simulated: checkout.simulated,
         expiresAt: new Date(now.getTime() + RECEIPT_HOURS * 3_600_000).toISOString(),
       };
       this.receipts.set(sessionId, receipt);
@@ -253,6 +264,7 @@ export class InMemoryShopperApi implements ShopperApi {
         itemCount: cart.itemCount,
         lines: receipt.lines,
         receiptExpiresAt: receipt.expiresAt,
+        simulated: checkout.simulated,
       });
     }
     if (outcome === 'paid') this.completed.add(sessionId);
@@ -293,6 +305,7 @@ export class InMemoryShopperApi implements ShopperApi {
       totalCentavos: purchase.totalCentavos,
       itemCount: purchase.itemCount,
       receiptStatus,
+      simulated: purchase.simulated,
     };
   }
 

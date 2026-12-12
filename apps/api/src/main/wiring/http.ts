@@ -110,8 +110,10 @@ function pwaDist(path: string, logger: Logger): { distPath: string } | null {
 }
 
 /**
- * The scriptable stand-in for the shopper's bank: only a demo store may be told to settle, so
- * the dev routes cannot drive a real payment.
+ * The scriptable stand-in for the shopper's bank. Only a checkout **created as simulated** may be
+ * settled here (#397): the guard is the checkout's immutable flag, never the store's current
+ * payment mode, so a real checkout can never be marked paid from the development route, and a
+ * simulated settlement never resolves the store's live gateway or touches real credentials.
  */
 function paymentSimulation(
   persistence: Persistence,
@@ -121,19 +123,16 @@ function paymentSimulation(
   readonly simulateSessionPayment: SimulateSessionPayment;
 } {
   const { checkouts } = persistence.repositories;
-  /** Only a store in demo mode resolves to the simulated gateway; anything else is refused. */
-  const isDemoStore = async (id: Parameters<typeof payments.gateways.forStore>[0]): Promise<boolean> => {
-    const gateway = await payments.gateways.forStore(id);
-    return gateway.ok && gateway.value === payments.fakeGateway;
-  };
   const simulatePayment: SimulatePayment = async (paymentRequestId, outcome) => {
     const checkout = await checkouts.findByPaymentRequestId(paymentRequestId);
-    if (!checkout || !(await isDemoStore(checkout.storeId))) return null;
+    if (!checkout) return null;
+    // Typed refusal, no settlement: a real checkout is not the demo bank's business.
+    if (!checkout.simulated) return { refused: 'not-simulated' };
     // The simulated bank answers a typed result for a request it no longer knows (restart) or one
     // already settled with another outcome: the dev route answers 409 instead of a 500 (#295).
     const settled = payments.fakeGateway.settle(paymentRequestId, { type: outcome });
     if (!settled.ok) return { refused: settled.error };
-    return payments.handleWebhook.execute(checkout.storeId, settled.value);
+    return payments.handleWebhook.executeSimulated(checkout.storeId, settled.value);
   };
   return {
     simulatePayment,
