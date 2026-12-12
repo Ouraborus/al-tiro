@@ -239,6 +239,17 @@ describe('exit pass screen', () => {
     expect(view.querySelector('.exit-pass__clock')?.textContent).not.toBe(clock);
   });
 
+
+  it('marks a simulated purchase with the copy that says no money moved (#397)', async () => {
+    const paid = await paidVisit();
+    const simulated: ReceiptDto = { ...receiptExpiringIn(30 * 60_000), simulated: true };
+    vi.spyOn(paid.api, 'getReceipt').mockResolvedValue({ ok: true, value: simulated, status: 200 });
+    const view = mount(paid.services);
+
+    await vi.waitFor(() => expect(view.dataset['state']).toBe('ready'));
+    expect(view.querySelector('.exit-pass__simulated')?.textContent).toBe(copy.simulated.badge);
+    expect(view.querySelector('.exit-pass__simulated-body')?.textContent).toBe(copy.simulated.body);
+  });
   it('shows why the receipt is for MXN 0.01: subtotal, demo discount and amount paid', async () => {
     const paid = await paidVisit();
     const discounted: ReceiptDto = {
