@@ -528,9 +528,9 @@ fixed harness**, not carried over from #26.
   `scrollWidth === innerWidth` signal is kept separately from the 200 % check and still passes on
   every screen (`reflow.at360`, `reflow.at320`).
 - **No clipped interactive control** at 200 %: the text that cannot fit reflows or wraps (long store
-  names, headings, receipt lines, the demo notice) instead of being cut; the demo notice is capped
-  at `min(24rem, 55dvh)` with an internal scroll and a sticky collapse button so it never covers
-  the bottom thumb zone.
+  names, headings, receipt lines, the demo notice) instead of being cut. The demo notice is no
+  longer a capped overlay: it is part of the band's flow (#398), so it grows with its text and the
+  page scrolls instead of hiding the copy in an internal scroll area.
 - **All pressables are ≥ 44×44 px** on every screen. `--tap-min` / `--tap-primary` are now pinned
   to 44/56 CSS px (unchanged at the default size): the user's 200 % text is spent on text, not on
   doubling every hit area, which is what pushed rows and the dock past the viewport. With one

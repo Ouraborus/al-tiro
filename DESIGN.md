@@ -152,8 +152,8 @@ The phone is the reference; larger screens get their own layout without changing
 - **`.at-split`.** One column below 64rem; from 64rem a main column plus a sticky aside
   (`.at-split__aside`, 18–24rem) for a summary, a form or a detail next to a list.
 - **Overlays.** From 48rem `<at-bottom-sheet>` opens as a centred dialog (no grab handle), toasts
-  gather at the top end of the window, the demo notice narrows to the window's top end, and the
-  dock follows the screen's `--screen-max`.
+  gather at the top end of the window, and the dock follows the screen's `--screen-max`. The demo
+  notice is never an overlay: it stays in the band's flow at every width.
 - **iPad is touch.** Targets stay ≥ 44 px at every width; hover styles only under
   `@media (hover: hover)`.
 - **Checked by** the `tablet` (834 × 1194) and `desktop` (1280 × 800) Playwright projects, which
@@ -267,7 +267,7 @@ Decorative icons are `aria-hidden`; icon-only buttons always carry `aria-label`.
 | Skeleton | `.at-skeleton` sized like the content | Shimmer stops with reduced motion |
 | Bottom sheet | `<at-bottom-sheet><dialog aria-labelledby>` | Native modal dialog, light dismiss, slides from the bottom, safe-area padding |
 | Toasts | `<at-toast-region>` + `region.show(text, { tone })` | Top of screen (thumb zone stays free), polite live region, danger = `role="alert"`, max 2 |
-| Demo notice | `<at-demo-notice heading body chip-label collapse-label expand-label [collapsed]>` | Says the app is in demo mode (no real payments). Floats just below the band's top row, so back, store chip and menu stay reachable. Expanded: a compact ink card, collapse button one `--nest` gap from its corner (radius `--radius-row`). Collapsed: a 44 px chip at the end of that line, so it stays discoverable. Never in the thumb zone; layer `--layer-notice` (above the dock, under toasts). Announced politely without moving focus; emits `at-demo-notice-toggle`, the app decides how long a collapse lasts |
+| Demo notice | `<at-demo-notice heading body strip-label collapse-label expand-label [collapsed]>` | Says the app is in demo mode (no real payments). **In the band's flow, never an overlay** (#398): the shell seats it at the end of the screen's `header.at-band` under the title (inside the heading block on the camera scanner), so it never covers the h1, the total or a primary action at any width, and re-homes it when a screen fully re-renders. Expanded: an opaque band-surface card with the copy and a collapse control (radius `--radius-row`, one `--nest` gap from its corner). Collapsed: a labelled, full-width strip ("Modo demostración · pagos simulados"), a 44 px+ target that reopens the text, never a bare "Demo" chip. Announced politely; keeps focus on the strip or the card's control when the other disappears; no motion. Emits `at-demo-notice-toggle`, the app decides how long a collapse lasts |
 | Demo accounts | `<at-demo-accounts title lede password … [collapsed]>` and `<at-copy-value value label copied-label fallback-label>` | The four published accounts (#383), rendered only by the login. Same ink surface, radius, shadow, layer and chip as the demo notice: collapsed it is a "Cuentas de prueba" chip; expanded it lists the password and the accounts as copy buttons. On phones it floats at the top end; from 48rem it sits below the login card and from 64rem beside it, never covering the form. A tap copies, the icon turns into a check for 1.5 s and a polite live region confirms; without the Clipboard API it selects the value and says how to copy by hand. Emits `at-demo-accounts-toggle`; the app stores the choice for the session |
 
 **UI owns no copy.** Labels arrive from `src/i18n/es-MX.ts` through attributes and slots

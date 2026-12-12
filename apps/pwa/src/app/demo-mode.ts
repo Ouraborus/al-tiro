@@ -41,26 +41,52 @@ export interface DemoNoticeController {
 }
 
 /**
- * Owns the single `<at-demo-notice>` of the app. On every navigation it resets to what the new
- * screen's audience allows: a shopper screen reads the stored session at once, a merchant screen
- * waits for the screen to report its store, any other screen hides it. Screens report through
- * the `demo-mode` bus event. Staying on the same side keeps the notice as it is, so it is not
- * announced again on every step of the journey. Collapsing lasts for the browsing session.
+ * Owns the single `<at-demo-notice>` of the app (#213, #398). On every navigation it resets to
+ * what the new screen's audience allows: a shopper screen reads the stored session at once, a
+ * merchant screen waits for the screen to report its store, any other screen hides it. Screens
+ * report through the `demo-mode` bus event. Staying on the same side keeps the notice as it is,
+ * so it is not announced again on every step of the journey. Collapsing lasts for the browsing
+ * session.
+ *
+ * The notice is part of the layout: the shell hands the router's outlet and the controller seats
+ * the element at the end of the current screen's band (under its title). A screen that replaces
+ * all of its children rebuilds the band too, so a `MutationObserver` re-homes the notice after
+ * any re-render; the element is the same instance, so the collapse state and the announcement
+ * survive. Nothing is ever positioned over the content.
  */
 export function createDemoNotice(options: {
   readonly doc: Document;
   readonly strings: Strings;
   readonly services: AppServices;
+  /** The element the router mounts screens into. */
+  readonly outlet: HTMLElement;
 }): DemoNoticeController {
-  const { doc, strings, services } = options;
+  const { doc, strings, services, outlet } = options;
   const copy = strings.shell.demoNotice;
   const element = doc.createElement('at-demo-notice');
   element.hidden = true;
-  element.setAttribute('chip-label', copy.chip);
+  element.setAttribute('strip-label', copy.strip);
   element.setAttribute('collapse-label', copy.collapse);
   element.setAttribute('expand-label', copy.expand);
 
   let audience: DemoAudience | null = null;
+
+  /**
+   * Seats the notice inside the current screen's band, after the band's own content. The band is
+   * a block/grid container of its own, so the extra child is in the normal flow; it never changes
+   * the screen root's grid rows (which every screen fixes: band, content, action). The camera
+   * scanner paints its own dark header instead of using `.at-band`: there the notice goes inside
+   * the block that holds its `h1`, under the title, and still in flow.
+   */
+  const place = (): void => {
+    const view = outlet.firstElementChild as HTMLElement | null;
+    if (view === null) return;
+    const band = view.querySelector<HTMLElement>('.at-band');
+    const host = band ?? view.querySelector<HTMLElement>('h1')?.parentElement ?? view;
+    if (element.parentElement !== host) host.append(element);
+  };
+  const observer = new MutationObserver(() => place());
+  observer.observe(outlet, { childList: true, subtree: true });
 
   const show = (signal: DemoModeSignal | null): void => {
     if (signal === null || !signal.simulated) {
@@ -73,7 +99,7 @@ export function createDemoNotice(options: {
     element.collapsed = services.demoNotice.isCollapsed(signal.audience);
     const appearing = element.hidden;
     element.hidden = false;
-    // A notice that just appeared is announced once; a collapsed one stays quiet (the chip is enough).
+    // A notice that just appeared is announced once; a collapsed one stays quiet (the strip is enough).
     if (appearing && !element.collapsed) element.announce();
   };
 
@@ -107,6 +133,7 @@ export function createDemoNotice(options: {
     destroy() {
       stopSignal();
       element.removeEventListener(DEMO_NOTICE_TOGGLE, onToggle);
+      observer.disconnect();
       element.remove();
     },
   };

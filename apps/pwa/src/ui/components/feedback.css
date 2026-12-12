@@ -628,112 +628,101 @@ at-demo-accounts[pick] .at-demo-accounts__row {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Demo-mode notice (<at-demo-notice>) ----------
- * Floats just below the band's top row, so the band's controls (back, store chip, menu) stay
- * reachable: expanded, a compact ink card; collapsed, a 44 px chip at the end of that line.
- * Nothing here reaches the bottom thumb zone or the dock. */
+/* ---------- Demo-mode notice (<at-demo-notice>), #398 ----------
+ * Part of the layout, never an overlay: the shell seats it at the end of the current screen's
+ * band (or inside the header block of a screen that paints its own, like the camera scanner),
+ * under the title, so it can never cover the h1, the running total or a primary action at any
+ * width, and it survives the screens that fully re-render.
+ *
+ * The surface is opaque in both themes: on the band it reads as the band's own footer, and on the
+ * camera stage it keeps a guaranteed contrast instead of letting a bright frame show through.
+ * Collapsed it is a labelled, full-width row (never a bare "Demo" chip) that opens the full text.
+ */
 at-demo-notice {
-  position: fixed;
-  z-index: var(--layer-notice);
-  /* The band's top row: its top padding, then one 44 px control, then a small gap. */
-  inset-block-start: calc(var(--safe-top) + var(--space-4) + var(--tap-min) + var(--space-2));
-  inset-inline: max(var(--page-gutter), var(--safe-left)) max(var(--page-gutter), var(--safe-right));
+  --at-demo-notice-surface: color-mix(in srgb, var(--color-band) 85%, var(--color-camera-stage));
   display: grid;
-  justify-items: center;
-  pointer-events: none;
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  max-inline-size: 40rem;
+  min-inline-size: 0;
+  margin-block-start: var(--space-2);
+  margin-inline: auto;
+  text-align: start;
+}
+
+/* Inside a band the notice lines up with the band's content, not with the window centre. */
+.at-band at-demo-notice {
+  justify-self: start;
+  margin-inline: 0 auto;
 }
 
 at-demo-notice[hidden] {
   display: none;
 }
 
-/* Tablet and desktop: the notice moves to the window's top end, outside the screen column where
-   the window is wide enough, and narrows, so it leaves the band's title (at the column's start)
-   readable. */
-@media (min-width: 48rem) {
-  at-demo-notice {
-    inset-inline: auto max(var(--page-gutter), var(--safe-right));
-    inline-size: min(20rem, 100% - 2 * var(--page-gutter));
-    justify-items: end;
-  }
-}
-
-.at-demo-notice__chip,
+.at-demo-notice__strip,
 .at-demo-notice__card {
-  color: var(--color-canvas);
-  background: var(--color-ink);
-  box-shadow: var(--shadow-2);
-  pointer-events: auto;
-  transition:
-    display var(--duration-base),
-    opacity var(--duration-base) var(--ease-out),
-    transform var(--duration-base) var(--ease-spring);
-  transition-behavior: allow-discrete;
+  color: var(--color-on-band);
+  border-radius: var(--radius-row);
+  background: var(--at-demo-notice-surface);
+  box-shadow:
+    var(--shadow-2),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-on-band) 22%, transparent);
 }
 
-.at-demo-notice__chip {
-  grid-area: 1 / 1;
-  justify-self: end;
-  display: inline-flex;
+/* Collapsed: a full-width row, 52 px at the default text size and never below 44 px. */
+.at-demo-notice__strip {
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-block-size: var(--tap-min);
-  min-inline-size: var(--tap-min);
-  padding-inline: var(--space-3) var(--space-4);
+  gap: var(--space-2) var(--space-3);
+  inline-size: 100%;
+  min-block-size: calc(var(--tap-min) + 2 * var(--space-2));
+  padding: var(--space-2) var(--space-4);
   border: 0;
-  border-radius: var(--radius-pill);
   font: inherit;
   font-size: var(--text-small);
   font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  text-align: start;
+  overflow-wrap: anywhere;
   cursor: pointer;
-
-  @starting-style {
-    opacity: 0;
-    transform: scale(0.92);
-  }
+  transition: background-color var(--duration-base) var(--ease-out);
 }
 
-.at-demo-notice__chip:active {
-  transform: scale(0.98);
-}
-
-/* Concentric: the collapse pill sits one --nest gap from the card's bottom and end edges, so the
- * card's radius is the control radius plus that gap (--radius-row). */
-.at-demo-notice__card {
-  grid-area: 1 / 1;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-3);
-  row-gap: var(--space-2);
-  inline-size: 100%;
+.at-demo-notice__strip-label {
+  flex: 1 1 auto;
   min-inline-size: 0;
-  max-inline-size: min(24rem, 100%);
-  /* At 200 % text the card's copy needs most of a phone screen; cap it so it never covers the
-     bottom thumb zone where the primary actions are, and scroll inside for the full text. */
-  max-block-size: min(24rem, 55dvh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--space-4) var(--nest) var(--nest) var(--space-4);
-  border-radius: var(--radius-row);
-
-  @starting-style {
-    opacity: 0;
-    transform: translateY(-0.5rem) scale(0.98);
-  }
-}
-
-.at-demo-notice__card[hidden],
-.at-demo-notice__chip[hidden] {
-  display: none;
-  opacity: 0;
 }
 
 .at-demo-notice__icon {
-  color: var(--color-inverse-success);
+  color: var(--color-band-brand);
+  --icon-size: 1.125rem;
+}
+
+.at-demo-notice__caret {
+  margin-inline-start: auto;
+  color: var(--color-on-band-muted);
+  --icon-size: 0.875rem;
+}
+
+/* Expanded: the card keeps the band's surface, with the copy and the collapse control inside. */
+.at-demo-notice__card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.at-demo-notice__card[hidden],
+.at-demo-notice__strip[hidden] {
+  display: none;
 }
 
 .at-demo-notice__card > .at-demo-notice__icon {
-  margin-block-start: 0.15em;
+  margin-block-start: 0.2em;
 }
 
 .at-demo-notice__text {
@@ -741,7 +730,6 @@ at-demo-notice[hidden] {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   min-inline-size: 0;
-  padding-inline-end: var(--space-3);
   overflow-wrap: anywhere;
 }
 
@@ -752,15 +740,13 @@ at-demo-notice[hidden] {
 }
 
 .at-demo-notice__body {
-  color: color-mix(in srgb, var(--color-canvas) 82%, var(--color-ink));
+  color: var(--color-on-band-muted);
   font-size: var(--text-small);
   text-wrap: pretty;
 }
 
 .at-demo-notice__collapse {
   grid-column: 1 / -1;
-  position: sticky;
-  inset-block-end: 0;
   justify-self: end;
   max-inline-size: 100%;
   min-block-size: var(--tap-min);
@@ -768,35 +754,36 @@ at-demo-notice[hidden] {
   overflow-wrap: anywhere;
   border: 0;
   border-radius: var(--radius-pill);
-  color: var(--color-canvas);
-  background: color-mix(in srgb, var(--color-canvas) 14%, transparent);
+  color: var(--color-on-band);
+  background: color-mix(in srgb, var(--color-on-band) 14%, var(--at-demo-notice-surface));
   font: inherit;
   font-weight: var(--weight-semibold);
   cursor: pointer;
-  transition:
-    transform var(--duration-fast) var(--ease-spring),
-    background-color var(--duration-base) var(--ease-out);
+  transition: background-color var(--duration-base) var(--ease-out);
 }
 
+@media (hover: hover) {
+  .at-demo-notice__strip:hover,
+  .at-demo-notice__collapse:hover {
+    background: color-mix(in srgb, var(--color-on-band) 8%, var(--at-demo-notice-surface));
+  }
+}
+
+.at-demo-notice__strip:active,
 .at-demo-notice__collapse:active {
-  transform: scale(0.98);
+  background: color-mix(in srgb, var(--color-on-band) 12%, var(--at-demo-notice-surface));
 }
 
-.at-demo-notice__chip:focus-visible,
+.at-demo-notice__strip:focus-visible,
 .at-demo-notice__collapse:focus-visible {
-  outline: 3px solid var(--color-inverse-success);
+  outline: 3px solid var(--color-on-band);
   outline-offset: 2px;
 }
 
+/* Reduced motion: no transition at all; the notice only changes state, it never moves the page. */
 @media (prefers-reduced-motion: reduce) {
-  .at-demo-notice__chip,
-  .at-demo-notice__card {
-    @starting-style {
-      transform: none;
-    }
-  }
-  .at-demo-notice__chip:active,
-  .at-demo-notice__collapse:active {
-    transform: none;
+  .at-demo-notice__strip,
+  .at-demo-notice__collapse {
+    transition: none;
   }
 }

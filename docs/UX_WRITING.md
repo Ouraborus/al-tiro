@@ -64,7 +64,7 @@ its own failures and lets the system decide the recovery, the reference and the 
 | Staff member | personal de apoyo | guardia, vigilante |
 | Weighed produce | frutas y verduras a granel | productos pesables |
 | Quick check | revisión rápida | inspección, auditoría (in UI) |
-| Simulated store or mode | tienda/modo de demostración; "Demo" only as the collapsed chip | demo as prose (use demostración) |
+| Simulated store or mode | tienda/modo de demostración (the collapsed notice strip says "Modo demostración · pagos simulados") | demo as prose (use demostración) |
 
 `escanear` names the action. `leer` only describes a camera that cannot decode a
 barcode/QR: "No pudimos leer el código" is correct; "Lee el código" is not.
