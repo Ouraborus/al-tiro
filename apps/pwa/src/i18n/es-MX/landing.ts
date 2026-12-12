@@ -9,6 +9,9 @@ export const landing = {
   hero: {
     title: 'Escanea, paga con CoDi y sal sin hacer fila',
     line: 'Tu teléfono es la caja. Pagas desde tu banco y el dinero llega directo a la cuenta de la tienda.',
+    /** The hero's primary action (#399): opens the login with the four published accounts visible. */
+    demoCta: 'Probar la demo',
+    /** The secondary way in: the role home for a known account, the login otherwise. */
     cta: 'Inicio',
     qrHint: '¿Ya estás en una tienda? Escanea el QR de la entrada con tu cámara.',
   },

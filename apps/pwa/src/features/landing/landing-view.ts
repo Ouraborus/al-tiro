@@ -3,7 +3,12 @@ import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { roleHome } from '../../app/roles';
 import { createWordmark, el, icon } from '../../ui';
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, type DemoAccountRole } from '../../app/demo-accounts';
+import {
+  DEMO_ACCOUNTS,
+  DEMO_ACCOUNTS_OPEN_HREF,
+  DEMO_PASSWORD,
+  type DemoAccountRole,
+} from '../../app/demo-accounts';
 
 type Copy = ViewContext['strings']['landing'];
 type VideosCopy = Copy['videos'];
@@ -39,10 +44,11 @@ const ROLE_ICONS: Readonly<Record<DemoAccountRole, string>> = {
 /**
  * Public presentation screen (`/`, #362). A visitor without a session lands here instead of the
  * login, learns what Al Tiro is, sees the project videos served from the Render disk, and reaches
- * sign-in/sign-up with one tap on "Inicio".
+ * the platform with one tap: "Probar la demo" opens the login with the four published accounts
+ * visible (#399), "Inicio" keeps its role-aware way in.
  *
  * The screen is public on purpose: a signed-in account can come back to it at any time, so the
- * router never redirects it; only the primary action adapts (the role home when there is an
+ * router never redirects it; only the "Inicio" action adapts (the role home when there is an
  * account hint, `/entrar` otherwise). The video list is optional: with no media configured the
  * section is not rendered at all.
  */
@@ -116,10 +122,23 @@ export class LandingView extends HTMLElement implements FeatureView {
     const title = el('h1', 'landing__title', copy.title);
     title.tabIndex = -1;
     title.id = 'landing-hero-title';
+    const actions = el('div', 'landing__hero-actions');
+    // #399: the judges' door first, one tap and the four accounts are on screen. "Inicio" stays
+    // next to it as the quiet way in, so a shopper arriving for her own account is not slowed down.
+    const demo = el('a', 'at-button at-button--primary landing__cta', copy.demoCta);
+    demo.href = DEMO_ACCOUNTS_OPEN_HREF;
+    actions.append(
+      demo,
+      this.primaryAction(
+        context,
+        copy.cta,
+        'at-button at-button--ghost landing__cta landing__cta--secondary',
+      ),
+    );
     text.append(
       title,
       el('p', 'landing__line', copy.line),
-      this.primaryAction(context, copy.cta, 'at-button at-button--primary landing__cta'),
+      actions,
       el('p', 'landing__qr-hint', copy.qrHint),
     );
 

@@ -39,8 +39,9 @@ let instances = 0;
  *   the shared data, and `at-demo-accounts-toggle` lets the app remember the choice.
  * - With `pick` (the login, #393) every account row is one button that fills the sign-in form
  *   through `at-demo-account-pick`: no copying, so the shared password row is not shown.
- * - Its placement lives in the shared feedback stylesheet: top end on phones like the demo notice,
- *   in flow below the login card on tablets and fixed beside it from 64rem.
+ * - Its placement lives in the shared feedback stylesheet (#399): in the page flow on phones, open
+ *   by default and folded to the "Cuentas de prueba" chip in the same place; in flow below the
+ *   login card on tablets and fixed beside it from 64rem.
  */
 export class AtDemoAccounts extends HTMLElement {
   static readonly observedAttributes = [

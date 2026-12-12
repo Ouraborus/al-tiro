@@ -15,7 +15,8 @@ export const app = {
 export const demoAccounts = {
   title: 'Prueba la demo',
   lede: 'Toca un correo o la contraseña para copiarlo.',
-  chip: 'Cuentas',
+  /** The folded card's control on the login (#399): names what it opens, not a vague "Cuentas". */
+  chip: 'Cuentas de prueba',
   expand: 'Ver las cuentas de prueba',
   collapse: 'Ocultar las cuentas',
   passwordLabel: 'Contraseña',

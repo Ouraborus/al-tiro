@@ -63,7 +63,7 @@ export interface AppServices {
   readonly demoBank: DemoBank;
   /** Whether the demo-mode notice is collapsed, for this browsing session only (#213). */
   readonly demoNotice: DemoNoticePreference;
-  /** Whether the login's floating demo accounts card is collapsed, for this session only (#383). */
+  /** Whether the login's demo accounts card is collapsed, for this session only (#383, #399). */
   readonly demoAccountsPreference: DemoAccountsPreference;
   readonly bus: EventBus;
   readonly install: InstallController;
@@ -151,7 +151,7 @@ export function createAppServices(
     demoBank: overrides.demoBank ?? new HttpDemoBank(config.apiBaseUrl),
     // Session-scoped on purpose: a collapsed notice comes back on the next visit.
     demoNotice: new DemoNoticePreference(staffStore),
-    // Same session pattern: a collapse of the demo accounts card lasts for this visit only.
+    // Same session pattern: a collapse of the demo accounts card lasts for this visit only (#399).
     demoAccountsPreference: new DemoAccountsPreference(staffStore),
     bus,
     install: new InstallController(win, bus),
