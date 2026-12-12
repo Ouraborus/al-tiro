@@ -11,12 +11,16 @@ let instances = 0;
  * `<at-demo-notice heading body strip-label collapse-label expand-label [collapsed]>`: the app's
  * one demo-mode notice (#213, #398).
  *
- * It is **part of the layout, never an overlay**: the shell seats it at the end of the current
- * screen's band, under the band's title, so it can never cover the h1, the running total or a
+ * It is **part of the layout, never an overlay**: the shell seats it inside the current screen's
+ * band heading block, under the title, so it can never cover the h1, the running total or a
  * primary action at any width. Because the shell re-homes the element after a screen re-renders,
- * the notice also survives full re-renders (checkout, merchant screens).
+ * the notice also survives full re-renders (checkout, merchant screens). The camera scanner paints
+ * its own fixed header, so there the notice is the first row of the block that holds the `h1`
+ * (above the title) and starts folded: at 200 % text the scanner's fixed dock would otherwise close
+ * over it and a pointer user could not reach the strip or the card's control.
  *
- * - Expanded: a card with the heading and the body, and a button that collapses it.
+ * - Expanded: a card with a first-row collapse control and the heading and body below it; the
+ *   control stays reachable when the card is taller than the screen at 200 % text.
  * - Collapsed: a full-width, labelled strip (`strip-label`, e.g. "Modo demostración · pagos
  *   simulados") that is a 44 px+ target and opens the card again. It is never an unlabelled
  *   "Demo" chip: the visible strip label starts the accessible name (WCAG 2.5.3) and a visually

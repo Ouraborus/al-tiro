@@ -677,7 +677,8 @@ at-demo-notice[hidden] {
     inset 0 0 0 1px color-mix(in srgb, var(--color-on-band) 22%, transparent);
 }
 
-/* Collapsed: a full-width row, 52 px at the default text size and never below 44 px. */
+/* Collapsed: a full-width row, 60 px at the default text size (44 px target + one --space-2
+   padding above and below) and never below the 44 px target when text grows. */
 .at-demo-notice__strip {
   display: flex;
   align-items: center;
@@ -717,7 +718,7 @@ at-demo-notice[hidden] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: var(--space-3);
-  row-gap: var(--space-3);
+  row-gap: var(--space-2);
   padding: var(--space-4);
 }
 
@@ -726,11 +727,18 @@ at-demo-notice[hidden] {
   display: none;
 }
 
+/* The way out owns the card's first row. At 200 % text the card is taller than a phone screen and
+   the scanner's fixed dock sits over its lower part, so a pointer or screen-magnifier user must
+   always find "Ocultar el aviso" at the top (review B1, #398). */
 .at-demo-notice__card > .at-demo-notice__icon {
+  grid-row: 2;
+  grid-column: 1;
   margin-block-start: 0.2em;
 }
 
 .at-demo-notice__text {
+  grid-row: 2;
+  grid-column: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
@@ -751,6 +759,7 @@ at-demo-notice[hidden] {
 }
 
 .at-demo-notice__collapse {
+  grid-row: 1;
   grid-column: 1 / -1;
   justify-self: end;
   max-inline-size: 100%;
@@ -778,11 +787,19 @@ at-demo-notice[hidden] {
   }
 
   .at-demo-notice__card > .at-demo-notice__icon {
+    grid-row: 1;
+    grid-column: 1;
     margin-block-start: 0;
   }
 
+  .at-demo-notice__text {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
   .at-demo-notice__collapse {
-    grid-column: auto;
+    grid-row: 1;
+    grid-column: 3;
     justify-self: end;
   }
 }
@@ -803,6 +820,17 @@ at-demo-notice[hidden] {
 .at-demo-notice__collapse:focus-visible {
   outline: 3px solid var(--color-on-band);
   outline-offset: 2px;
+}
+
+/* ---------- Scanner: keep the camera content clear (#398) ----------
+ * The camera scanner's notice starts as the labelled strip (the screen asks for it in its
+ * feature definition) so the viewfinder is never covered. When the user opens the full text, the
+ * viewfinder moves down instead of sitting behind the card. Phones only: from 48rem the scanner
+ * is one column and the stage already flows below the header. */
+@media (max-width: 47.999rem) {
+  .scanner:has(at-demo-notice:not([hidden]):not([collapsed])) .scanner__frame {
+    inset-block-start: 62%;
+  }
 }
 
 /* Reduced motion: no transition at all; the notice only changes state, it never moves the page. */

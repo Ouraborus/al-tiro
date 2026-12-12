@@ -70,25 +70,36 @@ export function createDemoNotice(options: {
   element.setAttribute('expand-label', copy.expand);
 
   let audience: DemoAudience | null = null;
+  /** The current screen asks for the folded strip (the camera scanner, whose content is full-screen). */
+  let preferStrip = false;
 
   /**
    * Seats the notice inside the current screen's band heading block (or at the end of the band
    * when it has no title), after the band's own content. The band is a block/grid container of
    * its own, so the extra child is in the normal flow; it never changes the screen root's grid
-   * rows (which every screen fixes: band, content, action). The camera scanner paints its own
-   * dark header instead of using `.at-band`: there the notice goes inside the block that holds
-   * its `h1`, under the title, and still in flow.
+   * rows (which every screen fixes: band, content, action).
+   *
+   * The camera scanner paints its own dark header instead of using `.at-band`, with its controls
+   * fixed over the screen: there the notice goes **above the title**, as the first row of the
+   * block that holds the `h1`. It stays in flow, and at 200 % text it cannot end up behind the
+   * fixed dock, where a pointer user could not touch it.
    */
   const place = (): void => {
     const view = outlet.firstElementChild as HTMLElement | null;
     if (view === null) return;
     const band = view.querySelector<HTMLElement>('.at-band');
-    const host =
-      band?.querySelector<HTMLElement>('.at-band__body') ??
-      band ??
-      view.querySelector<HTMLElement>('h1')?.parentElement ??
-      view;
-    if (element.parentElement !== host) host.append(element);
+    if (band !== null) {
+      const host = band.querySelector<HTMLElement>('.at-band__body') ?? band;
+      if (element.parentElement !== host) host.append(element);
+      return;
+    }
+    const heading = view.querySelector<HTMLElement>('h1')?.parentElement ?? null;
+    if (heading !== null) {
+      // Idempotent: prepending an element that is already first would loop the observer.
+      if (heading.firstElementChild !== element) heading.prepend(element);
+      return;
+    }
+    if (element.parentElement !== view) view.append(element);
   };
   const observer = new MutationObserver(() => place());
   observer.observe(outlet, { childList: true, subtree: true });
@@ -101,7 +112,7 @@ export function createDemoNotice(options: {
     const text = copy[signal.audience];
     element.setAttribute('heading', text.heading);
     element.setAttribute('body', text.body);
-    element.collapsed = services.demoNotice.isCollapsed(signal.audience);
+    element.collapsed = preferStrip || services.demoNotice.isCollapsed(signal.audience);
     const appearing = element.hidden;
     element.hidden = false;
     // A notice that just appeared is announced once; a collapsed one stays quiet (the strip is enough).
@@ -126,8 +137,18 @@ export function createDemoNotice(options: {
     element,
     navigated(feature) {
       const next = feature?.audience ?? null;
-      if (next === audience) return;
+      const strip = feature?.demoNotice === 'collapsed';
+      if (next === audience) {
+        preferStrip = strip;
+        // Moving between screens of the same side keeps the user's choice, except on a screen
+        // that must not be covered: there the notice folds again until the next screen.
+        if (next !== null && !element.hidden) {
+          element.collapsed = strip || services.demoNotice.isCollapsed(next);
+        }
+        return;
+      }
       audience = next;
+      preferStrip = strip;
       if (next === 'shopper') {
         const session = services.session.load();
         show(session ? shopperDemoMode(session.store) : null);

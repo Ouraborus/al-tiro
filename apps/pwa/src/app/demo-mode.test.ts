@@ -102,13 +102,20 @@ describe('demo-mode notice controller', () => {
     heading.className = 'scanner__heading';
     const h1 = document.createElement('h1');
     h1.textContent = 'Escanea tus productos';
-    heading.append(h1);
+    const hint = document.createElement('p');
+    hint.className = 'scanner__hint';
+    hint.textContent = 'Apunta al código de barras';
+    heading.append(h1, hint);
     view.append(top, heading);
     outlet.replaceChildren(view);
     await flushMutations();
 
     expect(notice.parentElement).toBe(heading);
-    expect(notice.previousElementSibling).toBe(h1);
+    // Above the title: at 200 % text the scanner's fixed dock closes over everything below the
+    // heading, so the notice must be the first thing a pointer can reach.
+    expect(heading.firstElementChild).toBe(notice);
+    expect(notice.nextElementSibling).toBe(h1);
+    expect(hint.nextElementSibling).toBeNull();
     controller.navigated(feature('scanner', 'shopper'));
     expect(notice.hidden).toBe(false);
   });
@@ -173,6 +180,33 @@ describe('demo-mode notice controller', () => {
     controller.navigated(feature('checkout', 'shopper'));
     expect(announce).toHaveBeenCalledTimes(1);
     expect(notice.hidden).toBe(false);
+  });
+
+  it('starts the camera scanner folded and restores the shopper choice on the next screen', async () => {
+    const { controller, notice, services } = await setup('demo');
+    controller.navigated(feature('store-entry', 'shopper'));
+    expect(notice.collapsed).toBe(false);
+
+    // The scanner's content is the camera: it opens the notice as the labelled strip.
+    const scanner: FeatureDefinition = { ...feature('scanner', 'shopper'), demoNotice: 'collapsed' };
+    controller.navigated(scanner);
+    expect(notice.hidden).toBe(false);
+    expect(notice.collapsed).toBe(true);
+
+    // Opening it there is the user's choice and survives the next shopper screen.
+    notice.querySelector<HTMLButtonElement>('.at-demo-notice__strip')?.click();
+    expect(notice.collapsed).toBe(false);
+    controller.navigated(feature('cart', 'shopper'));
+    expect(notice.collapsed).toBe(false);
+
+    // Folding it on the cart is remembered for the session; the scanner still folds first and the
+    // next screen honours the user's collapse.
+    notice.querySelector<HTMLButtonElement>('.at-demo-notice__collapse')?.click();
+    expect(services.demoNotice.isCollapsed('shopper')).toBe(true);
+    controller.navigated(scanner);
+    expect(notice.collapsed).toBe(true);
+    controller.navigated(feature('cart', 'shopper'));
+    expect(notice.collapsed).toBe(true);
   });
 
   it('remembers a collapse for the session and per audience', async () => {
