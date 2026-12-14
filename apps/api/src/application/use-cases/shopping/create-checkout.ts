@@ -73,17 +73,13 @@ export class CreateCheckout {
   constructor(private readonly deps: CreateCheckoutDependencies) {}
 
   /**
-   * Opens a checkout and sends its payment request. `simulated` is the shopper's explicit
-   * choice (#397): a checkout created simulated charges nothing through the deployment's
-   * simulated bank and is marked so end to end. A store whose payments are simulated (the demo
-   * store, or a store outside the hackathon live allowlist) forces the flag: no client can create
-   * a real checkout there.
+   * Opens a checkout and sends its payment request. The payment mode is decided here, never by
+   * the client: the checkout is simulated exactly when the gateway resolved for the store is the
+   * deployment's simulated provider (#397). That is the demo store, or a store this deployment
+   * serves simulated (outside the live-payments policy, or without a real adapter); every genuine
+   * live store charges real CoDi through **its own** pey account and cannot be asked to simulate.
    */
-  async execute(
-    sessionId: SessionId,
-    channel: PaymentChannelDto,
-    simulatedRequest = false,
-  ): Promise<AppResult<Checkout>> {
+  async execute(sessionId: SessionId, channel: PaymentChannelDto): Promise<AppResult<Checkout>> {
     const context = await loadShopperContext(this.deps, sessionId);
     if (!context.ok) return context;
     const { session, store, cart } = context.value;
@@ -100,19 +96,16 @@ export class CreateCheckout {
       return err('checkout-in-progress');
     }
 
-    // A simulated checkout resolves the simulated provider directly (#397): a live store with no
-    // usable live gateway can still offer the simulation, and a real checkout keeps today's
-    // store-resolved gateway and its `store-not-connected` refusal.
-    const resolved = simulatedRequest
-      ? await this.deps.gateways.forCheckout({ storeId: store.id, simulated: true })
-      : await this.deps.gateways.forStore(store.id);
+    // The store's own answer decides both the gateway and the immutable mode: the demo store (and
+    // any store this deployment serves simulated) resolves the simulated provider, while a genuine
+    // live store resolves its own pey account or refuses with `store-not-connected`. There is no
+    // request input that can turn a live store's charge into a simulation (#397 superseded).
+    const resolved = await this.deps.gateways.forStore(store.id);
     if (!resolved.ok) return err('store-not-connected');
     const gateway = resolved.value;
-    // The server decides the immutable mode: a demo store (or any store the deployment serves
-    // with the simulated provider) can never create a real checkout, whatever the client asked.
-    const simulated = simulatedRequest || store.paymentMode === 'demo' || gateway.simulated === true;
-    if (simulated && !simulatedRequest) {
-      this.deps.logger.info('checkout forced simulated: the store does not charge real money', {
+    const simulated = gateway.simulated === true;
+    if (simulated) {
+      this.deps.logger.info('checkout simulated: the store does not charge real money', {
         storeId: store.id,
         paymentMode: store.paymentMode,
       });

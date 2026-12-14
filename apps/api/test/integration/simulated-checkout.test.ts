@@ -1,51 +1,65 @@
-import { AdminOverviewDto, CheckoutDto, ReceiptDto, SessionDto } from '@al-tiro/contracts';
+import {
+  AdminOverviewDto,
+  CheckoutDto,
+  ReceiptDto,
+  ReceiptQrDto,
+  SessionDto,
+  StoreProfileDto,
+  VerificationDto,
+} from '@al-tiro/contracts';
 import {
   Barcode,
   EntryCode,
   Money,
   Store,
+  checkoutId,
   createProduct,
   paymentAccount,
   productId,
   storeId,
+  type StoreId,
 } from '@al-tiro/domain';
 import { BARCODES, FixedClock, SequentialIds } from '@al-tiro/testing';
+import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
+import { ScryptPasswordHasher } from '../../src/adapters/crypto/scrypt-password-hasher.js';
 import { MemoryLogger } from '../../src/adapters/logging/json-logger.js';
 import { inMemoryRepositories } from '../../src/adapters/persistence/in-memory/in-memory-repositories.js';
 import { ProvisionPlatformAdmin } from '../../src/application/use-cases/admin/provision-platform-admin.js';
-import { ScryptPasswordHasher } from '../../src/adapters/crypto/scrypt-password-hasher.js';
 import { composeApp } from '../../src/main/composition-root.js';
 import { loadConfig } from '../../src/main/config.js';
 import { FakePeyServer } from '../support/fake-pey-server.js';
-import { client, errorCode, listen } from './support.js';
+import { authorization, client, errorCode, listen, signUpMerchant } from './support.js';
 
 /**
- * #397: the money path of the two checkout modes of a **live** store. With the production
- * adapters and the store inside `LIVE_PAYMENT_STORES`, a shopper can ask for a simulated
- * payment: it is marked end to end, settles through the demo-bank dev route, never reaches the
- * merchant's pey account, and never counts as a real sale. A real checkout can never be settled
- * by that route.
+ * The money path of the product rule (supersedes the #397 checkout choice): a live store always
+ * charges real CoDi through its own pey account, and no request can turn that into a simulation;
+ * only a store whose payments are simulated (here, a store registered at `/alta` that never
+ * connected a pey account) runs the demo bank. The simulation is marked end to end and the
+ * metrics/admin buckets never mix it with real money.
+ *
+ * The live store needs the production adapters and a FakePeyServer: the real money path is the
+ * pey protocol, so the test speaks it instead of mocking the gateway.
  */
 const clock = new FixedClock('2026-12-02T12:00:00.000Z');
 const pey = await FakePeyServer.start(() => clock.now());
 
-const STORE = storeId('store-simulada');
-const MERCHANT = {
-  code: 'simulada',
-  apiKey: 'sk_live_simulada_0001',
-  apiKeyId: '01JKEYSIMULADA',
-  bankAccountId: '01JBANKSIMULADA',
-  webhookSecret: `whsec_${Buffer.from('simulada-secret').toString('base64')}`,
+const LIVE_STORE = storeId('store-viva');
+const LIVE_MERCHANT = {
+  code: 'viva',
+  apiKey: 'sk_live_viva_0001',
+  apiKeyId: '01JKEYVIVA',
+  bankAccountId: '01JBANKVIVA',
+  webhookSecret: `whsec_${Buffer.from('viva-secret').toString('base64')}`,
 } as const;
-pey.addKey(MERCHANT);
+pey.addKey(LIVE_MERCHANT);
 
 const logger = new MemoryLogger();
 const repos = inMemoryRepositories();
 const composed = composeApp(
   loadConfig({
     ADAPTERS: 'production',
-    // The store may charge real money; the shopper still chooses whether this checkout does.
+    // The store may charge real money; the shopper cannot choose not to.
     LIVE_PAYMENT_STORES: '*',
     RECEIPT_HMAC_SECRET: 'x'.repeat(40),
     PEY_API_KEY: 'sk_live_katia',
@@ -61,13 +75,29 @@ const unwrap = <T>(r: { ok: true; value: T } | { ok: false; error: string }): T 
   return r.value;
 };
 
+/** A scannable product in a store catalog, so a visit there can produce a checkout. */
+const seedProduct = async (id: StoreId, lineId: string): Promise<void> => {
+  const saved = await repos.catalog.save(
+    unwrap(
+      createProduct({
+        id: productId(lineId),
+        storeId: id,
+        name: 'Leche entera 1 L',
+        barcode: unwrap(Barcode.parse(BARCODES.ean13)),
+        pricing: { kind: 'unit', price: Money.of(2_650) },
+      }),
+    ),
+  );
+  if (!saved.ok) throw new Error(`could not seed the product (${saved.error})`);
+};
+
 // A live store connected to its own pey account, seeded the way `/alta` persists it.
 const registered = unwrap(
   Store.register({
-    id: STORE,
-    name: 'Tienda Simulada',
+    id: LIVE_STORE,
+    name: 'Tienda Viva',
     branch: null,
-    entryCode: unwrap(EntryCode.parse(MERCHANT.code)),
+    entryCode: unwrap(EntryCode.parse(LIVE_MERCHANT.code)),
     paymentMode: 'live',
     now: clock.now(),
   }),
@@ -75,26 +105,16 @@ const registered = unwrap(
 const account = unwrap(
   paymentAccount({
     provider: 'pey',
-    apiKeyId: MERCHANT.apiKeyId,
-    bankAccountId: MERCHANT.bankAccountId,
-    secretRef: `store/${STORE}/pey`,
+    apiKeyId: LIVE_MERCHANT.apiKeyId,
+    bankAccountId: LIVE_MERCHANT.bankAccountId,
+    secretRef: `store/${LIVE_STORE}/pey`,
     connectedAt: clock.now(),
   }),
 );
 await repos.stores.save(registered.connectPaymentAccount(account));
-await composed.secrets.put(`store/${STORE}/pey/api-key`, MERCHANT.apiKey);
-await composed.secrets.put(`store/${STORE}/pey/webhook-secret`, MERCHANT.webhookSecret);
-await repos.catalog.save(
-  unwrap(
-    createProduct({
-      id: productId('p-simulada'),
-      storeId: STORE,
-      name: 'Producto simulado',
-      barcode: unwrap(Barcode.parse(BARCODES.ean13)),
-      pricing: { kind: 'unit', price: Money.of(2_650) },
-    }),
-  ),
-);
+await composed.secrets.put(`store/${LIVE_STORE}/pey/api-key`, LIVE_MERCHANT.apiKey);
+await composed.secrets.put(`store/${LIVE_STORE}/pey/webhook-secret`, LIVE_MERCHANT.webhookSecret);
+await seedProduct(LIVE_STORE, 'p-viva');
 
 const server = await listen(composed.app);
 const api = client(server.baseUrl);
@@ -104,57 +124,50 @@ afterAll(async () => {
   await pey.close();
 });
 
-/** Opens a visit of the live store with one product in the cart. */
-const visit = async (): Promise<string> => {
-  const session = SessionDto.parse((await api.post('/v1/sessions', { storeCode: MERCHANT.code })).body);
+/** Opens a visit of a store with one product in the cart. */
+const visit = async (storeCode: string): Promise<string> => {
+  const session = SessionDto.parse((await api.post('/v1/sessions', { storeCode })).body);
   await api.post(`/v1/sessions/${session.sessionId}/cart/items`, { barcode: BARCODES.ean13 });
   return session.sessionId;
 };
 
-const openCheckout = async (sessionId: string, simulated: boolean) => {
-  const before = pey.calls.length;
-  const response = await api.post(`/v1/sessions/${sessionId}/checkout`, {
-    channel: { kind: 'qr' as const },
-    simulated,
-  });
-  return {
-    response,
-    calls: pey.calls.slice(before),
-    checkout: CheckoutDto.parse(response.body),
-  };
+const checkoutOf = async (sessionId: string): Promise<CheckoutDto> =>
+  CheckoutDto.parse((await api.get(`/v1/sessions/${sessionId}/checkout`)).body);
+
+/**
+ * A store registered at `/alta` that never connected a pey account: the deployment serves it
+ * with the simulated provider, so its payments are simulated (the demo-store behavior).
+ */
+const aSimulatedStore = async (): Promise<{ code: string; id: StoreId; token: string }> => {
+  const seller = await signUpMerchant(api, { name: 'Abarrotes Simulados' });
+  const created = await api.post(
+    '/v1/stores',
+    { name: `Simulada ${randomUUID().slice(0, 8)}` },
+    authorization(seller.token),
+  );
+  expect(created.status).toBe(200);
+  const store = StoreProfileDto.parse(created.body);
+  expect(store.paymentMode).toBe('demo');
+  await seedProduct(storeId(store.id), `p-${store.id}`);
+  return { code: store.entryCode, id: storeId(store.id), token: seller.token };
 };
 
-describe('a live store with both checkout modes (#397)', () => {
-  it('creates the simulated checkout without a pey request, settles it through the demo bank and marks the receipt', async () => {
-    const sessionId = await visit();
-    const opened = await openCheckout(sessionId, true);
+describe('live stores always charge real CoDi; only simulated stores use the demo bank', () => {
+  it('creates a real CoDi checkout for a live store and the demo bank refuses to settle it', async () => {
+    const sessionId = await visit(LIVE_MERCHANT.code);
+    const before = pey.calls.length;
+    // The old client flag is now an unknown field: the contract strips it and the server decides.
+    const response = await api.post(`/v1/sessions/${sessionId}/checkout`, {
+      channel: { kind: 'qr' as const },
+      simulated: true,
+    });
+    const checkout = CheckoutDto.parse(response.body);
 
-    expect(opened.response.status).toBe(201);
-    expect(opened.checkout.simulated).toBe(true);
-    expect(opened.checkout.status).toBe('requested');
-    // A simulated checkout never calls the merchant's provider: no money can move.
-    expect(opened.calls.filter((call) => call.path === '/codi/qr')).toHaveLength(0);
-
-    const settle = await api.post(`/v1/dev/sessions/${sessionId}/checkout/settle`, { outcome: 'paid' });
-    expect(settle.status).toBe(200);
-    expect((settle.body as { status: string }).status).toBe('applied');
-
-    const checkout = CheckoutDto.parse((await api.get(`/v1/sessions/${sessionId}/checkout`)).body);
-    expect(checkout.simulated).toBe(true);
-    expect(checkout.status).toBe('paid');
-    expect(checkout.receiptId).not.toBeNull();
-
-    const receipt = ReceiptDto.parse((await api.get(`/v1/sessions/${sessionId}/receipt`)).body);
-    expect(receipt.simulated).toBe(true);
-    expect(receipt.totalCentavos).toBe(2_650);
-  });
-
-  it('refuses to settle a real checkout with the demo bank, exactly as the route did before (#397)', async () => {
-    const sessionId = await visit();
-    const opened = await openCheckout(sessionId, false);
-    expect(opened.checkout.simulated).toBe(false);
-    // The real checkout went to the store's own pey account.
-    expect(opened.calls.filter((call) => call.path === '/codi/qr')).toHaveLength(1);
+    expect(response.status).toBe(201);
+    expect(checkout.simulated).toBe(false);
+    expect(checkout.status).toBe('requested');
+    // The store's own pey account received the charge; the simulated provider never saw it.
+    expect(pey.calls.slice(before).filter((call) => call.path === '/codi/qr')).toHaveLength(1);
 
     const settle = await api.post(`/v1/dev/sessions/${sessionId}/checkout/settle`, { outcome: 'paid' });
     expect(settle.status).toBe(409);
@@ -164,20 +177,66 @@ describe('a live store with both checkout modes (#397)', () => {
       'Only a checkout created as simulated can be settled by the demo bank',
     );
     // Nothing settled: the checkout keeps waiting for the real provider.
-    const checkout = CheckoutDto.parse((await api.get(`/v1/sessions/${sessionId}/checkout`)).body);
-    expect(checkout.status).toBe('requested');
-    expect(checkout.receiptId).toBeNull();
-    expect(await repos.receipts.findByCheckoutId(checkout.id as never)).toBeNull();
+    const waiting = await checkoutOf(sessionId);
+    expect(waiting.status).toBe('requested');
+    expect(waiting.receiptId).toBeNull();
+    expect(await repos.receipts.findByCheckoutId(checkoutId(checkout.id))).toBeNull();
   });
 
-  it('counts the real sale only, keeping the simulated payment in its own bucket', async () => {
-    // One real sale, settled by its own signed pey webhook.
-    const sessionId = await visit();
-    const real = await openCheckout(sessionId, false);
-    await repos.checkouts.findById(real.checkout.id as never);
-    const stored = await repos.checkouts.findById(real.checkout.id as never);
-    const requestId = String(stored?.paymentRequest?.id);
-    const webhook = pey.settle(requestId);
+  it('opens a simulated checkout for a simulated store, settles it through the demo bank and marks it for staff', async () => {
+    const simulated = await aSimulatedStore();
+    const sessionId = await visit(simulated.code);
+    const before = pey.calls.length;
+    const response = await api.post(`/v1/sessions/${sessionId}/checkout`, {
+      channel: { kind: 'push' as const, phone: '5512345678' },
+    });
+    const checkout = CheckoutDto.parse(response.body);
+
+    expect(response.status).toBe(201);
+    expect(checkout.simulated).toBe(true);
+    // A simulated checkout never calls a merchant provider: no money can move.
+    expect(pey.calls.length).toBe(before);
+
+    const settle = await api.post(`/v1/dev/sessions/${sessionId}/checkout/settle`, { outcome: 'paid' });
+    expect(settle.status).toBe(200);
+    expect((settle.body as { status: string }).status).toBe('applied');
+
+    const paid = await checkoutOf(sessionId);
+    expect(paid.simulated).toBe(true);
+    expect(paid.status).toBe('paid');
+    expect(paid.receiptId).not.toBeNull();
+
+    const receipt = ReceiptDto.parse((await api.get(`/v1/sessions/${sessionId}/receipt`)).body);
+    expect(receipt.simulated).toBe(true);
+    expect(receipt.totalCentavos).toBe(2_650);
+
+    // The staff pass carries the same mark: the exit proves a simulated purchase, not a charge.
+    const qr = ReceiptQrDto.parse((await api.get(`/v1/sessions/${sessionId}/receipt/qr`)).body);
+    const verify = await api.post(
+      '/v1/staff/receipts/verify',
+      { qrToken: qr.token, scanId: randomUUID() },
+      authorization(simulated.token),
+    );
+    expect(verify.status).toBe(200);
+    const verification = VerificationDto.parse(verify.body);
+    expect(verification.verdict).toBe('valid');
+    expect(verification.receipt?.simulated).toBe(true);
+    expect(verification.receipt?.totalCentavos).toBe(2_650);
+  });
+
+  it('keeps real and simulated money apart in the store metrics and the admin overview', async () => {
+    // One real sale of the live store, settled by its own signed pey webhook.
+    const sessionId = await visit(LIVE_MERCHANT.code);
+    const real = CheckoutDto.parse(
+      (
+        await api.post(`/v1/sessions/${sessionId}/checkout`, {
+          channel: { kind: 'push' as const, phone: '5512345678' },
+        })
+      ).body,
+    );
+    expect(real.simulated).toBe(false);
+    const stored = await repos.checkouts.findById(checkoutId(real.id));
+    const webhook = pey.settle(String(stored?.paymentRequest?.id));
     const delivered = await fetch(`${server.baseUrl}/v1/webhooks/payments`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(webhook.headers as Record<string, string>) },
@@ -185,22 +244,32 @@ describe('a live store with both checkout modes (#397)', () => {
     });
     expect(delivered.status).toBe(204);
 
-    // One simulated sale, settled by the demo bank.
-    const simulatedSession = await visit();
-    await openCheckout(simulatedSession, true);
-    await api.post(`/v1/dev/sessions/${simulatedSession}/checkout/settle`, { outcome: 'paid' });
-
-    // The merchant metrics read excludes the simulated receipt (#397).
     const window = {
       from: new Date('2026-12-02T06:00:00.000Z'),
       to: new Date('2026-12-03T06:00:00.000Z'),
     };
-    const sample = await repos.metrics.read(STORE, window, 'America/Mexico_City');
-    expect(sample.salesCentavos).toBe(2_650);
-    expect(sample.transactions).toBe(1);
-    // The suite shares one server: the first test's simulated sale is still in the bucket.
-    expect(sample.simulatedSalesCentavos).toBe(5_300);
-    expect(sample.simulatedTransactions).toBe(2);
+    const live = await repos.metrics.read(LIVE_STORE, window, 'America/Mexico_City');
+    expect(live.salesCentavos).toBe(2_650);
+    expect(live.transactions).toBe(1);
+    expect(live.simulatedSalesCentavos).toBe(0);
+    expect(live.simulatedTransactions).toBe(0);
+
+    // The simulated sale is one of the two receipts the suite created in a demo-mode store; it is
+    // never part of a live store's sales, and its own store's dashboard keeps its numbers.
+    const demoStore = (await repos.stores.list()).find(
+      (store) => store.paymentMode === 'demo' && store.merchantId !== null,
+    );
+    if (!demoStore) throw new Error('the suite needs its registered simulated store');
+    const demoReal = await repos.metrics.read(demoStore.id, window, 'America/Mexico_City');
+    expect(demoReal.salesCentavos).toBe(0);
+    expect(demoReal.transactions).toBe(0);
+    expect(demoReal.simulatedSalesCentavos).toBe(2_650);
+    expect(demoReal.simulatedTransactions).toBe(1);
+    const demoIncluded = await repos.metrics.read(demoStore.id, window, 'America/Mexico_City', {
+      includeSimulated: true,
+    });
+    expect(demoIncluded.salesCentavos).toBe(2_650);
+    expect(demoIncluded.transactions).toBe(1);
 
     // The overview's default window ends at "now"; move it past the sale just settled, or the
     // half-open window would exclude it.
@@ -221,17 +290,16 @@ describe('a live store with both checkout modes (#397)', () => {
     expect(signIn.status).toBe(200);
     const token = (signIn.body as { token: string }).token;
     const overview = AdminOverviewDto.parse(
-      (
-        await api.get('/v1/admin/overview', {
-          authorization: `Bearer ${token}`,
-        })
-      ).body,
+      (await api.get('/v1/admin/overview', { authorization: `Bearer ${token}` })).body,
     );
+    // Real money is exactly the live store's sale.
     expect(overview.totals.real.salesCentavos).toBe(2_650);
     expect(overview.totals.real.transactions).toBe(1);
-    expect(overview.totals.demonstration.salesCentavos).toBe(0);
-    // Both simulated sales appear together, in their own bucket, never in the real one.
-    expect(overview.totals.simulated.salesCentavos).toBe(5_300);
-    expect(overview.totals.simulated.transactions).toBe(2);
+    // The simulated store is demonstration data as a whole, never real money.
+    expect(overview.totals.demonstration.salesCentavos).toBe(2_650);
+    expect(overview.totals.demonstration.transactions).toBe(1);
+    // With no live store able to simulate, the honest simulated bucket stays empty.
+    expect(overview.totals.simulated.salesCentavos).toBe(0);
+    expect(overview.totals.simulated.transactions).toBe(0);
   });
 });

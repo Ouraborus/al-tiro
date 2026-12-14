@@ -13,9 +13,12 @@ const PWA_PORT = 4173;
 const API_PORT = 3000;
 const SECURE_API_PORT = 3001;
 /**
- * The live-payments project (#397) needs its own pair: the default E2E API runs without
- * `LIVE_PAYMENT_STORES`, so no store can charge real money and a live store does not exist
- * there. This API allows every store live, and `ADAPTERS=fake` keeps the journey simulated.
+ * The live-payments project (product rule after #397) needs its own pair: the default E2E API
+ * runs without `LIVE_PAYMENT_STORES`, so no store can reach live mode and a live store does not
+ * exist there. This API allows every store live. `ADAPTERS=fake` has no real pey adapter, so a
+ * live store's gateway cannot be built: the journey asserts the store never offers a simulated
+ * payment and that a charge fails closed instead of falling back to the demo bank. The real CoDi
+ * path is covered by the HTTP integration tests (FakePeyServer).
  */
 const LIVE_PAYMENTS_API_PORT = 3100;
 const LIVE_PAYMENTS_PWA_PORT = 4174;
@@ -84,7 +87,7 @@ export default defineConfig({
       testMatch: /desktop\/.*\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },
-    // #397: the live-store checkout journey, on its own PWA preview and API (ports 4174/3100).
+    // The live-store journey (product rule after #397), on its own PWA preview and API (4174/3100).
     {
       name: 'live-payments',
       testMatch: /live-payments\.spec\.ts$/,
@@ -133,8 +136,9 @@ export default defineConfig({
       url: `http://localhost:${PWA_PORT}`,
       reuseExistingServer: !process.env['CI'],
     },
-    // #397: the live-payments pair. The API allows every store to go live; the fake adapter keeps
-    // the journey simulated (a real CoDi charge only happens in production).
+    // The live-payments pair. The API allows every store to reach live mode; without a real pey
+    // adapter the live charge cannot complete, which is exactly the fail-closed path the journey
+    // asserts (the demo store's simulated flow runs on the same API).
     {
       command: 'node apps/api/dist/main/server.js',
       env: {

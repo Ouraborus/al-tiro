@@ -176,14 +176,11 @@ export class InMemoryShopperApi implements ShopperApi {
     return this.withCart(sessionId, true, (cart) => cart.removeLine(lineKey));
   }
 
-  async createCheckout(
-    sessionId: string,
-    channel: PaymentChannelDto,
-    requestedSimulated = false,
-  ): Promise<ApiResult<CheckoutDto>> {
-    // Same rule as the API (#397): a store whose payments are simulated always produces a
-    // simulated checkout; only a live store may charge real money.
-    const simulated = requestedSimulated || this.store.paymentMode === 'demo';
+  async createCheckout(sessionId: string, channel: PaymentChannelDto): Promise<ApiResult<CheckoutDto>> {
+    // Same rule as the API (#397): the payment mode comes from the store, never from the client.
+    // A store whose payments are simulated always produces a simulated checkout; a live store
+    // always charges real CoDi.
+    const simulated = (this.store.paymentMode ?? 'demo') === 'demo';
     const found = this.sessionState(sessionId);
     if (!found.ok) return failure(found.error, found.status);
     const cart = found.cart;

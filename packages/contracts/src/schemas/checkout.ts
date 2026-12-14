@@ -10,13 +10,14 @@ export const PaymentChannelDto = z.discriminatedUnion('kind', [
 export type PaymentChannelDto = z.infer<typeof PaymentChannelDto>;
 
 /**
- * A checkout is opened either for real CoDi or against the simulated bank (#397). `simulated` is
- * an explicit request field, never inferred from the client: the server refuses to make it real
- * in a store whose payments are simulated, and defaults it to real (CoDi) everywhere else.
+ * Opens a checkout. The payment mode is not a client input: the server derives it from the
+ * gateway it resolves for the store. A store whose payments are simulated (the demo store, or a
+ * store this deployment serves with the simulated provider) charges the simulated bank; every
+ * live store charges real CoDi through its own pey account. `CheckoutDto.simulated` carries the
+ * immutable answer.
  */
 export const CreateCheckoutRequest = z.object({
   channel: PaymentChannelDto,
-  simulated: z.optional(z.boolean()),
 });
 export type CreateCheckoutRequest = z.infer<typeof CreateCheckoutRequest>;
 

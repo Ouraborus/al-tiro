@@ -14,9 +14,12 @@ npm install
 npm run dev            # API on :3000, PWA on :5173
 ```
 
-Open `http://localhost:5173`. Without pey credentials the real store falls back to the simulated
-bank too, and `ADAPTERS=fake` loads the **test** inventory into both stores (a store registered at
-`/alta` starts empty unless it copies the demo catalog). See [`demo/`](demo/README.md).
+Open `http://localhost:5173`. With `ADAPTERS=fake` there is no pey adapter: a store registered
+at `/alta` starts in demo mode and the whole flow runs against the simulated provider, never
+against real money (a store named in `LIVE_PAYMENT_STORES` reaches live mode but has no gateway to
+charge through, which the E2E suite relies on to prove a live store cannot simulate). `ADAPTERS=fake`
+also loads the **test** inventory into the demo stores (a store at `/alta` starts empty unless it
+copies the demo catalog). See [`demo/`](demo/README.md).
 
 ## Repository layout
 

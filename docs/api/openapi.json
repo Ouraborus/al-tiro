@@ -1311,9 +1311,6 @@
                         ]
                       }
                     ]
-                  },
-                  "simulated": {
-                    "type": "boolean"
                   }
                 },
                 "required": [

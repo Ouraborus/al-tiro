@@ -91,7 +91,7 @@ Nothing inside `domain` or `application` imports an adapter.
 | `Product` | entity | `storeId`, barcode, name, price |
 | `Cart` | aggregate | lines and totals, no item limit; belongs to a shopping session |
 | `ShoppingSession` | aggregate | started from a store entry QR |
-| `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed`; an `expired` checkout still becomes `paid` on a late confirmation; `subtotal` is the value of the goods and `amount` what the payment request charges, after discounts; the immutable `simulated` flag (#397) says whether it charges real CoDi or the simulated bank at checkout |
+| `Checkout` | aggregate | payment state machine: `created → requested → paid \| expired \| failed`; an `expired` checkout still becomes `paid` on a late confirmation; `subtotal` is the value of the goods and `amount` what the payment request charges, after discounts; the immutable `simulated` flag (#397) is derived by the server from the gateway it resolves for the store, so only a store whose payments are simulated charges the demo bank and a live store always charges real CoDi |
 | `Merchant`, `Store` | aggregates | tenant root; each store links its own pey payment account |
 | `Receipt` | entity | issued only when `Checkout` is `paid` (webhook); signed, short-lived rotating QR; verification count and the first scan's idempotency key; carries the checkout's `subtotal`, `discounts` and `simulated` mark, and `netLineTotals` spreads the discount so an invoice adds up to what was paid |
 | `AuditPolicy` | strategy | decides random audits (risk-weighted by history) |
@@ -165,7 +165,7 @@ the list when the wiring split landed (#184), and the payments view left it in #
 | `Clock`, `IdGenerator`, `Random` | system | deterministic |
 | `StoreRepository` (tenants) | SQLite | in-memory |
 | `StoreDirectory` (entry code / id → profile) | `RepositoryStoreDirectory` over the SQLite stores | the same adapter over in-memory repositories |
-| `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` → `PeyGatewayFactory` builds a `PeyCodiGateway` for that store; `demo` → `FakePaymentGateway`. A `live` store outside `LivePaymentsPolicy` is treated as `demo`, the last guard (#31). Since #397 `forStore` also answers `forCheckout(storeId, simulated)`: a checkout created simulated always gets the simulated provider, so no path can route it to the merchant's pey account | `FakePaymentGateway` for every store |
+| `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` → `PeyGatewayFactory` builds a `PeyCodiGateway` for that store; `demo` → `FakePaymentGateway`. A `live` store outside `LivePaymentsPolicy` is treated as `demo`, the last guard (#31). Since #397 `forStore` also answers `forCheckout(storeId, simulated)`: a checkout created simulated always gets the simulated provider, so no path can route it to the merchant's pey account. `CreateCheckout` resolves only `forStore` and derives the immutable `simulated` flag from the answer; `forCheckout` is used to **settle** a checkout by its persisted flag | `FakePaymentGateway` for every store |
 | `LivePaymentsPolicy` (may this store use its merchant's own pey account?) | `AllowlistLivePayments` (`LIVE_PAYMENT_STORES`, default `store-katia`), `AllowAllLivePayments` (`*`) | the same two adapters. The exception to the real/fake pair rule: it is a pure configuration policy with no I/O, so there is nothing to fake. <!-- HACKATHON(#31): remove after Hackatón México 2026 --> |
 | `ReceiptSigner` | `Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is set (several public keys, so keys rotate); `HmacReceiptSigner` otherwise. The public Render blueprint signs with HMAC | HMAC signer with a development secret (same implementation) |
 | `SecretStore` / `SecretReader` (merchant pey keys and webhook secrets by opaque ref) | `EncryptedSecretStore`: AES-256-GCM, random 96-bit IV, AAD = ref, versioned master keys, ciphertext in SQLite ([ADR-0006](adr/0006-secret-store-encryption.md)); `EnvSecretStore` (read-only, environment variables) | `InMemorySecretStore` (`durable: false`; production refuses to boot without `SECRETS_MASTER_KEY`, #177) |
@@ -699,8 +699,9 @@ Sources and guarantees:
   exists only for a paid purchase). `checkRate` is `checks.total ÷ transactions` as an integer
   percentage (0–100), so no metric is ever a float; money stays integer centavos.
 - **Simulated payments never count as real sales (#397).** A checkout carries an immutable
-  `simulated` flag decided at creation (a demo store forces it, a live store defaults to real
-  CoDi). `receipts.simulated` is the derived copy metrics read. A **live** store's
+  `simulated` flag derived by the server from the store's gateway (only a store whose payments
+  are simulated opens a simulated checkout; a live store always charges real CoDi).
+  `receipts.simulated` is the derived copy metrics read. A **live** store's
   `salesCentavos`, `transactions`, `byHour` and `checks` count real receipts only, and
   `simulatedSalesCentavos`/`simulatedTransactions` report the simulated ones apart, so the
   screen can say they do not count as sales. A **demo** store is entirely simulated, so its own

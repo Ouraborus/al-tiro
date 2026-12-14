@@ -9,6 +9,7 @@ import {
   type PaymentMode,
   type StoreId,
 } from '@al-tiro/domain';
+import { CreateCheckoutRequest } from '@al-tiro/contracts';
 import {
   FixedClock,
   RecordingEventPublisher,
@@ -66,11 +67,11 @@ const gatewayStub = (simulated: boolean) => {
 };
 
 /**
- * #397: the checkout's immutable payment mode is decided at creation. A live store defaults to
- * real CoDi and may be asked for a simulated purchase; a store whose payments are simulated (the
- * demo store) always produces simulated checkouts, whatever the client sends.
+ * #397, product rule: the checkout's immutable payment mode is the server's answer, never the
+ * shopper's. A demo store (or any store this deployment serves with the simulated provider) opens
+ * a simulated checkout; a genuine live store always charges real CoDi through its own pey account.
  */
-describe('CreateCheckout simulated mode (#397)', () => {
+describe('CreateCheckout simulated mode derives from the store gateway (#397)', () => {
   let repos: Repositories;
   let clock: FixedClock;
   let logger: MemoryLogger;
@@ -93,6 +94,7 @@ describe('CreateCheckout simulated mode (#397)', () => {
     await repos.carts.save(withItem.value);
   };
 
+  /** The test double of the composition root: the demo store always resolves the simulated bank. */
   const createCheckout = (
     live: ReturnType<typeof gatewayStub> | null,
     demo: ReturnType<typeof gatewayStub>,
@@ -101,8 +103,6 @@ describe('CreateCheckout simulated mode (#397)', () => {
       repos,
       stores: new RepositoryStoreDirectory(repos.stores),
       gateways: new StaticPaymentGatewayResolver(
-        // The production resolver serves a demo store the simulated provider (#397 forces the
-        // checkout simulated from that answer); the table keeps that wiring shape for the test.
         [
           ...(live === null ? [] : [[LIVE_STORE, live.gateway] as const]),
           [DEMO_STORE, demo.gateway] as const,
@@ -126,7 +126,7 @@ describe('CreateCheckout simulated mode (#397)', () => {
     counters = new InMemoryOperationCounters();
   });
 
-  it('a live store opens a real CoDi checkout by default', async () => {
+  it('a live store opens a real CoDi checkout through its own provider', async () => {
     await seedStore(LIVE_STORE, 'live');
     const live = gatewayStub(false);
     const demo = gatewayStub(true);
@@ -136,40 +136,42 @@ describe('CreateCheckout simulated mode (#397)', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.simulated).toBe(false);
+    expect(result.value.status).toBe('requested');
     expect(live.calls).toHaveLength(1);
-    // A simulated checkout must never create a provider request.
+    // The simulated provider must never see a live store's charge.
     expect(demo.calls).toHaveLength(0);
   });
 
-  it('a live store opens a simulated checkout when the shopper asks for it', async () => {
-    await seedStore(LIVE_STORE, 'live');
+  it('a demo store opens a simulated checkout against the simulated provider', async () => {
+    await seedStore(DEMO_STORE, 'demo');
     const live = gatewayStub(false);
     const demo = gatewayStub(true);
 
-    const result = await createCheckout(live, demo).execute(SESSION, channel, true);
+    const result = await createCheckout(live, demo).execute(SESSION, channel);
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.simulated).toBe(true);
-    expect(result.value.status).toBe('requested');
-    // The simulated provider created the request; the merchant's live account never saw it.
     expect(demo.calls).toHaveLength(1);
     expect(live.calls).toHaveLength(0);
   });
 
-  it('a live store can simulate even when its live gateway cannot be built (ADAPTERS=fake)', async () => {
+  it('a live store this deployment serves simulated opens a simulated checkout', async () => {
     await seedStore(LIVE_STORE, 'live');
-    const demo = gatewayStub(true);
+    const simulated = gatewayStub(true);
 
-    const result = await createCheckout(null, demo).execute(SESSION, channel, true);
+    // The resolver answers the simulated provider for a live-mode store: that is the deployment's
+    // answer (e.g. the store is outside the live-payments policy), so the checkout is simulated.
+    const result = await createCheckout(simulated, simulated).execute(SESSION, channel);
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
+    // A live store can never create a real checkout the fake bank would settle.
     expect(result.value.simulated).toBe(true);
-    expect(demo.calls).toHaveLength(1);
+    expect(simulated.calls).toHaveLength(1);
   });
 
-  it('keeps the store-not-connected refusal for a real checkout of a live store without a gateway', async () => {
+  it('a live store without a usable gateway refuses instead of falling back to the simulation', async () => {
     await seedStore(LIVE_STORE, 'live');
     const demo = gatewayStub(true);
 
@@ -182,31 +184,21 @@ describe('CreateCheckout simulated mode (#397)', () => {
     expect(await repos.checkouts.findLatestBySessionId(SESSION)).toBeNull();
   });
 
-  it('forces simulated when the resolved store gateway is the simulated provider (#397)', async () => {
+  it('cannot be asked for by the client: the request schema strips any simulated field', async () => {
     await seedStore(LIVE_STORE, 'live');
-    const fakeAsStore = gatewayStub(true);
+    const live = gatewayStub(false);
+    const demo = gatewayStub(true);
 
-    const result = await createCheckout(fakeAsStore, fakeAsStore).execute(SESSION, channel, false);
+    // What the HTTP layer hands the use case: zod drops the unknown field instead of passing it on.
+    const parsed = CreateCheckoutRequest.parse({ channel, simulated: true });
+    expect(parsed).toEqual({ channel });
+
+    const result = await createCheckout(live, demo).execute(SESSION, parsed.channel);
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // The live store record resolves to the simulated provider (e.g. outside the live-payments
-    // policy): the server must not create a real checkout the fake bank would settle.
-    expect(result.value.simulated).toBe(true);
-    expect(fakeAsStore.calls).toHaveLength(1);
-  });
-  it('forces simulated on a demo store and ignores a client trying to make it real', async () => {
-    for (const requested of [undefined, false]) {
-      repos = inMemoryRepositories();
-      await seedStore(DEMO_STORE, 'demo');
-      const live = gatewayStub(false);
-      const demo = gatewayStub(true);
-      const result = await createCheckout(live, demo).execute(SESSION, channel, requested);
-      expect(result.ok).toBe(true);
-      if (!result.ok) continue;
-      expect(result.value.simulated).toBe(true);
-      expect(demo.calls).toHaveLength(1);
-      expect(live.calls).toHaveLength(0);
-    }
+    expect(result.value.simulated).toBe(false);
+    expect(live.calls).toHaveLength(1);
+    expect(demo.calls).toHaveLength(0);
   });
 });
