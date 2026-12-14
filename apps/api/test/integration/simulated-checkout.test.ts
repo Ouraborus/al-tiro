@@ -225,6 +225,12 @@ describe('live stores always charge real CoDi; only simulated stores use the dem
   });
 
   it('keeps real and simulated money apart in the store metrics and the admin overview', async () => {
+    // Move the clock so this test's window contains only the receipts it creates: the earlier
+    // tests leave a simulated receipt behind, and a window anchored at their clock would leak it in.
+    clock.advance(60_000);
+    const from = clock.now();
+    const window = { from, to: new Date(from.getTime() + 60 * 60_000) };
+
     // One real sale of the live store, settled by its own signed pey webhook.
     const sessionId = await visit(LIVE_MERCHANT.code);
     const real = CheckoutDto.parse(
@@ -244,37 +250,46 @@ describe('live stores always charge real CoDi; only simulated stores use the dem
     });
     expect(delivered.status).toBe(204);
 
-    const window = {
-      from: new Date('2026-12-02T06:00:00.000Z'),
-      to: new Date('2026-12-03T06:00:00.000Z'),
-    };
+    // One simulated sale in a store whose payments are simulated, created here so the assertions
+    // do not depend on another test.
+    const simulated = await aSimulatedStore();
+    const simulatedSession = await visit(simulated.code);
+    const beforePey = pey.calls.length;
+    const opened = CheckoutDto.parse(
+      (
+        await api.post(`/v1/sessions/${simulatedSession}/checkout`, {
+          channel: { kind: 'push' as const, phone: '5512345678' },
+        })
+      ).body,
+    );
+    expect(opened.simulated).toBe(true);
+    expect(pey.calls.length).toBe(beforePey);
+    const settled = await api.post(`/v1/dev/sessions/${simulatedSession}/checkout/settle`, {
+      outcome: 'paid',
+    });
+    expect(settled.status).toBe(200);
+
     const live = await repos.metrics.read(LIVE_STORE, window, 'America/Mexico_City');
     expect(live.salesCentavos).toBe(2_650);
     expect(live.transactions).toBe(1);
     expect(live.simulatedSalesCentavos).toBe(0);
     expect(live.simulatedTransactions).toBe(0);
 
-    // The simulated sale is one of the two receipts the suite created in a demo-mode store; it is
-    // never part of a live store's sales, and its own store's dashboard keeps its numbers.
-    const demoStore = (await repos.stores.list()).find(
-      (store) => store.paymentMode === 'demo' && store.merchantId !== null,
-    );
-    if (!demoStore) throw new Error('the suite needs its registered simulated store');
-    const demoReal = await repos.metrics.read(demoStore.id, window, 'America/Mexico_City');
+    // A simulated receipt is never part of a live store's sales; its own store's dashboard keeps
+    // its numbers (a demo store only makes simulated sales).
+    const demoReal = await repos.metrics.read(simulated.id, window, 'America/Mexico_City');
     expect(demoReal.salesCentavos).toBe(0);
     expect(demoReal.transactions).toBe(0);
     expect(demoReal.simulatedSalesCentavos).toBe(2_650);
     expect(demoReal.simulatedTransactions).toBe(1);
-    const demoIncluded = await repos.metrics.read(demoStore.id, window, 'America/Mexico_City', {
+    const demoIncluded = await repos.metrics.read(simulated.id, window, 'America/Mexico_City', {
       includeSimulated: true,
     });
     expect(demoIncluded.salesCentavos).toBe(2_650);
     expect(demoIncluded.transactions).toBe(1);
 
-    // The overview's default window ends at "now"; move it past the sale just settled, or the
-    // half-open window would exclude it.
-    clock.advance(60_000);
-    // The admin overview exposes the same split over HTTP, never mixing the buckets.
+    // The admin overview exposes the same split over HTTP, over the same explicit window, never
+    // mixing the buckets.
     await new ProvisionPlatformAdmin({
       merchants: repos.merchants,
       sessions: repos.merchantSessions,
@@ -289,9 +304,11 @@ describe('live stores always charge real CoDi; only simulated stores use the dem
     });
     expect(signIn.status).toBe(200);
     const token = (signIn.body as { token: string }).token;
+    const query = `?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(window.to.toISOString())}`;
     const overview = AdminOverviewDto.parse(
-      (await api.get('/v1/admin/overview', { authorization: `Bearer ${token}` })).body,
+      (await api.get(`/v1/admin/overview${query}`, { authorization: `Bearer ${token}` })).body,
     );
+    expect(overview.from).toBe(from.toISOString());
     // Real money is exactly the live store's sale.
     expect(overview.totals.real.salesCentavos).toBe(2_650);
     expect(overview.totals.real.transactions).toBe(1);

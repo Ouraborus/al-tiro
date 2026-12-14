@@ -616,11 +616,11 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     offline.append(icon('offline'), el('span', '', copy.waiting.offline));
     content.append(offline);
 
-    // Only a store whose payments are simulated offers the demo-bank answers; a live store waits
-    // for the shopper's own bank app and has no control here.
+    // Only a checkout the server created simulated offers the demo-bank answers; a live store's
+    // real checkout waits for the shopper's own bank app and has no control here.
     const demo = el('section', 'checkout__demo');
     demo.hidden = true;
-    if (this.service?.demoAvailable() === true) {
+    if (this.service?.demoAvailable(checkout) === true) {
       demo.hidden = false;
       const title = el('h2', 'checkout__demo-title', copy.demo.title);
       const buttons = el('div', 'checkout__demo-buttons');

@@ -183,12 +183,12 @@ export class CheckoutService {
   }
 
   /**
-   * Whether this store's payments are simulated (the fictional demo store, or a store this
-   * deployment serves with the simulated provider). Only such a store shows the demo-bank answer
-   * buttons; a live store always charges real CoDi and only shows the bank-app guidance.
+   * Whether the demo bank may answer this checkout. The server's immutable `simulated` flag is the
+   * only truth: a simulated checkout must always be answerable by the demo bank, and a live
+   * store's real checkout must never be, whatever the session snapshot says about the store.
    */
-  demoAvailable(): boolean {
-    return this.session()?.store.paymentMode === 'demo';
+  demoAvailable(checkout: { readonly simulated: boolean }): boolean {
+    return checkout.simulated === true;
   }
 
   async demoSettle(outcome: PaymentOutcome): Promise<boolean> {

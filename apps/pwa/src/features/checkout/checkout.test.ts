@@ -131,6 +131,15 @@ describe('checkout service', () => {
     expect(await service.load()).toMatchObject({ kind: 'paid' });
   });
 
+  it('offers the demo bank from the checkout flag, never from the session snapshot', async () => {
+    const setup = await withVisit({ paymentMode: 'live' });
+    const service = new CheckoutService(setup.services);
+    // The immutable server flag decides: a real checkout has no demo bank, and a simulated one
+    // always does, regardless of what the session says about the store's payment mode.
+    expect(service.demoAvailable({ simulated: false })).toBe(false);
+    expect(service.demoAvailable({ simulated: true })).toBe(true);
+  });
+
   it('waits for queued scans instead of showing a stale amount (#305)', async () => {
     const setup = await withVisit();
     const session = setup.services.session.load();
