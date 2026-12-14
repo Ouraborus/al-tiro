@@ -74,6 +74,14 @@ describe('request schemas', () => {
     expect(ScanItemRequest.safeParse({ barcode: '4006381333931' }).success).toBe(true);
   });
 
+  it('strips the retired simulated checkout flag: the client cannot choose the payment mode', () => {
+    // #397 superseded: a live store always charges real CoDi, so a client that still sends the
+    // old field gets it dropped and the server derives the immutable mode from the store.
+    expect(CreateCheckoutRequest.parse({ channel: { kind: 'link' }, simulated: true })).toEqual({
+      channel: { kind: 'link' },
+    });
+  });
+
   it.each([
     [StartSessionRequest, { storeCode: '../etc' }],
     [StartSessionRequest, {}],

@@ -3,12 +3,15 @@ import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
 import { enterStore, signOut } from './support/roles';
 
 /**
- * #397: the two checkout modes of a live store. This project runs its own API with
- * `LIVE_PAYMENT_STORES=*` and the simulated account verifier (`ADAPTERS=fake`), so a store
- * registered here goes live on its key alone (#395) but its real pey factory is absent: the real
- * CoDi branch cannot complete under fake adapters, which is why the real-vs-simulated money path
- * is covered by the HTTP integration tests. This journey covers what a judge sees: the choice,
- * the simulated journey answered by the demo bank, and the marked receipt.
+ * Product rule (supersedes the #397 checkout choice): a live store always charges real CoDi
+ * through its own pey account and never offers, or accepts, a simulated payment; only a store
+ * whose payments are simulated (the fictional demo store) runs the demo bank.
+ *
+ * This project runs its own API with `LIVE_PAYMENT_STORES=*` and the simulated account verifier
+ * (`ADAPTERS=fake`), so a store registered here reaches live mode on its key alone (#395). The
+ * deployment has no real pey adapter, though: a live store's gateway cannot be built, so paying
+ * must fail with the connection error instead of silently falling back to the demo bank. The real
+ * charge path itself is covered by the HTTP integration tests against a FakePeyServer.
  */
 
 const ALPURA = '7501055901425'; // copied from the demo catalog, $28.50
@@ -45,46 +48,36 @@ async function reachCheckout(page: Page, code: string): Promise<void> {
   await expect(page).toHaveURL(/\/pagar$/);
 }
 
-test('a live store offers real CoDi and a simulated payment; the simulated one ends marked', async ({
-  page,
-}) => {
+test('a live store shows the real CoDi form and never offers a simulated payment', async ({ page }) => {
   const code = await aLiveStore(page);
   // The shopper journey starts from a fresh role: the seller's session would land on /alta.
   await signOut(page);
   await reachCheckout(page, code);
 
-  // Two clearly labelled modes, real CoDi selected by default (#397).
-  await expect(page.getByRole('group', { name: '¿Cómo quieres pagar?' })).toBeVisible();
-  const codi = page.getByRole('radio', { name: 'Pagar con CoDi' });
-  const simulated = page.getByRole('radio', { name: 'Simular el pago' });
-  await expect(codi).toBeChecked();
-  await expect(simulated).not.toBeChecked();
-  await expect(
-    page.getByText('No se mueve dinero. Tu comprobante dirá que el pago fue simulado.'),
-  ).toBeVisible();
+  // The review screen is the real flow: the phone number and the amount, nothing to choose.
+  await expect(page.getByRole('heading', { level: 1, name: 'Paga con CoDi' })).toBeVisible();
+  await expect(page.getByLabel('Tu número celular')).toBeVisible();
+  const pay = page.getByRole('button', { name: /Pagar .* con CoDi/ });
+  await expect(pay).toBeVisible();
+  await expect(page.getByRole('group', { name: '¿Cómo quieres pagar?' })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Simular el pago' })).toHaveCount(0);
+  await expect(page.getByText('Simular el pago')).toHaveCount(0);
+  // The demo bank only exists on a simulated checkout; a live store's review has no trace of it.
+  await expect(page.getByRole('heading', { name: 'Banco simulado' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Aprobar pago' })).toHaveCount(0);
 
-  // Choosing the simulation explains it and the pay button names the selected mode.
-  await simulated.check();
-  await expect(page.locator('.checkout__mode-status')).toContainText('No se te cobra nada');
-  await page.getByRole('button', { name: /Simular el pago de/ }).click();
-
-  // Waiting state: the simulated mark is early and the demo bank answers.
-  await expect(page.getByText('Pago simulado · no se cobra nada')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: 'Acepta el cobro en tu banco' })).toBeFocused();
-  await page.getByRole('button', { name: 'Aprobar pago' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: '¡Listo, pagado!' })).toBeVisible();
-  await expect(page).toHaveURL(/\/comprobante$/, { timeout: 5_000 });
-
-  // The receipt and exit pass are valid but marked: nothing was charged.
-  await expect(page.getByText('Pago simulado')).toBeVisible();
-  await expect(
-    page.getByText('No se cobró nada. Tu comprobante es válido para salir de la tienda.'),
-  ).toBeVisible();
-  await expect(page.locator('.exit-pass__qr')).toBeVisible();
+  // This deployment cannot build a live store's real gateway (ADAPTERS=fake), so the charge fails
+  // closed: the store is told it cannot charge yet, and the money path never falls back to the
+  // simulated provider. That is the invariant: a live store cannot reach a simulated checkout.
+  await page.getByLabel('Tu número celular').fill('5512345678');
+  await pay.click();
+  await expect(page.getByText('Esta tienda no puede cobrar todavía')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aprobar pago' })).toHaveCount(0);
 });
 
-test('the fictional demo store keeps today’s flow: no choice, simulated automatically', async ({ page }) => {
+test('the fictional demo store keeps its flow: no choice, simulated automatically', async ({ page }) => {
   await reachCheckout(page, 'demo');
+  await expect(page.getByLabel('Tu número celular')).toBeVisible();
   await expect(page.getByRole('group', { name: '¿Cómo quieres pagar?' })).toHaveCount(0);
   await expect(page.getByRole('radio', { name: 'Simular el pago' })).toHaveCount(0);
   // Paying with the phone creates a simulated checkout and the demo bank still answers it.

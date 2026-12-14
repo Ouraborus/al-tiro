@@ -54,8 +54,6 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
   /** The number as typed, kept when the screen rebuilds after a failure. */
   private draftPhone = '';
   private draftRemember = true;
-  /** The shopper's explicit choice on a live store (#397): default is real CoDi. */
-  private simulatedChoice = false;
 
   connectedCallback(): void {
     const context = this.context;
@@ -305,11 +303,8 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     form.append(field);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      void this.submit(copy, input, error, checkbox, payableCentavos, field);
+      void this.submit(copy, input, error, checkbox, payableCentavos);
     });
-    const modeChoice = this.service?.simulatedAvailable()
-      ? [this.modeChoice(copy, field, payableCentavos)]
-      : [];
     ticket.append(
       this.ticketTop(
         copy,
@@ -320,7 +315,6 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
         },
         copy.items(items),
       ),
-      ...modeChoice,
       form,
     );
     content.append(ticket);
@@ -345,13 +339,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     const pay = el('button', 'at-button at-button--primary at-button--block checkout__pay');
     pay.type = 'submit';
     pay.setAttribute('form', 'checkout-form');
-    const payLabel = el(
-      'span',
-      '',
-      this.simulatedChoice
-        ? copy.simulated.pay(formatMoney(payableCentavos))
-        : copy.pay(formatMoney(payableCentavos)),
-    );
+    const payLabel = el('span', '', copy.pay(formatMoney(payableCentavos)));
     const trail = el('span', 'at-button__trail');
     trail.append(icon('arrow-right'));
     pay.append(payLabel, trail);
@@ -361,48 +349,6 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
 
     this.replaceChildren(this.band(copy.heading, copy.lede), content, actions);
     this.renderConnectivity();
-  }
-
-  /**
-   * The two payment modes of a live store (#397): real CoDi (the default) or a simulated payment
-   * that moves no money. The choice is announced, each option is a 44px+ target, and the pay
-   * button says which mode will run. A store whose payments are simulated never sees this.
-   */
-  private modeChoice(copy: Copy, phoneField: HTMLElement, totalCentavos: number): HTMLElement {
-    const fieldset = el('fieldset', 'checkout__modes');
-    fieldset.append(el('legend', 'checkout__modes-legend', copy.simulated.legend));
-    const option = (simulated: boolean, label: string, help: string) => {
-      const wrapper = el('label', 'checkout__mode');
-      const radio = el('input', 'checkout__mode-input');
-      radio.type = 'radio';
-      radio.name = 'checkout-mode';
-      radio.value = simulated ? 'simulated' : 'codi';
-      radio.checked = this.simulatedChoice === simulated;
-      radio.addEventListener('change', () => {
-        if (!radio.checked) return;
-        this.simulatedChoice = simulated;
-        phoneField.hidden = simulated;
-        this.payError = null;
-        // Re-renders the ticket so the pay button and the explanation match the selection; the
-        // typed phone survives in `draftPhone`.
-        this.render();
-      });
-      const text = el('span', 'checkout__mode-text');
-      text.append(el('strong', 'checkout__mode-label', label), el('span', 'checkout__mode-help', help));
-      wrapper.append(radio, text);
-      return wrapper;
-    };
-    fieldset.append(
-      option(false, copy.simulated.codi, copy.simulated.codiHelp),
-      option(true, copy.simulated.option, copy.simulated.optionHelp),
-    );
-    if (this.simulatedChoice) {
-      const status = el('p', 'checkout__mode-status', copy.simulated.noCharge);
-      status.setAttribute('role', 'status');
-      fieldset.append(status);
-    }
-    fieldset.dataset['total'] = String(totalCentavos);
-    return fieldset;
   }
 
   /**
@@ -445,47 +391,37 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     error: HTMLElement,
     remember: HTMLInputElement,
     totalCentavos: number,
-    phoneField: HTMLElement,
   ): Promise<void> {
     if (this.paying) return;
-    // A simulated checkout needs no phone: the fake bank answers it, no bank app is involved.
-    const simulated = this.simulatedChoice;
-    phoneField.hidden = simulated;
     const phone = normalizePhone(input.value);
-    if (!simulated && !isValidPhone(phone)) {
+    if (!isValidPhone(phone)) {
       input.setAttribute('aria-invalid', 'true');
       error.textContent = copy.phone.invalid;
       input.focus();
       return;
     }
-    if (!simulated) {
-      input.value = phone;
-      input.removeAttribute('aria-invalid');
-      error.textContent = '';
-      this.draftPhone = phone;
-    }
+    input.value = phone;
+    input.removeAttribute('aria-invalid');
+    error.textContent = '';
+    this.draftPhone = phone;
     this.draftRemember = remember.checked;
     const pay = this.querySelector<HTMLButtonElement>('.checkout__pay');
     const payLabel = pay?.querySelector<HTMLElement>('span');
     pay?.setAttribute('aria-busy', 'true');
     if (payLabel) payLabel.textContent = copy.sending;
-    await this.attemptPay(phone, remember.checked, simulated);
+    await this.attemptPay(phone, remember.checked);
     // A failed charge replaced the actions with the error state; touching the detached nodes is
     // harmless.
     pay?.removeAttribute('aria-busy');
-    if (payLabel) {
-      payLabel.textContent = simulated
-        ? copy.simulated.pay(formatMoney(totalCentavos))
-        : copy.pay(formatMoney(totalCentavos));
-    }
+    if (payLabel) payLabel.textContent = copy.pay(formatMoney(totalCentavos));
   }
 
   /** Sends the CoDi request and turns a refusal into the shared error state. */
-  private async attemptPay(phone: string, remember: boolean, simulated = false): Promise<void> {
+  private async attemptPay(phone: string, remember: boolean): Promise<void> {
     if (!this.service || this.paying) return;
     this.paying = true;
     try {
-      const result = await this.service.pay(phone, remember, simulated);
+      const result = await this.service.pay(phone, remember);
       if (!this.isConnected) return;
       if (result.ok) {
         this.payError = null;
@@ -540,7 +476,7 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     if (fieldError) fieldError.textContent = '';
     this.draftPhone = phone;
     this.draftRemember = remember?.checked ?? true;
-    await this.attemptPay(phone, this.draftRemember, this.simulatedChoice);
+    await this.attemptPay(phone, this.draftRemember);
   }
 
   /**
@@ -680,9 +616,11 @@ export class CheckoutScreen extends HTMLElement implements FeatureView {
     offline.append(icon('offline'), el('span', '', copy.waiting.offline));
     content.append(offline);
 
+    // Only a checkout the server created simulated offers the demo-bank answers; a live store's
+    // real checkout waits for the shopper's own bank app and has no control here.
     const demo = el('section', 'checkout__demo');
     demo.hidden = true;
-    if (checkout.simulated) {
+    if (this.service?.demoAvailable(checkout) === true) {
       demo.hidden = false;
       const title = el('h2', 'checkout__demo-title', copy.demo.title);
       const buttons = el('div', 'checkout__demo-buttons');

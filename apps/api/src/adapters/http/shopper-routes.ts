@@ -115,7 +115,7 @@ export function shopperRoutes(deps: ShopperRoutesDependencies): Router {
     const id = sessionParam(req, res);
     const input = id && body(CreateCheckoutRequest, req, res);
     if (!id || !input) return;
-    const result = await deps.createCheckout.execute(id, input.channel, input.simulated ?? false);
+    const result = await deps.createCheckout.execute(id, input.channel);
     if (!result.ok) return sendError(res, result.error);
     res.status(201).json(checkoutToDto(result.value, null));
   });

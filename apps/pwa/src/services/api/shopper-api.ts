@@ -67,15 +67,11 @@ export interface ShopperApi {
   updateQuantity(sessionId: string, lineKey: string, quantity: number): Promise<ApiResult<CartDto>>;
   removeItem(sessionId: string, lineKey: string): Promise<ApiResult<CartDto>>;
   /**
-   * Freezes the cart and opens a checkout (#397). `simulated` asks for the simulated bank: no
-   * money moves and the server marks the checkout, receipt and exit pass as simulated. Omitted,
-   * the checkout is real CoDi for a live store (the server forces simulated where payments are).
+   * Freezes the cart and opens a checkout. The payment mode is the server's decision from the
+   * store it resolves (#397): a store whose payments are simulated answers a simulated checkout,
+   * a live store charges real CoDi. The client sends no mode and cannot influence it.
    */
-  createCheckout(
-    sessionId: string,
-    channel: PaymentChannelDto,
-    simulated?: boolean,
-  ): Promise<ApiResult<CheckoutDto>>;
+  createCheckout(sessionId: string, channel: PaymentChannelDto): Promise<ApiResult<CheckoutDto>>;
   /** The visit's latest checkout (`checkout-not-found` before the first one). */
   getCheckout(sessionId: string): Promise<ApiResult<CheckoutDto>>;
   /**

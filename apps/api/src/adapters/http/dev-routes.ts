@@ -40,8 +40,8 @@ const REFUSAL_MESSAGES: Record<SimulatePaymentRefusal, string> = {
 
 /**
  * Plays the shopper's bank in the demo: it answers a checkout **created as simulated**, and nothing
- * else (#397). The router IS mounted in every deployment on purpose (a live store offers the
- * simulated payment next to real CoDi at checkout; a demo store only simulates), so its guard is
+ * else (#397). The router IS mounted in every deployment on purpose (a demo store always simulates;
+ * a live store always charges real CoDi and can never create a simulated checkout), so its guard is
  * the checkout's immutable `simulated` flag, not the adapter mode. A real checkout can never be
  * marked paid here. Not part of the public contract.
  *

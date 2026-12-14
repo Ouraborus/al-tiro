@@ -94,11 +94,12 @@ export class CheckoutService {
   }
 
   /**
-   * Sends the CoDi request to `phone`, or opens a simulated checkout (#397). A simulated
-   * checkout moves no money, so it needs no phone number; the server marks it end to end.
+   * Sends the CoDi request to `phone`. The payment mode is the server's decision (#397): a store
+   * whose payments are simulated answers with a simulated checkout, while a live store charges
+   * real CoDi through its own pey account. The client cannot ask for one or the other.
    */
-  async pay(phone: string, remember: boolean, simulated = false): Promise<PayResult> {
-    if (!simulated && !isValidPhone(phone)) return { ok: false, failure: { kind: 'invalid-phone' } };
+  async pay(phone: string, remember: boolean): Promise<PayResult> {
+    if (!isValidPhone(phone)) return { ok: false, failure: { kind: 'invalid-phone' } };
     const session = this.session();
     if (!session) return { ok: false, failure: { kind: 'expired-visit' } };
     if (!this.online) {
@@ -124,13 +125,11 @@ export class CheckoutService {
     const pending = this.services.scans.pending(session.sessionId);
     if (pending > 0) return { ok: false, failure: { kind: 'pending-scans', pending } };
 
-    if (!simulated) this.services.preferences.rememberPaymentPhone(remember ? phone : null);
+    this.services.preferences.rememberPaymentPhone(remember ? phone : null);
 
-    // A simulated checkout still travels as a normal request (the fake bank answers it), but it
-    // carries the explicit flag and a channel that needs no phone number (#397).
-    const result = simulated
-      ? await this.services.api.createCheckout(session.sessionId, { kind: 'qr' }, true)
-      : await this.services.api.createCheckout(session.sessionId, { kind: 'push', phone });
+    // Every store charges through the same push request: the server resolves the store's gateway
+    // and derives the immutable mode, so there is no simulated flag for the client to send (#397).
+    const result = await this.services.api.createCheckout(session.sessionId, { kind: 'push', phone });
     if (result.ok) {
       this.services.session.markPaymentRequested();
       return { ok: true, state: stateFor(result.value) };
@@ -184,21 +183,12 @@ export class CheckoutService {
   }
 
   /**
-   * Whether the checkout offers the two payment modes (#397). Only a live store offers them: the
-   * shopper chooses real CoDi or a simulated payment. A store whose payments are simulated keeps
-   * today's screen and creates simulated checkouts automatically.
+   * Whether the demo bank may answer this checkout. The server's immutable `simulated` flag is the
+   * only truth: a simulated checkout must always be answerable by the demo bank, and a live
+   * store's real checkout must never be, whatever the session snapshot says about the store.
    */
-  simulatedAvailable(): boolean {
-    return this.session()?.store.paymentMode === 'live';
-  }
-
-  /**
-   * Whether the checkout is simulated, from the server's flag: a demo store's checkouts always
-   * are, and a live store's only when the shopper chose it.
-   */
-  demoAvailable(checkout?: { readonly simulated?: boolean }): boolean {
-    if (checkout !== undefined) return checkout.simulated === true;
-    return this.session()?.store.paymentMode === 'demo';
+  demoAvailable(checkout: { readonly simulated: boolean }): boolean {
+    return checkout.simulated === true;
   }
 
   async demoSettle(outcome: PaymentOutcome): Promise<boolean> {

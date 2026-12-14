@@ -131,6 +131,15 @@ describe('checkout service', () => {
     expect(await service.load()).toMatchObject({ kind: 'paid' });
   });
 
+  it('offers the demo bank from the checkout flag, never from the session snapshot', async () => {
+    const setup = await withVisit({ paymentMode: 'live' });
+    const service = new CheckoutService(setup.services);
+    // The immutable server flag decides: a real checkout has no demo bank, and a simulated one
+    // always does, regardless of what the session says about the store's payment mode.
+    expect(service.demoAvailable({ simulated: false })).toBe(false);
+    expect(service.demoAvailable({ simulated: true })).toBe(true);
+  });
+
   it('waits for queued scans instead of showing a stale amount (#305)', async () => {
     const setup = await withVisit();
     const session = setup.services.session.load();
@@ -419,46 +428,40 @@ describe('checkout screen', () => {
     vi.useRealTimers();
   });
 
-  it('offers real CoDi and a simulated payment in a live store, with CoDi selected (#397)', async () => {
-    const setup = await withVisit({ paymentMode: 'live' });
-    const { view } = mount(setup.services);
-    await reviewReady(view);
-    expect(view.querySelector('.checkout__modes')).not.toBeNull();
-    const radios = [...view.querySelectorAll<HTMLInputElement>('input[name="checkout-mode"]')];
-    expect(radios.map((radio) => radio.value)).toEqual(['codi', 'simulated']);
-    expect(radios[0]?.checked).toBe(true);
-    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$26.50'));
-  });
-
-  it('sends simulated: true and shows the simulated wait with the demo bank (#397)', async () => {
+  it('a live store offers no choice: the phone form and the normal pay button only', async () => {
     const setup = await withVisit({ paymentMode: 'live' });
     const createCheckout = vi.spyOn(setup.api, 'createCheckout');
     const { view } = mount(setup.services);
     await reviewReady(view);
-    const simulated = view.querySelector<HTMLInputElement>('input[value="simulated"]');
-    if (!simulated) throw new Error('no simulated option');
-    simulated.checked = true;
-    simulated.dispatchEvent(new Event('change'));
-    await vi.waitFor(() => expect(view.querySelector('.checkout__mode-status')).not.toBeNull());
-    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.simulated.pay('$26.50'));
+
+    // The retired two-option choice (#397) is gone: a live store always charges real CoDi.
+    expect(view.querySelector('.checkout__modes')).toBeNull();
+    expect(view.querySelector('input[name="checkout-mode"]')).toBeNull();
+    expect(view.textContent).not.toContain('Simular el pago');
+    expect(view.querySelector('#checkout-phone')).not.toBeNull();
+    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$26.50'));
 
     submit(view, PHONE);
     await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
-    expect(createCheckout).toHaveBeenCalledWith(expect.anything(), { kind: 'qr' }, true);
-    // The simulated mark shows while waiting, and the demo bank answers for it.
-    expect(view.querySelector('.checkout__simulated-mark')?.textContent).toBe(copy.simulated.waitingMark);
-    expect(view.querySelector<HTMLElement>('.checkout__demo')?.hidden).toBe(false);
+    // The only checkout request is the normal push one: there is no simulated flag to send.
+    expect(createCheckout).toHaveBeenCalledWith(expect.anything(), { kind: 'push', phone: PHONE });
+    // And a live store never gets the demo-bank answers nor the simulated mark.
+    expect(view.querySelector<HTMLElement>('.checkout__demo')?.hidden).toBe(true);
+    expect(view.querySelector('.checkout__simulated-mark')).toBeNull();
   });
 
-  it('keeps the demo store with no choice, always simulated (#397)', async () => {
+  it('a store whose payments are simulated shows no choice and answers through the demo bank', async () => {
     const setup = await withVisit();
     const createCheckout = vi.spyOn(setup.api, 'createCheckout');
     const { view } = mount(setup.services);
     await reviewReady(view);
     expect(view.querySelector('.checkout__modes')).toBeNull();
+    expect(view.textContent).not.toContain('Simular el pago');
+    expect(view.querySelector('.checkout__pay')?.textContent).toContain(copy.pay('$26.50'));
+
     submit(view, PHONE);
     await vi.waitFor(() => expect(h1(view)).toBe(copy.waiting.heading));
-    // The client asks for the real channel; the server (and this fake) force the demo store simulated.
+    // The client sends the normal push checkout; the server derives the simulated mode.
     expect(createCheckout).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: 'push' }));
     expect(await setup.api.getCheckout(setup.sessionId)).toMatchObject({
       ok: true,
