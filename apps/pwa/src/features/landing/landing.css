@@ -590,6 +590,8 @@
   @supports (animation-timeline: view()) {
     .landing__step,
     .landing__audience-card,
+    .landing__market-figure,
+    .landing__market-note,
     .landing__demo-card,
     .landing__final {
       animation: landing-rise linear both;

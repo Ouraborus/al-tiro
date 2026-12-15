@@ -1,7 +1,8 @@
 /**
  * Public presentation screen (`/`, #362). Every string is es-MX and addresses the reader as
  * "tú" (docs/UX_WRITING.md). No unverifiable claim: no "instantáneo", no "en segundos", no
- * "cero comisión", no savings figures, no partner or bank names and no "la primera app".
+ * "cero comisión", no savings figures, no partner or endorsement wording and no "la primera app".
+ * The "El mercado" section's copy lives in `market.ts`; it names institutions only as sources.
  */
 export const landing = {
   /** Document title; the shell appends "· Al Tiro". The static `index.html` carries the full one. */

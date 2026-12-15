@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createStore, signUpMerchant, uniqueSuffix } from '../support/merchant';
+import { expectNoAxeViolations } from '../support/axe';
 import { box, expectAboveTheFold, expectNoHorizontalOverflow, viewport } from '../support/layout';
 import { enterStore, signInBuyer } from '../support/roles';
 
@@ -61,6 +62,39 @@ test('the landing hero offers "Probar la demo" above the fold at tablet and desk
   await expect(page).toHaveURL(/\/entrar\?cuentas=abiertas$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Entra a Al Tiro' })).toBeVisible();
   await expect(page.locator('at-demo-accounts .at-demo-accounts__card')).toBeVisible();
+});
+
+test('"El mercado" is a 2×2 ledger on desktop and one column on tablet, without overflow (#419)', async ({
+  page,
+}) => {
+  // Measure the settled layout: the scroll-driven reveal translates tiles until they enter view, so
+  // reduced motion keeps the box assertions deterministic (the screenshots and axe use it too).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const section = page.locator('.landing__market');
+  await expect(section.getByRole('heading', { level: 2, name: 'El mercado' })).toBeVisible();
+  await expect(section.locator('.landing__market-figure')).toHaveCount(4);
+  await section.scrollIntoViewIfNeeded();
+
+  const { width } = viewport(page);
+  const cards = section.locator('.landing__market-figure');
+  const [first, second, third] = await Promise.all([box(cards.nth(0)), box(cards.nth(1)), box(cards.nth(2))]);
+  if (width >= 900) {
+    // 2×2 from the landing's 900 px breakpoint: the first two tiles share a row, the third starts
+    // the next one, and the second sits to the right of the first.
+    expect(Math.abs(first.y - second.y)).toBeLessThanOrEqual(1);
+    expect(second.x).toBeGreaterThan(first.x + first.width - 1);
+    expect(third.y).toBeGreaterThan(first.y + first.height - 1);
+  } else {
+    // Tablet at 834 px keeps the phone's single column.
+    expect(second.y).toBeGreaterThan(first.y + first.height - 1);
+    expect(Math.abs(second.x - first.x)).toBeLessThanOrEqual(1);
+  }
+  // The section never pushes the page sideways at any promised width, and it is axe-clean.
+  await expectNoOverflowAtEveryWidth(page);
+  // Audit the reduced-motion state so the scroll-driven reveal cannot leave the note mid-fade.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expectNoAxeViolations(page, '#mercado');
 });
 
 test('/entrar is a 28rem card under the full-bleed band and the switcher works from the keyboard', async ({
