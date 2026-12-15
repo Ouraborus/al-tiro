@@ -70,3 +70,9 @@ reviewer identity in the audit trail.
 - **The audit rows written before the role work have no account identity.** Their token ids are
   historical and cannot be mapped to an account; new rows carry `reviewer_account_id`. Retention
   eventually removes the old rows with the rest of the evidence window.
+
+> **Update (2026-12-15, #417).** The real-money store is Kati (entry code `kati`), registered at
+> `/alta`; the demo reviewer still gets `other-store` for a Kati receipt. Operator reviewer
+> provisioning (`OPERATOR_REVIEWERS`) was retired by #336: sellers create and assign their
+> reviewers at `/alta/equipo`. The `katia` references in this record describe the store as it was
+> when the decision was written.

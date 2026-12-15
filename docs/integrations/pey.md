@@ -1,8 +1,11 @@
 # pey / CoDi integration notes
 
-Status: **adapter implemented and exercised end to end in production.** One real MXN 1.00
-CoDi push charge was paid on 2026-12-01 (see [Verified against production](#verified-against-production));
-two more charges and one expired request are pending for #23. Verified against
+Status: **adapter implemented and exercised end to end in production.** One real MXN 1.00 CoDi
+push charge was paid on 2026-12-01; **five real MXN 0.01 charges on Kati settled on 2026-12-11
+and 2026-12-14** (see [Verified against production](#verified-against-production) and
+[`docs/evidence/production-test.md`](../evidence/production-test.md)). A QR-channel charge and the
+expired-request capture are still pending for #23; the pey transaction ids of the Kati charges are
+`[pendiente]`. Verified against
 <https://docs.pey.mx> (API version `2026-10-20`). The portal account and API key exist; the key
 lives in the deployment environment, never in the repository. The items under
 [Open questions](#open-questions) still need answers. Owner: the team representative (#1).
@@ -26,6 +29,12 @@ dedicated test environment is coming
 > charge the same day. Do not block on "sandbox credentials": register the test account
 > now and the team's own account in parallel.
 
+> **Current state (2026-12-15, #417).** Kati, the team's store registered at `/alta`, charges
+> real CoDi into the **CoDi account provided by the Hackatón** (destination `01**5713` in the act 3
+> charge). The team's own account (`01**2055`) is the payer in the recorded charge and was the
+> receiving account of the 2026-12-01 charge. The merchant-owned-account model below is the
+> product design and the post-hackathon path.
+
 ## The receiving account
 
 The portal step called "connect your CoDi account" creates a **`codi` payment account**:
@@ -41,7 +50,8 @@ pey access to the money, and it is exactly the "merchant's own account" of our m
   the integration can be exercised today. Its CLABE is in the
   [tutorial](https://docs.pey.mx/docs/tutorials/getting-started/create-an-api-key/)
   (§ "Comienza a probar de inmediato"). Payments sent to it are **not refunded**: only
-  MXN 0.01.
+  MXN 0.01. On the public demo, Kati's real charges settle into the **CoDi account provided by
+  the Hackatón** (`01**5713` in the act 3 charge).
 
 > **Reading an account needs the key that registered it (#395).** `GET /bank-account/{id}` only
 > answers for accounts registered through the API with the same key; an account created in the
@@ -61,7 +71,9 @@ account; each key can be linked to one CoDi account and one Stripe account at a 
 
 For Al Tiro this is the money-flow guarantee (AGENTS.md §2.11): **each merchant has its
 own pey payment account, its own API key and its own webhook**, so charges settle into the
-merchant's bank account and never into an Al Tiro account.
+merchant's bank account and never into an Al Tiro account. During the hackathon the only live
+store, Kati, charges into the CoDi account provided by the Hackatón; the merchant-owned-account
+model above is the product design and the post-hackathon path.
 
 ## Receiving a payment: CoDi QR
 
@@ -242,17 +254,18 @@ charge was never paid: the payer's Banamex app refused it with code `0264`.
 signed webhook: `GET /transaction/01M8T6177G9W1T1TE7DBQ2Q2NV` reports `PAID`, `API_CODI_PN`,
 `datePaid` 27 seconds after the request, with our `checkoutId` echoed in
 `metadata.externalMetadata`. Full evidence in [`docs/evidence/production-test.md`](../evidence/production-test.md).
-Practical rule adopted: **charge MXN 1.00 or more**; sub-peso amounts are refused by the payer's
-bank.
+The practical rule adopted then was **MXN 1.00 or more**; later **five MXN 0.01 charges on Kati
+settled** (2026-12-11 and 2026-12-14), so MXN 0.01 works and remains the demo default, with MXN
+1.00 as the dashboard fallback. The 2026-12-01 refusal was one payer's bank, not a universal rule.
 
 ## Open questions
 
 Answered so far with real charges and the portal (2026-12-01):
 
 1. Does `amount` accept decimals (`0.01`), and how are they rounded? **The API accepts them**
-   (the 0.01 QR request was created and returned an IDC), **but the payer's bank refused the
-   payment** with Banamex code `0264`; the same account paid MXN 1.00 without trouble. Test with
-   MXN 1.00.
+   (the 0.01 QR request was created and returned an IDC); one payer's bank refused the 2026-12-01
+   QR payment with Banamex code `0264` while MXN 1.00 settled, but **five later MXN 0.01 charges
+   on Kati settled** (2026-12-11 and 14). MXN 0.01 works; keep MXN 1.00 as the fallback.
 
 Still open:
 2. What does `expiration: 0` mean — no expiry, or pey's default?
@@ -271,13 +284,17 @@ Still open:
 
 - [x] Create the account at <https://portal.pey.mx>
 - [x] Register the immediately-active test account to unblock the 0.01 charge today
-- [x] Register the team's own CLABE (the real demonstration store's CoDi account; the 2026-12-01
-      charge settled into it); a merchant's own account follows
+- [x] Connect Kati's live account, the CoDi account provided by the Hackatón (destination `01**5713`
+      in the act 3 charge), so its real charges settle there
+- [x] Register the team's own CLABE (`01**2055`; the 2026-12-01 charge settled into it, and it is
+      the payer in the act 3 charge); a merchant's own account follows
       [`MERCHANT_ONBOARDING.md`](../MERCHANT_ONBOARDING.md)
 - [x] Create the API key linked to that payment account
 - [x] Configure the webhook URL and store the `whsec_…` secret in the deploy secret store
-      (verified: the 2026-12-01 MXN 1.00 charge settled through the webhook)
-- [x] Run a real charge and capture the webhook payload (MXN 1.00; see
+      (verified for the 2026-12-01 MXN 1.00 charge: it settled through the webhook; five Kati
+      MXN 0.01 charges also settled on 2026-12-11/14, their webhook log `[pendiente]`)
+- [x] Run a real charge and capture the webhook payload (MXN 1.00 on 2026-12-01; five Kati MXN
+      0.01 charges were also run, their webhook payloads `[pendiente]`; see
       [`docs/evidence/production-test.md`](../evidence/production-test.md))
 - [ ] Answer the open questions above and date the answers
 - [ ] Note any hackathon bounties

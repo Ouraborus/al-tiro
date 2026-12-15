@@ -5,15 +5,17 @@
 - **Related:** [ADR-0020](0020-roles-and-unified-login.md) (the demo accounts and their roles),
   [ADR-0007](0007-persistent-demo-database.md) (the public demo database)
 
-## Update (2026-12-09, #340)
+## Update (2026-12-09, #340; updated 2026-12-15, #417)
 
 The team's real store is no longer a fixture. The only seeded store is the fictional `demo` one;
-the team registers "Tienda de Katia" at `/alta` like any merchant and then names the new store id
-in `LIVE_PAYMENT_STORES`, so that store may charge real CoDi
-(`docs/OPERATIONS.md` → *Registering the team's real store*). The legacy `store-katia` row is
-archived by migration 23, never deleted: its charges and receipts are the production evidence.
-Everything else in this decision is unchanged: demonstration data still exists only under
-`APP_ENV=debug`.
+the team registers Kati (entry code `kati`) at `/alta` like any merchant and names its store id in
+`LIVE_PAYMENT_STORES` (unset by default; set on the public demo), so that store may charge real
+CoDi (`docs/OPERATIONS.md` → *Registering the team's real store*). Kati's charges settle into the
+CoDi account provided by the Hackatón; the team's own account is the payer in the recorded charge
+(`docs/evidence/production-test.md`). The legacy `store-katia` row (`katia-archivo`, archived by
+migration 23, never deleted) and the test store `tienda-kati-cdmx` are archived; their records
+stay as evidence. Everything else in this decision is unchanged: demonstration data still exists
+only under `APP_ENV=debug`.
 
 ## Context
 

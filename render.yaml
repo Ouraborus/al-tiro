@@ -54,8 +54,10 @@ services:
         sync: false
       # Demo discount (ADR-0024, #330): every basket is charged the amount below instead of the
       # real total, and the shopper sees the real prices plus "Descuento de demostración" (#331).
-      # It applies to every store of this debug deployment, including `katia`: the charge is real
-      # and tiny on purpose, so the money path is exercised end to end without charging a basket.
+      # It applies to every store of this debug deployment, including `kati`. On the live Kati
+      # store the charge is real and tiny on purpose (it settles into the CoDi account provided by
+      # the Hackatón); the simulated `demo` store runs the same amount on the demo bank. The money
+      # path is exercised end to end without charging a basket.
       # `sync: false` keeps the dashboard value: a payer's bank may refuse MXN 0.01 (Banamex code
       # 0264 on 2026-12-01, while MXN 1.00 settled), so the team can switch it to 1.00 without a
       # deploy. On by default in APP_ENV=debug; production ignores it.
@@ -68,14 +70,10 @@ services:
       - key: DEMO_DISCOUNT
         value: 'true'
         sync: false
-      # Operator reviewer accounts (#291): `storeId=email` pairs that get a reviewer account bound
-      # to that store on every boot, so the team's real store `katia` can be verified by someone
-      # other than the demo reviewer (which stays bound to `demo`). `sync: false`: the pair and its
-      # password are set by hand in the Render dashboard, never stored here. Do not publish the
-      # `katia` password: it can consume real customers' passes.
-      # Operator reviewer provisioning was retired by #336: sellers create their reviewers through
-      # the API (/alta) and assign them their own stores. Remove the old variables from the
-      # dashboard; if they are still set, the API logs one warning and keeps booting.
+      # Operator reviewer accounts (#291) were retired by #336: sellers create their reviewers
+      # through the API (/alta) and assign them their own stores. Remove OPERATOR_REVIEWERS /
+      # OPERATOR_REVIEWER_PASSWORD from the Render dashboard if they are still set; the API logs
+      # one warning and keeps booting.
       - key: PWA_DIST_PATH
         value: apps/pwa/dist
       # Landing videos and posters (#362) live on the same persistent disk, so they survive
@@ -100,9 +98,10 @@ services:
       # by the account each store saves from the app (#340).
       - key: PEY_API_KEY_ID
         sync: false
-      # Stores allowed to charge real money (#31). Unset: every store is simulated. After
-      # registering the team's store at /alta (docs/OPERATIONS.md → Registering the team's real
-      # store), set it to that store id and redeploy.
+      # Stores allowed to charge real money (#31). Unset: every store is simulated. On the public
+      # demo this is set in the Render dashboard to Kati's store id (`kati`, the team's store
+      # registered at /alta; its charges settle into the CoDi account provided by the Hackatón).
+      # See docs/OPERATIONS.md → Registering the team's real store.
       - key: LIVE_PAYMENT_STORES
         sync: false
       # Sign in with Google (#117, ADR-0012): the public Web OAuth client id. Optional; without it

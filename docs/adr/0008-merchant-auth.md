@@ -63,8 +63,11 @@ decision has to be cheap to operate, honest about its security properties, and r
 `Store` gains an optional `merchantId`. `POST /v1/stores` requires a merchant session and stamps
 that merchant; a merchant reading or managing another merchant's store receives
 `404 store-not-found`, exactly like an unknown id, so the API never confirms that someone else's
-store exists. The seeded demonstration stores (`demo`, `katia`) have no owner and are not merchant
-tenants.
+store exists. The seeded demonstration store (`demo`) has no owner and is not a merchant tenant.
+
+> **Update (#340, #417).** Only the fictional `demo` store is seeded. Kati (entry code `kati`) is
+> registered at `/alta` and owned by the team's seller account; the legacy `store-katia` row is
+> archived.
 
 ### Why not magic links or passkeys now
 

@@ -8,7 +8,7 @@ export interface StoreProfile {
   readonly entryCode: string;
   /** Whether the store's scale labels embed the weight or the price. */
   readonly scaleLabels: EmbeddedValueKind;
-  /** `live` charges the merchant's own pey account; `demo` uses the simulated provider. */
+  /** `live` charges real CoDi through the account connected for the store; `demo` uses the simulated provider. */
   readonly paymentMode: PaymentMode;
   /**
    * True when the store's connected payment account cannot charge (its key was rejected or pey

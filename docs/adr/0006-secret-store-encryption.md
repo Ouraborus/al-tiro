@@ -57,3 +57,7 @@ an API response or the PWA bundle, and a copy of the database alone must not rev
   production boot without `SECRETS_MASTER_KEY` fails fast, and `ConnectPaymentAccount` refuses to
   record a connection on a non-durable store, because the store record would otherwise outlive
   credentials lost on the next restart.
+
+> **Update (#340, #417).** `EnvSecretStore` (the read-only deployment-level adapter) was removed
+> when the team's store moved to `/alta`; the wired adapters are `EncryptedSecretStore` and the
+> in-memory fake only.

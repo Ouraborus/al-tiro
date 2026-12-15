@@ -1,9 +1,9 @@
 # Al Tiro — instrucciones de prueba
 
-Todo se prueba desde un teléfono. La demo pública tiene dos tiendas: **Kati** (`kati`), la tienda
-del equipo registrada en `/alta`, cobra **CoDi real** a su cuenta, y **`demo`** simula el banco,
-sin mover dinero. La raíz (https://al-tiro.onrender.com) es la presentación pública del proyecto: su
-botón **Inicio** entra a la app y la pantalla del comprador es **`/tiendas`**.
+Todo se prueba desde un teléfono. La tienda **Demo** (`demo`) simula el pago y la tienda **Kati**
+(`kati`, registrada en `/alta`) cobra real con la cuenta CoDi ofrecida por Hackatón. La raíz
+(https://al-tiro.onrender.com) es la presentación pública del proyecto: su botón **Inicio** entra a
+la app y la pantalla del comprador es **`/tiendas`**.
 
 ## 0. Antes de empezar
 
@@ -27,13 +27,15 @@ botón **Inicio** entra a la app y la pantalla del comprador es **`/tiendas`**.
    | `7501055901425` | Leche deslactosada alpura 1 L | $28.50 |
    | `7501040095177` | Yogurt griego sin azúcar Yoplait 1 kg | $20.00 |
 
-   La hoja `docs/demo/barcodes.html` tiene todos los códigos para imprimir. Para un cobro mínimo
-   usa **`7509990000012`** (“Artículo de prueba”, **$1.00**).
-4. Abre **“Ver carrito”**, revisa el total y pulsa **“Pagar”**.
+   Códigos para imprimir: `docs/demo/barcodes.html`. Para un solo artículo usa
+   **`7509990000012`** (“Artículo de prueba”, **$1.00**).
+4. Abre **“Ver carrito”**: verás el subtotal real, **«Descuento de demostración»** y **Total a pagar
+   $0.01**; pulsa **“Pagar”**.
 5. Escribe un **celular de 10 dígitos** (recibirá la solicitud CoDi en su app bancaria) y pulsa
    **“Pagar con CoDi”**.
-6. Autoriza la solicitud en tu app bancaria: el cobro llega a la cuenta de la tienda, no a Al Tiro.
-7. Espera la confirmación (segundos o hasta ~30 s): la pantalla cambia a **“¡Listo, al tiro!”** con
+6. Autoriza la solicitud en tu app bancaria: el cargo real de **$0.01** llega a la cuenta CoDi de
+   Kati, no a Al Tiro.
+7. Espera la confirmación (unos segundos): la pantalla cambia a **“¡Listo, al tiro!”** con
    comprobante, monto y un **QR que rota cada 15 segundos**.
 
 **Sin dinero real**: usa **`/s/demo`** o la sección 6: el checkout muestra **“Aprobar pago”**, que
@@ -44,7 +46,7 @@ simula al banco.
 1. Abre **https://al-tiro.onrender.com/staff**.
 2. Entra en **`/entrar`** con **`revisor@al-tiro.mx`** / **`al-tiro-demo`** (ligado a `demo`).
 3. Esta cuenta verifica **solo comprobantes de `demo`**; uno de `kati` responde **“Este comprobante
-   es de otra tienda”**. El de un cobro real en `kati` lo verifica el equipo con su propia cuenta.
+   es de otra tienda”**. El de un cobro real en `kati` lo verifica el equipo.
 4. Pulsa **“Verificar comprobante”** y apunta la cámara al QR.
 5. El servidor responde:
    - **“Comprobante válido”**: puede pasar.
@@ -83,12 +85,12 @@ tienda nueva empiezan en cero.
    el directorio de cuentas (vendedores con sus tiendas; revisores con su vendedor y tiendas). Es
    **solo lectura**.
 3. Las cuentas demo se ven completas; las reales, ocultas (`Esteban C.`, `1•••@gmail.com`), porque
-   esta contraseña es pública y no debe abrir datos personales.
+   esta contraseña es pública.
 
 ## 5. Qué observar mientras pruebas
 
 - El **QR del comprobante cambia cada 15 segundos**: una foto deja de servir.
-- El pago **solo** aparece cuando el webhook firmado confirma; no hay “marcar como pagado”.
+- El pago **solo** aparece cuando pey confirma el cobro (webhook firmado o reconciliación); no hay “marcar como pagado”.
 - La salida decide con **reglas de riesgo** (productos marcados, monto, azar).
 - `https://al-tiro.onrender.com/health` muestra adaptadores y estado del webhook.
 
@@ -100,7 +102,7 @@ npm install
 npm run dev               # API en :3000, PWA en :5173
 ```
 
-Abre **http://localhost:5173**: el inicio lista las dos tiendas y el checkout muestra **“Aprobar
+Abre **http://localhost:5173**: el inicio lista la tienda Demo y el checkout muestra **“Aprobar
 pago”**, que simula al banco y recorre todo el flujo.
 
 Sin `DATABASE_PATH`, la API usa una base **en memoria** (los datos se pierden al reiniciar); la demo
@@ -110,7 +112,7 @@ Pruebas del repositorio:
 
 ```bash
 npm run build
-npm test                  # 2,483 pruebas de unidad, integración y arquitectura
+npm test                  # 2,530 pruebas de unidad, integración y arquitectura
 npm run test:e2e          # 147 pruebas de navegador (móvil, tablet y escritorio)
 ```
 
@@ -119,8 +121,9 @@ npm run test:e2e          # 147 pruebas de navegador (móvil, tablet y escritori
 - La demo usa un **disco persistente**: tiendas y compras sobreviven reinicios y despliegues. No es
   archivo histórico: hay **retención** (visita y carrito, 24 h tras expirar; intentos sin
   comprobante, 7 días; comprobantes y pago, 12 meses, eliminados juntos).
-- Montos bajo **MXN 1.00** pueden ser rechazados por el banco (nos pasó con Banamex, `0264`); usa
-  MXN 1.00 o más.
+- En Kati el cargo real es **MXN 0.01** con **«Descuento de demostración»**. Si un banco rechaza
+  montos bajos (Banamex, `0264`, 1 dic 2026), el equipo puede subir `DEMO_DISCOUNT_CHARGE` a `1.00` en
+  Render; en Kati ya se liquidaron cinco cobros de MXN 0.01 (11 y 14 dic).
 - El QR de entrada se imprime desde el navegador con **“Imprimir el QR”**.
 
 ## 8. Contacto

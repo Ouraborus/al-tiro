@@ -1,8 +1,7 @@
 # Business model and sustainability
 
-Status: proposed model; hackathon compliance decided in #31 (no consultation needed, see
-"Rules decision" below). All prices below are **assumptions** for discussion, not commitments
-or market data.
+Status: proposed model; the hackathon rules reading is in "Rules decision" below (#31), not legal
+advice. All prices below are **assumptions** for discussion, not commitments or market data.
 
 ## What Al Tiro is
 
@@ -27,6 +26,12 @@ Merchant ──subscription──▶ Al Tiro                  (separate, flat, f
    itself be paid with CoDi into Al Tiro's own account). **No commission on sales, no price per
    CoDi charge.**
 
+**During the hackathon** the only real-money store is Kati, the team's store registered at
+`/alta`; its charges settle into the CoDi account provided by the Hackatón, and the team's own
+account is the payer in the recorded charge (`docs/evidence/production-test.md`). The `demo`
+store is fictional and simulated. The merchant-owned-account flow above is the product model and
+the post-hackathon path.
+
 ## What merchants pay for
 
 | Capability | Value for the merchant |
@@ -49,24 +54,25 @@ Costs to cover: hosting (stateless API, small database per region), monitoring, 
 development. The architecture keeps per-store cost low: one shared deployment, multi-tenant by
 `storeId`, no per-store infrastructure.
 
-## Why this fits the hackathon rules
+## Hackathon rules: what Al Tiro does
 
-| Rule (hackatonmexico.com/reglas) | How Al Tiro complies |
+| Rule (hackatonmexico.com/reglas) | What Al Tiro does |
 |---|---|
-| §7.4 — no reselling API access or offering it as a service; POS and management systems are allowed | Al Tiro is POS + management software; merchants use **their own** pey accounts |
-| §7.3(c) — no charges to accounts other than the credential holder's | Each store's charges go to that store's own account. During the hackathon only the seeded `katia` store (a team member's own account, with consent) charges real money; the seeded `demo` store and every store registered at `/alta` run in demo mode, enforced by `LIVE_PAYMENT_STORES` |
-| §8.1 — the project uses one adult member's credentials; no sharing outside the team | During the hackathon no third-party credentials are used with pey at all: the only key that reaches pey is the credential holder's own, in the deployment's environment. Other merchants try the connection in demo mode; their keys are neither sent to pey nor kept <!-- HACKATHON(#31): remove after Hackatón México 2026 --> |
+| §7.4 — no reselling API access or offering it as a service; POS and management systems are allowed | Al Tiro is POS + management software. In the product each merchant connects its own pey account; during the hackathon Kati's connected account is the CoDi account provided by the Hackatón |
+| §7.3(c) — no charges to accounts other than the credential holder's | Each store's charges go to the account connected for that store. During the hackathon only Kati, the team's store registered at `/alta`, charges real money; its charges settle into the CoDi account provided by the Hackatón. No other merchant's account is charged |
+| §8.1 — the project uses one adult member's credentials; no sharing outside the team | During the hackathon the only pey credentials used for real charges are those connected for Kati's store; no other merchant's key is sent to pey or stored. Other merchants try the connection in demo mode; their keys are neither sent to pey nor kept <!-- HACKATHON(#31): remove after Hackatón México 2026 --> |
 | §7.1 — no concentration of other businesses' payments | Al Tiro never receives or splits sales |
 | §7.6 — no implied endorsement | No pey, Banxico or Tiendas 3B branding or partnership claim |
-| §7.7 — teams with doubts must consult legal@pey.mx | Not consulted: the design removes the doubt (below, #31) |
+| §7.7 — teams with doubts must consult legal@pey.mx | Not consulted: the team's reading is below (#31); not legal advice |
 
 ## Rules decision (#31)
 
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
-Decided on 2026-12-03 without writing to legal@pey.mx. §7.7 makes the consultation mandatory
-only for a team **with doubts**, and §7.2 / §5.6 only for activities that need pey's
-authorization (gambling, financial services, pharmacies, regulated activities), which Al Tiro
-does not touch. **This is the team's reading of the rules, not legal advice:**
+Decided on 2026-12-03 without writing to legal@pey.mx; account facts updated 2026-12-15. §7.7
+makes the consultation mandatory only for a team **with doubts**, and §7.2 / §5.6 only for
+activities that need pey's authorization (gambling, financial services, pharmacies, regulated
+activities), which Al Tiro does not touch. **This is the team's reading of the rules, not legal
+advice:**
 
 1. **The project type is explicitly allowed.** §7.4 admits points of sale, management systems,
    e-commerce and reconciliation tools, and any own product that integrates the API. Al Tiro
@@ -77,17 +83,19 @@ does not touch. **This is the team's reading of the rules, not legal advice:**
    receipts, risk-based checks, metrics) for a flat fee: no price per CoDi charge, no
    commission, no endpoint that lets a third party create CoDi charges. The rules do not
    restrict monetization in general.
-3. **No third-party credentials are used with pey during the hackathon (§8.1).** The rules tie
-   a project to one adult member's credentials and say nothing explicit about platforms that
-   serve several merchants, so we read §8.1 strictly: the only pey key the deployment ever uses
-   is the credential holder's own. `LIVE_PAYMENT_STORES` (default `store-katia`) lists the stores
-   that may use a pey account. Any other store runs in **demo mode**: connect, refresh and rotate
-   check the key with the simulated verifier only, never call pey with it, never store or log it,
-   and the store keeps charging through the simulated provider. The gateway resolver serves such
-   a store the simulated provider anyway, and a boot step moves any older `live` record outside
-   the list back to simulated. The merchant screen says all this before anything is pasted.
-4. **Every real charge goes to the credential holder's own account** (§7.3(c)): pey deposits
-   into the account that owns the key, so the architecture cannot route a sale elsewhere.
+3. **Only Kati moves real money during the hackathon.** Kati is the team's store registered at
+   `/alta`; its charges settle into the CoDi account provided by the Hackatón, and the team's own
+   account is the payer in the recorded charge. `LIVE_PAYMENT_STORES` is unset by default (no
+   store may charge) and set to Kati's store id on the public demo. Any other store runs in
+   **demo mode**: connect, refresh and rotate check the key with the simulated verifier only,
+   never call pey with it, never store or log it, and the store keeps charging through the
+   simulated provider. The gateway resolver serves such a store the simulated provider anyway,
+   and a boot step moves any older `live` record outside the list back to simulated. The merchant
+   screen says all this before anything is pasted.
+4. **Every real charge goes to the account connected for the store** (§7.3(c)): pey deposits into
+   the account linked to the store's key, so the architecture cannot route a sale to an arbitrary
+   account. During the hackathon the only real charges are Kati's, into the CoDi account provided
+   by the Hackatón; the team's own account is the payer in the recorded charge.
 5. **After the hackathon**, each merchant would use its own pey relationship and key under
    pey's API terms, and the list is lifted with `LIVE_PAYMENT_STORES=*`. That is product
    roadmap, not something the hackathon build does.

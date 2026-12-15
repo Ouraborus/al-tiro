@@ -29,10 +29,10 @@ Hecho para la **Hackatón México 2026** (hackatonmexico.com).
 ## Pruébalo en dos minutos
 
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
-**Nota de la hackatón:** solo la tienda del equipo (`katia`, registrada en `/alta` como la de
-cualquier comercio) cobra dinero real, hacia la cuenta de pey de la titular de las credenciales.
-Cualquier otra tienda corre en **modo demostración**: pagos simulados y ninguna llave se envía a
-pey ni se guarda (`LIVE_PAYMENT_STORES`, [decisión de reglas](docs/BUSINESS_MODEL.md#rules-decision-31)).
+**Nota de la hackatón:** la tienda **Demo** simula el pago; solo **Kati** (`kati`, registrada en
+`/alta` como la de cualquier comercio) cobra real con la cuenta CoDi ofrecida por Hackatón.
+Cualquier otra tienda corre en **modo demostración**: pagos simulados y ninguna llave se envía a pey
+ni se guarda (`LIVE_PAYMENT_STORES`, [decisión de reglas](docs/BUSINESS_MODEL.md#rules-decision-31)).
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 
 En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com). La raíz es la página de
@@ -42,7 +42,7 @@ entra a la app. La pantalla del comprador es `/tiendas`.
 
 | Tienda | Enlace | Cómo cobra |
 |---|---|---|
-| **Tienda de Katia** | [/s/katia](https://al-tiro.onrender.com/s/katia) | CoDi real a la cuenta de la tienda; la tienda del equipo, registrada en `/alta` |
+| **Kati** | [/s/kati](https://al-tiro.onrender.com/s/kati) | CoDi real con la cuenta CoDi ofrecida por Hackatón; la tienda del equipo, registrada en `/alta` |
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Banco simulado: no se mueve dinero |
 
 - **Un solo login para todos los roles:** `/entrar` con el mismo correo y contraseña
@@ -107,8 +107,10 @@ estáticas de cada tabla se generan desde la misma fuente.
 
 ## Limitaciones
 
-- **Un solo cobro real con CoDi hasta ahora**, con la transacción de pey como evidencia; #23 pide
-  tres.
+- **Seis cobros reales con CoDi hasta ahora**: el de MXN 1.00 del 1 de diciembre en la tienda Demo
+  (entonces la tienda real) y cinco de MXN 0.01 en Kati (11 y 14 de diciembre, incluido el del
+  video); todos por push, ninguno por QR. Los ids de transacción de pey de los cobros de Kati siguen
+  `[pendiente]` ([evidencia](docs/evidence/production-test.md)).
 - Durante la hackatón, las demás tiendas corren en modo demostración (ver la nota de arriba).
 - **No se emite ningún CFDI.** El backend de facturación está probado solo contra un PAC falso
   (#132).
