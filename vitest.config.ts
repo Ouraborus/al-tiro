@@ -49,6 +49,7 @@ export default defineConfig({
             'apps/api/test/contracts/**/*.test.ts',
             'apps/api/test/application/**/*.test.ts',
             'apps/api/test/adapters/**/*.test.ts',
+            'apps/mcp/src/**/*.test.ts',
           ],
         },
       },
