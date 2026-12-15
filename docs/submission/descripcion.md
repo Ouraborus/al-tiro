@@ -15,8 +15,8 @@ desde 2019, pero a finales de 2025 tenía **22.1 millones de cuentas y solo 1,08
 
 ## Cómo usa la API de pey
 
-Cada tienda conecta **su propia cuenta de pey**: los cobros se crean con su llave y se pagan en su
-cuenta, así que Al Tiro nunca toca el dinero.
+Cada tienda conecta **su cuenta de pey**: los cobros se crean con su llave y se pagan ahí;
+Al Tiro nunca toca el dinero.
 
 1. Al cerrar el carrito, el servidor llama a `POST /codi/pn` con un `paymentRequest` por el total,
    el teléfono del cliente y `metadata.checkoutId` (plano: pey rechaza los metadatos anidados).
@@ -36,7 +36,7 @@ y el servidor decide si conviene contar la bolsa.
 
 ## Por qué es distinto
 
-- **Sin comisión por venta ni hardware**: cuota fija mensual por tienda; no hay terminal ni porcentaje de la venta.
+- **Sin comisión por venta ni hardware**: cuota fija mensual por tienda; no hay terminal ni porcentaje.
 - **Comprobante verificable**: el personal no revisa cada bolsa; verifica criptográficamente cada
   compra.
 - **Revisión dirigida**: productos marcados y una tasa que se ajusta sola con las diferencias que
@@ -45,17 +45,17 @@ y el servidor decide si conviene contar la bolsa.
 
 ## Evidencia real
 
-El **1 de diciembre de 2026, 19:31**, se cobraron **MXN 1.00** con CoDi en producción, en la cuenta
-propia de la tienda (no de Al Tiro): pey reporta `PAID` (transacción `01M8T6177G9W1T1TE7DBQ2Q2NV`) y el
-pago se confirmó **27 segundos** después, por la vía del webhook.
+El **14 de diciembre de 2026, 20:04:57**, **Kati** cobró **MXN 0.01** con CoDi en producción, a la
+cuenta CoDi ofrecida por Hackatón (clave de rastreo `2026121440014CODI0000486482030`): el banco
+confirmó el pago, Al Tiro emitió el comprobante y el personal validó la salida en el video. Son
+**cinco cobros reales** de Kati en dos días.
 
 ## Impacto
 
 El 85 % de las compras de hasta MXN 500 se pagaron en efectivo (ENIF 2024); CoDi tiene 22.1 millones
-de cuentas y solo 1,081 comercios inscritos (Banxico, 2025). Al Tiro no publica estimaciones de
-ahorro: solo muestra las ventas en `/panel`.
+de cuentas y solo 1,081 comercios inscritos (Banxico, 2025). Al Tiro no publica estimaciones:
+muestra las ventas en `/panel`.
 
 ## Enlaces
 
-Demo: https://al-tiro.onrender.com · Tienda real del equipo: Kati (`/s/kati`) · Tienda simulada: `/s/demo` ·
-Código: https://github.com/Ouraborus/al-tiro
+Demo: https://al-tiro.onrender.com · Kati cobra real (`/s/kati`) · Demo simula el pago (`/s/demo`) · Código: https://github.com/Ouraborus/al-tiro

@@ -7,11 +7,13 @@ email verification (#111) and password reset (#112) for password-only accounts, 
 pre-live verification charge.
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 **During the hackathon** this flow runs in **demo mode** for every store outside
-`LIVE_PAYMENT_STORES` (default: only the team's `store-katia`; decision in #31,
-`docs/BUSINESS_MODEL.md`): `/alta/pagos` says so before the merchant pastes anything, the key is
-checked by the simulated verifier only (never sent to pey), nothing is stored, the account reaches
-a simulated `ACTIVE` state and the store stays `demo`. The states below describe the flow for an
-allowed store (`LIVE_PAYMENT_STORES=*` after the hackathon).
+`LIVE_PAYMENT_STORES` (unset by default; on the public demo it is set to Kati's store id; decision
+in #31, `docs/BUSINESS_MODEL.md`): `/alta/pagos` says so before the merchant pastes anything, the
+key is checked by the simulated verifier only (never sent to pey), nothing is stored, the account
+reaches a simulated `ACTIVE` state and the store stays `demo`. Kati, the team's store registered
+at `/alta`, is the only live store on the public demo; its charges settle into the CoDi account
+provided by the Hackatón. The states below describe the flow for an allowed store
+(`LIVE_PAYMENT_STORES=*` after the hackathon).
 
 Everything here is either quoted from pey's documentation (links inline) or explicitly marked as
 an assumption.
@@ -26,11 +28,16 @@ A merchant's sales are paid **into the merchant's own bank account**, with the m
 pey account and the merchant's own API key. Al Tiro creates the CoDi Payment Request, reacts to
 the webhook and issues the receipt; it never receives, holds, routes or splits the money.
 
-That is what `docs/BUSINESS_MODEL.md` promises, and it is what keeps the product inside the
-hackathon rules §7.1 and §7.3(c) ("no charges to accounts other than the credential holder's",
-no concentration of other businesses' payments). Onboarding is therefore **not** "Al Tiro adds a
-CLABE to Al Tiro's pey account"; it is "the merchant connects their own account and delegates
-the *charging* to Al Tiro".
+That is what `docs/BUSINESS_MODEL.md` promises for every merchant onboarded through this flow,
+and the reason onboarding is **not** "Al Tiro adds a CLABE to Al Tiro's pey account": it is "the
+merchant connects their own account and delegates the *charging* to Al Tiro". During the
+hackathon Kati is the exception: its charges settle into the CoDi account provided by the
+Hackatón (below).
+
+**Hackathon exception.** The only live store on the public demo is Kati, the team's store
+registered at `/alta`; its connected CoDi account is the one provided by the Hackatón, and the
+team's own account (`01**2055`) is the payer in the recorded charge
+(`docs/evidence/production-test.md`). Every other store runs in demo mode.
 
 ## 2. Does Al Tiro need its own pey account?
 
@@ -38,8 +45,8 @@ Not for merchant sales. Yes for its own revenue, if it collects it in CoDi.
 
 | Purpose | Whose pey account and API key | Notes |
 |---|---|---|
-| CoDi sales of a merchant's store | **The merchant's** | Mandatory. One account and one key per merchant. |
-| The seeded `katia` store's MXN 0.01 charges | The team member who owns the store | Keeps the hackathon demo honest; the money is hers, never a customer's. The seeded `demo` store is always simulated. |
+| CoDi sales of a merchant's store | **The merchant's** | Mandatory. One account and one key per merchant. During the hackathon the only live store is Kati, whose connected account is the CoDi account provided by the Hackatón. |
+| Kati's real CoDi charges | Destination: the CoDi account provided by the Hackatón (`01**5713` in the recorded charge) | In that charge the team's own account (`01**2055`) is the payer and the Hackatón-provided account is the destination. The seeded `demo` store is always simulated. |
 | Al Tiro's flat software subscription | **Al Tiro's own** CLABE | Separate account, separate key, separate webhook. Never used for sales. Optional: the subscription can be billed by any other means. |
 | Test bank account from pey's tutorial | The team's | `012180015826225713`, activates immediately, money is not refunded. Testing only. |
 
@@ -84,7 +91,7 @@ At pey (<https://portal.pey.mx> → **Finanzas** → payment account of type `co
 
 | Field | Value | Notes |
 |---|---|---|
-| `alias` | e.g. `Katia BBVA` | Internal label |
+| `alias` | e.g. `Kati BBVA` | Internal label |
 | `name` | Full legal name of the account holder | Use the name printed on the bank statement |
 | `clabe` | 18 digits | Check digit must be valid and **the bank must have CoDi enabled** |
 | `entity` | `PERSON` or `BUSINESS` | Legal nature of the holder |
@@ -129,9 +136,10 @@ Design decisions behind the table:
 - A store is **never** created in `live` state: onboarding starts in `demo`, so a new merchant
   can use the product before their bank approves the account (`Store.register` already does
   this; `/v1/stores` says "collects with the simulated provider").
-- The only `live` store a deployment has out of the box is the seeded `katia` fixture, and only
-  when `PEY_API_KEY` is configured. It is the team's own demonstration store, not a merchant
-  onboarded through this flow, and it is what makes the public demo charge real CoDi.
+- No live store exists out of the box: `LIVE_PAYMENT_STORES` is unset by default, so every store
+  starts in `demo`. On the public demo the list names Kati's store id: Kati is the team's store,
+  registered at `/alta` like any merchant's (#340), and charges real CoDi into the CoDi account
+  provided by the Hackatón. The seeded `demo` store stays simulated.
 - `account_pending` is a UI state derived from pey's `codiStatus`; we do not invent our own
   banking status.
 - **The catalog copy is authorized, never guessed (#296).** A new store may start from a copy
@@ -180,9 +188,9 @@ logs, URLs or the client bundle (AGENTS.md §10). The secret store is a port:
 - `EncryptedSecretStore` (AES-256-GCM, ciphertext in SQLite, [ADR-0006](adr/0006-secret-store-encryption.md)):
   every merchant's key and secret, production. `ADAPTERS=production` refuses to boot without
   `SECRETS_MASTER_KEY` (#177); fake/sandbox fall back to an in-memory store with a warning.
-- `EnvSecretStore`: read-only; serves the seeded `katia` store's credentials from
-  `PEY_API_KEY` / `PEY_WEBHOOK_SECRET`, layered in front of the encrypted store
-  (`LayeredSecretReader`).
+- `EnvSecretStore` was removed in #340 when the team's store moved to `/alta`; there are no
+  deployment-level credentials to fall back to. The wired adapters are `EncryptedSecretStore`
+  (production, SQLite) and `InMemorySecretStore` (fake/sandbox).
 - Contract tests run the same suite against every adapter, proving they are interchangeable.
 
 Handoff of the key and secret happens once, over a temporary secret link or a password-manager
@@ -244,11 +252,12 @@ portal. Revoking must degrade the store to a clear error state, not fail silentl
 
 The runtime supports several live merchants, each with its own key, secret and account (proved
 by `apps/api/test/integration/two-live-stores.test.ts`), and a merchant connects their own
-account from `/alta/pagos` (#100, #101). During the hackathon only the seeded `katia` store charges
-real money, together with the `demo` store that never moves money
-(`docs/HACKATHON_CONSTRAINTS.md`). The key's webhook
-stays pointed at `store-demo`; with `PEY_API_KEY_ID` set, routing by `apiKeyId` still settles
-`katia` through the webhook (`docs/OPERATIONS.md`).
+account from `/alta/pagos` (#100, #101). During the hackathon only Kati, the team's store
+registered at `/alta`, charges real money; the `demo` store never moves money
+(`docs/HACKATHON_CONSTRAINTS.md`). Kati's charges settle into the CoDi account provided by the
+Hackatón. Its webhook is the store's own URL shown at `/alta/pagos/:storeId`
+(`/v1/webhooks/payments/{storeId}`), and each live store uses the key and webhook secret saved
+from the app (#340); the old shared `store-demo` key path is not used to charge.
 
 ## 9. Acceptance criteria and tests (#33)
 
@@ -292,9 +301,11 @@ stays pointed at `store-demo`; with `PEY_API_KEY_ID` set, routing by `apiKeyId` 
 
 ## 11. Open questions for after the hackathon
 
-#31 closed the hackathon side without a consultation: only `store-katia` charges real money
-(`LIVE_PAYMENT_STORES`), see `docs/BUSINESS_MODEL.md` §"Rules decision". These questions
-matter before other merchants charge real money through Al Tiro, under pey's API terms:
+#31 closed the hackathon side without a consultation: during the hackathon only Kati, the team's
+store registered at `/alta`, charges real money (`LIVE_PAYMENT_STORES` is set to its store id on
+the public demo), and its charges settle into the CoDi account provided by the Hackatón (see
+`docs/BUSINESS_MODEL.md` §"Rules decision"). These questions matter before other merchants charge
+real money through Al Tiro, under pey's API terms:
 
 1. May a merchant hand their API key to a third-party POS? Which clause of the pey terms
    governs it?

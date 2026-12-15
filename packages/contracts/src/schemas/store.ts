@@ -7,8 +7,9 @@ export type PaymentModeDto = z.infer<typeof PaymentModeDto>;
 
 /**
  * Registers a store. The entry code is optional: when omitted the server derives one from the
- * name and makes it unique. New stores always start in `demo` mode — real charges require the
- * merchant's own pey account and the hackathon rules restrict them to the demo store.
+ * name and makes it unique. New stores always start in `demo` mode: real charges need a
+ * connected pey account, and during the hackathon only Kati (the team's store registered at
+ * `/alta`) charges real money (#31).
  */
 export const CreateStoreRequest = z.object({
   name: z.string().check(z.minLength(2), z.maxLength(80)),

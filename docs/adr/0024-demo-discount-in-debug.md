@@ -81,3 +81,13 @@ prices and the discount, and production can never build the policy.**
   component. After the hackathon: set `DEMO_DISCOUNT=false` everywhere, delete the config row and
   the wiring branch, and drop the demo rows from `render.yaml`; the contracts and the PWA summary
   can stay for any future discount (a promotion) or be removed with the `demo` code.
+
+## Update — 2026-12-15
+
+The 2026-12-01 MXN 0.01 refusal was not universal. **Five real MXN 0.01 charges on Kati settled**
+on 2026-12-11 and 2026-12-14 (one of them is the charge in the submission video; see
+[`docs/evidence/production-test.md`](../evidence/production-test.md)). The real-money store is
+Kati (entry code `kati`, registered at `/alta`), which charges into the CoDi account provided by
+the Hackatón; the historical `katia` references above describe the retired row.
+`DEMO_DISCOUNT_CHARGE` stays `0.01` by default; the dashboard switch to `1.00` remains the
+fallback if a payer's bank refuses the tiny amount.

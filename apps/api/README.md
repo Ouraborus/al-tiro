@@ -22,7 +22,7 @@ test/integration/ HTTP-level tests through the composition root
 | `PaymentGatewayResolver` — the gateway for a store's own pey account | `StoreAwarePaymentGatewayResolver`: `demo` → simulated provider, `live` → `PeyGatewayFactory` building a `PeyCodiGateway` for that store | unit tests |
 | `ReceiptSigner` — sign/verify receipt QR tokens with key ids | `Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is set; `HmacReceiptSigner` otherwise (the public Render blueprint uses HMAC) | `test/contracts/receipt-signer.contract.ts` |
 | Repositories — `CatalogRepository`, `SessionRepository`, `CartRepository`, `CheckoutRepository`, `ReceiptRepository` | In-memory; SQLite (`node:sqlite`, JSON snapshots, versioned migrations — ADR-0003) | `test/contracts/repositories.contract.ts` |
-| `SecretStore` / `SecretReader` — merchant secrets by opaque ref (`src/application/ports/secret-store.ts`) | `EncryptedSecretStore` (AES-256-GCM over `SecretRecords`: in-memory or SQLite); `EnvSecretStore` (read-only); `InMemorySecretStore` | `test/contracts/secret-store.contract.ts` |
+| `SecretStore` / `SecretReader` — merchant secrets by opaque ref (`src/application/ports/secret-store.ts`) | `EncryptedSecretStore` (AES-256-GCM over `SecretRecords`: in-memory or SQLite); `InMemorySecretStore` | `test/contracts/secret-store.contract.ts` |
 | `MerchantAuthenticator` — merchant bearer session → merchant (`src/application/ports/merchant-authenticator.ts`) | `SessionMerchantAuthenticator` (SHA-256 digest lookup, 12 h expiry); deterministic double in unit tests | unit tests |
 | `PasswordHasher` — scrypt password hashes (`src/application/ports/password-hasher.ts`) | `ScryptPasswordHasher` (per-account salt, constant-time compare) | `test/adapters/crypto/password-hasher.test.ts` |
 | `MerchantTokens` — issue opaque sessions, digest presented tokens (`src/application/ports/merchant-tokens.ts`) | `HashedMerchantTokens` (32 random bytes, SHA-256 at rest) | unit tests |
@@ -85,10 +85,11 @@ Merchants authenticate with email + password and an opaque bearer session
   `/v1/webhooks/payments`; `/v1/webhooks/payments/{storeId}` remains as a legacy fallback). The store stays `demo` until the CoDi account
   is `ACTIVE`; `/refresh` re-reads the status and flips it `live`, or degrades it to `demo` when
   the key was revoked. That is the path for a store in `LIVE_PAYMENT_STORES` (`*` after the
-  hackathon). <!-- HACKATHON(#31): remove after Hackatón México 2026 --> Under the hackathon default (only `store-katia`) every
-  other store connects, refreshes and rotates in **demo mode**: no call to pey, no secret
-  written, a simulated `ACTIVE` account that stays `demo`, and `livePaymentsAllowed: false` in
-  the DTOs so the PWA says so first.
+  hackathon). <!-- HACKATHON(#31): remove after Hackatón México 2026 --> Under the hackathon
+  allowlist (unset by default; the public demo sets it to Kati's store id) every other store
+  connects, refreshes and rotates in **demo mode**: no call to pey, no secret written, a
+  simulated `ACTIVE` account that stays `demo`, and `livePaymentsAllowed: false` in the DTOs so
+  the PWA says so first. Kati's connected account is the CoDi account provided by the Hackatón.
 - `POST .../payment-account/rotate` replaces the key and webhook secret and keeps the retired
   secret verifying deliveries for the overlap window (`WEBHOOK_SECRET_OVERLAP_MS`, 24 h default),
   so a payment created before the rotation still settles; charging only uses the new key. The DTO

@@ -166,9 +166,9 @@ the list when the wiring split landed (#184), and the payments view left it in #
 | `StoreRepository` (tenants) | SQLite | in-memory |
 | `StoreDirectory` (entry code / id → profile) | `RepositoryStoreDirectory` over the SQLite stores | the same adapter over in-memory repositories |
 | `PaymentGatewayResolver` (store → gateway) | `StoreAwarePaymentGatewayResolver`: `live` → `PeyGatewayFactory` builds a `PeyCodiGateway` for that store; `demo` → `FakePaymentGateway`. A `live` store outside `LivePaymentsPolicy` is treated as `demo`, the last guard (#31). Since #397 `forStore` also answers `forCheckout(storeId, simulated)`: a checkout created simulated always gets the simulated provider, so no path can route it to the merchant's pey account. `CreateCheckout` resolves only `forStore` and derives the immutable `simulated` flag from the answer; `forCheckout` is used to **settle** a checkout by its persisted flag | `FakePaymentGateway` for every store |
-| `LivePaymentsPolicy` (may this store use its merchant's own pey account?) | `AllowlistLivePayments` (`LIVE_PAYMENT_STORES`, default `store-katia`), `AllowAllLivePayments` (`*`) | the same two adapters. The exception to the real/fake pair rule: it is a pure configuration policy with no I/O, so there is nothing to fake. <!-- HACKATHON(#31): remove after Hackatón México 2026 --> |
+| `LivePaymentsPolicy` (may this store charge real money through its connected pey account?) | `AllowlistLivePayments` (`LIVE_PAYMENT_STORES`, unset by default; the public demo names Kati), `AllowAllLivePayments` (`*`) | the same two adapters. The exception to the real/fake pair rule: it is a pure configuration policy with no I/O, so there is nothing to fake. <!-- HACKATHON(#31): remove after Hackatón México 2026 --> |
 | `ReceiptSigner` | `Ed25519ReceiptSigner` when `RECEIPT_ED25519_PRIVATE_KEY` is set (several public keys, so keys rotate); `HmacReceiptSigner` otherwise. The public Render blueprint signs with HMAC | HMAC signer with a development secret (same implementation) |
-| `SecretStore` / `SecretReader` (merchant pey keys and webhook secrets by opaque ref) | `EncryptedSecretStore`: AES-256-GCM, random 96-bit IV, AAD = ref, versioned master keys, ciphertext in SQLite ([ADR-0006](adr/0006-secret-store-encryption.md)); `EnvSecretStore` (read-only, environment variables) | `InMemorySecretStore` (`durable: false`; production refuses to boot without `SECRETS_MASTER_KEY`, #177) |
+| `SecretStore` / `SecretReader` (merchant pey keys and webhook secrets by opaque ref) | `EncryptedSecretStore`: AES-256-GCM, random 96-bit IV, AAD = ref, versioned master keys, ciphertext in SQLite ([ADR-0006](adr/0006-secret-store-encryption.md)) | `InMemorySecretStore` (`durable: false`; production refuses to boot without `SECRETS_MASTER_KEY`, #177) |
 | `PaymentAccountVerifier` (is this pey key valid? what is the CoDi status?) | `PeyPaymentAccountVerifier` (`GET /transaction/api-key`, `GET /bank-account/{id}`) | `FakePaymentAccountVerifier` (PENDING by default, scriptable) |
 | `PaymentAccountWebhookParser` / `PaymentAccountWebhookParsers` (`bank.account.updated`: authenticate with the store's own webhook secret, then read the CoDi status) | `PeyBankAccountUpdatedParser` (Standard Webhooks, per-store `whsec_…`) | `FakeBankAccountUpdatedParser` (the simulated provider's HMAC) |
 | `BankAccountWebhookHint` (pre-verification `apiKeyId`/`bankAccountId` claim: only selects whose secret authenticates the delivery) | `BankAccountUpdatedHint` (pey's documented payload) | same adapter: the simulated provider answers with pey's shape |
@@ -475,18 +475,20 @@ timings only, never personal data; they reset on restart, which `startedAt` make
   aggregate (#99), so a merchant only ever sees and manages their own tenants.
 - Each store links **its own** pey account. `PaymentGatewayResolver(storeId)`
   returns the gateway for that store, so CoDi Payment Requests are always created
-  for, and paid into, the merchant's account. Al Tiro never holds, routes or splits
-  sales (`docs/BUSINESS_MODEL.md`, hackathon rules §7.1, §7.3(c), §7.4).
+  for, and paid into, the account connected for that store. Al Tiro never holds, routes or splits
+  sales (`docs/BUSINESS_MODEL.md`, hackathon rules §7.1, §7.4). On the public demo, Kati's
+  connected account is the CoDi account provided by the Hackatón.
 - Payment credentials are **per store** (#98): the store's `PaymentAccount` holds only ids and
   a `secretRef`; its API key and `whsec_…` live in the `SecretStore`, encrypted at rest.
   `PeyGatewayFactory` builds one gateway per store from them; a live store without its own
-  credentials is not connected, never charged through another account. The seeded `katia`
-  store reads its credentials from the environment; a store created from `/alta` starts in
-  `demo` and goes live only after the merchant connects their own account, and only if
-  `LivePaymentsPolicy` allows it.
+  credentials is not connected, never charged through another account. A store created from
+  `/alta` starts in `demo` and goes live only after its account is connected, and only if
+  `LivePaymentsPolicy` allows it. Kati, the team's store registered at `/alta`, is the only live
+  store on the public demo; its charges settle into the CoDi account provided by the Hackatón.
 - **Hackathon demo mode (#31).** <!-- HACKATHON(#31): remove after Hackatón México 2026 --> During Hackatón México 2026,
-  `LIVE_PAYMENT_STORES` (default `store-katia`) lists the only stores that may use their
-  merchant's pey account. For any other store, connect, refresh and rotate take the demo path
+  `LIVE_PAYMENT_STORES` (unset by default: no store may charge; on the public demo it names Kati's
+  store id) lists the only stores that may charge real money. For any other store, connect,
+  refresh and rotate take the demo path
   (`application/use-cases/merchant/hackathon-demo-mode.ts`): the key is checked by the in-memory
   `FakePaymentAccountVerifier` (answers `ACTIVE`), nothing is written to the `SecretStore` (a key
   stored before the policy is deleted), the account keeps no pey ids, and the store stays `demo`.
@@ -519,9 +521,10 @@ only to that account (`GET /v1/buyer/purchases` and its detail, #342) and read b
 mutations must also send `x-al-tiro-csrf: 1`, while API clients keep using
 `Authorization: Bearer <token>` ([ADR-0011](adr/0011-merchant-session-cookie.md)). Sign-out is a
 server call (`POST /v1/merchant/sessions/sign-out`) that revokes the session row and clears the
-cookie. A store records its owning `merchantId`; the seeded `katia` store has none and belongs to
-no merchant, while the fictional `demo` store belongs to the published demo merchant when the
-demonstration-data seed is on (#108), which is how a judge reaches its dashboard.
+cookie. A store records its owning `merchantId`; Kati, the team's store registered at `/alta`,
+belongs to the team's seller account, while the fictional `demo` store belongs to the published
+demo merchant when the demonstration-data seed is on (#108), which is how a judge reaches its
+dashboard.
 
 Merchants can also sign in with **Google** ([ADR-0012](adr/0012-google-sign-in.md)): the PWA sends
 the Google ID token, the API verifies it against Google's JWKS (issuer, audience, expiry,

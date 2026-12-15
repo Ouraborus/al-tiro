@@ -18,10 +18,11 @@ import type {
 
 /**
  * How a store collects money.
- * - `live`: the merchant's own pey account, real CoDi charges.
- * - `demo`: the simulated provider. New stores created from the PWA start here: the hackathon
- *   rules allow real charges only from the demo store, and a simulated payment still exercises
- *   the whole flow (checkout, webhook, signed receipt, staff verification).
+ * - `live`: real CoDi charges into the pey account connected for the store.
+ * - `demo`: the simulated provider. New stores created from the PWA start here; during the
+ *   hackathon only Kati (the team's store registered at `/alta`) charges real money, and a
+ *   simulated payment still exercises the whole flow (checkout, webhook, signed receipt, staff
+ *   verification).
  */
 export type PaymentMode = 'live' | 'demo';
 

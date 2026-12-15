@@ -29,10 +29,10 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 ## Try it in two minutes
 
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
-**Hackathon note:** only the team's own store (`kati`, registered at `/alta` like any merchant's)
-charges real money, into the credential holder's pey account. Every other store runs in **demo
-mode**: simulated payments, and no keys are sent to pey or kept (`LIVE_PAYMENT_STORES`,
-[rules decision](docs/BUSINESS_MODEL.md#rules-decision-31)).
+**Hackathon note:** the **Demo** store simulates payment; only **Kati** (`kati`, registered at
+`/alta` like any merchant's) charges real money, with the CoDi account provided by the Hackatón.
+Every other store runs in **demo mode**: simulated payments, and no keys are sent to pey or kept
+(`LIVE_PAYMENT_STORES`, [rules decision](docs/BUSINESS_MODEL.md#rules-decision-31)).
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 
 On your phone: [al-tiro.onrender.com](https://al-tiro.onrender.com). The root is the public
@@ -42,7 +42,7 @@ app. The buyer home is `/tiendas`.
 
 | Store | Link | How it charges |
 |---|---|---|
-| **Kati** | [/s/kati](https://al-tiro.onrender.com/s/kati) | Real CoDi into the store's own account; the team's store, registered at `/alta` |
+| **Kati** | [/s/kati](https://al-tiro.onrender.com/s/kati) | Real CoDi into the CoDi account provided by the Hackatón; the team's store, registered at `/alta` |
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Simulated bank: no money moves |
 
 - **One login for every role:** `/entrar` with the same email and password
@@ -105,7 +105,10 @@ source.
 
 ## Limitations
 
-- **One real-money CoDi charge so far**, with the pey transaction as evidence; #23 asks for three.
+- **Six real-money CoDi charges so far**: the 2026-12-01 MXN 1.00 charge on the then-live Demo
+  store and five MXN 0.01 charges on Kati (Dec 11 and 14, including the one in the video); all were
+  push, none QR ([evidence](docs/evidence/production-test.md)). The pey transaction ids for the
+  Kati charges are still `[pendiente]`.
 - During the hackathon, all other stores run in demo mode (see the note above).
 - **No CFDI is issued.** The invoicing backend is tested against a fake PAC only (#132).
 - **No MCP server yet** (#34).

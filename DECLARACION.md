@@ -53,9 +53,10 @@ None. All code in this repository was created from November 30, 2026 onwards.
 ### Video
 
 The submission video was produced in December 2026, within the hackathon. The animated acts
-(intro, outro, acts 1–2 and act 4) are original: every model, scene and script was built for this
-project, with no third-party logos or real people. Act 3 is a real recording of a CoDi charge in
-production. The video sources are not published in this repository yet (#206).
+(intro, outro, acts 1–2 and act 4) are original: every model, scene and script was made for this
+project with Claude (declared below), with no third-party logos or real people. Act 3 is a real
+recording of a CoDi charge in production. The video sources are not published in this repository
+yet (#206).
 
 | Component | Use | Licence |
 |---|---|---|
@@ -66,7 +67,7 @@ production. The video sources are not published in this repository yet (#206).
 | GSAP | Animation of the intro and outro (3.15.1) | GSAP Standard License |
 | Pillow (PIL) | Composing the intro and outro logo layers | MIT-CMU |
 | ffmpeg | Encoding (H.264/AAC), audio mixing and joining the master | FFmpeg licence (LGPL/GPL build) |
-| Claude | Assistance in code and tooling (screenplay, 3D scenes and video tooling) | Anthropic terms of service |
+| Claude | Generation of the screenplays, 3D scenes and video tooling with Claude skills and the Claude sandbox, under the team's direction and review | Anthropic terms of service |
 | DeepSeek | Assistance in code and tooling | DeepSeek terms of use |
 
 The final voice, sound effects and music were generated on the paid Creator plan; the free-plan

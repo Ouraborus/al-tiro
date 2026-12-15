@@ -57,10 +57,10 @@ const MAX_CODE_ATTEMPTS = 5;
 /**
  * Registers a store that collects with the simulated provider.
  *
- * Real charges need the merchant's own pey account and, during the hackathon, only the demo store
- * may move real money (rules §7.3(c)), so every store created here starts in `demo` mode. The
- * catalog can be copied from another store of the same merchant, or from a catalog template the
- * deployment offers, so the new one is usable immediately (#296).
+ * Real charges need a connected pey account and, during the hackathon, only Kati (the team's
+ * store registered at `/alta`) may move real money (#31), so every store created here starts in
+ * `demo` mode. The catalog can be copied from another store of the same merchant, or from a
+ * catalog template the deployment offers, so the new one is usable immediately (#296).
  */
 export class RegisterStore {
   constructor(private readonly deps: RegisterStoreDependencies) {}

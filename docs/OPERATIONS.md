@@ -29,8 +29,10 @@ per-store URL (`/v1/webhooks/payments/{storeId}`) keeps working.
 
 > **The team's store is registered, not configured.** Since #340 the only store seeded at boot is
 > the simulated `demo` fixture. The team's real store is created at `/alta` like any merchant's;
-> its payment-account screen (`/alta/pagos/:storeId`) shows the webhook URL to paste in the pey
-> portal — `/v1/webhooks/payments/{storeId}` — and the id to put in `LIVE_PAYMENT_STORES`. The old
+> on the public demo it is Kati (`kati`) and its charges settle into the CoDi account provided by
+> the Hackatón. Its payment-account screen (`/alta/pagos/:storeId`) shows the webhook URL to paste
+> in the pey portal — `/v1/webhooks/payments/{storeId}` — and the id to put in
+> `LIVE_PAYMENT_STORES`. The old
 > `/v1/webhooks/payments/store-katia` URL belongs to the archived row and stops matching; a real
 > charge settles by that store's webhook or, while the process that created it is alive, by
 > reconciliation (`ReconcilePayments` asks pey every 15 s; never demo a real charge right after a
@@ -92,22 +94,25 @@ credential and opens `/panel`: the week is labelled **"Datos de demostración"**
 
 ### The demo discount (#330, ADR-0024)
 
-The public demo charges a **fixed tiny amount** for every basket instead of the basket's real
-total, so a judge sees a complete CoDi charge without the team spending real money on a full
-basket. `DEMO_DISCOUNT` is on by default in `APP_ENV=debug` (the public demo) and never in
-production, where turning it on is a boot error.
+The public demo applies a **fixed tiny amount** to every basket instead of the basket's real
+total, so a judge sees a complete CoDi charge on Kati without the team spending real money on a
+full basket; the simulated `demo` store runs the same amount on the demo bank. `DEMO_DISCOUNT` is
+on by default in `APP_ENV=debug` (the public demo) and never in production, where turning it on is
+a boot error.
 
-- **Real prices, real charge.** The catalog prices, the cart lines, the receipt's subtotal and the
-  audit's view of the goods keep their real values. What changes is `totalCentavos` (the charged
-  amount) on the checkout and receipt: it equals `DEMO_DISCOUNT_CHARGE`, default `0.01`. The
-  shopper sees `Subtotal`, `Descuento de demostración` and `Total a pagar` on the cart, `/pagar`,
-  the receipt and the staff verification screen, so nothing is hidden.
+- **Real prices; real charge on Kati.** The catalog prices, the cart lines, the receipt's subtotal
+  and the audit's view of the goods keep their real values. What changes is `totalCentavos` (the
+  charged amount) on the checkout and receipt: it equals `DEMO_DISCOUNT_CHARGE`, default `0.01`.
+  On Kati that amount moves real money; on the simulated `demo` store it runs on the demo bank.
+  The shopper sees `Subtotal`, `Descuento de demostración` and `Total a pagar` on the cart,
+  `/pagar`, the receipt and the staff verification screen, so nothing is hidden.
 - **The amount is a setting, not a constant.** `DEMO_DISCOUNT_CHARGE` is `sync: false` in
   `render.yaml`: switch it in the Render dashboard when needed and no redeploy is required. It
-  exists because a real MXN 0.01 charge was refused by a payer's bank on 2026-12-01 (Banamex code
-  `0264`) while MXN 1.00 settled; raise it to `1.00` if the demo's payer hits the same refusal.
-  While the discount is on, values below MXN 0.01 or text `Money.parseDecimal` cannot parse stop
-  the boot; with it off the setting has no effect.
+  stays at `0.01` by default: after one 2026-12-01 refusal (Banamex code `0264`), **five MXN 0.01
+  charges settled on Kati** on 2026-12-11 and 2026-12-14 (`docs/evidence/production-test.md`).
+  Raise it to `1.00` if a payer's bank refuses the tiny amount. While the discount is on, values
+  below MXN 0.01 or text `Money.parseDecimal` cannot parse stop the boot; with it off the setting
+  has no effect.
 - **What it affects.** Every store of the debug deployment (`demo`, `kati` and any store
   registered at `/alta`). It is a deployment setting, not a per-store one. Merchant revenue
   (`/panel`, `/admin`) sums the **charged** amount, so the dashboard shows the demonstration
@@ -234,11 +239,15 @@ public demo the store is already registered as "Kati" (`kati`); do not register 
 5. Open `/alta/pagos/:storeId` and paste the pey API key and its `whsec_…` secret. The screen shows
    the store's webhook URL (`https://<service>.onrender.com/v1/webhooks/payments/<storeId>`); set
    that URL on the key in the pey portal. The old `/v1/webhooks/payments/store-katia` URL belongs
-   to the retired `store-katia` row and does not match the new store.
+   to the retired `store-katia` row and does not match the new store. On the public demo, connect
+   the credentials for the CoDi account provided by the Hackatón (destination `01**5713` in the
+   recorded charge); the team's own account (`01**2055`) is the payer.
 6. Open `/alta/equipo` and add the reviewer(s), assigning them the store.
-7. Charge MXN 1.00 from a buyer account, verify the receipt at `/staff`, and record the charge in
+7. Charge the demo amount (MXN 0.01 by default; `DEMO_DISCOUNT_CHARGE`) from a buyer account,
+   verify the receipt at `/staff`, and record the charge in
    [`docs/evidence/production-test.md`](evidence/production-test.md). Never run test charges
-   against another merchant's account: only the team's own key is used.
+   against another merchant's account: only Kati's connected account (provided by the Hackatón)
+   is used.
 
 ## Deploying
 
@@ -1266,8 +1275,8 @@ it carries the marker `HACKATHON(#31): remove after Hackatón México 2026`. To 
 5. Merchants who connected in demo mode have no stored credentials: they connect again from
    `/alta/pagos` with their real key. So do those who connected for real before the policy:
    `EnforceLivePaymentsPolicy` (boot and every maintenance pass) deleted their stored key and
-   webhook secrets and the pey ids on their record, because the hackathon rules tie the project to
-   one team member's credentials (§8.1). That purge is **irreversible**: lifting the policy does
+   webhook secrets and the pey ids on their record, because the hackathon rules restrict the
+   credentials used with pey during the event (§8.1). That purge is **irreversible**: lifting the policy does
    not bring a key back. Remove the `HACKATHON(#31)` branches in `HandleBankAccountWebhook` and
    `RunMaintenance` together with the policy.
 6. `FAKE_WEBHOOK_SECRET` stays optional: outside `ADAPTERS=fake` an unset value is a random secret
