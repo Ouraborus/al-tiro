@@ -1,8 +1,8 @@
 # Al Tiro — instrucciones de prueba
 
-Todo se prueba desde un teléfono. La demo pública tiene dos tiendas: **`katia`**, la tienda del
-equipo registrada en `/alta`, cobra **CoDi real** a su cuenta, y **`demo`** simula el banco, sin
-mover dinero. La raíz (https://al-tiro.onrender.com) es la presentación pública del proyecto: su
+Todo se prueba desde un teléfono. La demo pública tiene dos tiendas: **Kati** (`kati`), la tienda
+del equipo registrada en `/alta`, cobra **CoDi real** a su cuenta, y **`demo`** simula el banco,
+sin mover dinero. La raíz (https://al-tiro.onrender.com) es la presentación pública del proyecto: su
 botón **Inicio** entra a la app y la pantalla del comprador es **`/tiendas`**.
 
 ## 0. Antes de empezar
@@ -16,7 +16,7 @@ botón **Inicio** entra a la app y la pantalla del comprador es **`/tiendas`**.
 
 ## 1. Flujo del cliente (≈5 minutos)
 
-1. Abre **https://al-tiro.onrender.com/s/katia** (cobro real) o **/s/demo** (sin dinero, o escanea
+1. Abre **https://al-tiro.onrender.com/s/kati** (cobro real) o **/s/demo** (sin dinero, o escanea
    su QR). En **`/entrar`** usa **`comprador@al-tiro.mx`** / **`al-tiro-demo`**; vuelves a la tienda.
 2. Pulsa **“Empezar a escanear”** y permite la cámara, o elige **“Escribir código”** y teclea el
    código de barras.
@@ -43,8 +43,8 @@ simula al banco.
 
 1. Abre **https://al-tiro.onrender.com/staff**.
 2. Entra en **`/entrar`** con **`revisor@al-tiro.mx`** / **`al-tiro-demo`** (ligado a `demo`).
-3. Esta cuenta verifica **solo comprobantes de `demo`**; uno de `katia` responde **“Este comprobante
-   es de otra tienda”**. El de un cobro real lo verifica el equipo (su cuenta no se publica).
+3. Esta cuenta verifica **solo comprobantes de `demo`**; uno de `kati` responde **“Este comprobante
+   es de otra tienda”**. El de un cobro real en `kati` lo verifica el equipo con su propia cuenta.
 4. Pulsa **“Verificar comprobante”** y apunta la cámara al QR.
 5. El servidor responde:
    - **“Comprobante válido”**: puede pasar.
@@ -82,7 +82,7 @@ tienda nueva empiezan en cero.
 2. Verás **`/admin`**: tiendas con dueño, código, modo de cobro, ventas y revisiones de 30 días, más
    el directorio de cuentas (vendedores con sus tiendas; revisores con su vendedor y tiendas). Es
    **solo lectura**.
-3. Las cuentas demo se ven completas; las reales, ocultas (`Katia R.`, `k•••@gmail.com`), porque
+3. Las cuentas demo se ven completas; las reales, ocultas (`Esteban C.`, `1•••@gmail.com`), porque
    esta contraseña es pública y no debe abrir datos personales.
 
 ## 5. Qué observar mientras pruebas
@@ -110,8 +110,8 @@ Pruebas del repositorio:
 
 ```bash
 npm run build
-npm test                  # 1,969 pruebas de unidad, integración y arquitectura
-npm run test:e2e          # 68 pruebas de navegador a 360×780
+npm test                  # 2,483 pruebas de unidad, integración y arquitectura
+npm run test:e2e          # 147 pruebas de navegador (móvil, tablet y escritorio)
 ```
 
 ## 7. Límites conocidos
