@@ -3,15 +3,18 @@
 Everything the Hackatón México 2026 portal asks for, in one place. The two texts that go into the
 portal are in **Spanish** (they are read by the judges); this index is for the team.
 
+Official close: **Dec 15, 23:59 Hora Oficial** (Postulación and Entrega close together; checked
+against <https://hackatonmexico.com/reglas> on 2026-12-14).
+
 | Deliverable | File | Limit | Status |
 |---|---|---|---|
 | Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **496 words** (`wc -w`) |
 | Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **966 words** (`wc -w`) |
-| Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, tooling |
+| Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, development tooling; video tools pending (#209) |
 | Team list and contact | [`equipo.md`](equipo.md) | — | **Pending: names and contact** |
 | Repository access for judges | <https://github.com/Ouraborus/al-tiro> | — | Public: no invitation needed |
 | Public demo | <https://al-tiro.onrender.com> (real: `/s/katia`, the team's store registered at `/alta`; simulated: `/s/demo`) | — | Live |
-| Video ≤ 3 min | — | ≤ 3 min | Pending (#29) |
+| Video ≤ 3 min | — | ≤ 3 min | Pending (#29, #208) |
 | Real CoDi charge | [`../evidence/production-test.md`](../evidence/production-test.md) | — | 1 of 3 (#23) |
 
 ## How to verify the word counts
@@ -30,7 +33,7 @@ wc -w descripcion.md instrucciones-de-prueba.md
 - [ ] Two more real charges and one expired request (#23), then update the evidence file.
 - [x] Repository is public, so the judges have read access (no invitation needed).
 - [ ] Run [`../HACKATHON_CONSTRAINTS.md`](../HACKATHON_CONSTRAINTS.md) checklist one last time.
-- [ ] Apply in the portal **before Dec 10, 23:59**; the internal target is Dec 10.
+- [ ] Deliver in the portal **before Dec 15, 23:59**; the original internal target was Dec 10.
 
 ## Things the description deliberately does not claim
 

@@ -16,6 +16,8 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | Express | API HTTP server | MIT |
 | compression | HTTP response compression in the API | MIT |
 | Zod (`zod/mini`) | Shared runtime validation of API contracts | MIT |
+| Zod | Runtime validation of MCP tool inputs | MIT |
+| `@modelcontextprotocol/sdk` | Official Model Context Protocol SDK used by the stdio MCP server (`apps/mcp`) | MIT |
 | decimal.js | Exact decimal arithmetic inside `Money` (ADR-0014) | MIT |
 | Bricolage Grotesque (`@fontsource-variable/bricolage-grotesque`) | Display typeface of the PWA | SIL OFL 1.1 |
 | Instrument Sans (`@fontsource-variable/instrument-sans`) | Text typeface of the PWA | SIL OFL 1.1 |

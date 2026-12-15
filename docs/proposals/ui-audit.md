@@ -1,8 +1,10 @@
 # UI implementation audit — Al Tiro PWA
 
-Status: proposal (not implemented). Scope: `apps/pwa/src/features/*`, `apps/pwa/src/ui/`,
-`apps/pwa/src/app/`. Rules read as binding: `AGENTS.md` §4–6, `DESIGN.md`,
-`apps/pwa/src/ui/README.md`, `docs/UX_WRITING.md`.
+Status: historical audit, kept as design history. The shipped UI (`DESIGN.md`,
+[`ui-refresh/`](ui-refresh/README.md)) is the source of truth; parts of this audit
+were implemented in #204, #229 and #230. Scope: `apps/pwa/src/features/*`,
+`apps/pwa/src/ui/`, `apps/pwa/src/app/`. Rules read as binding: `AGENTS.md` §4–6,
+`DESIGN.md`, `apps/pwa/src/ui/README.md`, `docs/UX_WRITING.md`.
 
 ## Summary
 

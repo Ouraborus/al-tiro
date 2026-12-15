@@ -1,11 +1,19 @@
 # Execution plan
 
-Target: **everything applied and submitted by Dec 10, 23:59** (official submission closes Dec 12).
+Target: **everything applied and submitted by Dec 15, 23:59** (official close; the original
+internal target was Dec 10).
 
 > **Status 2026-12-03:** the shipped code went past this plan. Merchant accounts, the
 > payment-account lifecycle, authentication throttling, the HttpOnly merchant cookie, Google
-> sign-in and the CFDI invoicing API (simulated PAC) are implemented; the MCP server (#34) is still
-> not built. This file stays as the historical order in which the work was planned and executed.
+> sign-in and the CFDI invoicing API (simulated PAC) are implemented.
+>
+> **Update 2026-12-15:** MCP phase 1 (#34) is built in `apps/mcp` (stdio onboarding resources,
+> prompt, catalog validation and in-store barcode labels, no credentials and no store changes);
+> phases 2 and 3 (scoped keys, catalog sync, metrics) are planned, not built. This file stays as
+> the historical order in which the work was planned and executed.
+>
+> **Update 2026-12-14:** the official calendar moved: Postulación and Entrega close on
+> Dec 15, 23:59 and results are announced on Dec 19.
 
 Product scope: multi-tenant self-checkout platform for CoDi merchants (see
 `docs/BUSINESS_MODEL.md`). The shopper journey stays the core of the demo; merchant
@@ -109,9 +117,10 @@ Deploy, real-money test, impact evidence, merchant value (metrics, MCP).
 | 4 | #35 | Merchant metrics: sales, average ticket, peak hours and checks |
 | 5 | #34 | Merchant MCP server: catalog/inventory sync and sales metrics for AI assistants |
 
-## M5 · Submission (Dec 9 – Dec 10)
+## M5 · Submission (Dec 9 – Dec 15)
 
-Copy, audits, submission package, video. Apply before Dec 10, 23:59.
+Copy, audits, submission package, video. Apply before Dec 15, 23:59 (original internal target:
+Dec 10).
 
 | Order | Issue | Title |
 |---|---|---|

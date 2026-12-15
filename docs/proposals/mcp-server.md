@@ -1,7 +1,8 @@
 # Proposal: Al Tiro MCP server for merchant onboarding (#34)
 
-Status: draft for review. Nothing here is built. The README and `docs/EVALUATION_MAP.md` keep saying
-"not built" until `apps/mcp` ships, and then claim only what ships.
+Status: phase 1 is implemented in `apps/mcp`; reference in
+[`docs/integrations/mcp.md`](../integrations/mcp.md). Phases 2 and 3 remain planned, not built, and
+the README/`docs/EVALUATION_MAP.md` claim only what ships.
 
 ## Goal
 

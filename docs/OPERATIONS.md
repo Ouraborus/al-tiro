@@ -312,31 +312,81 @@ media lives next to the database on the persistent disk:
   renders without a videos section.
 
 **Encoding.** Encode for the web before uploading; a phone on a mediocre connection should not
-download a raw camera file. This produces ≈ 35–45 MB for three minutes:
+download a raw camera file. The repository script applies the 720p H.264 encode (AAC 128 kbps,
+`+faststart`), generates the poster and prints the manifest entry:
 
 ```sh
-ffmpeg -i in.mp4 -vf scale=-2:720 -c:v libx264 -preset slow -crf 26 \
-  -c:a aac -b:a 128k -movflags +faststart out.mp4
+scripts/encode-landing-video.sh al-tiro-master.mp4 al-tiro
 ```
+
+It writes `al-tiro.mp4` and `al-tiro.jpg` (the poster frame at 3 s by default; a shorter video
+uses its first frame) into the current directory and prints the `videos.json` entry to stdout.
+Progress and errors go to stderr. The script requires `ffmpeg` with libx264 and rejects an encoded
+video over 60 MB. `--title`, `--poster-at` and `--captions` change the entry; `--help` lists the
+options. The encode is about 35 to 45 MB for three minutes.
 
 **Disk budget.** The persistent disk is 1 GB and also holds the SQLite database, so keep the media
 total under ~400 MB. Delete an old file from the disk when you replace it.
 
-**Adding or replacing a video needs no deploy.** From the Render shell:
+**Publishing a replacement.** The media lives on the disk, not in git, so publishing is three
+steps and needs no deploy. Run them in the Render Shell for the service.
 
-```sh
-mkdir -p /var/data/media/landing
-curl -L -o /var/data/media/landing/al-tiro.mp4 '<public link, e.g. a GitHub release asset>'
-# then edit /var/data/media/landing/videos.json:
-# [{ "title": "Así funciona Al Tiro", "file": "al-tiro.mp4",
-#    "poster": "al-tiro.jpg", "captions": "al-tiro.es.vtt" }]
-```
+1. Upload the encoded files. Put them somewhere the Render Shell can download them, for example
+   the assets of a GitHub release, then copy them into the media directory:
 
-`poster` and `captions` are optional. The manifest is validated against
-`packages/contracts/src/schemas/landing.ts`; if it is missing or invalid the API logs **one**
-warning and serves `[]` (never a 500). Check the result with
-`curl -s https://<service>.onrender.com/v1/landing/videos` — a new entry appears without a restart
-or a deploy, and the landing page picks it up on the next visit.
+   ```sh
+   mkdir -p /var/data/media/landing
+   cd /var/data/media/landing
+   curl -fL -o al-tiro.mp4 '<public URL of al-tiro.mp4>'
+   curl -fL -o al-tiro.jpg '<public URL of al-tiro.jpg>'
+   curl -fL -o al-tiro.es.vtt '<public URL of al-tiro.es.vtt>'
+   ```
+
+   The captions file is generated separately from the voice scripts. When the slug changes, delete
+   the old files from `/var/data/media/landing`.
+
+2. Write the manifest. This is the final submission video entry:
+
+   ```json
+   [
+     {
+       "title": "Así funciona Al Tiro",
+       "file": "al-tiro.mp4",
+       "poster": "al-tiro.jpg",
+       "captions": "al-tiro.es.vtt"
+     }
+   ]
+   ```
+
+   The script prints the same entry (without `captions` unless `--captions` is passed). If the
+   manifest has other entries, add this object to the array instead of replacing the file.
+   `poster` and `captions` are optional. The manifest is validated against
+   `packages/contracts/src/schemas/landing.ts`; if it is missing or invalid the API logs **one**
+   warning and serves `[]` (never a 500). Entries whose video file is missing are skipped.
+
+3. Verify the service. In the Render dashboard, the service's Environment tab must have
+   `MEDIA_PATH=/var/data/media`; `render.yaml` sets it. Without it the API does not mount `/media`,
+   answers `[]`, and the landing hides the videos section. If it is missing, set it and let the
+   service restart. Then run:
+
+   ```sh
+   curl -s https://<service>.onrender.com/v1/landing/videos
+   curl -s -o /dev/null -w '%{http_code} %{content_type}\n' \
+     -H 'Accept: text/html' https://<service>.onrender.com/media/landing/videos.json
+   ```
+
+   The first command lists the new entry. With the files above on the disk it prints:
+
+   ```json
+   [{"title":"Así funciona Al Tiro","src":"/media/landing/al-tiro.mp4","poster":"/media/landing/al-tiro.jpg","captions":"/media/landing/al-tiro.es.vtt"}]
+   ```
+
+   `captions` is `null` until the VTT file is on the disk. The second command must print `404` with
+   an `application/json` content type, for example `404 application/json; charset=utf-8`. A
+   `200 text/html` response is the app's HTML, which means `/media` is not mounted because
+   `MEDIA_PATH` is missing in the service. The endpoint sends `cache-control: public, max-age=300`,
+   so a browser can keep the old list for up to five minutes; the landing page picks up the video
+   on a later visit.
 
 **Bandwidth.** The videos are served by the API process: each full view of a 40 MB video is 40 MB
 of outbound traffic on the workspace plan. Keep the files short and re-encode rather than upload a
@@ -1158,12 +1208,12 @@ not one warn line:
   ```bash
   # Reviewer account bearer token from POST /v1/merchant/sessions (ADR-0022).
   curl -s https://<service>.onrender.com/v1/staff/payments/needs-review \
-    -H "authorization: Bearer <staff-token>"
+    -H "authorization: Bearer <reviewer-token>"
   ```
 
   The response is store-scoped by the credential: `{ storeId, count, payments: [{ checkoutId,
-  sessionId, totalCentavos, checkoutStatus, outcome, reason, detectedAt, ageMinutes }] }`. A staff
-  token of another store never sees these payments.
+  sessionId, totalCentavos, checkoutStatus, outcome, reason, detectedAt, ageMinutes }] }`. A
+  reviewer account of another store never sees these payments.
 
 ### Runbook
 

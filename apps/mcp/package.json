@@ -2,12 +2,19 @@
   "name": "@al-tiro/mcp",
   "version": "0.1.0",
   "private": true,
-  "description": "Al Tiro MCP server: pure onboarding, barcode and catalog validation modules for AI assistants.",
+  "description": "Al Tiro MCP server: merchant onboarding guide, catalog validation and in-store barcode generation for AI assistants.",
   "type": "module",
+  "bin": {
+    "al-tiro-mcp": "./dist/main.js"
+  },
   "scripts": {
+    "build": "tsc --build",
+    "start": "node dist/main.js",
     "test": "vitest run"
   },
   "dependencies": {
-    "@al-tiro/domain": "*"
+    "@al-tiro/domain": "*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   }
 }
