@@ -20,6 +20,8 @@ const elements = [
   { type: 'api-main', pattern: 'apps/api/src/main' },
   { type: 'api-test', pattern: 'apps/api/test' },
 
+  { type: 'mcp', pattern: 'apps/mcp/src' },
+
   { type: 'pwa-app', pattern: 'apps/pwa/src/app' },
   { type: 'pwa-feature', pattern: 'apps/pwa/src/features/*', capture: ['feature'] },
   { type: 'pwa-ui', pattern: 'apps/pwa/src/ui' },
@@ -68,6 +70,9 @@ const policies = [
     'contracts',
     'testing',
   ]),
+
+  // MCP is a client of the public API and the shared domain/contracts; phase 1 modules are pure.
+  allow('mcp', ['mcp', 'domain', 'contracts']),
 
   // PWA — a feature only imports itself plus shared layers, never another feature. The app shell
   // never imports a feature: the entry point imports the registry and starts the shell (#185).
@@ -238,7 +243,7 @@ export default defineConfig([
 
   // Config files and scripts sit outside the architecture map.
   {
-    files: ['*.config.ts', '*.config.js', 'apps/*/vite.config.ts', 'scripts/**'],
+    files: ['*.config.ts', '*.config.js', 'apps/*/vite.config.ts', 'apps/*/vitest.config.ts', 'scripts/**'],
     languageOptions: { globals: globals.node },
     rules: { 'boundaries/no-unknown-files': 0, 'boundaries/dependencies': 0 },
   },

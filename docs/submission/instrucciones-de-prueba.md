@@ -112,7 +112,7 @@ Pruebas del repositorio:
 
 ```bash
 npm run build
-npm test                  # 2,483 pruebas de unidad, integración y arquitectura
+npm test                  # 2,530 pruebas de unidad, integración y arquitectura
 npm run test:e2e          # 147 pruebas de navegador (móvil, tablet y escritorio)
 ```
 

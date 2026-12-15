@@ -6,7 +6,7 @@ store, registered at `/alta` like any merchant's; it charges real CoDi into the 
 provided by the Hackatón and is not seeded from this folder. The demo store exists so the shopping
 flow can be tried end to end before a real store connects; it is not any real retailer's
 inventory. Real stores load **their own inventory** — the products that can be scanned,
-each linked to the store's price — through onboarding (#33); the MCP integration is planned (#34).
+each linked to the store's price — through onboarding (#33) and the MCP server's onboarding and catalog-validation tools (phase 1, #34).
 
 | File | Purpose |
 |---|---|

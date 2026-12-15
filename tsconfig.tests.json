@@ -13,6 +13,8 @@
     "packages/*/src/**/*.test.ts",
     "apps/api/src/**/*.test.ts",
     "apps/api/test/**/*.ts",
+    "apps/mcp/src/**/*.test.ts",
+    "apps/mcp/vitest.config.ts",
     "tests/**/*.ts",
     "vitest.config.ts"
   ]

@@ -41,6 +41,7 @@ al-tiro/
 │  │     ├─ adapters/       http, payments, persistence, invoicing, auth,
 │  │     │                  secrets, stores, realtime, events, logging, system
 │  │     └─ main/           config, composition root, wiring/, server entry, seed
+│  ├─ mcp/                  MCP server (stdio, phase 1): resources, prompt, catalog/barcode tools
 │  └─ pwa/                  Mobile-first PWA (TypeScript + Web Components)
 │     └─ src/
 │        ├─ app/            shell, router, app menu, event bus,
@@ -66,7 +67,7 @@ al-tiro/
 └─ e2e/                     Playwright tests: built PWA + built API at 360×780
 ```
 
-`apps/mcp` does not exist yet: the merchant MCP server is planned (#34), not built.
+`apps/mcp` is the phase-1 merchant MCP server (#34): a stdio server with static markdown resources, the `onboarding_checklist` prompt and two read-only tools (`validate_catalog`, `generate_barcodes`). It needs no credentials and changes nothing in any store; phases 2 and 3 are planned, not built.
 
 ## Layers and dependency rule
 
@@ -115,6 +116,7 @@ below (`boundaries/dependencies`, default `disallow`). `tests/architecture/` pro
 | `apps/api/src/application` | itself, domain, contracts |
 | `apps/api/src/adapters/<name>` | the same adapter, application, domain, contracts |
 | `apps/api/src/main` | everything in the API (the composition root and its `wiring/` modules) |
+| `apps/mcp/src` | itself, domain, contracts (phase 1 is pure; no API internals or database) |
 | `apps/pwa/src/features/<name>` | the same feature, app, ui, services, i18n, domain, contracts |
 | `apps/pwa/src/features/index.ts` | feature definitions, app, ui, services, i18n, domain, contracts |
 | `apps/pwa/src/main.ts` | the registry, app, ui, services, i18n, domain, contracts |
@@ -740,7 +742,7 @@ Sources and guarantees:
   snapshot, so it survives restarts and flag changes instead of being inferred from deployment
   state; the screen labels the numbers "Datos de demostración" and a real merchant's store can
   never carry it.
-- MCP (#34) will call `GetMerchantMetrics`; the queries stay in one place.
+- Phase 3 of MCP (#34, not built) will call `GetMerchantMetrics`; the queries stay in one place.
 
 `apps/pwa/src/features/merchant-metrics/` is the screen: period selector (today, 7 and 30 local
 days computed from the store's zone, never a fixed Mexico City offset), totals, a CSS-only bar
@@ -759,11 +761,19 @@ the screen's chunk; without a camera the manual code path covers the same loop.
 
 ## Merchant integrations (MCP)
 
-Planned, not built (#34): `apps/mcp` will be an MCP server that exposes merchant tools
-(catalog/inventory upsert, sales summary, top products, check statistics). It will call the public
-merchant API with a scoped merchant API key, so it holds no business logic and no database access
-of its own; shopper personal data must never be exposed through MCP tools. There is no MCP code in
-this repository today.
+Phase 1 is implemented in `apps/mcp` (#34): a stdio MCP server built with the official SDK, with
+`createServer(deps)` in `apps/mcp/src/server.ts` and composition only in `apps/mcp/src/main.ts`. It
+serves read-only static es-MX markdown resources (merchant onboarding, CoDi/pey requirements and
+the Al Tiro model), the `onboarding_checklist` prompt and two read-only tools: `validate_catalog`
+and `generate_barcodes` (in-store EAN-13 labels). It needs no credentials, makes no network calls,
+does not import API internals or the database, and exposes no shopper personal data or CoDi charge
+tools; bounds are pinned in `apps/mcp/src/boundaries.test.ts`. Reference:
+[`docs/integrations/mcp.md`](integrations/mcp.md).
+
+Phases 2 and 3 are planned, not built: catalog sync and sales metrics tools will call the public
+merchant API with a store-scoped API key (`catalog:read`, `catalog:write`, `metrics:read`). That
+key does not exist yet and needs an ADR before implementation; the MCP server still holds no
+business logic and no database access of its own.
 
 ## Scalability notes
 

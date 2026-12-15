@@ -111,7 +111,7 @@ source.
   Kati charges are still `[pendiente]`.
 - During the hackathon, all other stores run in demo mode (see the note above).
 - **No CFDI is issued.** The invoicing backend is tested against a fake PAC only (#132).
-- **No MCP server yet** (#34).
+- **MCP server is phase 1 only** (#34): an stdio server (`apps/mcp`) with onboarding resources, the `onboarding_checklist` prompt, `validate_catalog` and `generate_barcodes` (in-store EAN-13 labels). It needs no credentials, changes nothing in any store and has no CoDi charge tools. Store-scoped API keys and the catalog/metrics tools of phases 2 and 3 are planned, not built ([MCP integration](docs/integrations/mcp.md)).
 - The API runs as a single instance on SQLite; horizontal scaling is planned, not shipped.
 - Lighthouse LCP is slightly above the 2 s budget on some screens
   ([performance](docs/PERFORMANCE.md)).
@@ -122,6 +122,7 @@ source.
 |---|---|
 | [`docs/EVALUATION_MAP.md`](docs/EVALUATION_MAP.md) | Every evaluation criterion with checkable evidence |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Hexagonal architecture, ports and adapters, flows |
+| [`docs/integrations/mcp.md`](docs/integrations/mcp.md) | MCP server phase 1: tools, resources, prompt and boundaries |
 | [`docs/IMPACT.md`](docs/IMPACT.md) | The sourced problem and the public Tiendas 3B case study |
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | How Al Tiro sustains itself without touching merchant money |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Measured performance and accessibility |

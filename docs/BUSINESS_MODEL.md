@@ -40,7 +40,7 @@ the post-hackathon path.
 | Verifiable digital receipts | Staff confirm in one scan that a purchase was really paid |
 | Risk-based random checks | Loss prevention without checking every basket |
 | Metrics | Sales, average ticket, peak hours, self-checkout share, check outcomes |
-| MCP integration | Sync catalog/inventory and query metrics from AI assistants, no custom integration |
+| MCP integration | Phase 1 built: onboarding guide, catalog validation and printable in-store barcodes from AI assistants. Catalog sync and metrics are planned (phases 2 and 3) |
 
 ## Pricing (assumptions)
 
@@ -100,7 +100,9 @@ advice:**
    pey's API terms, and the list is lifted with `LIVE_PAYMENT_STORES=*`. That is product
    roadmap, not something the hackathon build does.
 
-Consequence for the MCP server (#34, not built yet): it would expose catalog, inventory and
+Consequence for the MCP server (#34): phase 1 is built and only guides onboarding, validates a
+catalog and generates in-store labels, with no credentials and no store changes. Phases 2 and 3
+(scoped keys, catalog sync and metrics) are planned, not built, and will expose catalog and
 metrics only. A tool that creates CoDi charges would turn Al Tiro into charge infrastructure for
 third parties (§7.4) and is out of scope.
 
