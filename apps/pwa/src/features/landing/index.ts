@@ -14,7 +14,11 @@ export const landingFeature: FeatureDefinition = {
   access: 'public',
   title: (strings) => strings.landing.title,
   load: async () => {
-    const [{ LandingView }] = await Promise.all([import('./landing-view'), import('./landing.css')]);
+    const [{ LandingView }] = await Promise.all([
+      import('./landing-view'),
+      import('./landing.css'),
+      import('./landing-test-guide.css'),
+    ]);
     return defineView('at-landing', LandingView);
   },
 };

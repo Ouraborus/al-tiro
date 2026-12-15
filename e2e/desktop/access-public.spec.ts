@@ -49,6 +49,12 @@ test('the landing hero offers "Probar la demo" above the fold at tablet and desk
   await expectAboveTheFold(page, demo);
   await expect(demo).toHaveAttribute('href', '/entrar?cuentas=abiertas');
   await expect(hero.getByRole('link', { name: 'Inicio' })).toBeVisible();
+  // The quiet third action (#418) opens the judges' guide in the same page and stays in the hero.
+  const guide = hero.getByRole('link', { name: 'Guía de pruebas' });
+  await expect(guide).toBeVisible();
+  await expectAboveTheFold(page, guide);
+  await expect(guide).toHaveAttribute('href', '#pruebas');
+  await expect(guide).toHaveAttribute('data-router', 'off');
   await expectNoHorizontalOverflow(page);
 
   await demo.click();

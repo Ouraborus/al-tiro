@@ -33,6 +33,7 @@
 
 .mcp__content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-8);
   padding: var(--space-6) var(--page-gutter) max(var(--space-10), var(--safe-bottom));
@@ -52,9 +53,11 @@
 }
 
 .mcp__heading {
+  min-inline-size: 0;
   margin: 0;
   font-size: var(--text-title-2);
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .mcp__badge {
@@ -90,6 +93,7 @@
 
 .mcp__group-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   min-inline-size: 0;
@@ -108,9 +112,11 @@
 }
 
 .mcp__group-title {
+  min-inline-size: 0;
   margin: 0;
   font-size: var(--text-title-3);
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .mcp__items {

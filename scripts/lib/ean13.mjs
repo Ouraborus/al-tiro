@@ -1,5 +1,6 @@
 // EAN-13 encoding (GS1 General Specifications, section 5.2). Shared by the printable barcode
-// sheet (scripts/generate-barcode-sheet.mjs) and the E2E fake camera (e2e/support/).
+// sheet (scripts/generate-barcode-sheet.mjs), the landing test guide's inline SVGs
+// (scripts/lib/ean13-svg.mjs) and the E2E fake camera (e2e/support/).
 const L = [
   '0001101',
   '0011001',
@@ -43,6 +44,16 @@ export const gs1CheckDigit = (digits) => {
   for (let i = 0; i < digits.length; i++)
     sum += Number(digits[digits.length - 1 - i]) * (i % 2 === 0 ? 3 : 1);
   return (10 - (sum % 10)) % 10;
+};
+
+/**
+ * In-store scale label `20 IIIII WWWWW C` (weight in grams): a GS1 restricted-circulation EAN-13
+ * with the item's 5-digit code, the 5-digit weight and the check digit. The demo store uses one
+ * code per produce item, so the same item always scans to the same product.
+ */
+export const scaleBarcode = (itemCode, grams) => {
+  const body = `20${itemCode}${String(grams).padStart(5, '0')}`;
+  return `${body}${gs1CheckDigit(body)}`;
 };
 
 /** 95 modules; guard bars marked so they can be drawn longer. */

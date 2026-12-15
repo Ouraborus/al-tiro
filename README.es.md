@@ -18,6 +18,7 @@ software fija, nunca una comisión ([modelo de negocio](docs/BUSINESS_MODEL.md))
 Hecho para la **Hackatón México 2026** (hackatonmexico.com).
 
 **Para jueces:** [demo en vivo](#pruébalo-en-dos-minutos) ·
+[Guía de pruebas](https://al-tiro.onrender.com/#pruebas) ·
 [instrucciones de prueba](docs/submission/instrucciones-de-prueba.md) ·
 [mapa de evaluación](docs/EVALUATION_MAP.md) ·
 [diagramas de arquitectura](#diagramas-de-arquitectura) ·
@@ -38,7 +39,9 @@ ni se guarda (`LIVE_PAYMENT_STORES`, [decisión de reglas](docs/BUSINESS_MODEL.m
 En tu teléfono: [al-tiro.onrender.com](https://al-tiro.onrender.com). La raíz es la página de
 presentación pública: explica el producto y el botón **Probar la demo** de su portada abre el
 acceso con las cuatro cuentas demo a la vista, cada una llena el formulario con un toque. **Inicio**
-entra a la app. La pantalla del comprador es `/tiendas`.
+entra a la app. La pantalla del comprador es `/tiendas`. Su
+[Guía de pruebas](https://al-tiro.onrender.com/#pruebas) recorre los caminos de prueba y el
+catálogo demo sin leer el repositorio.
 
 | Tienda | Enlace | Cómo cobra |
 |---|---|---|

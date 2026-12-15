@@ -1,9 +1,10 @@
 # Al Tiro — instrucciones de prueba
 
-Todo se prueba desde un teléfono. La tienda **Demo** (`demo`) simula el pago y la tienda **Kati**
+Todo se prueba desde un teléfono. La tienda **Demo** (`demo`) simula el pago; **Kati**
 (`kati`, registrada en `/alta`) cobra real con la cuenta CoDi ofrecida por Hackatón. La raíz
-(https://al-tiro.onrender.com) es la presentación pública del proyecto: su botón **Inicio** entra a
-la app y la pantalla del comprador es **`/tiendas`**.
+(https://al-tiro.onrender.com) es la presentación pública: su botón **Inicio** entra a la app, la
+pantalla del comprador es **`/tiendas`** y la guía paso a paso está en
+https://al-tiro.onrender.com/#pruebas.
 
 ## 0. Antes de empezar
 
@@ -27,7 +28,7 @@ la app y la pantalla del comprador es **`/tiendas`**.
    | `7501055901425` | Leche deslactosada alpura 1 L | $28.50 |
    | `7501040095177` | Yogurt griego sin azúcar Yoplait 1 kg | $20.00 |
 
-   Códigos para imprimir: `docs/demo/barcodes.html`. Para un solo artículo usa
+   Códigos para imprimir: `docs/demo/barcodes.html`. Para un artículo usa
    **`7509990000012`** (“Artículo de prueba”, **$1.00**).
 4. Abre **“Ver carrito”**: verás el subtotal real, **«Descuento de demostración»** y **Total a pagar
    $0.01**; pulsa **“Pagar”**.
@@ -103,17 +104,17 @@ npm run dev               # API en :3000, PWA en :5173
 ```
 
 Abre **http://localhost:5173**: el inicio lista la tienda Demo y el checkout muestra **“Aprobar
-pago”**, que simula al banco y recorre todo el flujo.
+pago”**, que simula al banco.
 
 Sin `DATABASE_PATH`, la API usa una base **en memoria** (los datos se pierden al reiniciar); la demo
-pública usa un disco persistente (ver límites).
+pública usa disco persistente (ver límites).
 
 Pruebas del repositorio:
 
 ```bash
 npm run build
-npm test                  # 2,530 pruebas de unidad, integración y arquitectura
-npm run test:e2e          # 147 pruebas de navegador (móvil, tablet y escritorio)
+npm test                  # 2,557 pruebas de unidad, integración y arquitectura
+npm run test:e2e          # 160 pruebas de navegador (móvil, tablet y escritorio)
 ```
 
 ## 7. Límites conocidos

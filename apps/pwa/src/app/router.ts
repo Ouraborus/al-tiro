@@ -78,6 +78,12 @@ export class Router {
   private index = 0;
   private currentOrder = 0;
   private generation = 0;
+  /**
+   * `pathname + search` of the screen currently painted. A popstate that only changed the hash
+   * (an in-page anchor, or Back/Forward between fragments) is the browser's scroll and history
+   * restoration: it must not re-render the screen (#418).
+   */
+  private renderedPath = '';
   private stopListening: (() => void) | null = null;
 
   constructor(private readonly options: RouterOptions) {
@@ -93,6 +99,11 @@ export class Router {
   /** Renders the current URL and starts listening to links and history. */
   start(): Promise<void> {
     const onPopState = (event: PopStateEvent) => {
+      // Hash-only history moves are the browser's job: re-rendering would reset the screen, lose
+      // the jump and restart any media, and the anchor's target is already on the page. A
+      // pathname or query change still renders (that is a different screen).
+      const { pathname, search } = this.win.location;
+      if (`${pathname}${search}` === this.renderedPath) return;
       const index = (event.state as HistoryState | null)?.index ?? 0;
       const direction: NavigationDirection = index < this.index ? 'backward' : 'forward';
       this.index = index;
@@ -220,6 +231,9 @@ export class Router {
     // A newer navigation started while this screen's code was loading: let it win.
     if (generation !== this.generation) return;
 
+    // From here on this pathname+search is what is painted; a later hash-only popstate is a
+    // fragment jump, not a screen change.
+    this.renderedPath = `${pathname}${search}`;
     this.options.onNavigate?.(resolution.kind === 'feature' ? resolution.feature : null);
     const resolvedDirection = direction ?? (order >= this.currentOrder ? 'forward' : 'backward');
     this.currentOrder = order;

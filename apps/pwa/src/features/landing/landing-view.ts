@@ -3,6 +3,7 @@ import type { FeatureView, ViewContext } from '../../app/feature';
 import { PATHS } from '../../app/paths';
 import { roleHome } from '../../app/roles';
 import { createWordmark, el, icon } from '../../ui';
+import { guideHeroLink, revealTestGuideOnArrival, testGuideSection } from './landing-test-guide';
 import {
   DEMO_ACCOUNTS,
   DEMO_ACCOUNTS_OPEN_HREF,
@@ -61,6 +62,7 @@ export class LandingView extends HTMLElement implements FeatureView {
     if (!context) return;
     this.classList.add('landing');
     this.render(context);
+    revealTestGuideOnArrival();
     void this.loadVideos(context);
   }
 
@@ -95,6 +97,7 @@ export class LandingView extends HTMLElement implements FeatureView {
       this.howSection(copy),
       this.audienceSection(copy),
       this.demoSection(context),
+      testGuideSection(context),
       this.finalSection(context),
     );
     this.replaceChildren(main, this.footer(copy));
@@ -134,6 +137,7 @@ export class LandingView extends HTMLElement implements FeatureView {
         copy.cta,
         'at-button at-button--ghost landing__cta landing__cta--secondary',
       ),
+      guideHeroLink(context),
     );
     text.append(
       title,

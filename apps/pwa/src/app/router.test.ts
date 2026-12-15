@@ -113,6 +113,37 @@ describe('Router', () => {
     router.stop();
   });
 
+  it('keeps the screen mounted when only the hash changes (#418)', async () => {
+    const { router, outlet } = setup();
+    await router.start();
+    const view = outlet.querySelector('[data-feature="home"]');
+    expect(view).not.toBeNull();
+
+    // An in-page anchor (or Back/Forward between fragments) keeps pathname and search: Chromium
+    // fires popstate with a null state. Re-rendering would reset the screen and lose the jump.
+    history.pushState(null, '', '/#pruebas');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    await Promise.resolve();
+    expect(outlet.querySelector('[data-feature="home"]')).toBe(view);
+    expect(location.hash).toBe('#pruebas');
+
+    // A real screen change after the fragment still renders.
+    await router.navigate('/carrito');
+    expect(outlet.querySelector('[data-feature="cart"]')).not.toBeNull();
+    router.stop();
+  });
+
+  it('re-renders on a popstate that changes the query even when the path is the same', async () => {
+    history.replaceState({ index: 0 }, '', '/?cuentas=abiertas');
+    const { router, outlet } = setup();
+    await router.start();
+    const view = outlet.querySelector('[data-feature="home"]');
+    history.replaceState({ index: 0 }, '', '/?cuentas=cerradas');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { index: 0 } }));
+    await vi.waitFor(() => expect(outlet.querySelector('[data-feature="home"]')).not.toBe(view));
+    router.stop();
+  });
+
   it('slides forward and back along the journey inside a view transition', async () => {
     const directions: (string | undefined)[] = [];
     (document as { startViewTransition?: unknown }).startViewTransition = (update: () => void) => {
