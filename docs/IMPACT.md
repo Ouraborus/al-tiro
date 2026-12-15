@@ -149,7 +149,7 @@ Being explicit matters more than a big number:
 
 ## 7. Why the business is sustainable
 
-Al Tiro charges a **flat subscription**, never a commission
+Al Tiro charges a **flat subscription**, never a commission on sales
 ([`docs/BUSINESS_MODEL.md`](BUSINESS_MODEL.md)). Sales go straight into the merchant's own pey
 account: Al Tiro never holds, routes or splits the money. That keeps the unit economics simple
 (one shared deployment, multi-tenant by `storeId`) and the incentive aligned: the store keeps
