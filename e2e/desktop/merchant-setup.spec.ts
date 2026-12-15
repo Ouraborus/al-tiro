@@ -70,6 +70,12 @@ test('/alta lists the stores as a card grid and keeps the create form in a 36rem
   const gridBox = await box(page.locator('.onboarding__store-list'));
   expect(Math.abs(formBox.x - gridBox.x), 'form aligned with the grid').toBeLessThanOrEqual(1);
 
+  // The optional MCP pointer is present and still a real 44 px link at tablet and desktop.
+  const mcp = page.getByRole('link', { name: 'Conoce el servidor MCP' });
+  await expect(mcp).toBeVisible();
+  await expect(mcp).toHaveAttribute('href', '/mcp');
+  expect((await box(mcp)).height, 'MCP link touch target').toBeGreaterThanOrEqual(44);
+
   await expectNoOverflowAtEveryWidth(page);
 });
 

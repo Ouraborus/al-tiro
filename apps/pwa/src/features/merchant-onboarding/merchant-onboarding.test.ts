@@ -321,6 +321,31 @@ describe('onboarding screen', () => {
     expect(view.querySelector('.onboarding__band .at-button--small')?.textContent).toBe(copy.signOut);
   });
 
+  it('offers the MCP page as a quiet optional link, outside the form and reachable by keyboard', async () => {
+    const { view } = await mount();
+    const notice = view.querySelector<HTMLElement>('.onboarding__mcp');
+    const link = view.querySelector<HTMLAnchorElement>('.onboarding__mcp-link');
+    const form = view.querySelector('form');
+
+    expect(notice?.querySelector('.onboarding__mcp-text')?.textContent).toBe(copy.mcp.text);
+    expect(link?.textContent).toBe(copy.mcp.link);
+    expect(link?.getAttribute('href')).toBe(PATHS.mcp);
+    // It is below the form and the submit button, never a field or a step of the submit flow.
+    expect(form).not.toBeNull();
+    expect(form?.contains(link)).toBe(false);
+    expect(form?.querySelector('.at-button--primary')?.textContent).toBe(copy.submit);
+    expect(form?.parentElement?.lastElementChild).toBe(notice);
+    // Static copy: no live region and no role that could compete with the form.
+    expect(notice?.getAttribute('role')).toBeNull();
+    // The link is focusable by keyboard.
+    link?.focus();
+    expect(document.activeElement).toBe(link);
+
+    // The line names the audience and makes no claim about hosting, registration or credentials.
+    expect(copy.mcp.text).toContain('asistente de IA');
+    expect(copy.mcp.text).not.toMatch(/alojad|registra tu tienda|precio|pey|llave/i);
+  });
+
   it('shows a returning merchant the stores from the API on a fresh device', async () => {
     const { view, services } = await mount({
       storeNames: ['Abarrotes La Esquina'],

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { box, expectNoHorizontalOverflow } from './support/layout';
 import { createStore, signUpMerchant, uniqueSuffix } from './support/merchant';
 import { enterStore, signInBuyer, signOut } from './support/roles';
 
@@ -31,6 +32,62 @@ test('a merchant signs up, registers a store and gets an entry QR that works for
   await page.goto(`/s/${code}`);
   await expect(page).toHaveURL(/\/escanear$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea tus productos' })).toBeFocused();
+});
+
+test('the store form links to the optional MCP page without changing the flow', async ({ page }) => {
+  await signUpMerchant(page, merchantEmail('mcp'));
+
+  const link = page.getByRole('link', { name: 'Conoce el servidor MCP' });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', '/mcp');
+  await expect(page.locator('.onboarding__mcp-text')).toContainText('¿Usas un asistente de IA?');
+
+  // The notice is outside the form and after the primary action: it is an optional pointer,
+  // never a field, a step or part of the submit flow.
+  await expect(
+    page.locator('.onboarding__form').getByRole('link', { name: 'Conoce el servidor MCP' }),
+  ).toHaveCount(0);
+  const afterSubmit = await page.evaluate(() => {
+    const submit = document.querySelector('.onboarding__form .at-button--primary');
+    const notice = document.querySelector('.onboarding__mcp-link');
+    return Boolean(
+      submit && notice && submit.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+  expect(afterSubmit, 'notice after the submit button').toBe(true);
+  expect((await box(link)).height, 'MCP link touch target').toBeGreaterThanOrEqual(44);
+
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.screenshot({
+    path: 'docs/screenshots/merchant-onboarding-mcp.png',
+    fullPage: true,
+    scale: 'css',
+  });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.screenshot({
+    path: 'docs/screenshots/merchant-onboarding-mcp-dark.png',
+    fullPage: true,
+    scale: 'css',
+  });
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // The quiet line survives 200 % text without widening the page and keeps its target size.
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+  await expect(link).toBeVisible();
+  expect((await box(link)).height, 'MCP link touch target at 200 % text').toBeGreaterThanOrEqual(44);
+  await expectNoHorizontalOverflow(page);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+
+  // Keyboard reachable, and it opens the public MCP page without a session.
+  await link.focus();
+  await expect(link).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/mcp$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Asistente MCP para tu tienda' })).toBeVisible();
 });
 
 test('step 1 links to connecting the pey account', async ({ page }) => {
