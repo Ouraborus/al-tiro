@@ -10,6 +10,7 @@ import {
   DEMO_PASSWORD,
   type DemoAccountRole,
 } from '../../app/demo-accounts';
+import { marketSection } from './landing-market';
 
 type Copy = ViewContext['strings']['landing'];
 type VideosCopy = Copy['videos'];
@@ -90,12 +91,15 @@ export class LandingView extends HTMLElement implements FeatureView {
 
   private render(context: ViewContext): void {
     const copy = context.strings.landing;
-    const main = el('main', 'landing__main');
+    // The shell already renders into `<main id="app">`; a second <main> here would be a nested
+    // landmark (axe: landmark-main-is-top-level / landmark-no-duplicate-main, #419).
+    const main = el('div', 'landing__main');
     main.append(
       this.heroSection(context),
       this.videosPlaceholder(),
       this.howSection(copy),
       this.audienceSection(copy),
+      marketSection(context),
       this.demoSection(context),
       testGuideSection(context),
       this.finalSection(context),

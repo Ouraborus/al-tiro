@@ -8,8 +8,8 @@ against <https://hackatonmexico.com/reglas> on 2026-12-14).
 
 | Deliverable | File | Limit | Status |
 |---|---|---|---|
-| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **494 words** (`wc -w`) |
-| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **988 words** (`wc -w`) |
+| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **491 words** (`wc -w`) |
+| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **984 words** (`wc -w`) |
 | Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, development tooling, video |
 | Team list and contact | [`equipo.md`](equipo.md) | — | **Names written: Katia Rodríguez García and Esteban Cardona Álvarez**; roles and contact [pendiente] |
 | Repository access for judges | <https://github.com/Ouraborus/al-tiro> | — | Public: no invitation needed |

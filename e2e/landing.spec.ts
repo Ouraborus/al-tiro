@@ -26,6 +26,10 @@ import { signInBuyer } from './support/roles';
  * endpoint so the landing can be tested without committing a video to the repository.
  */
 test('a visitor understands Al Tiro and reaches the login in one tap', async ({ page }) => {
+  // The sections below the fold reveal with scroll-driven animations; capture the full-page
+  // screenshots with reduced motion so every section (including "El mercado") is visible in the
+  // artifact instead of sitting at the animation's initial opacity.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
 
   await expect(
@@ -560,6 +564,117 @@ test('a buyer signs in and lands on the new home, /tiendas', async ({ page }) =>
   await expect(page).toHaveURL(/\/tiendas$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Escanea el QR de la entrada' })).toBeVisible();
   await expect(page.locator('.home__store').first()).toBeVisible();
+});
+
+test('"El mercado" shows sourced, dated figures between "Para quién es" and the demo accounts (#419)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const section = page.locator('.landing__market');
+  await expect(section).toBeVisible();
+  await expect(section.getByRole('heading', { level: 2, name: 'El mercado' })).toBeVisible();
+
+  // The section sits after "Para quién es" and before the demo accounts, in that order.
+  const order = await page.evaluate(() => {
+    const audience = document.querySelector('.landing__audience');
+    const market = document.querySelector('.landing__market');
+    const demo = document.querySelector('.landing__demo');
+    if (!audience || !market || !demo) return null;
+    return {
+      afterAudience: Boolean(audience.compareDocumentPosition(market) & Node.DOCUMENT_POSITION_FOLLOWING),
+      beforeDemo: Boolean(market.compareDocumentPosition(demo) & Node.DOCUMENT_POSITION_FOLLOWING),
+    };
+  });
+  expect(order).toEqual({ afterAudience: true, beforeDemo: true });
+
+  // Four tiles, each with the visible number, its cut-off date, a "Fuente:" line and a safe link.
+  const tiles = [
+    {
+      id: 'codi-accounts',
+      value: '22.1 millones',
+      asOf: 'Datos al 17 de noviembre de 2025',
+      source: 'Fuente: Banco de México, codi.org.mx, 17 de noviembre de 2025',
+    },
+    {
+      id: 'codi-merchants',
+      value: '1,081',
+      asOf: 'Datos al 31 de diciembre de 2025',
+      source: 'Fuente: Banco de México, Informe Anual 2025, 11 de septiembre de 2026',
+    },
+    {
+      id: 'cash-small-purchases',
+      value: '85%',
+      asOf: 'Datos de 2024',
+      source: 'Fuente: INEGI y CNBV, ENIF 2024, 13 de marzo de 2025',
+    },
+    {
+      id: 'tiendas-3b-ticket',
+      value: '$94.90',
+      asOf: 'Datos al 31 de diciembre de 2025',
+      source: 'Fuente: Tiendas 3B (BBB Foods), reporte de resultados 2025, 11 de marzo de 2026',
+    },
+  ] as const;
+  await expect(section.locator('.landing__market-figure')).toHaveCount(tiles.length);
+
+  for (const tile of tiles) {
+    const card = section.locator(`[data-figure-id="${tile.id}"]`);
+    await expect(card.locator('.landing__market-value')).toHaveText(tile.value);
+    await expect(card.locator('.landing__market-asof')).toHaveText(tile.asOf);
+    await expect(card.locator('.landing__market-definition')).not.toBeEmpty();
+    const link = card.getByRole('link');
+    await expect(link).toContainText(tile.source);
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(link).toHaveAttribute('target', '_blank');
+    expect(await link.getAttribute('href')).toMatch(/^https:\/\//);
+    // The source link is a real touch target (>= 44 px tall).
+    expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+
+  // The limit of the figures is visible in the same section.
+  const note = section.locator('.landing__market-note');
+  await expect(note).toContainText('Lo que no medimos');
+  await expect(note).toContainText(
+    'No publicamos ventas perdidas en las filas, costo de manejar efectivo ni tasa de conversión.',
+  );
+  await expectNoHorizontalOverflow(page);
+  // WCAG 2.2 AA: the section has no axe violations at the reference phone width. Audit the
+  // reduced-motion state so the scroll-driven reveal cannot leave the note mid-fade.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expectNoAxeViolations(page, '#mercado');
+});
+
+test('the market section stays inside the column at 200 % text (#419)', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+  const section = page.locator('.landing__market');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section.getByRole('heading', { level: 2, name: 'El mercado' })).toBeVisible();
+  await expect(section.locator('.landing__market-value')).toHaveCount(4);
+  await expect(section.locator('.landing__market-source').first()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
+test('/#mercado deep-links to the market section and focuses its heading (#419)', async ({ page }) => {
+  await page.goto('/#mercado');
+
+  const section = page.locator('#mercado');
+  await expect(section).toBeVisible();
+  const heading = section.getByRole('heading', { level: 2, name: 'El mercado' });
+  // The router mounts the screen and resets the scroll; the landing then focuses the section.
+  await expect(heading).toBeFocused();
+
+  // The section is in the viewport, not left below the fold at the top of the page.
+  await expect
+    .poll(async () => {
+      const rect = await section.boundingBox();
+      const height = page.viewportSize()?.height ?? 780;
+      return rect ? rect.y < height && rect.y + rect.height > 0 : false;
+    })
+    .toBe(true);
+  expect(new URL(page.url()).hash).toBe('#mercado');
+  await expectNoHorizontalOverflow(page);
 });
 
 test('a signed-in account can come back to the presentation and Inicio adapts', async ({ page }) => {

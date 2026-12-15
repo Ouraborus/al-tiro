@@ -118,6 +118,20 @@ source.
 - Lighthouse LCP is slightly above the 2 s budget on some screens
   ([performance](docs/PERFORMANCE.md)).
 
+## The market
+
+The figures Al Tiro cites are public, dated and registered, each with its primary source:
+
+- **22.1 million validated CoDi accounts** at 17 November 2025 (Banco de México, codi.org.mx).
+- **1,081 enrolled CoDi merchants** at the close of 2025 (Banco de México, Informe Anual 2025, p. 20).
+- **85% of people surveyed** use cash most frequently for purchases of MXN 500 or less in 2024 (INEGI and CNBV, ENIF 2024, p. 59).
+- **MXN 94.90 average ticket** at Tiendas 3B in 2025 (its 4Q25 SEC filing, 11 March 2026).
+
+The [market study](docs/MARKET_STUDY.md) explains the gap and what is not measured; the
+[figure register](docs/evidence/figure-register.md) traces each number to its source and cut-off,
+and [market-research-gaps.md](docs/evidence/market-research-gaps.md) lists what could not be
+verified. The same tiles are on the landing at [`/#mercado`](https://al-tiro.onrender.com/#mercado).
+
 ## Documentation
 
 | Document | What it answers |
@@ -126,6 +140,9 @@ source.
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Hexagonal architecture, ports and adapters, flows |
 | [`docs/integrations/mcp.md`](docs/integrations/mcp.md) | MCP server phase 1: tools, resources, prompt and boundaries |
 | [`docs/IMPACT.md`](docs/IMPACT.md) | The sourced problem and the public Tiendas 3B case study |
+| [`docs/MARKET_STUDY.md`](docs/MARKET_STUDY.md) | The opportunity with sourced, dated figures and no market-size estimate |
+| [`docs/evidence/figure-register.md`](docs/evidence/figure-register.md) | Every published market figure, its primary source and as-of date |
+| [`docs/evidence/market-research-gaps.md`](docs/evidence/market-research-gaps.md) | What could not be verified and the exact URL for the owner |
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | How Al Tiro sustains itself without touching merchant money |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Measured performance and accessibility |
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring |

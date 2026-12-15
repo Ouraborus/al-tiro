@@ -123,6 +123,20 @@ estáticas de cada tabla se generan desde la misma fuente.
 - El LCP de Lighthouse está un poco por encima del presupuesto de 2 s en algunas pantallas
   ([rendimiento](docs/PERFORMANCE.md)).
 
+## El mercado
+
+Las cifras que cita Al Tiro son públicas, tienen fecha y están registradas con su fuente primaria:
+
+- **22.1 millones de cuentas CoDi validadas** al 17 de noviembre de 2025 (Banco de México, codi.org.mx).
+- **1,081 comercios inscritos en CoDi** al cierre de 2025 (Banco de México, Informe Anual 2025, p. 20).
+- **85% de las personas encuestadas** usa efectivo con más frecuencia para compras de hasta MXN 500 en 2024 (INEGI y CNBV, ENIF 2024, p. 59).
+- **Ticket promedio de MXN 94.90** en Tiendas 3B en 2025 (su reporte 4T25 ante la SEC, 11 de marzo de 2026).
+
+El [estudio de mercado](docs/MARKET_STUDY.md) explica la brecha y lo que no se mide; el
+[registro de cifras](docs/evidence/figure-register.md) lleva cada número a su fuente y fecha de
+corte, y [market-research-gaps.md](docs/evidence/market-research-gaps.md) enumera lo que no se pudo
+verificar. Las mismas tarjetas están en el landing en [`/#mercado`](https://al-tiro.onrender.com/#mercado).
+
 ## Documentación
 
 | Documento | Qué responde |
@@ -131,6 +145,9 @@ estáticas de cada tabla se generan desde la misma fuente.
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Arquitectura hexagonal, puertos y adaptadores, flujos |
 | [`docs/integrations/mcp.md`](docs/integrations/mcp.md) | Servidor MCP fase 1: herramientas, recursos, prompt y límites |
 | [`docs/IMPACT.md`](docs/IMPACT.md) | El problema con fuentes y el caso público de Tiendas 3B |
+| [`docs/MARKET_STUDY.md`](docs/MARKET_STUDY.md) | La oportunidad con cifras con fuente y fecha, sin estimación de tamaño de mercado |
+| [`docs/evidence/figure-register.md`](docs/evidence/figure-register.md) | Cada cifra publicada, su fuente primaria y su fecha de corte |
+| [`docs/evidence/market-research-gaps.md`](docs/evidence/market-research-gaps.md) | Lo que no se pudo verificar y la URL exacta para el dueño |
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | Cómo se sostiene Al Tiro sin tocar el dinero de los comercios |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Rendimiento y accesibilidad medidos |
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Despliegue, secretos, rollback y monitoreo |

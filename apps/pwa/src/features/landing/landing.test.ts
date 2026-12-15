@@ -74,7 +74,9 @@ describe('landing screen (#362)', () => {
 
     // Landmarks: the band's header (wordmark + way in) inside the hero, main, footer.
     expect(view.querySelector('.landing__hero header.landing__top')).not.toBeNull();
-    expect(view.querySelector('main.landing__main')).not.toBeNull();
+    // One main landmark per page: the shell's `<main id="app">`, never a nested one (#419).
+    expect(view.querySelector('div.landing__main')).not.toBeNull();
+    expect(view.querySelector('main')).toBeNull();
     expect(view.querySelector('footer.landing__footer')).not.toBeNull();
 
     // The hero's primary action is "Probar la demo" (#399): it opens the login with the accounts
@@ -114,7 +116,7 @@ describe('landing screen (#362)', () => {
       ...DEMO_ACCOUNTS.map((account) => demoCopy.copyEmail(demoCopy.roles[account.role], account.email)),
     ]);
     expect(view.querySelector('.landing__demo .landing__section-title')?.textContent).toBe(demoCopy.title);
-    expect(view.querySelector('.landing__section-lede')?.textContent).toBe(copy.demo.lede);
+    expect(view.querySelector('.landing__demo .landing__section-lede')?.textContent).toBe(copy.demo.lede);
     expect(view.querySelector('.landing__demo-note')?.textContent).toBe(copy.demo.note);
 
     // The footer links to the public repository, the public MCP page and the privacy notice.
@@ -245,9 +247,10 @@ describe('landing screen (#362)', () => {
       if (typeof value !== 'object' || value === null) return;
       for (const child of Object.values(value)) walk(child);
     };
-    // The landing and the "Guía de pruebas" section (#418) share the same promise: no speed,
-    // commission, savings or "first app" claim the hackathon rules cannot back.
+    // The landing, "El mercado" (#419) and the "Guía de pruebas" section (#418) share the same
+    // promise: no speed, commission, savings or "first app" claim the hackathon rules cannot back.
     walk(esMX.landing);
+    walk(esMX.market);
     walk(esMX.testGuide);
     const text = leaves.join('\n');
     expect(text).not.toMatch(/instantáne|en segundos|cero comisión|primera app|ahorros?\b/i);

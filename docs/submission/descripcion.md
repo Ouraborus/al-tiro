@@ -9,9 +9,10 @@ verifica en un escaneo. Sin terminal, sin comisión por venta, sin fila.
 
 ## El problema
 
-En México, **85% de las compras de hasta 500 pesos se pagan en efectivo** (ENIF 2024). CoDi existe
-desde 2019, pero a finales de 2025 tenía **22.1 millones de cuentas y solo 1,081 comercios enrolados**
-(Banxico). La red ya está; falta el software en la caja.
+**85% de las personas encuestadas usa efectivo con más frecuencia para compras de hasta $500**
+(ENIF 2024). CoDi existe desde 2019; al 17 de noviembre de 2025 tenía **22.1 millones de cuentas
+validadas** y, al cierre, **1,081 comercios inscritos** (Banxico). La red ya está; falta el
+software en la caja.
 
 ## Cómo usa la API de pey
 
@@ -52,9 +53,9 @@ confirmó el pago, Al Tiro emitió el comprobante y el personal validó la salid
 
 ## Impacto
 
-El 85 % de las compras de hasta MXN 500 se pagaron en efectivo (ENIF 2024); CoDi tiene 22.1 millones
-de cuentas y solo 1,081 comercios inscritos (Banxico, 2025). Al Tiro no publica estimaciones:
-muestra las ventas en `/panel`.
+CoDi tenía 22.1 millones de cuentas validadas al 17 de noviembre de 2025 y, al cierre de 2025,
+1,081 comercios inscritos (Banxico). Al Tiro no publica estimaciones: muestra las ventas en
+`/panel`.
 
 ## Enlaces
 
