@@ -73,7 +73,7 @@ and `docs/evidence/lighthouse*/`.
   remaining main-thread time is entry-bundle Script Evaluation (~1.1 s under the 4× throttle), not
   the camera decode; hardware attribution is still pending (#257).
 - The audit measured build `31d8751` (2026-12-04). The impact calculator screen (#269) landed after
-  it and is not part of these numbers.
+  the audit and was removed in #361, so it is not part of these numbers.
 
 ### Re-measure after inlining the entry CSS (2026-12-07, #263)
 
