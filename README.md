@@ -29,7 +29,7 @@ Built for **Hackatón México 2026** (hackatonmexico.com).
 ## Try it in two minutes
 
 <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
-**Hackathon note:** only the team's own store (`katia`, registered at `/alta` like any merchant's)
+**Hackathon note:** only the team's own store (`kati`, registered at `/alta` like any merchant's)
 charges real money, into the credential holder's pey account. Every other store runs in **demo
 mode**: simulated payments, and no keys are sent to pey or kept (`LIVE_PAYMENT_STORES`,
 [rules decision](docs/BUSINESS_MODEL.md#rules-decision-31)).
@@ -42,7 +42,7 @@ app. The buyer home is `/tiendas`.
 
 | Store | Link | How it charges |
 |---|---|---|
-| **Tienda de Katia** | [/s/katia](https://al-tiro.onrender.com/s/katia) | Real CoDi into the store's own account; the team's store, registered at `/alta` |
+| **Kati** | [/s/kati](https://al-tiro.onrender.com/s/kati) | Real CoDi into the store's own account; the team's store, registered at `/alta` |
 | **Súper Al Tiro Demo** | [/s/demo](https://al-tiro.onrender.com/s/demo) | Simulated bank: no money moves |
 
 - **One login for every role:** `/entrar` with the same email and password
