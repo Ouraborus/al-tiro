@@ -116,6 +116,14 @@ export const merchantOnboarding = {
   submit: 'Crear mi tienda',
   submitting: 'Creando tu tienda',
   /**
+   * Optional pointer to the public MCP page (#426). Only for merchants who already use an AI
+   * assistant; it is not a step, a field or a way to register the store.
+   */
+  mcp: {
+    text: '¿Usas un asistente de IA? Puede ayudarte a validar tu catálogo y a generar etiquetas de código de barras.',
+    link: 'Conoce el servidor MCP',
+  },
+  /**
    * The merchant's existing stores, read from the API above the create form. The device record
    * is only an offline fallback: a returning merchant on a new phone sees the same list.
    */

@@ -78,8 +78,9 @@ through the test paths and the demo catalog without reading the repo.
 5. Staff scan the receipt QR: Al Tiro proves it is genuine and paid, shows what was bought, and a
    risk-based policy decides random quick checks.
 6. A merchant registers at `/alta`, prints its entry QR and follows sales, peak hours and exit
-   checks in `/panel` ([merchant onboarding](docs/MERCHANT_ONBOARDING.md)); after the hackathon its
-   payments go live once its own pey account is `ACTIVE`.
+   checks in `/panel` ([merchant onboarding](docs/MERCHANT_ONBOARDING.md)); the screen also offers
+   the optional [MCP page](https://al-tiro.onrender.com/mcp) for merchants who use an AI assistant.
+   After the hackathon its payments go live once its own pey account is `ACTIVE`.
 
 ## Architecture diagrams
 
@@ -148,7 +149,7 @@ verified. The same tiles are on the landing at [`/#mercado`](https://al-tiro.onr
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring |
 | [`docs/HACKATHON_CONSTRAINTS.md`](docs/HACKATHON_CONSTRAINTS.md) | Official rules and the compliance checklist |
 | [`/privacidad`](https://al-tiro.onrender.com/privacidad) | Published privacy notice |
-| [`/mcp`](https://al-tiro.onrender.com/mcp) | Public MCP page: phase 1, local stdio setup and limits |
+| [`/mcp`](https://al-tiro.onrender.com/mcp) | Public MCP page: phase 1, local stdio setup and limits; linked from the landing and the store form |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
 | [`DECLARACION.md`](DECLARACION.md) | Prior and third-party components |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Setup, scripts, tests and documentation workflow |

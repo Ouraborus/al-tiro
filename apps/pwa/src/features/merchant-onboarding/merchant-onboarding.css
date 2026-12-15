@@ -202,6 +202,39 @@
   font-weight: var(--weight-semibold);
 }
 
+/* Optional pointer to the public MCP page (#426): quiet text below the form, outside the card
+   on desktop, with a real 44 px link target and no banner or background. */
+.onboarding__mcp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-1);
+  inline-size: 100%;
+  max-inline-size: 36rem;
+}
+
+.onboarding__mcp-text {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.onboarding__mcp-link {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  min-block-size: var(--tap-min);
+  color: var(--color-brand-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Done: the entry QR ---------- */
 
 .onboarding__done {

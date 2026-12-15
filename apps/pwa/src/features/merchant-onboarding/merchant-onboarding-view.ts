@@ -142,7 +142,7 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
     const stores = el('section', 'onboarding__stores');
     stores.setAttribute('aria-labelledby', 'onboarding-stores-heading');
     this.storesSection = stores;
-    content.append(stores, this.form(copy));
+    content.append(stores, this.form(copy), this.mcpNotice(copy));
     const announcer = el('p', 'at-visually-hidden');
     announcer.setAttribute('role', 'status');
     this.announcer = announcer;
@@ -535,6 +535,19 @@ export class MerchantOnboardingView extends HTMLElement implements FeatureView {
       void this.submit(name.input.value, branch.input.value);
     });
     return form;
+  }
+
+  /**
+   * Optional pointer to the public MCP page (#426): one quiet line and a real link, below the
+   * primary action and outside the form, so it is never a required step or part of the submit.
+   */
+  private mcpNotice(copy: Copy): HTMLElement {
+    const notice = el('div', 'onboarding__mcp');
+    notice.append(
+      el('p', 'onboarding__mcp-text', copy.mcp.text),
+      link('onboarding__mcp-link', copy.mcp.link, PATHS.mcp),
+    );
+    return notice;
   }
 
   /** A create failure the shared error state renders; the copy is this screen's (ADR-0015). */
