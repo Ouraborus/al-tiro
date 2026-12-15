@@ -81,8 +81,10 @@ catálogo demo sin leer el repositorio.
 5. El personal escanea el QR del comprobante: Al Tiro prueba que es auténtico y está pagado,
    muestra qué se compró y una política de riesgo decide revisiones rápidas al azar.
 6. Un comerciante se registra en `/alta`, imprime su QR de entrada y sigue sus ventas, horas pico y
-   revisiones de salida en `/panel` ([alta de comercios](docs/MERCHANT_ONBOARDING.md)); después de
-   la hackatón sus pagos pasan a reales cuando su propia cuenta de pey está `ACTIVE`.
+   revisiones de salida en `/panel` ([alta de comercios](docs/MERCHANT_ONBOARDING.md)); la pantalla
+   también ofrece la [página del MCP](https://al-tiro.onrender.com/mcp) opcional para comerciantes
+   que usan un asistente de IA. Después de la hackatón sus pagos pasan a reales cuando su propia
+   cuenta de pey está `ACTIVE`.
 
 ## Diagramas de arquitectura
 
@@ -153,7 +155,7 @@ verificar. Las mismas tarjetas están en el landing en [`/#mercado`](https://al-
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Despliegue, secretos, rollback y monitoreo |
 | [`docs/HACKATHON_CONSTRAINTS.md`](docs/HACKATHON_CONSTRAINTS.md) | Reglas oficiales y lista de cumplimiento |
 | [`/privacidad`](https://al-tiro.onrender.com/privacidad) | Aviso de privacidad publicado |
-| [`/mcp`](https://al-tiro.onrender.com/mcp) | Página pública del servidor MCP: fase 1, cómo probarlo y sus límites |
+| [`/mcp`](https://al-tiro.onrender.com/mcp) | Página pública del servidor MCP: fase 1, cómo probarlo y sus límites; enlazada desde la landing y el alta |
 | [`docs/adr/`](docs/adr/) | Registros de decisiones de arquitectura |
 | [`DECLARACION.md`](DECLARACION.md) | Componentes previos y de terceros |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Instalación, comandos, pruebas y flujo de documentación |
