@@ -10,7 +10,8 @@ import { signInBuyer } from './support/roles';
  *
  * The test API runs without `MEDIA_PATH`, exactly like a deployment with no media: the videos
  * section must be absent, not an empty player. Media itself is covered by the API tests, which
- * use a temporary directory with tiny fixture files.
+ * use a temporary directory with tiny fixture files. The video-present case below stubs the
+ * endpoint so the landing can be tested without committing a video to the repository.
  */
 test('a visitor understands Al Tiro and reaches the login in one tap', async ({ page }) => {
   await page.goto('/');
@@ -88,6 +89,38 @@ test('a visitor understands Al Tiro and reaches the login in one tap', async ({ 
   await expect(page.locator('.landing__stage')).toBeInViewport();
   await expectAboveTheFold(page, hero.getByRole('link', { name: 'Probar la demo' }));
   await page.screenshot({ path: 'docs/screenshots/landing-desktop.png', fullPage: true, scale: 'css' });
+});
+
+test('the videos section lists the manifest entry when the deployment has media (#362)', async ({ page }) => {
+  await page.route('**/v1/landing/videos', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        {
+          title: 'Así funciona Al Tiro',
+          src: '/media/landing/al-tiro.mp4',
+          poster: '/media/landing/al-tiro.jpg',
+          captions: '/media/landing/al-tiro.es.vtt',
+        },
+      ]),
+    }),
+  );
+
+  await page.goto('/');
+
+  const section = page.locator('.landing__videos-section');
+  await expect(section).toBeVisible();
+  await expect(section.getByRole('heading', { level: 2, name: 'Míralo en acción' })).toBeVisible();
+  await expect(section.locator('.landing__video-title')).toHaveText('Así funciona Al Tiro');
+
+  // The listed entry is the final video, with its poster and caption track, behind the play facade.
+  const player = section.locator('video.landing__video-player');
+  await expect(player).toHaveCount(1);
+  await expect(player.locator('source')).toHaveAttribute('src', '/media/landing/al-tiro.mp4');
+  await expect(player).toHaveAttribute('poster', '/media/landing/al-tiro.jpg');
+  await expect(player.locator('track')).toHaveAttribute('src', '/media/landing/al-tiro.es.vtt');
+  await expect(section.getByRole('button', { name: 'Reproducir: Así funciona Al Tiro' })).toBeVisible();
 });
 
 test('the landing keeps its hero actions inside the column at 200 % text (#399)', async ({ page }) => {
