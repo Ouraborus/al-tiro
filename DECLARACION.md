@@ -47,6 +47,7 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | tsx | Running TypeScript in development | MIT |
 | concurrently | Running API and PWA together in development | MIT |
 | Playwright (`@playwright/test`) | End-to-end tests on a phone-sized Chromium | Apache-2.0 |
+| axe-core | Accessibility checks in the landing E2E (WCAG 2.2 AA) | MPL-2.0 |
 | @resvg/resvg-js | Rendering the PWA icons from the logo (`npm run pwa:icons`) | MPL-2.0 |
 | Phosphor Icons (`@phosphor-icons/core`) | Icon set, compiled into CSS tokens | MIT |
 | @types/node, @types/express | Type definitions | MIT |

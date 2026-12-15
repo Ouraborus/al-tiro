@@ -8,6 +8,7 @@ import { app, demoAccounts, errorSystem, shell } from './es-MX/app';
 import { pricing } from './es-MX/pricing';
 import { home, storeEntry, scanner, cart, checkout, exitPass, purchases } from './es-MX/shopper';
 import { landing } from './es-MX/landing';
+import { testGuide } from './es-MX/test-guide';
 import { staff } from './es-MX/staff';
 import {
   access,
@@ -27,6 +28,7 @@ export const esMX = {
   errorSystem,
   pricing,
   landing,
+  testGuide,
   home,
   storeEntry,
   scanner,
