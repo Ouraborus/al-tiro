@@ -108,7 +108,7 @@ production, where turning it on is a boot error.
   `0264`) while MXN 1.00 settled; raise it to `1.00` if the demo's payer hits the same refusal.
   While the discount is on, values below MXN 0.01 or text `Money.parseDecimal` cannot parse stop
   the boot; with it off the setting has no effect.
-- **What it affects.** Every store of the debug deployment (`demo`, `katia` and any store
+- **What it affects.** Every store of the debug deployment (`demo`, `kati` and any store
   registered at `/alta`). It is a deployment setting, not a per-store one. Merchant revenue
   (`/panel`, `/admin`) sums the **charged** amount, so the dashboard shows the demonstration
   money honestly; the audit keeps weighing the value of the goods (the subtotal), so a MXN 0.01
@@ -209,29 +209,32 @@ single-origin setup the browser does not need CORS headers.
 
 Since #340 the team's store is not a fixture: it is registered through the product, exactly as a
 merchant would, and that exercises the real flow (store creation, role assignment, pey account).
-Do this once per deployment that must charge real CoDi; the `demo` store stays simulated.
+Do this once per deployment that must charge real CoDi; the `demo` store stays simulated. On the
+public demo the store is already registered as "Kati" (`kati`); do not register a second one.
 
-1. Deploy the build that includes #340 (migration 23 archives the old `store-katia` row and frees
-   the entry code `katia`; its charges and receipts stay in the database as evidence).
-   **The store must exist exactly once.** Before registering it, sign in as the platform admin,
-   open `/admin` and archive every test or duplicate store (**Archivar tienda**, with a reason,
-   #385): on the public demo that is "Kati" (`kati`), "Tienda Kati CDMX" (`tienda-kati-cdmx`) and
-   the ownerless "Tienda de Katia" (`katia-archivo`). An archived store leaves the directory and
-   every list, its entry code opens nothing but stays reserved, its pey credentials are deleted
-   and its receipts stay verifiable. A seller can do the same for their own stores from `/alta`
-   (**Archivar**), and rename a store there (**Editar**) without changing its entry code.
+1. Deploy the build that includes #340 (migration 23 retires the old `store-katia` row: suspended,
+   entry code `katia-archivo`, simulated; its charges and receipts stay in the database as
+   evidence). **The store must exist exactly once.** Before registering it, sign in as the platform
+   admin, open `/admin` and archive every test or duplicate store (**Archivar tienda**, with a
+   reason, #385). On the public demo this is already done: the buyer directory lists only the
+   team's live store "Kati" (`kati` — do not archive it) and "Súper Al Tiro Demo" (`demo`); the
+   ownerless "Tienda de Katia" (`katia-archivo`) and "Tienda Kati CDMX" (`tienda-kati-cdmx`) are
+   archived. An archived store leaves the directory and every list, its entry code opens nothing
+   but stays reserved, its pey credentials are deleted and its receipts stay verifiable. A seller
+   can do the same for their own stores from `/alta` (**Archivar**), and rename a store there
+   (**Editar**) without changing its entry code.
 2. Open `/entrar` → **Crear cuenta** and sign up as **Vendedor** with email and password. Sign in
    with Google also creates sellers (ADR-0020); the email + password account is easier to hand to
    the team.
-3. Open `/alta`, register the store **"Tienda de Katia"** with entry code **`katia`** and copy the
+3. Open `/alta`, register the store **"Kati"** with entry code **`kati`** and copy the
    store id from the URL of `/alta/pagos/:storeId` (`/alta/stores` also lists it).
 4. Render → the service → Environment → set `LIVE_PAYMENT_STORES` to that store id (comma-separate
    more ids if needed) → redeploy. Until this is set, the store connects in demo mode even with an
    `ACTIVE` account.
 5. Open `/alta/pagos/:storeId` and paste the pey API key and its `whsec_…` secret. The screen shows
    the store's webhook URL (`https://<service>.onrender.com/v1/webhooks/payments/<storeId>`); set
-   that URL on the key in the pey portal. The old `/v1/webhooks/payments/store-katia` URL does not
-   match the new store.
+   that URL on the key in the pey portal. The old `/v1/webhooks/payments/store-katia` URL belongs
+   to the retired `store-katia` row and does not match the new store.
 6. Open `/alta/equipo` and add the reviewer(s), assigning them the store.
 7. Charge MXN 1.00 from a buyer account, verify the receipt at `/staff`, and record the charge in
    [`docs/evidence/production-test.md`](evidence/production-test.md). Never run test charges

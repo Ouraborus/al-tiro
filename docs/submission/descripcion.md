@@ -4,8 +4,8 @@
 
 ## Qué es
 
-Al Tiro convierte el teléfono del cliente en la caja de la tienda: el cliente escanea sus productos, paga con CoDi desde su app bancaria y sale con un comprobante digital que el personal
-verifica en un escaneo. Sin terminal, sin comisión, sin fila.
+Al Tiro convierte el teléfono del cliente en la caja: el cliente escanea sus productos, paga con CoDi desde su app bancaria y sale con un comprobante digital que el personal
+verifica en un escaneo. Sin terminal, sin comisión por venta, sin fila.
 
 ## El problema
 
@@ -36,7 +36,7 @@ y el servidor decide si conviene contar la bolsa.
 
 ## Por qué es distinto
 
-- **Sin comisión ni hardware**: suscripción plana; no hay terminal ni porcentaje de la venta.
+- **Sin comisión por venta ni hardware**: cuota fija mensual por tienda; no hay terminal ni porcentaje de la venta.
 - **Comprobante verificable**: el personal no revisa cada bolsa; verifica criptográficamente cada
   compra.
 - **Revisión dirigida**: productos marcados y una tasa que se ajusta sola con las diferencias que
@@ -53,9 +53,9 @@ pago se confirmó **27 segundos** después, por la vía del webhook.
 
 El 85 % de las compras de hasta MXN 500 se pagaron en efectivo (ENIF 2024); CoDi tiene 22.1 millones
 de cuentas y solo 1,081 comercios inscritos (Banxico, 2025). Al Tiro no publica estimaciones de
-ahorro: solo muestra las ventas de la tienda en `/panel`.
+ahorro: solo muestra las ventas en `/panel`.
 
 ## Enlaces
 
-Demo: https://al-tiro.onrender.com · Tienda real del equipo (registrada en `/alta`): `/s/katia` · Tienda simulada: `/s/demo` ·
+Demo: https://al-tiro.onrender.com · Tienda real del equipo: Kati (`/s/kati`) · Tienda simulada: `/s/demo` ·
 Código: https://github.com/Ouraborus/al-tiro

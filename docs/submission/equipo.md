@@ -1,13 +1,13 @@
 # Equipo
 
-Pendiente de completar por el equipo. El portal pide que la lista coincida exactamente con la del
-registro, así que no se inventa aquí.
+Integrantes del equipo. El portal pide que la lista coincida exactamente con la del registro; los
+campos que todavía no tienen un valor real quedan como **[pendiente]** para que los complete el
+equipo.
 
 | Nombre | Rol | Contacto |
 |---|---|---|
-| [pendiente] | Producto y negocio | [pendiente] |
-| [pendiente] | Desarrollo | [pendiente] |
-| [pendiente] | Diseño y contenido | [pendiente] |
+| Katia Rodríguez García | [pendiente] | [pendiente] |
+| Esteban Cardona Álvarez | [pendiente] | [pendiente] |
 
 ## Contacto para la evaluación
 
@@ -18,7 +18,6 @@ registro, así que no se inventa aquí.
 ## Qué esperar de nosotros durante la evaluación
 
 - Respondemos dudas técnicas con el repositorio abierto.
-- Si la demo pública está dormida, la primera petición tarda hasta 30 segundos: es la instancia
-  gratuita, no un fallo.
+- La demo pública corre en el plan Starter: no se duerme ni tiene arranque en frío.
 - Cada cobro real queda registrado con su transacción de pey, y podemos mostrar la evidencia de
   cualquiera de ellos.

@@ -8,12 +8,12 @@ against <https://hackatonmexico.com/reglas> on 2026-12-14).
 
 | Deliverable | File | Limit | Status |
 |---|---|---|---|
-| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **496 words** (`wc -w`) |
-| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **966 words** (`wc -w`) |
-| Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, development tooling; video tools pending (#209) |
-| Team list and contact | [`equipo.md`](equipo.md) | — | **Pending: names and contact** |
+| Description | [`descripcion.md`](descripcion.md) | ≤ 500 words | **495 words** (`wc -w`) |
+| Test instructions | [`instrucciones-de-prueba.md`](instrucciones-de-prueba.md) | ≤ 1000 words | **970 words** (`wc -w`) |
+| Declaration of prior and third-party work | [`../../DECLARACION.md`](../../DECLARACION.md) | — | Complete: runtime, data, development tooling, video |
+| Team list and contact | [`equipo.md`](equipo.md) | — | **Names written: Katia Rodríguez García and Esteban Cardona Álvarez**; roles and contact [pendiente] |
 | Repository access for judges | <https://github.com/Ouraborus/al-tiro> | — | Public: no invitation needed |
-| Public demo | <https://al-tiro.onrender.com> (real: `/s/katia`, the team's store registered at `/alta`; simulated: `/s/demo`) | — | Live |
+| Public demo | <https://al-tiro.onrender.com> (real: `/s/kati`, the team's store registered at `/alta`; simulated: `/s/demo`) | — | Live |
 | Video ≤ 3 min | — | ≤ 3 min | Pending (#29, #208) |
 | Real CoDi charge | [`../evidence/production-test.md`](../evidence/production-test.md) | — | 1 of 3 (#23) |
 
@@ -28,7 +28,7 @@ wc -w descripcion.md instrucciones-de-prueba.md
 
 ## Before submitting
 
-- [ ] Fill `equipo.md` (names, roles, contact) and confirm the member list matches the portal.
+- [ ] Complete roles and contact in `equipo.md` and confirm the member list matches the portal.
 - [ ] Publish the video (#29) and add its link to the description page and the portal.
 - [ ] Two more real charges and one expired request (#23), then update the evidence file.
 - [x] Repository is public, so the judges have read access (no invitation needed).
@@ -38,5 +38,5 @@ wc -w descripcion.md instrucciones-de-prueba.md
 ## Things the description deliberately does not claim
 
 No partnership with Tiendas 3B, pey or Banco de México; no measured conversion; no CFDI issuance; no
-MCP server (not built yet). Every number in the description is sourced in
+MCP server in the description (phase 1 exists in `apps/mcp` as a local stdio server, not part of the live demo). Every number in the description is sourced in
 [`../IMPACT.md`](../IMPACT.md); Al Tiro publishes no savings estimate.
