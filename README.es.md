@@ -133,6 +133,7 @@ estáticas de cada tabla se generan desde la misma fuente.
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Despliegue, secretos, rollback y monitoreo |
 | [`docs/HACKATHON_CONSTRAINTS.md`](docs/HACKATHON_CONSTRAINTS.md) | Reglas oficiales y lista de cumplimiento |
 | [`/privacidad`](https://al-tiro.onrender.com/privacidad) | Aviso de privacidad publicado |
+| [`/mcp`](https://al-tiro.onrender.com/mcp) | Página pública del servidor MCP: fase 1, cómo probarlo y sus límites |
 | [`docs/adr/`](docs/adr/) | Registros de decisiones de arquitectura |
 | [`DECLARACION.md`](DECLARACION.md) | Componentes previos y de terceros |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Instalación, comandos, pruebas y flujo de documentación |

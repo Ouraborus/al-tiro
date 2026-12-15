@@ -129,6 +129,7 @@ source.
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Deployment, secrets, rollback and monitoring |
 | [`docs/HACKATHON_CONSTRAINTS.md`](docs/HACKATHON_CONSTRAINTS.md) | Official rules and the compliance checklist |
 | [`/privacidad`](https://al-tiro.onrender.com/privacidad) | Published privacy notice |
+| [`/mcp`](https://al-tiro.onrender.com/mcp) | Public MCP page: phase 1, local stdio setup and limits |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
 | [`DECLARACION.md`](DECLARACION.md) | Prior and third-party components |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Setup, scripts, tests and documentation workflow |
