@@ -12,7 +12,7 @@
 connects its own pey account and prints an entry QR; shoppers scan their own products, pay with
 **CoDi through the pey API** straight into that merchant's account, and leave with a signed
 digital receipt that staff verify in one scan instead of queuing at the till. Sales go straight to
-each merchant; Al Tiro sells a flat software subscription, never a commission
+each merchant; Al Tiro sells a flat software subscription, never a commission on sales
 ([business model](docs/BUSINESS_MODEL.md)).
 
 Built for **Hackatón México 2026** (hackatonmexico.com).

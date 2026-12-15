@@ -5,7 +5,7 @@
 ## Qué es
 
 Al Tiro convierte el teléfono del cliente en la caja de la tienda: el cliente escanea sus productos, paga con CoDi desde su app bancaria y sale con un comprobante digital que el personal
-verifica en un escaneo. Sin terminal, sin comisión, sin fila.
+verifica en un escaneo. Sin terminal, sin comisión por venta, sin fila.
 
 ## El problema
 
@@ -36,7 +36,7 @@ y el servidor decide si conviene contar la bolsa.
 
 ## Por qué es distinto
 
-- **Sin comisión ni hardware**: suscripción plana; no hay terminal ni porcentaje de la venta.
+- **Sin comisión por venta ni hardware**: cuota fija mensual por tienda; no hay terminal ni porcentaje de la venta.
 - **Comprobante verificable**: el personal no revisa cada bolsa; verifica criptográficamente cada
   compra.
 - **Revisión dirigida**: productos marcados y una tasa que se ajusta sola con las diferencias que
