@@ -581,9 +581,10 @@ current destination is marked with `aria-current="page"` and the entries are com
 sheet opens from the device's session hint (ADR-0011), never from cached permissions. Screens add
 only the trigger (`createMenuTrigger(strings, context.openMenu)`) to their top row, so every
 screen, including the scanner, the staff verification screen, the 404 and the load-failed
-message, can reach the rest of the app. The one exception is the public `/privacidad` notice: it
-is a legal leaf opened from the app and its wordmark links home. Links are plain `<a href>` handled by the router, which
-closes the sheet, swaps the screen with its directional transition and focuses the new `<h1>`;
+message, can reach the rest of the app. The public leaves (`/privacidad` and `/mcp`) are the
+exception: they need no session, are opened from the landing and their wordmark links home. Links
+are plain `<a href>` handled by the router, which closes the sheet, swaps the screen with its
+directional transition and focuses the new `<h1>`;
 the sheet also closes on Escape, light dismiss, its close button and `popstate`.
 
 ## Payment-account lifecycle (suspension and offboarding)

@@ -1,0 +1,338 @@
+/* Public MCP server page (`/mcp`, #422). Tokens and primitives only (DESIGN.md). */
+
+.mcp {
+  grid-template-rows: auto 1fr;
+}
+
+.mcp__wordmark {
+  min-block-size: var(--tap-min);
+}
+
+.mcp__title {
+  margin: 0;
+  font-size: var(--text-title-1);
+  text-wrap: balance;
+  outline: none;
+}
+
+.mcp__lede {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.mcp__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+}
+
+.mcp__tag {
+  font-size: var(--text-small);
+}
+
+.mcp__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--page-gutter) max(var(--space-10), var(--safe-bottom));
+}
+
+.mcp__section {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.mcp__section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mcp__heading {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--text-title-2);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.mcp__badge {
+  flex: none;
+}
+
+.mcp__text {
+  max-inline-size: 60ch;
+  margin: 0;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+/* Phase 1 inventory: one surface holds the three groups, separated by hairlines. */
+.mcp__catalog {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  min-inline-size: 0;
+}
+
+.mcp__group {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.mcp__group + .mcp__group {
+  padding-block-start: var(--space-5);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.mcp__group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.mcp__tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  --icon-size: 1.15rem;
+}
+
+.mcp__group-title {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--text-title-3);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.mcp__items {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-inline-size: 0;
+}
+
+.mcp__item {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.mcp__item-name {
+  justify-self: start;
+  max-inline-size: 100%;
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.mcp__item-text {
+  margin: 0;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+/* Boundaries: a plain ruled list, deliberately not another card. */
+.mcp__limits {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp__limit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.mcp__limit:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.mcp__limit-icon {
+  margin-block-start: 0.15em;
+  color: var(--color-brand-text);
+  --icon-size: 1.25rem;
+}
+
+.mcp__limit-text {
+  margin: 0;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.mcp__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+}
+
+.mcp__notice-icon {
+  margin-block-start: 0.15em;
+  --icon-size: 1.25rem;
+}
+
+.mcp__notice-text {
+  margin: 0;
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+/* Setup snippets: the code scrolls inside its own box so the page never scrolls sideways. */
+.mcp__snippet {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.mcp__snippet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.mcp__snippet-label {
+  color: var(--color-ink);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.mcp__copy[data-copied] .mcp__copy-icon {
+  color: var(--color-brand);
+}
+
+.mcp__copy-status {
+  min-block-size: 1.4em;
+  margin: 0;
+  color: var(--color-brand-text);
+  font-size: var(--text-small);
+}
+
+.mcp__copy-status[data-state='error'] {
+  color: var(--color-danger-text);
+}
+
+.mcp__pre {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-sunken);
+  color: var(--color-ink);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  line-height: 1.55;
+  tab-size: 2;
+}
+
+.mcp__code {
+  font-family: inherit;
+  white-space: pre;
+}
+
+.mcp__hint {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--text-small);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+/* Planned phases: two ruled columns on wide screens, one after the other on a phone. */
+.mcp__phases {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp__phase {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding-block-start: var(--space-4);
+  border-block-start: 2px solid var(--color-line);
+}
+
+.mcp__phase-step {
+  justify-self: start;
+}
+
+.mcp__phase-title {
+  margin: 0;
+  font-size: var(--text-title-3);
+  text-wrap: balance;
+}
+
+.mcp__phase-text {
+  margin: 0;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.mcp__links {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.mcp__home {
+  margin-block-start: var(--space-2);
+}
+
+@media (min-width: 48rem) {
+  .mcp {
+    --screen-max: 40rem;
+  }
+
+  .mcp__content {
+    padding-block-start: var(--space-8);
+  }
+
+  .mcp__phases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6);
+  }
+}

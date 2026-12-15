@@ -410,9 +410,11 @@ export class LandingView extends HTMLElement implements FeatureView {
     repo.href = 'https://github.com/Ouraborus/al-tiro';
     repo.target = '_blank';
     repo.rel = 'noopener noreferrer';
+    const mcp = el('a', 'landing__footer-link', copy.footer.mcp);
+    mcp.href = PATHS.mcp;
     const privacy = el('a', 'landing__footer-link', copy.footer.privacy);
     privacy.href = PATHS.privacy;
-    links.append(repo, privacy);
+    links.append(repo, mcp, privacy);
     footer.append(el('p', 'landing__footer-made', copy.footer.madeFor), links);
     return footer;
   }

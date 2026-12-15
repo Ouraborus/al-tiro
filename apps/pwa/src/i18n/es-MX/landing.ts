@@ -68,6 +68,7 @@ export const landing = {
   footer: {
     madeFor: 'Hecho para Hackatón México 2026',
     repo: 'Código en GitHub',
+    mcp: 'Asistente MCP',
     privacy: 'Aviso de privacidad',
   },
 } as const;

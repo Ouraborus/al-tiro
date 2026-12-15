@@ -1,6 +1,7 @@
 import type { AccountRoleDto, LandingVideoDto } from '@al-tiro/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewContext } from '../../app/feature';
+import { PATHS } from '../../app/paths';
 import { compileRoute } from '../../app/route-pattern';
 import { roleHome } from '../../app/roles';
 import { testServices } from '../../app/test-support';
@@ -116,11 +117,15 @@ describe('landing screen (#362)', () => {
     expect(view.querySelector('.landing__section-lede')?.textContent).toBe(copy.demo.lede);
     expect(view.querySelector('.landing__demo-note')?.textContent).toBe(copy.demo.note);
 
-    // The footer links to the public repository and the privacy notice.
+    // The footer links to the public repository, the public MCP page and the privacy notice.
     const repo = [...view.querySelectorAll<HTMLAnchorElement>('.landing__footer-link')].find(
       (link) => link.textContent === copy.footer.repo,
     );
     expect(repo?.getAttribute('href')).toBe('https://github.com/Ouraborus/al-tiro');
+    const mcp = [...view.querySelectorAll<HTMLAnchorElement>('.landing__footer-link')].find(
+      (link) => link.textContent === copy.footer.mcp,
+    );
+    expect(mcp?.getAttribute('href')).toBe(PATHS.mcp);
     expect(view.querySelector<HTMLAnchorElement>('.landing__footer-link[href="/privacidad"]')).not.toBeNull();
   });
 
