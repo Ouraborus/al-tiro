@@ -77,13 +77,21 @@ describe('landing screen (#362)', () => {
     expect(view.querySelector('footer.landing__footer')).not.toBeNull();
 
     // The hero's primary action is "Probar la demo" (#399): it opens the login with the accounts
-    // visible. "Inicio" stays as the quiet second action, and the band's top row keeps its own.
+    // visible. "Inicio" stays as the quiet second action, and "Guía de pruebas" (#418) is the
+    // quiet third one that jumps to the guide on the same page. The band's top row keeps its own.
     const heroLinks = [...view.querySelectorAll<HTMLAnchorElement>('.landing__hero-copy a')];
-    expect(heroLinks.map((link) => link.textContent)).toEqual([copy.hero.demoCta, copy.hero.cta]);
+    expect(heroLinks.map((link) => link.textContent)).toEqual([
+      copy.hero.demoCta,
+      copy.hero.cta,
+      esMX.testGuide.heroLink,
+    ]);
     expect(heroLinks[0]?.getAttribute('href')).toBe(DEMO_ACCOUNTS_OPEN_HREF);
     expect(DEMO_ACCOUNTS_OPEN_HREF).toBe('/entrar?cuentas=abiertas');
     expect(heroLinks[0]?.classList.contains('at-button--primary')).toBe(true);
     expect(heroLinks[1]?.classList.contains('at-button--ghost')).toBe(true);
+    expect(heroLinks[2]?.classList.contains('landing__guide-link')).toBe(true);
+    expect(heroLinks[2]?.getAttribute('href')).toBe('#pruebas');
+    expect(heroLinks[2]?.dataset['router']).toBe('off');
     expect(view.querySelector('.landing__hero-actions')).not.toBeNull();
 
     // One intent, one label: "Inicio" in the band's top row, in the hero and at the end.
@@ -94,7 +102,8 @@ describe('landing screen (#362)', () => {
     // The four demo accounts and the shared password are published for the judges as copy
     // buttons (#383): password first, then one email per role, in the shared order.
     const demoCopy = esMX.demoAccounts;
-    const copyValues = [...view.querySelectorAll('at-copy-value')];
+    // The demo card's own copy widgets; the guide's catalog has its own copy buttons (#418).
+    const copyValues = [...view.querySelectorAll('.landing__demo at-copy-value')];
     expect(copyValues.map((value) => value.getAttribute('value'))).toEqual([
       DEMO_PASSWORD,
       ...DEMO_ACCOUNTS.map((account) => account.email),
@@ -231,7 +240,10 @@ describe('landing screen (#362)', () => {
       if (typeof value !== 'object' || value === null) return;
       for (const child of Object.values(value)) walk(child);
     };
-    walk(copy);
+    // The landing and the "Guía de pruebas" section (#418) share the same promise: no speed,
+    // commission, savings or "first app" claim the hackathon rules cannot back.
+    walk(esMX.landing);
+    walk(esMX.testGuide);
     const text = leaves.join('\n');
     expect(text).not.toMatch(/instantáne|en segundos|cero comisión|primera app|ahorros?\b/i);
   });

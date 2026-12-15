@@ -62,9 +62,11 @@ function inlineEntryCss(): Plugin {
 
 /**
  * Video is never part of the offline shell: the landing loop (#362) streams on demand, so a
- * shopper installing the app on a weak connection does not download it.
+ * shopper installing the app on a weak connection does not download it. The printable barcode
+ * sheet (#418) is the same: a 180 KB static page opened from the guide in another tab, not part of
+ * the app shell, so it stays out of the install download.
  */
-const NOT_PRECACHED = /\.(mp4|webm)$/i;
+const NOT_PRECACHED = /\.(mp4|webm)$|^codigos-demo\.html$/i;
 
 /** Files from `public/` that belong to the app shell (manifest, icons, favicon). */
 function publicFiles(dir: string): string[] {

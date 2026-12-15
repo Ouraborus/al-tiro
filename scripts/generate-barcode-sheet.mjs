@@ -1,17 +1,24 @@
 // Printable sheet with the demo catalog barcodes, for testing the scanner (test data only).
 //
-//   node scripts/generate-barcode-sheet.mjs
+//   node scripts/generate-barcode-sheet.mjs          # write both sheets
+//   node scripts/generate-barcode-sheet.mjs --check  # exit non-zero when either sheet is stale
 //
-// Reads apps/api/src/main/seed/demo-catalog.json and writes docs/demo/barcodes.html.
-// Open it in a browser and print it, or show it on a second screen and scan with the PWA.
+// Reads apps/api/src/main/seed/demo-catalog.json and writes the same HTML to two places:
+// docs/demo/barcodes.html (docs/demo/README.md points here) and apps/pwa/public/codigos-demo.html
+// (the landing "Guía de pruebas" links to it as the printable sheet). Open it in a browser and
+// print it, or show it on a second screen and scan with the PWA.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ean13Modules, gs1CheckDigit } from './lib/ean13.mjs';
+import { ean13Modules, scaleBarcode } from './lib/ean13.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const catalog = JSON.parse(readFileSync(resolve(root, 'apps/api/src/main/seed/demo-catalog.json'), 'utf8'));
-const OUTPUT = resolve(root, 'docs/demo/barcodes.html');
+const OUTPUTS = [
+  resolve(root, 'docs/demo/barcodes.html'),
+  resolve(root, 'apps/pwa/public/codigos-demo.html'),
+];
+const check = process.argv.slice(2).includes('--check');
 
 function ean13Svg(code) {
   const m = 2; // px per module
@@ -30,12 +37,6 @@ function ean13Svg(code) {
   return `<svg viewBox="0 0 ${width} 90" width="${width}" height="90" role="img" aria-label="EAN-13 ${code}">${bars}${text}</svg>`;
 }
 
-/** In-store scale label `20 IIIII WWWWW C` (weight in grams). */
-const scaleLabel = (itemCode, grams) => {
-  const body = `20${itemCode}${String(grams).padStart(5, '0')}`;
-  return `${body}${gs1CheckDigit(body)}`;
-};
-
 const money = (centavos) => `$${(centavos / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })}`;
 const escape = (s) =>
   String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -50,7 +51,7 @@ for (const p of catalog.products) {
       cards.push({
         title: `${p.name} · ${grams >= 1000 ? `${grams / 1000} kg` : `${grams} g`}`,
         detail: `Etiqueta de báscula · ${money(p.pricePerKgCentavos)}/kg → ${money(total)}`,
-        code: scaleLabel(p.itemCode, grams),
+        code: scaleBarcode(p.itemCode, grams),
       });
     }
   }
@@ -98,6 +99,26 @@ ${cards
 </html>
 `;
 
-mkdirSync(dirname(OUTPUT), { recursive: true });
-writeFileSync(OUTPUT, html);
-console.log(`Wrote ${cards.length} barcodes to ${OUTPUT}`);
+if (check) {
+  const stale = OUTPUTS.filter((output) => {
+    try {
+      return readFileSync(output, 'utf8') !== html;
+    } catch {
+      return true;
+    }
+  });
+  if (stale.length > 0) {
+    console.error(`Stale barcode sheet: ${stale.map((output) => relative(root, output)).join(', ')}`);
+    console.error('Run `node scripts/generate-barcode-sheet.mjs` to regenerate it.');
+    process.exit(1);
+  }
+  console.log(`Barcode sheets are in sync (${cards.length} codes, ${OUTPUTS.length} files)`);
+} else {
+  for (const output of OUTPUTS) {
+    mkdirSync(dirname(output), { recursive: true });
+    writeFileSync(output, html);
+  }
+  console.log(
+    `Wrote ${cards.length} barcodes to ${OUTPUTS.map((output) => relative(root, output)).join(' and ')}`,
+  );
+}

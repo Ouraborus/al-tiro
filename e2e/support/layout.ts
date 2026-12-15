@@ -5,10 +5,18 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * what every screen promises from 48rem up; each screen's own spec adds its layout.
  */
 
-/** The page never scrolls sideways (1 px of rounding allowed). */
+/**
+ * The page never scrolls sideways (1 px of rounding allowed).
+ *
+ * Measured against `document.documentElement.clientWidth`, not `window.innerWidth`: on a mobile
+ * emulation at 200 % text the layout viewport can grow to the overflowing content width, so
+ * `scrollWidth - innerWidth` reads 0 while the page is actually wider than the phone (#418).
+ */
 export const expectNoHorizontalOverflow = async (page: Page): Promise<void> => {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow, 'horizontal overflow in px').toBeLessThanOrEqual(1);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, 'horizontal overflow in px (scrollWidth − clientWidth)').toBeLessThanOrEqual(1);
 };
 
 /** The element's box, in CSS px. Throws instead of guessing when the element has no layout box. */

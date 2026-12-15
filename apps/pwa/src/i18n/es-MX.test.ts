@@ -5,6 +5,7 @@ import * as merchantNamespaces from './es-MX/merchant';
 import * as adminNamespaces from './es-MX/admin';
 import * as shopperNamespaces from './es-MX/shopper';
 import * as landingNamespaces from './es-MX/landing';
+import * as testGuideNamespaces from './es-MX/test-guide';
 import * as staffNamespaces from './es-MX/staff';
 import { pricing } from './es-MX/pricing';
 import { esMX } from './es-MX';
@@ -16,6 +17,7 @@ const EXPECTED = [
   'errorSystem',
   'pricing',
   'landing',
+  'testGuide',
   'home',
   'storeEntry',
   'scanner',
@@ -40,6 +42,7 @@ const NAMESPACE_MODULES = [
   appNamespaces,
   { pricing },
   landingNamespaces,
+  testGuideNamespaces,
   shopperNamespaces,
   staffNamespaces,
   merchantNamespaces,

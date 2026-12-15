@@ -13,10 +13,16 @@
   min-block-size: 100dvh;
   background: var(--color-canvas);
   color: var(--color-ink);
+  /* Reflow safety at 200 % text: a word or barcode that cannot fit breaks instead of widening
+     the page (#418). At normal sizes nothing changes. */
+  overflow-wrap: anywhere;
 }
 
 .landing__main {
   display: grid;
+  /* One constrained track: at 200 % text an auto column grows to the widest item's content and
+     stretches every section past the viewport (#418). */
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
 }
 
@@ -29,11 +35,14 @@
 
 .landing__section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
+  min-inline-size: 0;
   padding-block: var(--space-12) var(--space-4);
 }
 
 .landing__section-title {
+  max-inline-size: 100%;
   margin: 0;
   font-family: var(--font-display);
   font-size: clamp(1.875rem, 1.4rem + 2vw, 2.75rem);
@@ -65,9 +74,10 @@
 
 .landing__top-inner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-2) var(--space-4);
 }
 
 .landing__top .at-wordmark {
@@ -93,6 +103,7 @@
 
 .landing__hero-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-10);
   padding-block-start: var(--space-8);
 }
@@ -101,10 +112,13 @@
   display: grid;
   align-content: start;
   justify-items: start;
+  min-inline-size: 0;
 }
 
 .landing__title {
-  max-inline-size: 13ch;
+  /* `min(13ch, 100%)`: at 200 % text 13ch is wider than a 320 px phone, and the auto grid track
+     would stretch the whole band with it (#418). A word that still cannot fit breaks. */
+  max-inline-size: min(13ch, 100%);
   margin: 0;
   color: var(--color-on-band);
   font-family: var(--font-display);
@@ -112,6 +126,7 @@
   font-weight: 800;
   letter-spacing: -0.04em;
   line-height: 1.02;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
@@ -120,7 +135,7 @@
 }
 
 .landing__line {
-  max-inline-size: 34ch;
+  max-inline-size: min(34ch, 100%);
   margin: var(--space-5) 0 0;
   color: var(--color-on-band-muted);
   font-size: 1.125rem;
@@ -134,6 +149,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  min-inline-size: 0;
   max-inline-size: 100%;
   margin-block-start: var(--space-8);
 }
@@ -174,7 +190,7 @@
 }
 
 .landing__qr-hint {
-  max-inline-size: 36ch;
+  max-inline-size: min(36ch, 100%);
   margin: var(--space-4) 0 0;
   color: var(--color-on-band-muted);
   font-size: var(--text-small);
@@ -184,6 +200,8 @@
 .landing__stage {
   position: relative;
   inline-size: min(100%, 24rem);
+  max-inline-size: 100%;
+  min-inline-size: 0;
   justify-self: center;
   border-radius: var(--radius-xl);
   background: var(--landing-stage);
@@ -268,6 +286,7 @@
 /* ---------- Cómo funciona: three tiles, three grounds ---------- */
 .landing__steps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   margin: 0;
   padding: 0;
@@ -276,8 +295,10 @@
 
 .landing__step {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-content: start;
+  min-inline-size: 0;
   padding: var(--space-6);
   border-radius: var(--radius-xl);
   overflow: hidden;
@@ -299,6 +320,7 @@
 
 .landing__step-art {
   inline-size: min(100%, 13rem);
+  max-inline-size: 100%;
   block-size: auto;
   justify-self: center;
 }
@@ -327,13 +349,17 @@
 /* ---------- Para quién es: two statements, one rule between them ---------- */
 .landing__audience-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-8);
+  min-inline-size: 0;
 }
 
 .landing__audience-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-3);
+  min-inline-size: 0;
 }
 
 .landing__audience-card + .landing__audience-card {
@@ -372,17 +398,21 @@
 /* ---------- Prueba la demo (the judges' door) ---------- */
 .landing__demo-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
+  min-inline-size: 0;
   padding: var(--space-5);
   border-radius: var(--radius-xl);
   background: var(--color-band);
   color: var(--color-on-band);
   box-shadow: var(--shadow-2);
+  container-type: inline-size;
 }
 
 .landing__demo-password {
   display: flex;
   flex-wrap: wrap;
+  min-inline-size: 0;
   align-items: center;
   gap: var(--space-2);
   margin: 0;
@@ -404,6 +434,8 @@
 
 .landing__demo-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -412,6 +444,7 @@
 .landing__demo-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  min-inline-size: 0;
   align-items: center;
   gap: var(--space-1) var(--space-3);
   padding-block: var(--space-3);
@@ -432,6 +465,7 @@
 
 .landing__demo-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.1rem;
   min-inline-size: 0;
 }
@@ -455,11 +489,30 @@
   line-height: 1.45;
 }
 
+/* At 200 % text the card is too narrow for the icon column beside a copyable email (240 px is the
+   normal 320 px phone's content width): the row stacks and each value gets the full width (#418).
+   Normal phones stay side by side. */
+@container (max-width: 220px) {
+  .landing__demo-card .landing__demo-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing__demo-card .landing__demo-lead {
+    grid-row: auto;
+  }
+
+  .landing__demo-card .landing__demo-shows {
+    grid-column: 1;
+  }
+}
+
 /* ---------- Final call ---------- */
 .landing__final {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   justify-items: start;
+  min-inline-size: 0;
   /* A card inside the page gutter, its edge on the same line as the sections above. */
   margin-block: var(--space-12);
   margin-inline: max(var(--page-gutter), (100% - var(--landing-max)) / 2);
@@ -470,7 +523,7 @@
 }
 
 .landing__final-title {
-  max-inline-size: 16ch;
+  max-inline-size: min(16ch, 100%);
   margin: 0;
   font-family: var(--font-display);
   font-size: clamp(1.875rem, 1.4rem + 2vw, 2.75rem);
@@ -507,6 +560,7 @@
 .landing__footer-link {
   display: inline-flex;
   align-items: center;
+  max-inline-size: 100%;
   min-block-size: var(--tap-min);
   color: var(--color-brand-text);
 }
