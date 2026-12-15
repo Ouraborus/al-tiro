@@ -90,16 +90,16 @@ reconciliation tools **are** admitted.
   account; sales go straight to the merchant. Al Tiro never holds, routes or splits
   sales and never charges per CoDi request.
 - Al Tiro earns a flat software subscription from merchants, billed separately.
-- During the hackathon real charges happen only in the team's own store (entry code `katia`,
+- During the hackathon real charges happen only in the team's own store (entry code `kati`,
   registered at `/alta` like any merchant's, #340): it is a team member's own store and the money
-  lands in her own account, with her written consent. The seeded `demo` store is fictional and
-  always simulated. **No third-party credentials are used with pey at all (§8.1)**: a store
-  registered at `/alta` runs in demo mode, where the merchant can try the whole connection but
-  the key is checked by the simulated verifier only, never sent to pey, stored or logged, and
-  shoppers pay with the simulated bank. `LIVE_PAYMENT_STORES` (unset: no store may charge; set it
-  to the team's registered store id with the runbook in `docs/OPERATIONS.md`) decides which
-  stores may use a pey account, enforced in the use cases, the gateway resolver and at boot
-  (#31). <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
+  lands in the credential holder's own account, with their written consent. The seeded `demo`
+  store is fictional and always simulated. **No third-party credentials are used with pey at all
+  (§8.1)**: a store registered at `/alta` runs in demo mode, where the merchant can try the whole
+  connection but the key is checked by the simulated verifier only, never sent to pey, stored or
+  logged, and shoppers pay with the simulated bank. `LIVE_PAYMENT_STORES` (unset: no store may
+  charge; set it to the team's registered store id with the runbook in `docs/OPERATIONS.md`)
+  decides which stores may use a pey account, enforced in the use cases, the gateway resolver and
+  at boot (#31). <!-- HACKATHON(#31): remove after Hackatón México 2026 -->
 - **The demo discount is real and visible (#330, ADR-0024).** On the public demo
   (`APP_ENV=debug`) every basket is charged `DEMO_DISCOUNT_CHARGE` (default MXN 0.01) instead of
   the shelf total, through the merchant's own pey account. The charge is real money and the
@@ -114,8 +114,8 @@ reconciliation tools **are** admitted.
   legal advice. §7.7 asks a team **with doubts** to consult
   before applications close. We removed the doubt instead of asking: Al Tiro is a point of sale
   and management system (allowed by §7.4), every real charge uses the credential holder's own
-  key into her own account (§7.3(c), §8.1), no third-party credential is used with pey during the
-  hackathon, and the subscription is a software fee, never a price per CoDi charge. Reasoning
+  key into their own account (§7.3(c), §8.1), no third-party credential is used with pey during
+  the hackathon, and the subscription is a software fee, never a price per CoDi charge. Reasoning
   in `docs/BUSINESS_MODEL.md` §"Rules decision". If a new doubt appears before Dec 15, 23:59,
   §7.7 applies again.
 
@@ -198,10 +198,13 @@ reconciliation tools **are** admitted.
 - [x] Public demo URL works on mobile without invitation; test credentials listed
       (`https://al-tiro.onrender.com/entrar`, one login and the four demo roles, in `README.md`;
       the reviewer account enters `/staff`)
-- [ ] Video ≤ 3 min shows the full CoDi charge
-- [ ] Description ≤ 500 words, explains pey usage explicitly
-- [ ] Test instructions ≤ 1000 words
-- [ ] `DECLARACION.md` complete and linked
+- [ ] Video ≤ 3 min shows the full CoDi charge (published on the landing page; final review,
+      subtitles and portal link pending, #208)
+- [x] Description ≤ 500 words, explains pey usage explicitly (495 words by `wc -w`;
+      `docs/submission/descripcion.md`, counted in `docs/submission/README.md`)
+- [x] Test instructions ≤ 1000 words (970 words by `wc -w`;
+      `docs/submission/instrucciones-de-prueba.md`, counted in `docs/submission/README.md`)
+- [x] `DECLARACION.md` complete and linked (runtime, data, development tooling, video)
 - [x] Judges have read access to the repo (public: <https://github.com/Ouraborus/al-tiro>)
 - [x] No secrets in the repo or client bundle (checked 2026-12-01: `.env` untracked, API key
       absent from `apps/pwa/dist`)
@@ -209,6 +212,8 @@ reconciliation tools **are** admitted.
       `README.md`)
 - [x] Every number in our materials is sourced (`docs/IMPACT.md` §1 and §4–§8;
       `docs/EVALUATION_MAP.md`), and we publish no savings estimate of our own
-- [ ] Member list matches the portal
+- [x] Member list written in `docs/submission/equipo.md`: Katia Rodríguez García and Esteban
+      Cardona Álvarez (roles and contact `[pendiente]` for the owner to complete)
+- [ ] Member list matches the portal (the owner confirms when applying)
 - [ ] Demo, video and repo stay available until at least Jan 31, 2027 (required at
       least until results)

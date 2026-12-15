@@ -50,6 +50,33 @@ None. All code in this repository was created from November 30, 2026 onwards.
 | @types/node, @types/express | Type definitions | MIT |
 | @types/compression | Type definitions for `compression` | MIT |
 
+### Video
+
+The submission video was produced in December 2026, within the hackathon. The animated acts
+(intro, outro, acts 1–2 and act 4) are original: every model, scene and script was built for this
+project, with no third-party logos or real people. Act 3 is a real recording of a CoDi charge in
+production. The video sources are not published in this repository yet (#206).
+
+| Component | Use | Licence |
+|---|---|---|
+| ElevenLabs | Voice-over (`eleven_v4`, voice "Jaime – Mexican Spanish Narrator"), sound effects (`eleven_text_to_sound_v3`) and music (`eleven_music_v2_5`) | ElevenLabs terms of service (paid Creator plan) |
+| Three.js | 3D scenes of the animated acts (0.170.0) | MIT |
+| Playwright + Chromium | Frame-by-frame rendering of the 3D scenes in headless Chromium (`playwright-core` 1.57.0) | Apache-2.0 (Playwright); BSD-3-Clause and other open-source licences (Chromium) |
+| HyperFrames | Rendering the intro and outro compositions (0.10.29) | Apache-2.0 |
+| GSAP | Animation of the intro and outro (3.15.1) | GSAP Standard License |
+| Pillow (PIL) | Composing the intro and outro logo layers | MIT-CMU |
+| ffmpeg | Encoding (H.264/AAC), audio mixing and joining the master | FFmpeg licence (LGPL/GPL build) |
+| Claude | Assistance in code and tooling (screenplay, 3D scenes and video tooling) | Anthropic terms of service |
+| DeepSeek | Assistance in code and tooling | DeepSeek terms of use |
+
+The final voice, sound effects and music were generated on the paid Creator plan; the free-plan
+takes are not used. ElevenLabs states that paid plans include a commercial licence, provided the
+content does not use Beta Services
+([help centre](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform)).
+The intro and outro use the project typefaces listed under Runtime (Bricolage Grotesque and
+Instrument Sans, SIL OFL 1.1), the project's own logo and ElevenLabs sound effects; the 3D scenes
+use the system UI sans stack. No stock footage, stock images or stock music are used.
+
 ### Guidance and design resources
 
 | Resource | Use | Licence |
