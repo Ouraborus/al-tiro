@@ -1158,12 +1158,12 @@ not one warn line:
   ```bash
   # Reviewer account bearer token from POST /v1/merchant/sessions (ADR-0022).
   curl -s https://<service>.onrender.com/v1/staff/payments/needs-review \
-    -H "authorization: Bearer <staff-token>"
+    -H "authorization: Bearer <reviewer-token>"
   ```
 
   The response is store-scoped by the credential: `{ storeId, count, payments: [{ checkoutId,
-  sessionId, totalCentavos, checkoutStatus, outcome, reason, detectedAt, ageMinutes }] }`. A staff
-  token of another store never sees these payments.
+  sessionId, totalCentavos, checkoutStatus, outcome, reason, detectedAt, ageMinutes }] }`. A
+  reviewer account of another store never sees these payments.
 
 ### Runbook
 
