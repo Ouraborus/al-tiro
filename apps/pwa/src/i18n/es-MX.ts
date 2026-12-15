@@ -20,6 +20,7 @@ import {
 } from './es-MX/merchant';
 import { admin } from './es-MX/admin';
 import { privacy } from './es-MX/legal';
+import { mcp } from './es-MX/mcp';
 
 export const esMX = {
   app,
@@ -44,6 +45,7 @@ export const esMX = {
   merchantStaff,
   admin,
   privacy,
+  mcp,
   shell,
 } as const;
 

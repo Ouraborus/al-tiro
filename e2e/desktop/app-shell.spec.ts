@@ -40,7 +40,7 @@ test('the app menu opens as a centred dialog', async ({ page }) => {
 });
 
 test('public screens have no horizontal overflow', async ({ page }) => {
-  for (const path of ['/', '/entrar', '/privacidad', '/no-existe']) {
+  for (const path of ['/', '/entrar', '/privacidad', '/mcp', '/no-existe']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expectNoHorizontalOverflow(page);

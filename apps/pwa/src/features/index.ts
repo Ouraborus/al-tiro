@@ -12,6 +12,7 @@ import { merchantPaymentsFeature } from './merchant-payments';
 import { merchantProductsFeature } from './merchant-products';
 import { merchantStaffFeature } from './merchant-staff';
 import { privacyFeature } from './privacy';
+import { mcpFeature } from './mcp';
 import { purchaseDetailFeature, purchasesFeature } from './purchases';
 import { scannerFeature } from './scanner';
 import { staffShellFeature } from './staff/shell';
@@ -31,6 +32,7 @@ export const FEATURES: readonly FeatureDefinition[] = [
   landingFeature,
   homeFeature,
   privacyFeature,
+  mcpFeature,
   accessFeature,
   merchantOnboardingFeature,
   merchantEntryFeature,

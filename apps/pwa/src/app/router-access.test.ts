@@ -15,6 +15,7 @@ const FEATURES = [
   probeFeature('seller', '/alta', 4, undefined, 'seller'),
   probeFeature('staff', '/staff', 5, undefined, ['reviewer', 'seller']),
   probeFeature('admin', '/admin', 6, undefined, 'admin'),
+  probeFeature('mcp', '/mcp', 7, undefined, 'public'),
 ] as const;
 
 const setup = (services: AppServices = testServices().services) => {
@@ -50,6 +51,16 @@ describe('role routing (ADR-0020)', () => {
 
     expect(location.pathname).toBe('/');
     expect(outlet.querySelector('[data-feature="landing"]')).not.toBeNull();
+    router.stop();
+  });
+
+  it('opens the public MCP route to a visitor without a session (#422)', async () => {
+    history.replaceState(null, '', '/mcp');
+    const { router, outlet } = setup();
+    await router.start();
+
+    expect(location.pathname).toBe('/mcp');
+    expect(outlet.querySelector('[data-feature="mcp"]')).not.toBeNull();
     router.stop();
   });
 

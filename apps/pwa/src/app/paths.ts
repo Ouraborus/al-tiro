@@ -9,6 +9,8 @@ export const PATHS = {
   home: '/tiendas',
   /** Public privacy notice (#118); also the Google consent screen's privacy policy URL. */
   privacy: '/privacidad',
+  /** Public MCP server page (#422): phase 1, local stdio, linked from the landing footer. */
+  mcp: '/mcp',
   storeEntry: (storeCode: string) => `/s/${encodeURIComponent(storeCode)}`,
   scanner: '/escanear',
   cart: '/carrito',
