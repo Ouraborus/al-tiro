@@ -5,8 +5,12 @@ internal target was Dec 10).
 
 > **Status 2026-12-03:** the shipped code went past this plan. Merchant accounts, the
 > payment-account lifecycle, authentication throttling, the HttpOnly merchant cookie, Google
-> sign-in and the CFDI invoicing API (simulated PAC) are implemented; the MCP server (#34) is still
-> not built. This file stays as the historical order in which the work was planned and executed.
+> sign-in and the CFDI invoicing API (simulated PAC) are implemented.
+>
+> **Update 2026-12-15:** MCP phase 1 (#34) is built in `apps/mcp` (stdio onboarding resources,
+> prompt, catalog validation and in-store barcode labels, no credentials and no store changes);
+> phases 2 and 3 (scoped keys, catalog sync, metrics) are planned, not built. This file stays as
+> the historical order in which the work was planned and executed.
 >
 > **Update 2026-12-14:** the official calendar moved: Postulación and Entrega close on
 > Dec 15, 23:59 and results are announced on Dec 19.

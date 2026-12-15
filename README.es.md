@@ -112,7 +112,7 @@ estáticas de cada tabla se generan desde la misma fuente.
 - Durante la hackatón, las demás tiendas corren en modo demostración (ver la nota de arriba).
 - **No se emite ningún CFDI.** El backend de facturación está probado solo contra un PAC falso
   (#132).
-- **Todavía no hay servidor MCP** (#34).
+- **El servidor MCP es solo fase 1** (#34): un servidor stdio (`apps/mcp`) con recursos de alta, el prompt `onboarding_checklist`, `validate_catalog` y `generate_barcodes` (etiquetas EAN-13 de uso interno). No necesita credenciales, no modifica ninguna tienda y no tiene herramientas de cobro CoDi. Las llaves de API por tienda y las herramientas de catálogo y métricas de las fases 2 y 3 están planeadas, no implementadas ([integración MCP](docs/integrations/mcp.md)).
 - La API corre como una sola instancia sobre SQLite; el escalado horizontal está planeado, no
   desplegado.
 - El LCP de Lighthouse está un poco por encima del presupuesto de 2 s en algunas pantallas
@@ -124,6 +124,7 @@ estáticas de cada tabla se generan desde la misma fuente.
 |---|---|
 | [`docs/EVALUATION_MAP.md`](docs/EVALUATION_MAP.md) | Cada criterio de evaluación con evidencia verificable |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Arquitectura hexagonal, puertos y adaptadores, flujos |
+| [`docs/integrations/mcp.md`](docs/integrations/mcp.md) | Servidor MCP fase 1: herramientas, recursos, prompt y límites |
 | [`docs/IMPACT.md`](docs/IMPACT.md) | El problema con fuentes y el caso público de Tiendas 3B |
 | [`docs/BUSINESS_MODEL.md`](docs/BUSINESS_MODEL.md) | Cómo se sostiene Al Tiro sin tocar el dinero de los comercios |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Rendimiento y accesibilidad medidos |

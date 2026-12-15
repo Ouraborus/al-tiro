@@ -16,6 +16,7 @@ const SOURCES = [
   'packages/testing/src',
   'apps/api/src',
   'apps/pwa/src',
+  'apps/mcp/src',
 ];
 const MONEY_DIR = 'packages/domain/src/money/';
 

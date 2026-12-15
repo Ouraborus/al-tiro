@@ -38,5 +38,5 @@ wc -w descripcion.md instrucciones-de-prueba.md
 ## Things the description deliberately does not claim
 
 No partnership with Tiendas 3B, pey or Banco de México; no measured conversion; no CFDI issuance; no
-MCP server (not built yet). Every number in the description is sourced in
+MCP server in the description (phase 1 exists in `apps/mcp` as a local stdio server, not part of the live demo). Every number in the description is sourced in
 [`../IMPACT.md`](../IMPACT.md); Al Tiro publishes no savings estimate.

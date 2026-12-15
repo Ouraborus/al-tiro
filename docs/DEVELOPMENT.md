@@ -25,6 +25,7 @@ copies the demo catalog). See [`demo/`](demo/README.md).
 
 ```
 apps/api            HTTP API — hexagonal (application · adapters · main)
+apps/mcp            MCP server (stdio, phase 1) — resources, prompt, catalog/barcode tools
 apps/pwa            Mobile-first PWA — one folder per screen
 packages/domain     Pure business core (only decimal.js, inside Money)
 packages/contracts  Shared API schemas
@@ -38,11 +39,11 @@ docs/               Architecture, ADRs, plan, constraints, diagrams, screenshots
 | Command | What it does |
 |---|---|
 | `npm run dev` | API + PWA in watch mode |
-| `npm run build` | Builds packages, API and PWA |
+| `npm run build` | Builds packages, API, MCP and PWA |
 | `npm run typecheck` | Type-checks sources and tests |
 | `npm test` | All Vitest projects: unit, pwa, integration, architecture |
 | `npm run test:coverage` | Same suite with the per-layer coverage floors (#186) |
-| `npm run test:unit` | Domain, API unit/contract and PWA tests only |
+| `npm run test:unit` | Domain, API unit/contract, MCP and PWA tests only |
 | `npm run test:integration` | API flows through the composition root with fake adapters |
 | `npm run test:e2e` | Playwright on the built app at 360×780 (run `npm run build` first; `npx playwright install chromium` once) |
 | `npm run test:architecture` | Proves the import boundaries are enforced |
